@@ -403,17 +403,15 @@ var messages = map[string][2]string{
 	"sum_next_open":                                                   {"HTML report (open in a browser)", "HTML 보고서 (브라우저로 열기)"},
 
 	// scenarios
-	"col_id":      {"ID", "ID"},
-	"col_paths":   {"PATHS", "경로"},
-	"col_default": {"DEFAULT", "기본"},
-	"col_name":    {"NAME", "이름"},
-	"list_total":  {"%d scenarios · %d paths · %d selected by default", "시나리오 %d개 · 경로 %d개 · 기본 선택 %d개"},
-	"list_hint":   {"Show one: kubeseek scenarios <ID>", "내용 보기: kubeseek scenarios <ID>"},
-	"show_ref":    {"Reference", "참조"},
-	"show_file":   {"File", "파일"},
-	"show_start":  {"Start", "시작 조건"},
-	"show_paths":  {"Paths (%d)", "경로 (%d개)"},
-	"show_def_no": {"not in the default selection", "기본 선택 아님"},
+	"col_id":     {"ID", "ID"},
+	"col_paths":  {"PATHS", "경로"},
+	"col_name":   {"NAME", "이름"},
+	"list_total": {"%d scenarios · %d paths", "시나리오 %d개 · 경로 %d개"},
+	"list_hint":  {"Show one: kubeseek scenarios <ID>", "내용 보기: kubeseek scenarios <ID>"},
+	"show_ref":   {"Reference", "참조"},
+	"show_file":  {"File", "파일"},
+	"show_start": {"Start", "시작 조건"},
+	"show_paths": {"Paths (%d)", "경로 (%d개)"},
 
 	// errors
 	"e_dir_not_empty": {"%s already holds results (%s)", "%s에 이미 결과가 있습니다(%s)"},

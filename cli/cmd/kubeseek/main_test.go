@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -823,8 +824,16 @@ func TestErrorHints(t *testing.T) {
 
 func TestScenarios(t *testing.T) {
 	r := runApp(t, "", "scenarios")
-	if r.code != exitOK || !strings.Contains(r.stdout, scenario) || !strings.Contains(r.stdout, "382 selected by default") || !strings.Contains(r.stdout, "kubeseek scenarios <ID>") {
+	if r.code != exitOK || !strings.Contains(r.stdout, scenario) || !strings.Contains(r.stdout, "60 scenarios · 382 paths") || !strings.Contains(r.stdout, "kubeseek scenarios <ID>") {
 		t.Errorf("list: exit %d\n%s%s", r.code, r.stdout, r.stderr)
+	}
+	// the paths scan evaluates only: 049 has 80, 26 in the default selection
+	if !regexp.MustCompile(`(?m)^KubeSeek-049 +26 `).MatchString(r.stdout) || strings.Contains(r.stdout, "DEFAULT") {
+		t.Errorf("list: not the evaluated paths\n%s", r.stdout)
+	}
+	r = runApp(t, "", "scenarios", "KubeSeek-049")
+	if !strings.Contains(r.stdout, "Paths (26)") || strings.Contains(r.stdout, "not in the default selection") {
+		t.Errorf("show 049: not the evaluated paths\n%s", r.stdout)
 	}
 	if r := runApp(t, "", "scenarios", "--format", "json"); r.code != exitOK || !strings.Contains(r.stdout, "kubeseek.scenario-catalog.v1") {
 		t.Errorf("list --format json: exit %d", r.code)

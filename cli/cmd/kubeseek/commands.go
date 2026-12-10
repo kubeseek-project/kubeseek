@@ -99,29 +99,28 @@ func (a *app) listScenarios(dirs []string, format string) error {
 		_, err := a.stdout.Write(cat.raw)
 		return runtimeErr(err)
 	}
+	// the paths scan evaluates: of a built-in scenario those of the default
+	// selection (the others are variants it leaves out), of a user
+	// scenario every path
 	byRef := map[string]int{}
 	for _, k := range cat.DefaultSelection.Keys {
 		byRef[k.Ref]++
 	}
-	t := &table{right: map[int]bool{1: true, 2: true}}
-	t.add(a.t("col_id"), a.t("col_paths"), a.t("col_default"), a.t("col_name"))
+	t := &table{right: map[int]bool{1: true}}
+	t.add(a.t("col_id"), a.t("col_paths"), a.t("col_name"))
 	paths := 0
 	for _, d := range cat.Definitions {
 		id := d.ID
 		if d.Namespace != "builtin" {
 			id += " (" + d.Namespace + ")"
-			byRef[d.Ref] = len(d.PathIDs) // a user definition is evaluated whole
+			byRef[d.Ref] = len(d.PathIDs)
 		}
-		paths += len(d.PathIDs)
-		t.add(id, fmt.Sprint(len(d.PathIDs)), fmt.Sprint(byRef[d.Ref]), d.Name)
+		paths += byRef[d.Ref]
+		t.add(id, fmt.Sprint(byRef[d.Ref]), d.Name)
 	}
 	t.print(a.stdout, "")
-	sel := 0
-	for _, n := range byRef {
-		sel += n
-	}
 	fmt.Fprintln(a.stdout)
-	fmt.Fprintln(a.stdout, a.tf("list_total", len(cat.Definitions), paths, sel))
+	fmt.Fprintln(a.stdout, a.tf("list_total", len(cat.Definitions), paths))
 	fmt.Fprintln(a.stdout, a.t("list_hint"))
 	for _, dg := range cat.Registration {
 		fmt.Fprintf(a.stderr, "%s: %s: %s (%s)\n", a.t("error"), dg.File, dg.Reason, dg.Status)
@@ -184,19 +183,23 @@ func (a *app) showDefinition(d *definitionDoc) {
 			fmt.Fprintf(w, "  - %s\n", part)
 		}
 	}
-	fmt.Fprintf(w, "\n%s\n", a.tf("show_paths", len(d.Paths)))
+	// only the paths scan evaluates (as in the list): a built-in
+	// scenario's default selection, every path of a user scenario
+	builtin := strings.HasPrefix(d.Ref, "builtin:")
 	paths := &table{}
+	n := 0
 	for _, p := range d.Paths {
+		if builtin && !p.Default {
+			continue
+		}
 		var names []string
 		for _, s := range p.Steps {
 			names = append(names, s.Name)
 		}
-		line := strings.Join(names, " → ")
-		if !p.Default {
-			line += "  (" + a.t("show_def_no") + ")"
-		}
-		paths.add(p.ID, line)
+		paths.add(p.ID, strings.Join(names, " → "))
+		n++
 	}
+	fmt.Fprintf(w, "\n%s\n", a.tf("show_paths", n))
 	paths.print(w, "  ")
 }
 
