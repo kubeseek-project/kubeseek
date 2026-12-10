@@ -533,15 +533,37 @@ var resultsName = regexp.MustCompile(`^(.+)-(\d{8}-\d{6})(?:-(\d+))?$`)
 // latestPair is the two newest results of one cluster under resultsBase:
 // the newest result, and the one before it with the same cluster part.
 func latestPair() (string, string, bool) {
+	all := savedResults()
+	for i := 1; i < len(all); i++ {
+		if all[i].cluster == all[0].cluster {
+			return all[i].dir, all[0].dir, true
+		}
+	}
+	return "", "", false
+}
+
+// latestResult is the newest result under resultsBase, of any cluster.
+func latestResult() (string, bool) {
+	if all := savedResults(); len(all) > 0 {
+		return all[0].dir, true
+	}
+	return "", false
+}
+
+// savedResult is a results directory scan made under resultsBase.
+type savedResult struct {
+	dir, cluster, at string
+	n                int
+}
+
+// savedResults are the results under resultsBase that have a report,
+// newest first.
+func savedResults() []savedResult {
 	entries, err := os.ReadDir(resultsBase)
 	if err != nil {
-		return "", "", false
+		return nil
 	}
-	type res struct {
-		dir, cluster, at string
-		n                int
-	}
-	var all []res
+	var all []savedResult
 	for _, e := range entries {
 		m := resultsName.FindStringSubmatch(e.Name())
 		if !e.IsDir() || m == nil || !exists(filepath.Join(resultsBase, e.Name(), reportFile)) {
@@ -551,7 +573,7 @@ func latestPair() (string, string, bool) {
 		if m[3] != "" {
 			fmt.Sscan(m[3], &n)
 		}
-		all = append(all, res{filepath.Join(resultsBase, e.Name()), m[1], m[2], n})
+		all = append(all, savedResult{filepath.Join(resultsBase, e.Name()), m[1], m[2], n})
 	}
 	sort.Slice(all, func(i, j int) bool {
 		if all[i].at != all[j].at {
@@ -559,12 +581,7 @@ func latestPair() (string, string, bool) {
 		}
 		return all[i].n > all[j].n
 	})
-	for i := 1; i < len(all); i++ {
-		if all[i].cluster == all[0].cluster {
-			return all[i].dir, all[0].dir, true
-		}
-	}
-	return "", "", false
+	return all
 }
 
 func (a *app) diffCmd() *cobra.Command {

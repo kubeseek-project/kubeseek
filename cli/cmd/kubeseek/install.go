@@ -198,7 +198,12 @@ func (p *prompter) yes(q string, def bool) bool {
 		hint = "[Y/n]"
 	}
 	for {
-		switch strings.ToLower(p.ask(q+" "+hint, map[bool]string{true: "y", false: "n"}[def])) {
+		ans := p.ask(q+" "+hint, map[bool]string{true: "y", false: "n"}[def])
+		if p.a.ctx.Err() != nil { // Ctrl+C in the kubeseek shell: no
+			fmt.Fprintln(p.a.stderr)
+			return false
+		}
+		switch strings.ToLower(ans) {
 		case "y", "yes", "예", "네", "ㅇ":
 			return true
 		case "n", "no", "아니요", "아니오", "ㄴ":

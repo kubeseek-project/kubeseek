@@ -31,6 +31,8 @@ const (
 	collectorFails   = "fail"
 	// collectorExcludeSelf collects only when given --exclude-self
 	collectorExcludeSelf = "exclude-self"
+	// collectorHang collects for a minute: for stopping a command
+	collectorHang = "hang"
 )
 
 var enginePath, testdata string
@@ -99,6 +101,10 @@ func fakeCollector(mode string, args []string, data string) int {
 		if mode == collectorExcludeSelf && !slices.Contains(args, "--exclude-self") && !slices.Contains(args, "--exclude-self=true") {
 			fmt.Fprintln(os.Stderr, collectorTool+": --exclude-self expected")
 			return 2
+		}
+		if mode == collectorHang {
+			time.Sleep(time.Minute)
+			return 1
 		}
 		files := map[string]string{"--out": "snapshot.json", "--supplement-out": "supplement.json"}
 		for i := 1; i+1 < len(args); i++ {
@@ -797,7 +803,7 @@ func TestErrorHints(t *testing.T) {
 		{[]string{"scan", "-Q"}, []string{"unknown flag -Q", "kubeseek scan --help"}},
 		{[]string{"scan", "--workers"}, []string{"--workers needs a value", "--workers N"}},
 		{[]string{"scan", "--page-size", "abc"}, []string{`invalid value "abc" for --page-size: not a valid value`}},
-		{[]string{"report", "a", "b"}, []string{"kubeseek report takes 1 argument(s), got 2", "Usage:", "kubeseek report DIR|report.json"}},
+		{[]string{"report", "a", "b"}, []string{"kubeseek report takes at most 1 argument(s), got 2", "Usage:", "kubeseek report [DIR|report.json]"}},
 		{[]string{"report", empty}, []string{"kubeseek scan"}},
 		{[]string{"report", filepath.Join(empty, "none")}, []string{"does not exist", "kubeseek-results/"}},
 		{[]string{"scan", empty}, []string{"kubeseek collect -o " + empty}},

@@ -44,18 +44,31 @@ type app struct {
 	vt       bool       // stderr takes cursor movement (progress on two lines)
 	cols     func() int // width of the terminal on stderr
 	toolEnv  []string   // tests: added to the tools' environment
+	outTTY   bool       // stdout is a terminal (kubeseek alone opens the shell)
+	inShell  bool       // the command runs in the kubeseek shell
+	lastDir  string     // results directory of the last scan (report without DIR)
+	intr     interrupts // what Ctrl+C does now
 }
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, cancel := context.WithCancel(context.Background())
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, os.Interrupt)
 	tty := isTerminal(os.Stderr)
 	a := &app{ctx: ctx, stdout: os.Stdout, stderr: os.Stderr, stdin: os.Stdin, in: isTerminal(os.Stdin),
-		getenv: os.Getenv, now: time.Now, tty: tty,
+		getenv: os.Getenv, now: time.Now, tty: tty, outTTY: isTerminal(os.Stdout),
 		color: colorOn(os.Stdout, os.Getenv), colorErr: colorOn(os.Stderr, os.Getenv),
 		vt:   tty && os.Getenv("TERM") != "dumb" && enableVT(os.Stderr),
 		cols: func() int { return termWidth(os.Stderr) }}
+	a.onInterrupt(cancel) // a command: Ctrl+C stops it (the shell changes this)
+	go func() {
+		for range sigs {
+			a.interrupt()
+		}
+	}()
 	code := a.run(os.Args[1:])
-	stop()
+	signal.Stop(sigs)
+	cancel()
 	os.Exit(code)
 }
 
@@ -128,6 +141,9 @@ func (a *app) run(args []string) int {
 	if ex.err == nil {
 		return ex.code
 	}
+	if a.inShell && a.ctx.Err() != nil { // Ctrl+C: the shell says it once
+		return ex.code
+	}
 	fmt.Fprintf(a.stderr, "%s %v\n", a.e(cRed, a.t("error")+":"), ex.err)
 	if len(ex.hints) > 0 {
 		t := &table{}
@@ -151,10 +167,15 @@ func (a *app) newRoot() *cobra.Command {
 		Example:       a.t("ex_root"),
 		SilenceErrors: true,
 		SilenceUsage:  true,
-		// kubeseek alone: the short start screen; --help has the rest.
+		// kubeseek alone: the shell at a terminal (shell.go), else the
+		// short start screen; --help has the rest.
 		// Other words still fail as unknown commands (cobra checks the
 		// root's arguments against its subcommands).
 		RunE: func(c *cobra.Command, _ []string) error {
+			if !a.inShell && a.interactive() && a.outTTY {
+				a.shell() // kubeseek alone at a terminal: wait for commands
+				return nil
+			}
 			a.start(c.OutOrStdout())
 			return nil
 		},

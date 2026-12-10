@@ -19,10 +19,10 @@ func (a *app) reportCmd() *cobra.Command {
 	var aws asffTarget
 	var includeInfra bool
 	c := &cobra.Command{
-		Use:     "report DIR|report.json",
+		Use:     "report [DIR|report.json]",
 		Short:   a.t("report_short"),
 		Long:    a.t("report_long"),
-		Args:    cobra.ExactArgs(1),
+		Args:    cobra.MaximumNArgs(1),
 		Example: a.t("ex_report"),
 		RunE: func(c *cobra.Command, args []string) error {
 			switch format {
@@ -58,6 +58,17 @@ func (a *app) reportCmd() *cobra.Command {
 			}
 			if pathID != "" && len(only) > 0 {
 				return usageErr(errors.New(a.tf("e_path_with", "--scenario")))
+			}
+			if len(args) == 0 {
+				dir, ok := a.lastDir, a.lastDir != ""
+				if !ok {
+					dir, ok = latestResult()
+				}
+				if !ok {
+					return withHints(usageErr(errors.New(a.tf("e_report_none", resultsBase))), a.hint("h_scan"))
+				}
+				fmt.Fprintln(a.stderr, a.tf("report_using", dir))
+				args = []string{dir}
 			}
 			path := args[0]
 			st, err := os.Stat(path)

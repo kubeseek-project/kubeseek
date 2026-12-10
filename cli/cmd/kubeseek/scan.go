@@ -494,6 +494,7 @@ func (a *app) evaluate(fs *pflag.FlagSet, pl *plan, in, out string, o *evalFlags
 		files = append(files, exceptionsFile)
 	}
 	st.done(strings.Join(files, ", "))
+	a.lastDir = out // report without DIR in the kubeseek shell
 	if warn != "" {
 		fmt.Fprintln(a.stderr, a.e(cYellow, a.t("warning")+":")+" "+warn)
 	}
