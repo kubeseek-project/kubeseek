@@ -1,0 +1,27 @@
+# Optional: limit the kubeseek namespace to the API server.
+# - No ingress: no other Pod connects to the scan Pod or to the dashboard
+#   server. kubectl port-forward (kubeseek dashboard) and the kubelet's
+#   readiness probe still reach the server.
+# - Egress TCP 443 and 6443 only. The collector reaches the API server by
+#   KUBERNETES_SERVICE_HOST (an IP), so it needs no DNS.
+# - The API server's address after service translation differs per
+#   cluster, so this allows those ports to any address. Narrow `to` to the
+#   API server's ipBlock (kubectl get endpointslices -n default -l
+#   kubernetes.io/service-name=kubernetes) where you can.
+# - The CNI must enforce NetworkPolicy for this to have any effect.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kubeseek-api-only
+  namespace: kubeseek
+  labels:
+    app.kubernetes.io/name: kubeseek
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+  egress:
+    - ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 6443

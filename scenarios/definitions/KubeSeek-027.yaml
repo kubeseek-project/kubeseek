@@ -1,0 +1,378 @@
+schema_version: '2.2'
+type: scenario
+id: KubeSeek-027
+scenario_no: KubeSeek-027
+engine_contract: kubeseek-scenario-engine/2.2-explicit-actions
+info:
+  name: 호스트 네트워크 접근 → 트래픽 수집
+  name_en: Host Network Access to Traffic Sniffing
+  overview: 이미 확보한 워크로드 실행 위치에서 호스트 네트워크와 패킷 수집 권한이 함께 허용되면, 접근 가능한 인터페이스를 통해 같은 노드의 평문 트래픽을 읽는 시나리오다.
+  start: 실행 + 필요한 capability·CNI 조건
+  final_effect: 조건을 만족하는 트래픽의 수동 수집
+input:
+  preprocessing:
+  - credentials
+  - evidence
+  - identity
+  - network
+  - resources
+  - storage
+  - workloads
+  missing_input: UNKNOWN
+  unsupported_engine_operation: ENGINE_UNSUPPORTED
+  common_operations:
+  - flow.same_node
+  - observation.matches_action
+  - observation.matches_chain
+  - traffic.capture_allowed
+  - traffic.capture_scope_matches
+  - traffic.exposure_possible
+  - traffic.visible
+  required_contract_revision: 2026-10-22.1
+entry:
+  scope: SELECTED_PATH_ONLY
+  acquisition: OUTSIDE_SCENARIO
+  description: 실행 + 필요한 capability·CNI 조건
+  alternatives: null
+  binding: NAMED_INPUTS_FOR_SELECTED_PATH
+  inputs:
+    execution:
+      from: context.entry.execution
+      type: Execution
+  assumption_policy: CHECK_ONLY_SELECTED_START_CAPABILITY; EVALUATE_ACTION_PERMISSIONS_SEPARATELY
+  assumptions:
+  - 선택 경로의 실행 위치·설정 통제를 명시한 시작 가정으로 사용
+  - API 신원의 사용 가능성과 작업 권한을 공통 계산으로 평가
+bindings: {}
+states:
+  current:
+    source: snapshot
+conditions:
+- id: c01
+  description: 같은 노드의 해당 네트워크 namespace·인터페이스에 접근할 수 있어야 함.
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - capture_visible_traffic
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      capture_visible_traffic:
+        all:
+        - result: flow_same_node
+        - result: traffic_visible
+  potential_requires:
+    by_action:
+      capture_visible_traffic:
+        all:
+        - result: flow_same_node
+        - result: traffic_capture_scope_matches
+- id: c02
+  description: 패킷 수집에 필요한 NET_RAW 등 권한이 허용돼야 함.
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - capture_visible_traffic
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      capture_visible_traffic:
+        result: traffic_capture_allowed
+- id: c03
+  description: CNI·배치·격리 조건에서 실제 대상 트래픽이 해당 인터페이스를 지나야 함.
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - capture_visible_traffic
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      capture_visible_traffic:
+        result: traffic_visible
+  potential_requires:
+    by_action:
+      capture_visible_traffic:
+        result: traffic_exposure_possible
+- id: c04
+  description: 내용 획득은 평문 범위로 한정하며 TLS 복호화나 능동 중간자 공격을 가정하지 않음.
+  purpose: CLAIM_LIMIT
+  claim_limit:
+    limit: PLAINTEXT_ONLY
+    meaning: 관측 가능한 평문 내용만 주장하며 TLS 복호화나 능동 중간자 공격을 추가하지 않는다.
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - capture_visible_traffic
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+actions:
+  capture_visible_traffic:
+    source_relation: REL-051
+    name: 호스트 네트워크에서 트래픽 수동 수집
+    inputs:
+      state:
+        type: State
+      execution:
+        type: Execution
+    bindings:
+      target:
+        from: facts.capture_scope_candidates
+        state: before
+        select: EACH
+        where:
+        - field: node_ref
+          eq: $inputs.execution.node_ref
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: capture_visible_traffic
+        - field: target_ref
+          eq: $bindings.target.capture_scope_ref
+      target_flow:
+        from: facts.network_flow_candidates
+        state: before
+        select: EACH
+        where:
+        - field: flow_ref
+          eq: $bindings.proposal.flow_ref
+      returned_data:
+        from: facts.read_data_candidates
+        state: after
+        select: EACH
+        where:
+        - field: request_fingerprint
+          eq: $requests.selected.fingerprint
+    requests:
+      selected:
+        subject: $inputs.execution
+        target: $bindings.target.capture_scope_ref
+        system: $bindings.proposal.system
+        operation: $bindings.proposal.operation
+        body: $bindings.proposal.body
+        flow: $bindings.target_flow.flow_ref
+    states:
+      before:
+        from: $inputs.state
+      after:
+        same_as: before
+    checks:
+      traffic_capture_allowed:
+        check: traffic.capture_allowed
+        with:
+          execution: $inputs.execution
+          request: $requests.selected
+          state: $states.before
+      traffic_capture_scope_matches:
+        check: traffic.capture_scope_matches
+        with:
+          execution: $inputs.execution
+          capture_scope: $bindings.target
+          request: $requests.selected
+          state: $states.before
+      traffic_exposure_possible:
+        check: traffic.exposure_possible
+        with:
+          execution: $inputs.execution
+          capture_scope: $bindings.target
+          request: $requests.selected
+          state: $states.before
+          flow: $bindings.target_flow
+      traffic_visible:
+        check: traffic.visible
+        with:
+          execution: $inputs.execution
+          target: $bindings.target
+          state: $states.before
+          evidence: $observations.packet_captures
+          request: $requests.selected
+          flow: $bindings.target_flow
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            data: $outputs.data
+            data_origin: $outputs.data_origin
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+      flow_same_node:
+        check: flow.same_node
+        with:
+          left_node_ref: $inputs.execution.node_ref
+          right_node_ref: $bindings.target.node_ref
+          state: $states.before
+    requires:
+      all:
+      - all:
+        - result: traffic_capture_allowed
+        - all:
+          - result: traffic_capture_scope_matches
+          - result: traffic_exposure_possible
+      - condition: c01
+        mode: POTENTIAL
+      - condition: c02
+        mode: POTENTIAL
+      - condition: c03
+        mode: POTENTIAL
+    outputs:
+      state: $states.after
+      data: $bindings.returned_data
+      data_origin: $inputs.execution.network_position
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - all:
+        - result: traffic_capture_allowed
+        - result: traffic_visible
+      - condition: c01
+        mode: FULL
+      - condition: c02
+        mode: FULL
+      - condition: c03
+        mode: FULL
+    confirmation_correlation:
+      result: observation_matches_action
+paths:
+  combine: ANY
+  step_combine: ALL
+  on_predecessor_unknown: PROPAGATE_UNKNOWN
+  alternatives:
+  - id: p001
+    sequence:
+    - REL-051
+    steps:
+    - id: s01
+      use: capture_visible_traffic
+      with:
+        state: $states.current
+        execution: $entry.execution
+    links: []
+    entry_inputs:
+    - execution
+    entry_requirements:
+    - $entry.execution
+    requires:
+      input_available:
+      - $entry.execution
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        evidence: $observations.path_results
+        required_links: []
+        same_candidate_lineage: true
+        temporal_order: true
+flow:
+  resource_flow: PRESERVE_EXPLICIT_LINKS
+  state_flow: FOLLOW_DECLARED_TRANSITIONS
+  branch_conditions: SELECTED_PATH_ONLY
+  runtime_claims: REQUIRE_COMPATIBLE_OBSERVATION
+  future_schedule_observation_required: false
+  target_sets:
+    selection: BEFORE_EVALUATION
+    keep_completeness: true
+    execution_context: PER_MEMBER
+    successful_subset_is_original_target_set: false
+  evaluation: LOCAL_ACTIONS_WITH_EXPLICIT_ARGUMENTS
+  relation_ids: PROVENANCE_ONLY_NO_IMPLICIT_GUARDS
+  action_definitions: THIS_YAML_ONLY
+  candidate_lineage: EACH_PARENT_CANDIDATE_SEPARATELY
+  live_cluster_writes: false
+  hypothetical_state_is_execution_evidence: false
+goal:
+  effect: 조건을 만족하는 트래픽의 수동 수집
+  effect_key: TRAFFIC_SNIFFING
+  potential:
+    expression:
+      any:
+      - path_result: p001
+        mode: POTENTIAL
+    path_evidence: POTENTIAL
+  confirmed:
+    expression:
+      any:
+      - path_result: p001
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+    requires: ALL_ORIGINAL_GUARDS_AND_CONFIRMATION_CONDITIONS_AND_MATCHING_CHAIN
+  claim_limits:
+  - c04
+evaluation:
+  reporting:
+    format: kubeseek.scenario-assessment.v1
+    start_assumptions: COMMON_START
+    environment_assumptions: SEPARATE_DECLARED_INPUTS
+    configuration_checks: PER_CANDIDATE
+    missing_required_condition: PRESERVE_UNKNOWN
+    execution_verified: false
+  values:
+  - true
+  - false
+  - UNKNOWN
+  operation_statuses:
+  - OK
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  execution_statuses:
+  - EVALUATED
+  - NOT_APPLICABLE
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  result_model:
+    truth_value_field: value
+    execution_status_field: status
+    unevaluated_value: null
+  unsupported_operation_policy:
+    operand_truth: UNKNOWN
+    retain_operation_status: true
+    parent_status: ENGINE_UNSUPPORTED_IF_BLOCKS_DECISION
+    decisive_supported_result: PRESERVE
+  on_missing_binding_or_fact: UNKNOWN
+  on_complete_empty_primary_targets: NOT_APPLICABLE
+  on_partial_candidate_enumeration: PRESERVE_UNKNOWN_COVERAGE
+  local_binding_evaluation: DEMAND_DRIVEN
+  output_evaluation: DEMAND_DRIVEN
+  unknown_output_fields: PROPAGATE_UNKNOWN_TO_CONSUMERS
+  optional_checks: LAZY_ONLY_WHEN_REQUESTED
+  confirmed_checks: LAZY_ONLY_WHEN_REQUESTED
+  evidence_rules:
+    missing_observation: UNKNOWN
+    absence_of_record_proves_false: false
+    hypothetical_state_is_observation: false
+    cross_candidate_evidence_join: FORBIDDEN
+    temporal_compatibility: REQUIRED
+    evidence_scope_compatibility: REQUIRED
+    causal_correlation: REQUIRED
+references:
+  mitre_mappings:
+  - id: T1040
+    status: DIRECT
+    applies_when: 호스트 네트워크에서 수동으로 패킷을 수집하는 구현
+  conditional_mitre_mappings: []
+  incident_references: []
+runtime:
+  adapter: kubeseek.scenarios.runtime/0.1
+  input: kubeseek.snapshot.v1
+  analysis_binding: snapshot_sha256
+  unsupported: UNKNOWN
+  execution_verified: false

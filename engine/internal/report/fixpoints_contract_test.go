@@ -1,0 +1,100 @@
+package report
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/kubeseek-project/kubeseek/contracts/schema"
+	"github.com/kubeseek-project/kubeseek/engine/internal/engine"
+	"github.com/kubeseek-project/kubeseek/engine/internal/evaluate"
+)
+
+// contractPlan is a fix plan with one point of every kind the engine makes,
+// shaped as the operators build them, and a point the cut did not pick.
+func contractPlan() *engine.FixPlan {
+	rb := map[string]any{"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "RoleBinding", "namespace": "lab", "name": "pod-create", "uid": "u-rb"}
+	role := map[string]any{"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "Role", "namespace": "lab", "name": "pod-create", "uid": "u-r"}
+	rbac := &evaluate.Enabler{Kind: "RBAC_GRANT", Key: "RBAC_GRANT|RoleBinding/lab/pod-create", Objects: []map[string]any{rb},
+		Detail: map[string]any{"subject": "system:serviceaccount:lab:app", "grants": []any{map[string]any{"binding": rb, "role": role,
+			"rule": map[string]any{"verbs": []any{"create"}, "apiGroups": []any{""}, "resources": []any{"pods"}}}}},
+		Fix: "remove_or_narrow_bindings"}
+	wl := &evaluate.Enabler{Kind: "WORKLOAD_SECURITY", Key: "WORKLOAD_SECURITY|DaemonSet/kube-system/agent|c|privileged",
+		Objects: []map[string]any{{"kind": "DaemonSet", "namespace": "kube-system", "name": "agent", "uid": "u-ds"}},
+		Detail:  map[string]any{"container": "c", "settings": []any{"privileged"}}, Fix: "remove_host_access_settings"}
+	node := &evaluate.Enabler{Kind: "NODE_SETTING", Key: "NODE_SETTING|Node//n1|staticPodPath=/etc/kubernetes/manifests",
+		Objects: []map[string]any{{"kind": "Node", "name": "n1", "uid": "u-n"}},
+		Detail:  map[string]any{"settings": []any{"staticPodPath=/etc/kubernetes/manifests"}, "assumed": "STATIC_POD_CONFIG"},
+		Fix:     "disable_static_pod_path"}
+	pt := func(order int, covers, total uint64, alts ...*evaluate.Enabler) *engine.FixPoint {
+		p := &engine.FixPoint{Alternatives: alts, Covers: covers, CoversTotal: total, CutOrder: order,
+			Requests: map[string][]string{}, Choices: map[string]*engine.DimSet{"s01.target": {}}, Example: engine.FixExample{Model: -1}}
+		for _, a := range alts {
+			p.Requests[a.Key] = []string{"create pods in lab"}
+		}
+		return p
+	}
+	pod := map[string]any{"apiVersion": "v1", "kind": "Pod", "namespace": "app", "name": "web-1-a", "uid": "u-p"}
+	sa := map[string]any{"apiVersion": "v1", "kind": "ServiceAccount", "namespace": "app", "name": "web", "uid": "u-sa"}
+	tokenDetail := map[string]any{"pod": pod, "service_account": sa, "volume": "kube-api-access-x7k2p", "governed_by": "default",
+		"pod_spec_value": nil, "service_account_value": nil}
+	tokOwner := &evaluate.Enabler{Kind: "TOKEN_EXPOSURE", Key: "TOKEN_EXPOSURE|Deployment/app/web",
+		Objects: []map[string]any{{"kind": "Deployment", "namespace": "app", "name": "web", "uid": "u-d"}}, Detail: tokenDetail, Fix: "disable_automount"}
+	tokSA := &evaluate.Enabler{Kind: "TOKEN_EXPOSURE", Key: "TOKEN_EXPOSURE|ServiceAccount/app/web",
+		Objects: []map[string]any{sa}, Detail: tokenDetail, Fix: "disable_automount"}
+	return &engine.FixPlan{Witnesses: 9, Untraced: 1, Points: []*engine.FixPoint{
+		pt(1, 5, 5, rbac, tokOwner), pt(2, 3, 4, wl, node), pt(0, 0, 2, node), pt(0, 0, 6, tokSA),
+	}, Unexplained: &engine.FixPoint{Covers: 1, Choices: map[string]*engine.DimSet{}, Example: engine.FixExample{Model: -1}}}
+}
+
+// Every fix_points the engine writes is valid under
+// contracts/report/fix-points-v1.json.
+func TestFixPointsWithinContract(t *testing.T) {
+	w := fixPlanWire(contractPlan(), &engine.PathRun{})
+	if err := schema.Validate(schema.SchemaFixPoints, w); err != nil {
+		t.Fatal(err)
+	}
+	w = fixPlanWire(&engine.FixPlan{Witnesses: 0, Untraced: 3}, &engine.PathRun{})
+	if err := schema.Validate(schema.SchemaFixPoints, w); err != nil {
+		t.Fatalf("untraced only: %v", err)
+	}
+}
+
+// The kinds and fix verbs are closed lists: a new kind or verb, a verb on
+// the wrong kind, or a point the cut did not pick that claims covers are
+// refused, so a change of the engine output does not pass unnoticed.
+func TestFixPointsContractIsClosed(t *testing.T) {
+	alt := func(w map[string]any, pi, ai int) map[string]any {
+		return w["points"].([]any)[pi].(map[string]any)["alternatives"].([]any)[ai].(map[string]any)
+	}
+	cases := map[string]func(map[string]any){
+		"unknown kind":        func(w map[string]any) { alt(w, 0, 0)["kind"] = "SOMETHING_ELSE" },
+		"unknown fix":         func(w map[string]any) { alt(w, 0, 0)["fix"] = "delete_cluster" },
+		"fix of another kind": func(w map[string]any) { alt(w, 0, 0)["fix"] = "disable_static_pod_path" },
+		"key of another kind": func(w map[string]any) { alt(w, 0, 0)["key"] = "NODE_SETTING|x" },
+		"no key":              func(w map[string]any) { delete(alt(w, 0, 0), "key") },
+		"rbac without grants": func(w map[string]any) { alt(w, 0, 0)["detail"] = map[string]any{"subject": "x"} },
+		"workload without setting": func(w map[string]any) {
+			alt(w, 1, 0)["detail"] = map[string]any{"container": "c", "settings": []any{}}
+		},
+		"not picked with covers": func(w map[string]any) { w["points"].([]any)[2].(map[string]any)["covers"] = 2 },
+		"token governed by guess": func(w map[string]any) {
+			d := map[string]any{}
+			for k, v := range alt(w, 0, 1)["detail"].(map[string]any) {
+				d[k] = v
+			}
+			d["governed_by"] = "namespace"
+			alt(w, 0, 1)["detail"] = d
+		},
+		"token fix of another kind": func(w map[string]any) { alt(w, 3, 0)["fix"] = "remove_or_narrow_bindings" },
+		"no cut_order":              func(w map[string]any) { delete(w["points"].([]any)[0].(map[string]any), "cut_order") },
+		"extra field":               func(w map[string]any) { w["verified"] = true },
+	}
+	for name, mutate := range cases {
+		w := fixPlanWire(contractPlan(), &engine.PathRun{})
+		mutate(w)
+		err := schema.Validate(schema.SchemaFixPoints, w)
+		if err == nil || !strings.Contains(err.Error(), "schema_validation_failed") {
+			t.Errorf("%s: accepted (%v)", name, err)
+		}
+	}
+}

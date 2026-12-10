@@ -1,0 +1,639 @@
+schema_version: '2.4'
+type: scenario
+id: KubeSeek-025
+scenario_no: KubeSeek-025
+engine_contract: kubeseek-scenario-engine/2.4
+info:
+  name: Service 경로 변경 → 트래픽 우회
+  name_en: Service Routing Control to Traffic Redirection
+  overview: Service selector나 endpoint를 변경할 수 있는 공격자가 정상 client의 연결을 자신이 통제하는 대상으로 돌리는 시나리오다.
+  start: Service/endpoint 변경 권한
+  final_effect: 변경된 서비스 목적지로 트래픽 도착
+input:
+  preprocessing:
+  - credentials
+  - evidence
+  - identity
+  - network
+  - rbac
+  - resources
+  - selectors
+  - workloads
+  missing_input: UNKNOWN
+  unsupported_engine_operation: ENGINE_UNSUPPORTED
+  common_operations:
+  - api.reachable
+  - endpoints.pod_address_consumed
+  - identity.usable
+  - network.allowed
+  - network.spoofed_backend_window
+  - observation.matches_action
+  - pod.status_ip_write_allowed
+  - rbac.allowed
+  - rbac.request_chain_allowed
+  - service.endpoint_known
+  - traffic.redirected
+  - observation.matches_chain
+entry:
+  scope: SELECTED_PATH_ONLY
+  acquisition: OUTSIDE_SCENARIO
+  description: Service/endpoint 변경 권한
+  alternatives: null
+  binding: NAMED_INPUTS_FOR_SELECTED_PATH
+  inputs:
+    operator:
+      from: context.entry.operator
+      type: Identity
+    source:
+      from: context.entry.source
+      type: NetworkPosition
+  assumption_policy: CHECK_ONLY_SELECTED_START_CAPABILITY; EVALUATE_ACTION_PERMISSIONS_SEPARATELY
+  assumptions:
+  - 선택 경로의 실행 위치·설정 통제를 명시한 시작 가정으로 사용
+  - API 신원의 사용 가능성과 작업 권한을 공통 계산으로 평가
+bindings: {}
+states:
+  current:
+    source: snapshot
+conditions:
+- id: c01
+  description: Service selector 또는 직접 관리하는 Endpoints·EndpointSlice를 바꿀 수 있어야 함.
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - change_service_routing
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      change_service_routing:
+        result: rbac_allowed
+- id: c02
+  description: controller가 변경을 되돌리지 않고 실제 endpoint에 반영해야 함.
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - change_service_routing
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      change_service_routing:
+        result: traffic_redirected_after_2
+- id: c03
+  description: 공격자 수신처까지 라우팅과 port·프로토콜 조건이 맞아야 함.
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - change_service_routing
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      change_service_routing:
+        all:
+        - result: network_allowed
+        - result: service_endpoint_known
+actions:
+  redirect_by_pod_status_ip:
+    source_relation: REL-049
+    name: Pod status IP 전달
+    inputs:
+      state:
+        type: State
+      operator:
+        type: Identity
+      source:
+        type: NetworkPosition
+    bindings:
+      proposal:
+        from: facts.method_request_candidates
+        state: before
+        select: EACH
+        where:
+        - field: group_id
+          eq: status_ip
+        - field: variant
+          eq: status_ip
+        - field: operator_ref
+          eq: $inputs.operator.resource_ref
+        - field: source_ref
+          eq: $inputs.source.resource_ref
+      target:
+        from: facts.method_bound_targets
+        state: before
+        select: EACH
+        where:
+        - field: resource_ref
+          eq: $bindings.proposal.target_ref
+        - field: candidate_lineage
+          eq: $bindings.proposal.candidate_lineage
+      result:
+        from: facts.method_hypothetical_results
+        state: after
+        select: EACH
+        where:
+        - field: parent_candidate_ref
+          eq: $bindings.proposal.candidate_ref
+        - field: request_chain_fingerprint
+          eq: $bindings.proposal.request_chain_fingerprint
+        - field: candidate_lineage
+          eq: $bindings.proposal.candidate_lineage
+    requests:
+      request_a:
+        transport: KUBERNETES_API
+        api_group: ''
+        resource: pods
+        subresource: status
+        verb: $bindings.proposal.status_verb
+        subject: $inputs.operator
+        target: $bindings.proposal.targets.selected_pod
+        namespace: $bindings.proposal.targets.selected_pod.namespace
+        name: $bindings.proposal.targets.selected_pod.name
+        candidate_lineage: $bindings.proposal.candidate_lineage
+      request_b:
+        transport: LOCAL_OR_MODELLED_INTERFACE
+        operation: reconcile_pod_address
+        subject: $bindings.proposal.subjects.endpointslice_controller
+        target: $bindings.proposal.targets.bound_service
+        candidate_lineage: $bindings.proposal.candidate_lineage
+      request_c:
+        transport: LOCAL_OR_MODELLED_INTERFACE
+        operation: deliver_service_flow
+        subject: $bindings.proposal.subjects.client
+        target: $bindings.proposal.targets.controlled_receiver
+        candidate_lineage: $bindings.proposal.candidate_lineage
+      selected:
+        transport: KUBERNETES_API
+        api_group: ''
+        resource: pods
+        subresource: status
+        verb: $bindings.proposal.status_verb
+        subject: $inputs.operator
+        target: $bindings.proposal.targets.selected_pod
+        namespace: $bindings.proposal.targets.selected_pod.namespace
+        name: $bindings.proposal.targets.selected_pod.name
+        candidate_lineage: $bindings.proposal.candidate_lineage
+    states:
+      before:
+        from: $inputs.state
+      after:
+        base: before
+        apply_requests:
+        - $requests.request_a
+        - $requests.request_b
+        - $requests.request_c
+        mode: HYPOTHETICAL_READ_ONLY
+        request_chain_order: DECLARED_LIST
+        derive_results: SAME_CANDIDATE_LINEAGE_ONLY
+    checks:
+      g01:
+        check: rbac.request_chain_allowed
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.request_a
+          - $requests.request_b
+          - $requests.request_c
+          before_state: $states.before
+          after_state: $states.after
+      g02:
+        check: pod.status_ip_write_allowed
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.request_a
+          - $requests.request_b
+          - $requests.request_c
+          before_state: $states.before
+          after_state: $states.after
+      g03:
+        check: endpoints.pod_address_consumed
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.request_a
+          - $requests.request_b
+          - $requests.request_c
+          before_state: $states.before
+          after_state: $states.after
+      g04:
+        check: network.spoofed_backend_window
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.request_a
+          - $requests.request_b
+          - $requests.request_c
+          before_state: $states.before
+          after_state: $states.after
+      observed:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            effect_target: $bindings.result.effect_target
+            candidate_lineage: $bindings.proposal.candidate_lineage
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+            ordered_request_fingerprints:
+            - $requests.request_a.fingerprint
+            - $requests.request_b.fingerprint
+            - $requests.request_c.fingerprint
+      request_a_reachable:
+        check: api.reachable
+        with:
+          source: $inputs.source
+          target: $context.kubernetes_api_endpoint
+          request: $requests.request_a
+          state: $states.before
+    outputs:
+      state: $states.after
+      effect_target: $bindings.result.effect_target
+      candidate_lineage: $bindings.proposal.candidate_lineage
+    requires:
+      all:
+      - result: g01
+      - result: g02
+      - result: g03
+      - result: g04
+      - result: request_a_reachable
+    confirmation_correlation:
+      result: observed
+    confirmation_requires:
+      all:
+      - result: g01
+      - result: g02
+      - result: g03
+      - result: g04
+      - result: request_a_reachable
+  change_service_routing:
+    source_relation: REL-049
+    name: 서비스 라우팅 변경을 통한 트래픽 우회
+    inputs:
+      state:
+        type: State
+      operator:
+        type: Identity
+      source:
+        type: NetworkPosition
+    bindings:
+      target:
+        from: facts.service_routing_targets
+        state: before
+        select: EACH
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: change_service_routing
+        - field: target_ref
+          eq: $bindings.target.resource_ref
+      client:
+        from: facts.service_clients
+        state: before
+        select: EACH
+        where:
+        - field: service_ref
+          eq: $bindings.target.service_ref
+      receiver:
+        from: context.controlled_receivers
+        state: before
+        select: EACH
+        where:
+        - field: resource_ref
+          eq: $bindings.proposal.receiver_ref
+    requests:
+      selected:
+        subject: $inputs.operator
+        target: $bindings.target.resource_ref
+        api_group: $bindings.target.api_group
+        resource: $bindings.target.resource
+        subresource: ''
+        verb: $bindings.proposal.verb
+        namespace: $bindings.target.resource_ref.namespace
+        name: $bindings.target.resource_ref.name
+        body: $bindings.proposal.body
+        allowed_verbs:
+        - patch
+        - update
+        patch_type: $bindings.proposal.patch_type
+    states:
+      before:
+        from: $inputs.state
+      after:
+        base: before
+        apply_request: $requests.selected
+        mode: HYPOTHETICAL_READ_ONLY
+    checks:
+      rbac_allowed:
+        check: rbac.allowed
+        with:
+          request: $requests.selected
+          state: $states.before
+          subject: $inputs.operator
+      traffic_redirected_after:
+        check: traffic.redirected
+        with:
+          source: $bindings.client
+          target: $bindings.target
+          proposal: $bindings.proposal
+          state: $states.after
+      identity_usable:
+        check: identity.usable
+        with:
+          actor: $inputs.operator
+          subject: $inputs.operator
+          evidence: $inputs.operator.authentication
+          request: $requests.selected
+          state: $states.before
+      api_reachable:
+        check: api.reachable
+        with:
+          source: $inputs.source
+          target: $context.kubernetes_api_endpoint
+          request: $requests.selected
+          state: $states.before
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+      traffic_redirected_after_2:
+        check: traffic.redirected
+        with:
+          source: $bindings.client
+          target: $bindings.target
+          proposal: $bindings.proposal
+          state: $states.after
+          require_controller_stability: true
+      network_allowed:
+        check: network.allowed
+        with:
+          source: $bindings.client
+          target: $bindings.receiver
+          port: $bindings.proposal.port
+          protocol: $bindings.proposal.protocol
+          state: $states.before
+      service_endpoint_known:
+        check: service.endpoint_known
+        with:
+          target: $bindings.target
+          port: $bindings.proposal.port
+          protocol: $bindings.proposal.protocol
+          state: $states.before
+    requires:
+      all:
+      - all:
+        - all:
+          - result: rbac_allowed
+          - result: traffic_redirected_after
+        - result: identity_usable
+        - result: api_reachable
+      - condition: c01
+        mode: POTENTIAL
+      - condition: c02
+        mode: POTENTIAL
+      - condition: c03
+        mode: POTENTIAL
+    outputs:
+      state: $states.after
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - all:
+        - all:
+          - result: rbac_allowed
+          - result: traffic_redirected_after
+        - result: identity_usable
+        - result: api_reachable
+      - condition: c01
+        mode: FULL
+      - condition: c02
+        mode: FULL
+      - condition: c03
+        mode: FULL
+    confirmation_correlation:
+      result: observation_matches_action
+paths:
+  combine: ANY
+  step_combine: ALL
+  on_predecessor_unknown: PROPAGATE_UNKNOWN
+  alternatives:
+  - id: p001
+    sequence:
+    - REL-049
+    steps:
+    - id: s01
+      use: change_service_routing
+      with:
+        state: $states.current
+        operator: $entry.operator
+        source: $entry.source
+    links: []
+    entry_inputs:
+    - operator
+    - source
+    entry_requirements:
+    - $entry.operator
+    - $entry.source
+    requires:
+      input_available:
+      - $entry.operator
+      - $entry.source
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        evidence: $observations.path_results
+        required_links: []
+        same_candidate_lineage: true
+        temporal_order: true
+  - id: p002
+    sequence:
+    - REL-049
+    steps:
+    - id: s01
+      use: redirect_by_pod_status_ip
+      with:
+        state: $states.current
+        operator: $entry.operator
+        source: $entry.source
+    links: []
+    entry_inputs:
+    - operator
+    - source
+    entry_requirements:
+    - $entry.operator
+    - $entry.source
+    requires:
+      all:
+      - input_available:
+        - $entry.operator
+        - $entry.source
+      - declared_links: []
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        evidence: $observations.path_results
+        required_links: []
+        same_candidate_lineage: true
+        temporal_order: true
+flow:
+  resource_flow: PRESERVE_EXPLICIT_LINKS
+  state_flow: FOLLOW_DECLARED_TRANSITIONS
+  branch_conditions: SELECTED_PATH_ONLY
+  runtime_claims: REQUIRE_COMPATIBLE_OBSERVATION
+  future_schedule_observation_required: false
+  target_sets:
+    selection: BEFORE_EVALUATION
+    keep_completeness: true
+    execution_context: PER_MEMBER
+    successful_subset_is_original_target_set: false
+  evaluation: LOCAL_ACTIONS_WITH_EXPLICIT_ARGUMENTS
+  relation_ids: PROVENANCE_ONLY_NO_IMPLICIT_GUARDS
+  action_definitions: THIS_YAML_ONLY
+  candidate_lineage: EACH_PARENT_CANDIDATE_SEPARATELY
+  live_cluster_writes: false
+  hypothetical_state_is_execution_evidence: false
+goal:
+  effect: 변경된 서비스 목적지로 트래픽 도착
+  effect_key: TRAFFIC_REDIRECTION
+  potential:
+    expression:
+      any:
+      - path_result: p001
+        mode: POTENTIAL
+      - path_result: p002
+        mode: POTENTIAL
+    path_evidence: POTENTIAL
+  confirmed:
+    expression:
+      any:
+      - path_result: p001
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+      - path_result: p002
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+    requires: ALL_ORIGINAL_GUARDS_AND_CONFIRMATION_CONDITIONS_AND_MATCHING_CHAIN
+  claim_limits:
+  - c04
+evaluation:
+  values:
+  - true
+  - false
+  - UNKNOWN
+  operation_statuses:
+  - OK
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  execution_statuses:
+  - EVALUATED
+  - NOT_APPLICABLE
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  result_model:
+    truth_value_field: value
+    execution_status_field: status
+    unevaluated_value: null
+  unsupported_operation_policy:
+    operand_truth: UNKNOWN
+    retain_operation_status: true
+    parent_status: ENGINE_UNSUPPORTED_IF_BLOCKS_DECISION
+    decisive_supported_result: PRESERVE
+  on_missing_binding_or_fact: UNKNOWN
+  on_complete_empty_primary_targets: NOT_APPLICABLE
+  on_partial_candidate_enumeration: PRESERVE_UNKNOWN_COVERAGE
+  local_binding_evaluation: DEMAND_DRIVEN
+  output_evaluation: DEMAND_DRIVEN
+  unknown_output_fields: PROPAGATE_UNKNOWN_TO_CONSUMERS
+  optional_checks: LAZY_ONLY_WHEN_REQUESTED
+  confirmed_checks: LAZY_ONLY_WHEN_REQUESTED
+  evidence_rules:
+    missing_observation: UNKNOWN
+    absence_of_record_proves_false: false
+    hypothetical_state_is_observation: false
+    cross_candidate_evidence_join: FORBIDDEN
+    temporal_compatibility: REQUIRED
+    evidence_scope_compatibility: REQUIRED
+    causal_correlation: REQUIRED
+  reporting:
+    format: kubeseek.scenario-assessment.v1
+    start_assumptions: COMMON_START
+    environment_assumptions: SEPARATE_DECLARED_INPUTS
+    configuration_checks: PER_CANDIDATE
+    missing_required_condition: PRESERVE_UNKNOWN
+    execution_verified: false
+  request_body_source_by_path:
+    p001: DECLARED_REQUEST
+references:
+  mitre_mappings:
+  - id: T1557
+    status: DIRECT
+    applies_when: null
+  conditional_mitre_mappings: []
+  incident_references: []
+method_branches:
+- method_id: KubeSeek-025-status_ip
+  path_id: p002
+  name: Service 우회 계열의 Pod status IP 분기
+  guards:
+  - 공격자가 실제 Service selector와 일치하는 비종료 Pod의 status를 쓸 수 있음
+  - 대상 버전의 status 검증이 선택한 IP 변경을 허용하고 podIP/podIPs 등 일관성이 맞음
+  - EndpointSlice controller가 그 IP를 유효 backend로 소비하며 address family/ready/serving 조건이 맞음
+  - 공격자 수신 IP/port가 연결 가능하고 kubelet 복원과 경합하는 동안 요청이 들어올 수 있음
+  - 시작 주체의 출발 위치에서 Kubernetes API에 연결 가능
+  effect_limits:
+  - 변경 권한만으로 영구 우회를 확정하지 않는다. publishNotReadyAddresses와 미배치 Pod는 별도 조건 분기
+  - TLS가 인증정보 유출을 막으면 트래픽 목적지 변경과 자격증명 탈취 효과를 구분
+  information_scope:
+    category: B
+    reason: Pod status 검증/EndpointSlice 반영 및 우회 시간/연결 모델을 명시한다.
+    basis: CONFIGURATION_POTENTIAL
+    all_alternatives_worst_required_information: true
+    implementation_support_is_separate: true
+    execution_success_is_separate: true
+    secret_values_required_for_collection: false
+information_scope:
+  category: B
+  reason: 평가 경로별로 요구되는 정보 범위의 최댓값을 적용한다.

@@ -1,0 +1,11 @@
+* text=auto eol=lf
+*.json -text
+*.yaml -text
+engine/** -text
+contracts/wire/** -text
+contracts/observation/** -text
+contracts/schema/** -text
+collector/** -text
+cli/cmd/** -text
+cli/docs/** -text
+validation/** -text

@@ -1,0 +1,523 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+)
+
+// The results directory: every step writes fixed names into it.
+const (
+	snapshotFile   = "snapshot.json"
+	supplementFile = "supplement.json"
+	probesFile     = "admission-probes.json"
+	reportFile     = "report.json"
+	htmlFile       = "report.html"
+	resultsBase    = "kubeseek-results"
+)
+
+// evalFlags are the kubeseek-only options of scan.
+type evalFlags struct {
+	output                   string
+	scenarios                []string
+	html, failOnPaths, probe bool
+	progressJSON             bool
+	criteria, criterion      string // user criteria file; the criterion shown
+	noRecommend              bool
+	includeInfra             bool   // --include-infra
+	exceptions               string // risk acceptance file (--exceptions)
+	exc                      *excIn // read by preflight
+}
+
+func (a *app) addEvalFlags(c *cobra.Command, o *evalFlags) {
+	fs := c.Flags()
+	a.own(fs, basic, "output", "o", "f_output_scan", &o.output)
+	a.own(fs, basic, "scenario", "", "f_scenario", &o.scenarios)
+	a.own(fs, basic, "html", "", "f_html", &o.html)
+	a.own(fs, basic, "fail-on-paths", "", "f_fail_on_paths", &o.failOnPaths)
+	a.own(fs, basic, "criterion", "", "f_criterion", &o.criterion)
+	a.own(fs, basic, "exceptions", "", "f_exceptions", &o.exceptions)
+	a.own(fs, advanced, "criteria", "", "f_criteria", &o.criteria)
+	a.own(fs, advanced, "no-recommend", "", "f_no_recommend", &o.noRecommend)
+	a.own(fs, advanced, "include-infra", "", "f_include_infra", &o.includeInfra)
+	a.own(fs, hidden, "progress-json", "", "f_progress_json", &o.progressJSON)
+	a.addOptions(fs, engineRun)
+}
+
+// scan without DIR collects the cluster and evaluates; with DIR it
+// evaluates the collection saved there (kubeseek collect), offline.
+func (a *app) scanCmd() *cobra.Command {
+	o := &evalFlags{}
+	c := &cobra.Command{
+		Use:     "scan [DIR]",
+		Short:   a.t("scan_short"),
+		Long:    a.t("scan_long"),
+		Args:    cobra.MaximumNArgs(1),
+		Example: a.t("ex_scan"),
+		RunE: func(c *cobra.Command, args []string) error {
+			fs := c.Flags()
+			if len(args) == 1 {
+				for _, name := range collectingFlags {
+					if f := fs.Lookup(name); f != nil && f.Changed {
+						return withHints(usageErr(errors.New(a.tf("e_offline_flag", "--"+name))), a.hint("h_help", c.CommandPath()))
+					}
+				}
+				return a.scanDir(fs, args[0], o)
+			}
+			pl, err := a.preflight(fs, o, o.output, true)
+			if err != nil {
+				return err
+			}
+			defer pl.cleanup()
+			a.scanBanner(o.progressJSON)
+			total := 3
+			if o.probe {
+				total++
+			}
+			st := a.newSteps(total, o.progressJSON)
+			dir, err := a.collectInto(fs, o.output, st)
+			if err != nil {
+				return err
+			}
+			if o.probe {
+				if err := a.probeInto(dir, fs, st); err != nil {
+					return err
+				}
+			}
+			return a.evaluate(fs, pl, dir, dir, o, st)
+		},
+	}
+	a.addEvalFlags(c, o)
+	a.addOptions(c.Flags(), collectorCollect)
+	a.own(c.Flags(), advanced, "probe-admission", "", "f_probe", &o.probe)
+	return c
+}
+
+// collectingFlags are the scan flags that only mean something when scan
+// collects (no DIR).
+var collectingFlags = []string{"kubeconfig", "context", "request-timeout", "page-size", "allow-insecure-tls", "exclude-self", "probe-admission"}
+
+// scanDir evaluates the collection saved in dir: the report goes into dir,
+// or into -o DIR, never over an existing report.
+func (a *app) scanDir(fs *pflag.FlagSet, in string, o *evalFlags) error {
+	if !exists(filepath.Join(in, snapshotFile)) {
+		return withHints(runtimeErr(errors.New(a.tf("e_no_snapshot", in))), a.hint("h_collect", in))
+	}
+	out := in
+	if o.output != "" {
+		out = o.output
+	} else {
+		for _, f := range []string{reportFile, recommendFile} {
+			if exists(filepath.Join(in, f)) {
+				return withHints(usageErr(errors.New(a.tf("e_dir_not_empty", in, f))),
+					a.hint("h_view", in), a.hint("h_analyze_to", in))
+			}
+		}
+	}
+	if o.exceptions == "" && o.output == "" && exists(filepath.Join(in, exceptionsFile)) {
+		// the results directory's own exceptions, as report DIR reads them
+		o.exceptions = filepath.Join(in, exceptionsFile)
+	}
+	pl, err := a.preflight(fs, o, o.output, false)
+	if err != nil {
+		return err
+	}
+	defer pl.cleanup()
+	if err := os.MkdirAll(out, 0o700); err != nil {
+		return runtimeErr(err)
+	}
+	a.scanBanner(o.progressJSON)
+	return a.evaluate(fs, pl, in, out, o, a.newSteps(2, o.progressJSON))
+}
+
+func (a *app) collectCmd() *cobra.Command {
+	output, probe := "", false
+	c := &cobra.Command{
+		Use:     "collect",
+		Short:   a.t("collect_short"),
+		Long:    a.t("collect_long"),
+		Example: a.t("ex_collect"),
+		Args:    cobra.NoArgs,
+		RunE: func(c *cobra.Command, args []string) error {
+			fs := c.Flags()
+			pl, err := a.preflight(fs, nil, output, true)
+			if err != nil {
+				return err
+			}
+			defer pl.cleanup()
+			total := 1
+			if probe {
+				total++
+			}
+			st := a.newSteps(total, false)
+			dir, err := a.collectInto(fs, output, st)
+			if err != nil {
+				return err
+			}
+			if probe {
+				if err := a.probeInto(dir, fs, st); err != nil {
+					return err
+				}
+			}
+			fmt.Fprintln(a.stdout, a.tf("results_dir", dir))
+			fmt.Fprintln(a.stdout, a.tf("next_analyze", dir))
+			return nil
+		},
+	}
+	a.own(c.Flags(), basic, "output", "o", "f_output_collect", &output)
+	a.addOptions(c.Flags(), collectorCollect)
+	a.own(c.Flags(), advanced, "probe-admission", "", "f_probe", &probe)
+	return c
+}
+
+// analyzeCmd is the former name of scan DIR, kept hidden for older
+// scripts.
+func (a *app) analyzeCmd() *cobra.Command {
+	o := &evalFlags{}
+	c := &cobra.Command{
+		Use:    "analyze DIR",
+		Short:  a.t("analyze_short"),
+		Long:   a.t("analyze_long"),
+		Args:   cobra.ExactArgs(1),
+		Hidden: true,
+		RunE: func(c *cobra.Command, args []string) error {
+			return a.scanDir(c.Flags(), args[0], o)
+		},
+	}
+	a.addEvalFlags(c, o)
+	return c
+}
+
+// plan is what preflight prepared: the selection file of --scenario.
+type plan struct{ selection string }
+
+func (p *plan) cleanup() {
+	if p != nil && p.selection != "" {
+		os.Remove(p.selection)
+	}
+}
+
+// preflight refuses a bad invocation before anything is collected or
+// evaluated: option values, scenario ids and the output directory. With
+// --scenario it writes the selection file the engine is given.
+func (a *app) preflight(fs *pflag.FlagSet, o *evalFlags, output string, collecting bool) (*plan, error) {
+	pl := &plan{}
+	if o != nil {
+		if err := checkRun(fs); err != nil {
+			return nil, usageErr(err)
+		}
+		if len(o.scenarios) > 0 && value(fs, "selection") != "" {
+			return nil, usageErr(errors.New(a.t("e_scenario_selection")))
+		}
+		if err := a.checkRecommendFlags(o); err != nil {
+			return nil, err
+		}
+		if o.exceptions != "" {
+			x, err := a.readExceptions(o.exceptions, list(fs, "scenarios-dir"))
+			if err != nil {
+				return nil, err
+			}
+			o.exc = x
+		}
+	}
+	if collecting {
+		if err := checkCollect(fs); err != nil {
+			return nil, usageErr(err)
+		}
+	}
+	if output != "" {
+		for _, f := range []string{reportFile, recommendFile, snapshotFile} {
+			if !collecting && f == snapshotFile {
+				continue
+			}
+			if exists(filepath.Join(output, f)) {
+				err := usageErr(errors.New(a.tf("e_dir_not_empty", output, f)))
+				if f != snapshotFile {
+					withHints(err, a.hint("h_view", output))
+				}
+				return nil, withHints(err, a.hint("h_other_dir"))
+			}
+		}
+	}
+	if o != nil && len(o.scenarios) > 0 {
+		cat, err := a.catalog(list(fs, "scenarios-dir"))
+		if err != nil {
+			return nil, err
+		}
+		doc, missing := cat.selection(o.scenarios)
+		if missing != "" {
+			return nil, withHints(usageErr(errors.New(a.tf("e_unknown_scen", missing))), a.hint("h_list"))
+		}
+		b, _ := json.Marshal(doc)
+		f, err := os.CreateTemp("", "kubeseek-selection-*.json")
+		if err != nil {
+			return nil, runtimeErr(err)
+		}
+		_, werr := f.Write(b)
+		if err := errors.Join(werr, f.Close()); err != nil {
+			os.Remove(f.Name())
+			return nil, runtimeErr(err)
+		}
+		pl.selection = f.Name()
+	}
+	return pl, nil
+}
+
+// collectInto runs kubeseek-collector and writes snapshot.json and
+// supplement.json into the output directory (a new one by default, named
+// after the cluster: the collection goes to a temporary directory first).
+func (a *app) collectInto(fs *pflag.FlagSet, output string, st *steps) (string, error) {
+	if !st.quiet {
+		args := append([]string{"target"}, toolArgs(fs, collectorCollect, "kubeconfig", "context", "allow-insecure-tls")...)
+		r := &toolRun{tool: collectorTool, args: args}
+		if err := a.runTool(r); err != nil {
+			return "", toolFailed(err, collectorCollect)
+		}
+		var t struct{ Context, Server string }
+		if json.Unmarshal(r.out.Bytes(), &t) == nil {
+			fmt.Fprintln(a.stderr, a.tf("target", t.Context, t.Server))
+		}
+	}
+	work, temp := output, false
+	if output != "" {
+		if err := os.MkdirAll(output, 0o700); err != nil {
+			return "", runtimeErr(err)
+		}
+	} else {
+		if err := os.MkdirAll(resultsBase, 0o700); err != nil {
+			return "", runtimeErr(err)
+		}
+		d, err := os.MkdirTemp(resultsBase, ".collecting-")
+		if err != nil {
+			return "", runtimeErr(err)
+		}
+		work, temp = d, true
+	}
+	st.begin("step_collect")
+	cp := &collectProgress{a: a}
+	st.show(cp.render)
+	args := append([]string{"collect", "--out", filepath.Join(work, snapshotFile), "--supplement-out", filepath.Join(work, supplementFile),
+		"--progress-json"}, toolArgs(fs, collectorCollect)...)
+	r := &toolRun{tool: collectorTool, args: args, line: func(line string) bool {
+		if !cp.event(line) {
+			return false
+		}
+		st.refresh()
+		return true
+	}}
+	if err := a.runTool(r); err != nil {
+		st.stop()
+		if temp {
+			os.RemoveAll(work)
+		}
+		return "", toolFailed(err, collectorCollect)
+	}
+	var res struct {
+		ClusterID  string `json:"cluster_id"`
+		Complete   int    `json:"collections_complete"`
+		Incomplete int    `json:"collections_incomplete"`
+	}
+	if err := json.Unmarshal(r.out.Bytes(), &res); err != nil {
+		st.stop()
+		return "", runtimeErr(fmt.Errorf("%s: %v", collectorTool, err))
+	}
+	dir := work
+	if temp {
+		var err error
+		if dir, err = a.resultsDir(res.ClusterID); err == nil {
+			err = moveFiles(work, dir)
+		}
+		if err != nil {
+			st.stop()
+			return "", runtimeErr(err)
+		}
+	}
+	st.done(a.tf("step_collect_done", res.Complete, res.Incomplete, st.elapsed()))
+	return dir, nil
+}
+
+// resultsDir makes kubeseek-results/<cluster>-<YYYYMMDD-HHMMSS> (with -2,
+// -3 ... when taken).
+func (a *app) resultsDir(cluster string) (string, error) {
+	base := filepath.Join(resultsBase, dirName(cluster)+"-"+a.now().Format("20060102-150405"))
+	dir := base
+	for i := 2; ; i++ {
+		err := os.Mkdir(dir, 0o700)
+		if err == nil {
+			return dir, nil
+		}
+		if !errors.Is(err, os.ErrExist) || i > 100 {
+			return "", err
+		}
+		dir = fmt.Sprintf("%s-%d", base, i)
+	}
+}
+
+// moveFiles moves the files of from into to and removes from.
+func moveFiles(from, to string) error {
+	entries, err := os.ReadDir(from)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if err := os.Rename(filepath.Join(from, e.Name()), filepath.Join(to, e.Name())); err != nil {
+			return err
+		}
+	}
+	return os.Remove(from)
+}
+
+// dirName makes a cluster id safe as a directory name.
+func dirName(cluster string) string {
+	var b strings.Builder
+	for _, r := range cluster {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '.', r == '_', r == '-':
+			b.WriteRune(r)
+		default:
+			b.WriteRune('-')
+		}
+	}
+	s := strings.Trim(b.String(), "-.")
+	if len(s) > 40 {
+		s = strings.TrimRight(s[:40], "-.")
+	}
+	if s == "" {
+		s = "cluster"
+	}
+	return s
+}
+
+// probeInto runs the admission probe of scan --probe-admission with the
+// kubeconfig, context and request timeout of the collection.
+func (a *app) probeInto(dir string, fs *pflag.FlagSet, st *steps) error {
+	st.begin("step_probe")
+	st.stop() // the probe prints its own lines
+	args := append([]string{"probe-admission", "--execute", "--snapshot", filepath.Join(dir, snapshotFile),
+		"--supplement", filepath.Join(dir, supplementFile), "--out", filepath.Join(dir, probesFile)},
+		toolArgs(fs, collectorCollect, "kubeconfig", "context", "request-timeout")...)
+	if err := a.runTool(&toolRun{tool: engineTool, args: args, stdout: a.stdout}); err != nil {
+		return toolFailed(err, engineProbe)
+	}
+	st.done(probesFile + " (" + st.elapsed() + ")")
+	return nil
+}
+
+// evaluate runs `scenario-engine run` on the inputs of dir in and writes
+// report.json into out, then writes the HTML report, prints the summary and
+// applies the path gate.
+func (a *app) evaluate(fs *pflag.FlagSet, pl *plan, in, out string, o *evalFlags, st *steps) error {
+	snapshot, supplement, probes := filepath.Join(in, snapshotFile), "", ""
+	if p := filepath.Join(in, supplementFile); exists(p) {
+		supplement = p
+	}
+	if p := filepath.Join(in, probesFile); exists(p) {
+		probes = p
+	}
+	reportPath := filepath.Join(out, reportFile)
+	args := []string{"run", "--snapshot", snapshot, "--out", reportPath}
+	if supplement != "" {
+		args = append(args, "--supplement", supplement)
+	}
+	if probes != "" {
+		args = append(args, "--admission-probes", probes)
+	}
+	if pl.selection != "" {
+		args = append(args, "--selection", pl.selection)
+	}
+	args = append(args, toolArgs(fs, engineRun)...)
+
+	st.begin("step_eval")
+	ev := newEvalProgress(a, reportPath+".progress.jsonl")
+	st.show(ev.render)
+	r := &toolRun{tool: engineTool, args: args, stdout: a.stdout, line: func(line string) bool {
+		if o.progressJSON || !strings.HasPrefix(line, "{") || !ev.event(line) {
+			return false // passed on to stderr
+		}
+		st.refresh()
+		return true
+	}}
+	stopFollow := func() {}
+	if st.watching() {
+		stopFollow = ev.follow()
+	}
+	err := a.runTool(r)
+	stopFollow()
+	if err != nil {
+		st.stop()
+		var te *toolError
+		if errors.As(err, &te) && strings.Contains(te.msg, "deadline exceeded") {
+			return withHints(runtimeErr(errors.New(a.tf("e_eval_timeout", value(fs, "timeout"), ev.done, ev.total))),
+				a.hint("h_timeout", moreTime(value(fs, "timeout"))))
+		}
+		return toolFailed(err, engineRun)
+	}
+	st.done(a.tf("step_eval_done", ev.total, st.elapsed()))
+
+	st.begin("step_report")
+	files := []string{reportFile}
+	html := ""
+	dirs := list(fs, "scenarios-dir")
+	if o.html {
+		html = filepath.Join(out, htmlFile)
+		if _, err := a.writeHTML(reportPath, snapshot, dirs, html, nil); err != nil {
+			st.stop()
+			return err
+		}
+		files = append(files, htmlFile)
+	}
+	var warn string
+	var recErr error // a bad --criteria: reported after the summary
+	rec := ""
+	if !o.noRecommend {
+		var wrote bool
+		wrote, warn, recErr = a.recommend(snapshot, supplement, reportPath, out, o.criteria, o.criterion)
+		if wrote {
+			files = append(files, recommendFile)
+			rec = filepath.Join(out, recommendFile)
+		}
+		if recErr != nil && a.ctx.Err() != nil {
+			st.stop()
+			return recErr
+		}
+	}
+	if kept, err := o.exc.keep(out); err != nil {
+		st.stop()
+		return runtimeErr(err)
+	} else if kept {
+		files = append(files, exceptionsFile)
+	}
+	st.done(strings.Join(files, ", "))
+	if warn != "" {
+		fmt.Fprintln(a.stderr, a.e(cYellow, a.t("warning")+":")+" "+warn)
+	}
+	if !st.quiet {
+		fmt.Fprintln(a.stderr)
+	}
+
+	holding, err := a.summary(a.stdout, summaryIn{report: reportPath, snapshot: snapshot, dirs: dirs, shown: out, html: html, color: a.color,
+		rec: recIn{file: rec, criterion: o.criterion, limit: 10, shown: out, infra: o.includeInfra}, exc: o.exc})
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(a.stdout)
+	fmt.Fprintln(a.stdout, a.tf("results_dir", out))
+	if recErr != nil {
+		return recErr
+	}
+	if o.failOnPaths && holding > 0 {
+		return &exitError{code: exitPaths}
+	}
+	return nil
+}
+
+func exists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
+}

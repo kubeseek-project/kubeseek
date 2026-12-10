@@ -1,0 +1,119 @@
+{
+  "apiserver": {
+    "anonymous_auth_false": {
+      "command": "kube-apiserver --anonymous-auth=false",
+      "component_options": {
+        "authentication_config_reference_state": "ABSENT_IN_API",
+        "authorization_config_reference_state": "ABSENT_IN_API",
+        "component": "kube-apiserver",
+        "configuration_file_reference_present": false,
+        "container": "kube-apiserver",
+        "defaults_inferred": false,
+        "flag_parser_contract": "kubernetes-pflag-normalized-static-v2",
+        "option_states": {
+          "admission-control": "ABSENT_IN_API",
+          "admission-control-config-file": "ABSENT_IN_API",
+          "allow-privileged": "ABSENT_IN_API",
+          "anonymous-auth": "PRESENT",
+          "api-audiences": "ABSENT_IN_API",
+          "authorization-mode": "ABSENT_IN_API",
+          "bind-address": "ABSENT_IN_API",
+          "client-ca-file": "ABSENT_IN_API",
+          "default-not-ready-toleration-seconds": "ABSENT_IN_API",
+          "default-unreachable-toleration-seconds": "ABSENT_IN_API",
+          "disable-admission-plugins": "ABSENT_IN_API",
+          "enable-admission-plugins": "ABSENT_IN_API",
+          "feature-gates": "ABSENT_IN_API",
+          "runtime-config": "ABSENT_IN_API",
+          "secure-port": "ABSENT_IN_API",
+          "service-account-issuer": "ABSENT_IN_API"
+        },
+        "options": {
+          "anonymous-auth": false
+        },
+        "other_arguments_present": false,
+        "profile": "component-public-options-v1",
+        "runtime_effective_configuration_inferred": false,
+        "source": "MIRROR_POD_SPEC"
+      }
+    },
+    "authentication_config": {
+      "command": "kube-apiserver --authentication-config=/etc/k/authn.yaml",
+      "component_options": {
+        "authentication_config_reference_state": "PRESENT",
+        "authorization_config_reference_state": "ABSENT_IN_API",
+        "component": "kube-apiserver",
+        "configuration_file_reference_present": false,
+        "container": "kube-apiserver",
+        "defaults_inferred": false,
+        "flag_parser_contract": "kubernetes-pflag-normalized-static-v2",
+        "option_states": {
+          "admission-control": "ABSENT_IN_API",
+          "admission-control-config-file": "ABSENT_IN_API",
+          "allow-privileged": "ABSENT_IN_API",
+          "anonymous-auth": "ABSENT_IN_API",
+          "api-audiences": "ABSENT_IN_API",
+          "authorization-mode": "ABSENT_IN_API",
+          "bind-address": "ABSENT_IN_API",
+          "client-ca-file": "ABSENT_IN_API",
+          "default-not-ready-toleration-seconds": "ABSENT_IN_API",
+          "default-unreachable-toleration-seconds": "ABSENT_IN_API",
+          "disable-admission-plugins": "ABSENT_IN_API",
+          "enable-admission-plugins": "ABSENT_IN_API",
+          "feature-gates": "ABSENT_IN_API",
+          "runtime-config": "ABSENT_IN_API",
+          "secure-port": "ABSENT_IN_API",
+          "service-account-issuer": "ABSENT_IN_API"
+        },
+        "options": {},
+        "other_arguments_present": false,
+        "profile": "component-public-options-v1",
+        "runtime_effective_configuration_inferred": false,
+        "source": "MIRROR_POD_SPEC"
+      }
+    },
+    "authorization_mode": {
+      "command": "kube-apiserver --authorization-mode=Node,RBAC --secure-port=6443",
+      "component_options": {
+        "authentication_config_reference_state": "ABSENT_IN_API",
+        "authorization_config_reference_state": "ABSENT_IN_API",
+        "component": "kube-apiserver",
+        "configuration_file_reference_present": false,
+        "container": "kube-apiserver",
+        "defaults_inferred": false,
+        "flag_parser_contract": "kubernetes-pflag-normalized-static-v2",
+        "option_states": {
+          "admission-control": "ABSENT_IN_API",
+          "admission-control-config-file": "ABSENT_IN_API",
+          "allow-privileged": "ABSENT_IN_API",
+          "anonymous-auth": "ABSENT_IN_API",
+          "api-audiences": "ABSENT_IN_API",
+          "authorization-mode": "PRESENT",
+          "bind-address": "ABSENT_IN_API",
+          "client-ca-file": "ABSENT_IN_API",
+          "default-not-ready-toleration-seconds": "ABSENT_IN_API",
+          "default-unreachable-toleration-seconds": "ABSENT_IN_API",
+          "disable-admission-plugins": "ABSENT_IN_API",
+          "enable-admission-plugins": "ABSENT_IN_API",
+          "feature-gates": "ABSENT_IN_API",
+          "runtime-config": "ABSENT_IN_API",
+          "secure-port": "PRESENT",
+          "service-account-issuer": "ABSENT_IN_API"
+        },
+        "options": {
+          "authorization-mode": [
+            "Node",
+            "RBAC"
+          ],
+          "secure-port": 6443
+        },
+        "other_arguments_present": false,
+        "profile": "component-public-options-v1",
+        "runtime_effective_configuration_inferred": false,
+        "source": "MIRROR_POD_SPEC"
+      }
+    }
+  },
+  "format": "kubeseek.example.ingest-engine-inputs.v2"
+}
+

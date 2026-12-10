@@ -1,0 +1,75 @@
+/* The shell: one sidebar (labels or icons only) that also carries the actions; a slim top bar only on small screens. Colours come from theme.css. */
+.ksc-topnav { position: fixed; inset: 0 0 auto; z-index: 40; width: auto; }
+.ksc-topnav .ksc-topnav-main { height: 56px; display: flex; align-items: center; gap: 16px; max-width: none; margin: 0; padding: 0 28px; }
+.ks-main { padding-top: 0; min-width: 0; }
+
+.ks-scope { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; min-width: 0; margin: 0; font-size: 13px; }
+.ks-scope > span:not(.ks-scope-dot) { white-space: nowrap; }
+.ks-scope strong { font-weight: 600; }
+.ks-scope-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.ks-scope-dot[data-state="running"] { animation: ks-pulse 1.4s ease-in-out infinite; }
+.ks-top-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; flex: none; }
+.ks-top-actions [data-slot="button"] { height: 34px; }
+.ksc-theme-toggle { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 7px; }
+
+/* Sidebar */
+.ks-side-space { width: 232px; flex: none; transition: width 200ms cubic-bezier(.22, 1, .36, 1); }
+.ks-side-space[data-expanded="false"] { width: 64px; }
+.ks-side-fixed { position: fixed; left: 0; top: 0; bottom: 0; z-index: 50; width: 232px; transition: width 200ms cubic-bezier(.22, 1, .36, 1); }
+.ks-side-fixed[data-expanded="false"] { width: 64px; }
+.ks-side { display: flex; flex-direction: column; height: 100%; padding: 14px 10px 12px; overflow: hidden; }
+.ks-brand { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 7px; margin-bottom: 18px; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; }
+.ks-brand-mark { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; flex: none; }
+.ks-nav { display: grid; gap: 2px; align-content: start; }
+.ks-nav-item { display: flex; align-items: center; gap: 12px; width: 100%; height: 40px; padding: 0 13px; border-radius: 8px; font-size: 14px; text-align: left; white-space: nowrap; position: relative; }
+.ks-nav-item[aria-current="page"] { font-weight: 600; }
+.ks-nav-count { margin-left: auto; min-width: 22px; padding: 0 7px; border-radius: 10px; font-size: 12px; font-weight: 600; line-height: 20px; text-align: center; }
+.ks-side-foot { margin-top: auto; display: grid; gap: 2px; }
+.ks-side-status { display: grid; gap: 2px; margin: 10px 2px; padding: 12px 10px 4px; font-size: 12px; line-height: 1.45; }
+.ks-side[data-expanded="false"] .ks-nav-label,
+.ks-side[data-expanded="false"] .ks-side-status { display: none; }
+.ks-side-status .ks-keep { white-space: nowrap; }
+.ks-side-status { word-break: keep-all; }
+/* Icons keep one column, open or folded (the centre of the 64px rail): the 13px inset of a
+ * 44px item centres an 18px icon, the 7px brand inset a 30px mark. Nothing is centred on
+ * the item, so the icons stay put while the rail animates its width. */
+.ks-side[data-expanded="false"] .ks-nav-count { position: absolute; top: 1px; right: 2px; min-width: 0; padding: 0 5px; font-size: 10.5px; line-height: 16px; }
+
+/* Shell actions: the primary run under the brand, utilities beside the collapse toggle. */
+.ks-brand { margin-bottom: 14px; }
+.ks-side-run { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 38px; margin-bottom: 14px; padding: 0 12px; border: 0; border-radius: 8px; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.ks-side-run:disabled { cursor: default; }
+.ks-side-foot > a.ks-nav-item { text-decoration: none; }
+.ks-side-foot > span.ks-nav-item[aria-disabled="true"] { opacity: .45; cursor: default; }
+.ks-side-tools { display: flex; align-items: center; gap: 2px; }
+/* open: the menu switch as an icon at the left, theme and settings at the right */
+.ks-side-tools { justify-content: flex-end; }
+.ks-side[data-expanded="true"] .ks-side-tools .ks-side-toggle { flex: none; width: 44px; margin-right: auto; }
+.ks-side-tool { display: grid; place-items: center; flex: none; width: 36px; height: 40px; padding: 0; border: 0; border-radius: 8px; background: transparent; cursor: pointer; }
+.ks-side[data-expanded="false"] .ks-side-run { padding: 0; }
+.ks-side[data-expanded="false"] .ks-side-tools { flex-direction: column; align-items: stretch; }
+.ks-side[data-expanded="false"] .ks-side-tool { width: 100%; }
+/* icons only: report, theme, settings, then the menu switch last (the tools row opens into the foot's column) */
+.ks-side[data-expanded="false"] .ks-side-foot > .ks-side-tools { display: contents; }
+.ks-side[data-expanded="false"] .ks-side-foot .ks-side-tool { order: 1; }
+.ks-side[data-expanded="false"] .ks-side-foot .ks-side-toggle { order: 3; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ks-side-space, .ks-side-fixed, .ksc-topnav { transition: none; }
+}
+@media (max-width: 767px) {
+  .ks-main { padding-top: 56px; }
+  .ksc-topnav .ksc-topnav-main { height: 56px; display: grid; grid-template-columns: auto 1fr; grid-template-rows: 56px; gap: 0 10px; padding: 0 14px; }
+  .ksc-topnav .ksc-mobile-menu { display: grid; place-items: center; width: 34px; height: 34px; }
+  .ksc-topnav .ks-top-actions { grid-column: 2; grid-row: 1; }
+  .ks-side { padding-top: 18px; }
+}
+
+.sheet-edge-close{position:absolute;top:50%;left:0;transform:translate(-50%,-50%);z-index:3;display:grid;place-items:center;width:28px;height:28px;padding:0;border:1px solid var(--graph-control-border,var(--k-line-strong));border-radius:50%;background:var(--graph-control-bg,var(--k-line));color:var(--graph-control-text,var(--k-ink-2));box-shadow:2px 0 8px #0002;cursor:pointer}
+.sheet-edge-close:hover{color:var(--graph-selected,var(--k-accent-ink));filter:brightness(1.12)}
+.sheet-edge-close:focus-visible{outline:2px solid var(--graph-selected,var(--k-accent));outline-offset:2px}
+
+.sheet-edge-close>svg{width:16px;height:16px}
+:is(.asset-detail-sheet,.attack-detail-sheet)[data-slot=sheet-content]{overflow:visible}
+.graph-fullscreen-detail{overflow:visible}
+.graph-fullscreen-detail-scroll{height:100%;overflow-y:auto}

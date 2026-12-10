@@ -1,0 +1,35 @@
+{
+ "format": "kubeseek.recommend.criteria.v1",
+ "criteria": [
+  {
+   "id": "least-change",
+   "kind": "lexicographic",
+   "name": "최소 변경",
+   "description": "바꾸는 객체가 적고, 절차가 짧고, 영향받는 워크로드가 적은 조치 먼저",
+   "metrics": [
+    {"metric": "ease.resources"},
+    {"metric": "ease.steps"},
+    {"metric": "service.workloads"}
+   ]
+  },
+  {
+   "id": "cut-then-quiet",
+   "kind": "lexicographic",
+   "name": "끊되 조용히",
+   "description": "혼자 끊는 경로가 많은 조치 먼저, 같으면 영향받는 Service가 적은 조치",
+   "metrics": [
+    {"metric": "blocking.cut_paths", "direction": "higher"},
+    {"metric": "service.services", "direction": "lower"}
+   ],
+   "excluded": ["rbac.rule.narrow"]
+  },
+  {
+   "id": "balanced",
+   "kind": "weighted",
+   "name": "균형",
+   "description": "네 기본 기준과 위의 최소 변경 기준을 섞고, 규칙 축소보다 바인딩 제거를 선호",
+   "weights": {"RISK": 25, "SERVICE_IMPACT": 20, "BLOCKING_EFFECT": 25, "EASE": 10, "least-change": 10, "PREFERENCE": 10},
+   "action_scores": {"rbac.binding.remove": 70, "rbac.rule.narrow": 30}
+  }
+ ]
+}

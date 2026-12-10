@@ -1,0 +1,14 @@
+go 1.27.4
+
+// Engine, scenarios and contracts (shared), collector, kubeseek CLI, action recommendation,
+// the API server and the SIEM detection MCP. tools/importcheck.sh ALLOW lists the same eight.
+use (
+ ./engine
+ ./scenarios
+ ./contracts
+ ./collector
+ ./cli
+ ./recommend
+ ./server
+ ./mcp
+)

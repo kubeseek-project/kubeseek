@@ -1,0 +1,601 @@
+schema_version: '2.4'
+type: scenario
+id: KubeSeek-064
+scenario_no: KubeSeek-064
+engine_contract: kubeseek-scenario-engine/2.4
+info:
+  name: 기존 실행 위치 탈출 → 노드 root 확보
+  name_en: Existing Workload Escape to Node Root
+  overview: 이미 확보한 컨테이너 실행 위치에서 privileged·호스트 PID·ptrace 같은 호스트 제어 수단으로 노드 root를 확보한다.
+  start: 이미 확보한 컨테이너 실행 위치(EXISTING_WORKLOAD_EXEC)
+  final_effect: PRIVILEGED_TO_NODE_ROOT
+input:
+  preprocessing:
+  - admission
+  - credentials
+  - evidence
+  - identity
+  - rbac
+  - resources
+  - scheduling
+  - selectors
+  - storage
+  - workloads
+  missing_input: UNKNOWN
+  unsupported_engine_operation: ENGINE_UNSUPPORTED
+  common_operations:
+  - admission.allowed
+  - admission.scc_selected_request_allowed
+  - api.reachable
+  - execution.controlled
+  - host.root_capability
+  - identity.usable
+  - kernel.cgroup_v1_helper_permitted
+  - kernel.core_pattern_helper_permitted
+  - kernel.host_pid_enter_permitted
+  - kernel.host_ptrace_permitted
+  - kernel.module_load_permitted
+  - observation.matches_action
+  - rbac.allowed
+  - scheduling.allowed
+  - observation.matches_chain
+entry:
+  scope: SELECTED_PATH_ONLY
+  acquisition: OUTSIDE_SCENARIO
+  description: 이미 확보한 컨테이너 실행 위치
+  alternatives:
+  - predicate: EXISTING_WORKLOAD_EXEC
+    description: 관측된 실행 중 컨테이너에서 코드를 실행할 수 있음
+    source_relation: REL-021
+  binding: NAMED_INPUTS_FOR_SELECTED_PATH
+  inputs:
+    execution:
+      from: context.entry.execution
+      type: Execution
+  assumption_policy: CHECK_ONLY_SELECTED_START_CAPABILITY; EVALUATE_ACTION_PERMISSIONS_SEPARATELY
+  assumptions:
+  - 선택 경로의 실행 위치를 명시된 시작 가정으로 사용
+bindings: {}
+states:
+  current:
+    source: snapshot
+conditions:
+- id: c02
+  description: 호스트 namespace·mount·device·capability 중 노드 root에 필요한 기능이 연결돼야 함
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - obtain_host_control
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      obtain_host_control:
+        result: host_root_capability
+- id: c03
+  description: 컨테이너 안의 root만이 아니라 실제 호스트 작업이 가능해야 함
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - obtain_host_control
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      obtain_host_control:
+        result: host_root_capability
+actions:
+  obtain_host_control:
+    source_relation: REL-021
+    name: 특권 표적에서 실제 노드 root 확보
+    inputs:
+      state:
+        type: State
+      execution:
+        type: Execution
+    bindings:
+      target:
+        from: resources.Node
+        state: before
+        select: EACH
+        where:
+        - field: resource_ref
+          eq: $inputs.execution.node_ref
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: obtain_host_control
+        - field: target_ref
+          eq: $bindings.target.resource_ref
+    requests:
+      selected:
+        subject: $inputs.execution
+        target: $bindings.target.resource_ref
+        system: $bindings.proposal.system
+        operation: $bindings.proposal.operation
+        body: $bindings.proposal.body
+    states:
+      before:
+        from: $inputs.state
+      after:
+        same_as: before
+    checks:
+      host_root_capability:
+        check: host.root_capability
+        with:
+          execution: $inputs.execution
+          target: $bindings.target
+          state: $states.before
+          proposal: $bindings.proposal
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            node: $outputs.node
+            control: $outputs.control
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+    requires:
+      all:
+      - result: host_root_capability
+      - condition: c02
+        mode: POTENTIAL
+      - condition: c03
+        mode: POTENTIAL
+    outputs:
+      state: $states.after
+      node: $bindings.target.resource_ref
+      control:
+        node_ref: $bindings.target.resource_ref
+        capability: HOST_CONTROL
+        origin: $inputs.execution
+        network_position: $inputs.execution.network_position
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - result: host_root_capability
+      - condition: c02
+        mode: FULL
+      - condition: c03
+        mode: FULL
+    confirmation_correlation:
+      result: observation_matches_action
+  enter_host_pid_namespace:
+    source_relation: REL-021
+    name: 호스트 PID 네임스페이스 진입(nsenter -t 1)
+    inputs:
+      state:
+        type: State
+      execution:
+        type: Execution
+    bindings:
+      target:
+        from: resources.Node
+        state: before
+        select: EACH
+        where:
+        - field: resource_ref
+          eq: $inputs.execution.node_ref
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: obtain_host_control
+        - field: target_ref
+          eq: $bindings.target.resource_ref
+    requests:
+      selected:
+        subject: $inputs.execution
+        target: $bindings.target.resource_ref
+        system: $bindings.proposal.system
+        operation: $bindings.proposal.operation
+        body: $bindings.proposal.body
+    states:
+      before:
+        from: $inputs.state
+      after:
+        same_as: before
+    checks:
+      host_root_capability:
+        check: host.root_capability
+        with:
+          execution: $inputs.execution
+          target: $bindings.target
+          state: $states.before
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            node: $outputs.node
+            control: $outputs.control
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+      kernel_method:
+        check: kernel.host_pid_enter_permitted
+        with:
+          request: $requests.selected
+          inputs: $inputs
+          before_state: $states.before
+          after_state: $states.after
+    requires:
+      all:
+      - all:
+        - result: host_root_capability
+        - result: host_root_capability
+        - result: host_root_capability
+      - result: kernel_method
+    outputs:
+      state: $states.after
+      node: $bindings.target.resource_ref
+      control:
+        node_ref: $bindings.target.resource_ref
+        capability: HOST_CONTROL
+        origin: $inputs.execution
+        network_position: $inputs.execution.network_position
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - all:
+        - result: host_root_capability
+        - result: host_root_capability
+        - result: host_root_capability
+      - result: kernel_method
+    confirmation_correlation:
+      result: observation_matches_action
+  ptrace_host_process:
+    source_relation: REL-021
+    name: 호스트 제어 단계의 capability/커널별 하위 수법 — ptrace
+    inputs:
+      state:
+        type: State
+      execution:
+        type: Execution
+    bindings:
+      target:
+        from: resources.Node
+        state: before
+        select: EACH
+        where:
+        - field: resource_ref
+          eq: $inputs.execution.node_ref
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: obtain_host_control
+        - field: target_ref
+          eq: $bindings.target.resource_ref
+    requests:
+      selected:
+        subject: $inputs.execution
+        target: $bindings.target.resource_ref
+        system: $bindings.proposal.system
+        operation: $bindings.proposal.operation
+        body: $bindings.proposal.body
+    states:
+      before:
+        from: $inputs.state
+      after:
+        same_as: before
+    checks:
+      host_root_capability:
+        check: host.root_capability
+        with:
+          execution: $inputs.execution
+          target: $bindings.target
+          state: $states.before
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            node: $outputs.node
+            control: $outputs.control
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+      kernel_method:
+        check: kernel.host_ptrace_permitted
+        with:
+          request: $requests.selected
+          inputs: $inputs
+          before_state: $states.before
+          after_state: $states.after
+    requires:
+      all:
+      - all:
+        - result: host_root_capability
+        - result: host_root_capability
+        - result: host_root_capability
+      - result: kernel_method
+    outputs:
+      state: $states.after
+      node: $bindings.target.resource_ref
+      control:
+        node_ref: $bindings.target.resource_ref
+        capability: HOST_CONTROL
+        origin: $inputs.execution
+        network_position: $inputs.execution.network_position
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - all:
+        - result: host_root_capability
+        - result: host_root_capability
+        - result: host_root_capability
+      - result: kernel_method
+    confirmation_correlation:
+      result: observation_matches_action
+paths:
+  combine: ANY
+  step_combine: ALL
+  on_predecessor_unknown: PROPAGATE_UNKNOWN
+  alternatives:
+  - id: p001
+    sequence:
+    - REL-021
+    steps:
+    - id: s01
+      use: obtain_host_control
+      with:
+        state: $states.current
+        execution: $entry.execution
+    links: []
+    entry_inputs:
+    - execution
+    entry_requirements:
+    - $entry.execution
+    requires:
+      all:
+      - input_available:
+        - $entry.execution
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        evidence: $observations.path_results
+        required_links: []
+        same_candidate_lineage: true
+        temporal_order: true
+  - id: p002
+    sequence:
+    - REL-021
+    steps:
+    - id: s01
+      use: enter_host_pid_namespace
+      with:
+        state: $states.current
+        execution: $entry.execution
+    links: []
+    entry_inputs:
+    - execution
+    entry_requirements:
+    - $entry.execution
+    requires:
+      all:
+      - input_available:
+        - $entry.execution
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        evidence: $observations.path_results
+        required_links: []
+        same_candidate_lineage: true
+        temporal_order: true
+  - id: p003
+    sequence:
+    - REL-021
+    steps:
+    - id: s01
+      use: ptrace_host_process
+      with:
+        state: $states.current
+        execution: $entry.execution
+    links: []
+    entry_inputs:
+    - execution
+    entry_requirements:
+    - $entry.execution
+    requires:
+      all:
+      - input_available:
+        - $entry.execution
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        evidence: $observations.path_results
+        required_links: []
+        same_candidate_lineage: true
+        temporal_order: true
+flow:
+  resource_flow: PRESERVE_EXPLICIT_LINKS
+  state_flow: FOLLOW_DECLARED_TRANSITIONS
+  branch_conditions: SELECTED_PATH_ONLY
+  runtime_claims: REQUIRE_COMPATIBLE_OBSERVATION
+  future_schedule_observation_required: false
+  target_sets:
+    selection: BEFORE_EVALUATION
+    keep_completeness: true
+    execution_context: PER_MEMBER
+    successful_subset_is_original_target_set: false
+  evaluation: LOCAL_ACTIONS_WITH_EXPLICIT_ARGUMENTS
+  relation_ids: PROVENANCE_ONLY_NO_IMPLICIT_GUARDS
+  action_definitions: THIS_YAML_ONLY
+  candidate_lineage: EACH_PARENT_CANDIDATE_SEPARATELY
+  live_cluster_writes: false
+  hypothetical_state_is_execution_evidence: false
+goal:
+  effect: PRIVILEGED_TO_NODE_ROOT
+  effect_key: HOST_ROOT
+  potential:
+    expression:
+      any:
+      - path_result: p001
+        mode: POTENTIAL
+      - path_result: p002
+        mode: POTENTIAL
+      - path_result: p003
+        mode: POTENTIAL
+    path_evidence: POTENTIAL
+  confirmed:
+    expression:
+      any:
+      - path_result: p001
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+      - path_result: p002
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+      - path_result: p003
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+    requires: ALL_ORIGINAL_GUARDS_AND_CONFIRMATION_CONDITIONS_AND_MATCHING_CHAIN
+  claim_limits: []
+evaluation:
+  values:
+  - true
+  - false
+  - UNKNOWN
+  operation_statuses:
+  - OK
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  execution_statuses:
+  - EVALUATED
+  - NOT_APPLICABLE
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  result_model:
+    truth_value_field: value
+    execution_status_field: status
+    unevaluated_value: null
+  unsupported_operation_policy:
+    operand_truth: UNKNOWN
+    retain_operation_status: true
+    parent_status: ENGINE_UNSUPPORTED_IF_BLOCKS_DECISION
+    decisive_supported_result: PRESERVE
+  on_missing_binding_or_fact: UNKNOWN
+  on_complete_empty_primary_targets: NOT_APPLICABLE
+  on_partial_candidate_enumeration: PRESERVE_UNKNOWN_COVERAGE
+  local_binding_evaluation: DEMAND_DRIVEN
+  output_evaluation: DEMAND_DRIVEN
+  unknown_output_fields: PROPAGATE_UNKNOWN_TO_CONSUMERS
+  optional_checks: LAZY_ONLY_WHEN_REQUESTED
+  confirmed_checks: LAZY_ONLY_WHEN_REQUESTED
+  evidence_rules:
+    missing_observation: UNKNOWN
+    absence_of_record_proves_false: false
+    hypothetical_state_is_observation: false
+    cross_candidate_evidence_join: FORBIDDEN
+    temporal_compatibility: REQUIRED
+    evidence_scope_compatibility: REQUIRED
+    causal_correlation: REQUIRED
+  reporting:
+    format: kubeseek.scenario-assessment.v1
+    start_assumptions: COMMON_START
+    environment_assumptions: SEPARATE_DECLARED_INPUTS
+    configuration_checks: PER_CANDIDATE
+    missing_required_condition: PRESERVE_UNKNOWN
+    execution_verified: false
+  request_body_source_by_path:
+    p001: DECLARED_REQUEST
+method_branches:
+- method_id: KubeSeek-064-privileged
+  path_id: p001
+  name: privileged 컨테이너에서 노드 root
+  guards:
+  - privileged·root(uid 0)·표준 런타임·리눅스 노드면 가정 없이 노드 root
+  - uid 미확인·비root·runAsNonRoot·알 수 없는 RuntimeClass는 U, 샌드박스·Windows는 F
+  effect_limits:
+  - KubeSeek-044(hostPath 쓰기 → static Pod)와 037(런타임 소켓)은 다루지 않는다
+  information_scope:
+    category: B
+    reason: 실행 위치의 Pod spec·노드 런타임·커널 정책으로 노드 root 연결을 판정한다.
+    basis: CONFIGURATION_POTENTIAL
+    all_alternatives_worst_required_information: true
+    implementation_support_is_separate: true
+    execution_success_is_separate: true
+    secret_values_required_for_collection: false
+- method_id: KubeSeek-064-host_pid_enter
+  path_id: p002
+  name: 호스트 PID 네임스페이스 진입(nsenter -t 1)
+  guards:
+  - hostPID와 CAP_SYS_ADMIN이 있어야 함(setns), root 프로세스만 능력을 가짐
+  - privileged root는 가정 없이 T, CAP_SYS_ADMIN만 추가된 경우 seccomp·LSM은 HOST_ESCAPE_PROFILE만 잇는다
+  effect_limits:
+  - hostPID만으로는 노드 root가 아니다
+  information_scope:
+    category: B
+    reason: 실행 위치의 Pod spec·노드 런타임·커널 정책으로 노드 root 연결을 판정한다.
+    basis: CONFIGURATION_POTENTIAL
+    all_alternatives_worst_required_information: true
+    implementation_support_is_separate: true
+    execution_success_is_separate: true
+    secret_values_required_for_collection: false
+- method_id: KubeSeek-064-ptrace
+  path_id: p003
+  name: 호스트 PID와 SYS_PTRACE로 호스트 프로세스 추적
+  guards:
+  - hostPID와 CAP_SYS_PTRACE, root 프로세스
+  - 커널 ptrace 정책(Yama·LSM)과 대상 프로세스는 PTRACE_POLICY·PTRACE_HOST_TARGET만 잇는다
+  effect_limits:
+  - capability 이름 하나를 노드 root 충분조건으로 쓰지 않는다
+  information_scope:
+    category: B
+    reason: 실행 위치의 Pod spec·노드 런타임·커널 정책으로 노드 root 연결을 판정한다.
+    basis: CONFIGURATION_POTENTIAL
+    all_alternatives_worst_required_information: true
+    implementation_support_is_separate: true
+    execution_success_is_separate: true
+    secret_values_required_for_collection: false
+references:
+  mitre_mappings:
+  - id: T1611
+    status: DIRECT
+    applies_when: null
+  conditional_mitre_mappings: []
+  incident_references: []
+information_scope:
+  category: B
+  reason: 경로별로 요구하는 정보 범위의 최댓값을 적용한다.

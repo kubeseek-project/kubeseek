@@ -1,0 +1,612 @@
+schema_version: '2.2'
+type: scenario
+id: KubeSeek-044
+scenario_no: KubeSeek-044
+engine_contract: kubeseek-scenario-engine/2.2-explicit-actions
+info:
+  name: hostPath 쓰기 → Static Pod 실행
+  name_en: Host Mount Write to Static Pod Execution
+  overview: 현재 실행 위치의 호스트 경로 쓰기을 가진 공격자가 writable hostPath로 노드 파일 쓰기 능력 확보 → Static Pod manifest 작성 → kubelet이 Static Pod 실행 경로를 거쳐 호스트가 관리하는 Pod 실행에 도달하는 시나리오다.
+  start: 현재 실행 위치의 호스트 경로 쓰기
+  final_effect: 호스트가 관리하는 Pod 실행
+input:
+  preprocessing:
+  - credentials
+  - evidence
+  - extensions
+  - identity
+  - resources
+  - storage
+  - workloads
+  missing_input: UNKNOWN
+  unsupported_engine_operation: ENGINE_UNSUPPORTED
+  common_operations:
+  - execution.controlled
+  - flow.same_node
+  - host.file_access
+  - observation.matches_action
+  - observation.matches_chain
+  - static.manifest_consumed
+  - static.runtime_allows
+entry:
+  scope: SELECTED_PATH_ONLY
+  acquisition: OUTSIDE_SCENARIO
+  description: 현재 실행 위치의 호스트 경로 쓰기
+  alternatives: null
+  binding: NAMED_INPUTS_FOR_SELECTED_PATH
+  inputs:
+    execution:
+      from: context.entry.execution
+      type: Execution
+  assumption_policy: CHECK_ONLY_SELECTED_START_CAPABILITY; EVALUATE_ACTION_PERMISSIONS_SEPARATELY
+  assumptions:
+  - 선택 경로의 실행 위치·설정 통제를 명시한 시작 가정으로 사용
+  - API 신원의 사용 가능성과 작업 권한을 공통 계산으로 평가
+bindings: {}
+states:
+  current:
+    source: snapshot
+conditions:
+- id: c01
+  description: 현재 실행 위치에서 같은 노드의 staticPodPath에 연결된 hostPath를 쓸 수 있어야 함.
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - write_static_manifest
+    - write_host_file
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      write_static_manifest:
+        all:
+        - result: flow_same_node
+        - result: host_file_access
+      write_host_file:
+        all:
+        - result: flow_same_node
+        - result: host_file_access
+- id: c02
+  description: mount RW·UID/GID·LSM 조건이 실제 manifest 쓰기를 허용해야 함.
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - write_static_manifest
+    - write_host_file
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      write_static_manifest:
+        all:
+        - result: flow_same_node
+        - result: host_file_access
+      write_host_file:
+        all:
+        - result: flow_same_node
+        - result: host_file_access
+- id: c03
+  description: 해당 kubelet이 작성한 manifest를 감시·소비하고 유효한 Pod로 실행해야 함.
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - run_static_pod
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      run_static_pod:
+        result: static_manifest_consumed
+- id: c04
+  description: 쓰기 능력과 manifest 쓰기를 같은 작업의 연결로 추적하며, 생성 Pod 실행을 호스트 root 장악과 동일시하지 않음.
+  purpose: CLAIM_LIMIT
+  claim_limit:
+    limit: STATIC_CHAIN_NOT_HOST_ROOT
+    meaning: 호스트 경로 쓰기·manifest 작성·실행을 같은 노드의 연결로 추적하며 Static Pod 실행만으로 host root를 주장하지 않는다.
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - write_host_file
+    - write_static_manifest
+    - run_static_pod
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+actions:
+  write_host_file:
+    source_relation: REL-044
+    name: 쓰기 가능한 호스트 마운트를 이용한 호스트 실행·지속성 확보
+    inputs:
+      state:
+        type: State
+      execution:
+        type: Execution
+    bindings:
+      target:
+        from: facts.host_files
+        state: before
+        select: EACH
+        where:
+        - field: node_ref
+          eq: $inputs.execution.node_ref
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: write_host_file
+        - field: target_ref
+          eq: $bindings.target.resource_ref
+    requests:
+      selected:
+        subject: $inputs.execution
+        target: $bindings.target.resource_ref
+        system: $bindings.proposal.system
+        operation: $bindings.proposal.operation
+        body: $bindings.proposal.body
+    states:
+      before:
+        from: $inputs.state
+      after:
+        base: before
+        apply_request: $requests.selected
+        mode: HYPOTHETICAL_READ_ONLY
+    checks:
+      flow_same_node:
+        check: flow.same_node
+        with:
+          left_node_ref: $inputs.execution.node_ref
+          right_node_ref: $bindings.target.node_ref
+          state: $states.before
+      host_file_access:
+        check: host.file_access
+        with:
+          execution: $inputs.execution
+          target: $bindings.target
+          request: $requests.selected
+          state: $states.before
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            file_write: $outputs.file_write
+            node: $outputs.node
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+    requires:
+      all:
+      - all:
+        - result: flow_same_node
+        - result: host_file_access
+      - condition: c01
+        mode: POTENTIAL
+      - condition: c02
+        mode: POTENTIAL
+    outputs:
+      state: $states.after
+      file_write:
+        file: $bindings.target
+        request: $requests.selected
+      node: $bindings.target.node_ref
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - all:
+        - result: flow_same_node
+        - result: host_file_access
+      - condition: c01
+        mode: FULL
+      - condition: c02
+        mode: FULL
+    confirmation_correlation:
+      result: observation_matches_action
+  write_static_manifest:
+    source_relation: REL-032
+    name: static Pod manifest 작성
+    inputs:
+      state:
+        type: State
+      execution:
+        type: Execution
+      file_write:
+        type: NodeFileWrite
+    bindings:
+      target:
+        from: facts.host_files
+        state: before
+        select: EACH
+        where:
+        - field: node_ref
+          eq: $inputs.execution.node_ref
+        - field: node_ref
+          eq: $inputs.file_write.file.node_ref
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: write_static_manifest
+        - field: target_ref
+          eq: $bindings.target.resource_ref
+    requests:
+      selected:
+        subject: $inputs.execution
+        target: $bindings.target.resource_ref
+        system: $bindings.proposal.system
+        operation: $bindings.proposal.operation
+        body: $bindings.proposal.body
+    states:
+      before:
+        from: $inputs.state
+      after:
+        base: before
+        apply_request: $requests.selected
+        mode: HYPOTHETICAL_READ_ONLY
+    checks:
+      flow_same_node:
+        check: flow.same_node
+        with:
+          left_node_ref: $inputs.execution.node_ref
+          right_node_ref: $bindings.target.node_ref
+          state: $states.before
+      host_file_access:
+        check: host.file_access
+        with:
+          execution: $inputs.execution
+          target: $bindings.target
+          request: $requests.selected
+          state: $states.before
+          capability: $inputs.file_write
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            static_definition: $outputs.static_definition
+            node: $outputs.node
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+    requires:
+      all:
+      - all:
+        - result: flow_same_node
+        - result: host_file_access
+      - condition: c01
+        mode: POTENTIAL
+      - condition: c02
+        mode: POTENTIAL
+    outputs:
+      state: $states.after
+      static_definition:
+        file: $bindings.target
+        manifest: $bindings.proposal.body
+        node_ref: $bindings.target.node_ref
+        resource_ref: $bindings.proposal.definition_ref
+        writer: $requests.selected.subject
+      node: $bindings.target.node_ref
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - all:
+        - result: flow_same_node
+        - result: host_file_access
+      - condition: c01
+        mode: FULL
+      - condition: c02
+        mode: FULL
+    confirmation_correlation:
+      result: observation_matches_action
+  run_static_pod:
+    source_relation: REL-033
+    name: kubelet의 static Pod 재조정 실행
+    inputs:
+      state:
+        type: State
+      node:
+        type: NodeRef
+      static_definition:
+        type: StaticDefinition
+    bindings:
+      target:
+        from: facts.execution_candidates
+        state: before
+        select: EACH
+        where:
+        - field: static_definition_ref
+          eq: $inputs.static_definition.resource_ref
+        - field: node_ref
+          eq: $inputs.node
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: run_static_pod
+        - field: target_ref
+          eq: $bindings.target.resource_ref
+    requests:
+      selected:
+        subject: $inputs.static_definition.writer
+        target: $bindings.target.resource_ref
+        system: $bindings.proposal.system
+        operation: $bindings.proposal.operation
+        body: $bindings.proposal.body
+    states:
+      before:
+        from: $inputs.state
+      after:
+        base: before
+        apply_request: $requests.selected
+        mode: HYPOTHETICAL_READ_ONLY
+    checks:
+      static_manifest_consumed:
+        check: static.manifest_consumed
+        with:
+          execution: $bindings.target
+          target: $inputs.static_definition.file
+          proposal: $inputs.static_definition.manifest
+          state: $states.before
+      static_runtime_allows:
+        check: static.runtime_allows
+        with:
+          execution: $bindings.target
+          proposal: $inputs.static_definition.manifest
+          state: $states.before
+      execution_controlled_after:
+        check: execution.controlled
+        with:
+          actor: $inputs.static_definition.writer
+          execution: $bindings.target
+          proposal: $bindings.proposal
+          state: $states.after
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            execution: $outputs.execution
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+    requires:
+      all:
+      - all:
+        - result: static_manifest_consumed
+        - result: static_runtime_allows
+        - result: execution_controlled_after
+      - condition: c03
+        mode: POTENTIAL
+    outputs:
+      state: $states.after
+      execution: $bindings.target
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - all:
+        - result: static_manifest_consumed
+        - result: static_runtime_allows
+        - result: execution_controlled_after
+      - condition: c03
+        mode: FULL
+    confirmation_correlation:
+      result: observation_matches_action
+paths:
+  combine: ANY
+  step_combine: ALL
+  on_predecessor_unknown: PROPAGATE_UNKNOWN
+  alternatives:
+  - id: p001
+    sequence:
+    - REL-044
+    - REL-032
+    - REL-033
+    steps:
+    - id: s01
+      use: write_host_file
+      with:
+        state: $states.current
+        execution: $entry.execution
+    - id: s02
+      use: write_static_manifest
+      after: s01
+      with:
+        state: $s01.outputs.state
+        execution: $entry.execution
+        file_write: $s01.outputs.file_write
+    - id: s03
+      use: run_static_pod
+      after: s02
+      with:
+        state: $s02.outputs.state
+        node: $s02.outputs.node
+        static_definition: $s02.outputs.static_definition
+    links:
+    - from: $s01.outputs.state
+      to: s02.inputs.state
+    - from: $s01.outputs.file_write
+      to: s02.inputs.file_write
+    - from: $s02.outputs.state
+      to: s03.inputs.state
+    - from: $s02.outputs.node
+      to: s03.inputs.node
+    - from: $s02.outputs.static_definition
+      to: s03.inputs.static_definition
+    entry_inputs:
+    - execution
+    entry_requirements:
+    - $entry.execution
+    requires:
+      all:
+      - input_available:
+        - $entry.execution
+      - declared_links:
+        - from: $s01.outputs.state
+          to: s02.inputs.state
+        - from: $s01.outputs.file_write
+          to: s02.inputs.file_write
+        - from: $s02.outputs.state
+          to: s03.inputs.state
+        - from: $s02.outputs.node
+          to: s03.inputs.node
+        - from: $s02.outputs.static_definition
+          to: s03.inputs.static_definition
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        - $s02.requests.selected
+        - $s03.requests.selected
+        evidence: $observations.path_results
+        required_links:
+        - from: $s01.outputs.state
+          to: s02.inputs.state
+        - from: $s01.outputs.file_write
+          to: s02.inputs.file_write
+        - from: $s02.outputs.state
+          to: s03.inputs.state
+        - from: $s02.outputs.node
+          to: s03.inputs.node
+        - from: $s02.outputs.static_definition
+          to: s03.inputs.static_definition
+        same_candidate_lineage: true
+        temporal_order: true
+flow:
+  resource_flow: PRESERVE_EXPLICIT_LINKS
+  state_flow: FOLLOW_DECLARED_TRANSITIONS
+  branch_conditions: SELECTED_PATH_ONLY
+  runtime_claims: REQUIRE_COMPATIBLE_OBSERVATION
+  future_schedule_observation_required: false
+  target_sets:
+    selection: BEFORE_EVALUATION
+    keep_completeness: true
+    execution_context: PER_MEMBER
+    successful_subset_is_original_target_set: false
+  evaluation: LOCAL_ACTIONS_WITH_EXPLICIT_ARGUMENTS
+  relation_ids: PROVENANCE_ONLY_NO_IMPLICIT_GUARDS
+  action_definitions: THIS_YAML_ONLY
+  candidate_lineage: EACH_PARENT_CANDIDATE_SEPARATELY
+  live_cluster_writes: false
+  hypothetical_state_is_execution_evidence: false
+goal:
+  effect: 호스트가 관리하는 Pod 실행
+  effect_key: POD_EXEC
+  potential:
+    expression:
+      any:
+      - path_result: p001
+        mode: POTENTIAL
+    path_evidence: POTENTIAL
+  confirmed:
+    expression:
+      any:
+      - path_result: p001
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+    requires: ALL_ORIGINAL_GUARDS_AND_CONFIRMATION_CONDITIONS_AND_MATCHING_CHAIN
+  claim_limits:
+  - c04
+evaluation:
+  reporting:
+    format: kubeseek.scenario-assessment.v1
+    start_assumptions: COMMON_START
+    environment_assumptions: SEPARATE_DECLARED_INPUTS
+    configuration_checks: PER_CANDIDATE
+    missing_required_condition: PRESERVE_UNKNOWN
+    execution_verified: false
+  values:
+  - true
+  - false
+  - UNKNOWN
+  operation_statuses:
+  - OK
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  execution_statuses:
+  - EVALUATED
+  - NOT_APPLICABLE
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  result_model:
+    truth_value_field: value
+    execution_status_field: status
+    unevaluated_value: null
+  unsupported_operation_policy:
+    operand_truth: UNKNOWN
+    retain_operation_status: true
+    parent_status: ENGINE_UNSUPPORTED_IF_BLOCKS_DECISION
+    decisive_supported_result: PRESERVE
+  on_missing_binding_or_fact: UNKNOWN
+  on_complete_empty_primary_targets: NOT_APPLICABLE
+  on_partial_candidate_enumeration: PRESERVE_UNKNOWN_COVERAGE
+  local_binding_evaluation: DEMAND_DRIVEN
+  output_evaluation: DEMAND_DRIVEN
+  unknown_output_fields: PROPAGATE_UNKNOWN_TO_CONSUMERS
+  optional_checks: LAZY_ONLY_WHEN_REQUESTED
+  confirmed_checks: LAZY_ONLY_WHEN_REQUESTED
+  evidence_rules:
+    missing_observation: UNKNOWN
+    absence_of_record_proves_false: false
+    hypothetical_state_is_observation: false
+    cross_candidate_evidence_join: FORBIDDEN
+    temporal_compatibility: REQUIRED
+    evidence_scope_compatibility: REQUIRED
+    causal_correlation: REQUIRED
+references:
+  mitre_mappings:
+  - id: T1543
+    status: CONDITIONAL
+    applies_when: Static Pod manifest를 kubelet이 소비하는 지속 실행 구조의 상위 매핑이다. kubelet 바이너리나 서비스 자체를 변조한 실험으로 표기하지 않는다.
+  - id: T1543.005
+    status: CONDITIONAL
+    applies_when: Static Pod manifest를 kubelet이 소비하는 지속 실행 구조의 상위 매핑이다. kubelet 바이너리나 서비스 자체를 변조한 실험으로 표기하지 않는다.
+  - id: T1610
+    status: DIRECT
+    applies_when: null
+  conditional_mitre_mappings:
+  - id: T1543
+    status: CONDITIONAL
+    applies_when: Static Pod manifest를 kubelet이 소비하는 지속 실행 구조의 상위 매핑이다. kubelet 바이너리나 서비스 자체를 변조한 실험으로 표기하지 않는다.
+  - id: T1543.005
+    status: CONDITIONAL
+    applies_when: Static Pod manifest를 kubelet이 소비하는 지속 실행 구조의 상위 매핑이다. kubelet 바이너리나 서비스 자체를 변조한 실험으로 표기하지 않는다.
+  incident_references: []
+runtime:
+  adapter: kubeseek.scenarios.runtime/0.1
+  input: kubeseek.snapshot.v1
+  analysis_binding: snapshot_sha256
+  unsupported: UNKNOWN
+  execution_verified: false

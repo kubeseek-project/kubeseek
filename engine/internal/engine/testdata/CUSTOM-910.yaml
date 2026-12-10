@@ -1,0 +1,203 @@
+actions:
+  cleanup_via_controller:
+    bindings:
+      target:
+        from: resources.ConfigMap
+        state: before
+        select: EACH
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: controller_cleanup
+        - field: target_ref
+          eq: $bindings.target.resource_ref
+    checks:
+      g01:
+        check: rbac.allowed
+        with:
+          subject: $inputs.operator
+          request: $requests.selected
+          state: $states.before
+      g02:
+        check: controller.public_fields_valid
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.selected
+          before_state: $states.before
+          after_state: $states.after
+      g03:
+        check: controller.cleanup_target_selected
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.selected
+          before_state: $states.before
+          after_state: $states.after
+      g04:
+        check: controller.cleanup_delete_authorized
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.selected
+          before_state: $states.before
+          after_state: $states.after
+      g05:
+        check: controller.cleanup_delete_admitted
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.selected
+          before_state: $states.before
+          after_state: $states.after
+      g06:
+        check: controller.cleanup_delete_possible
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.selected
+          before_state: $states.before
+          after_state: $states.after
+    confirmation_correlation:
+      check: observation.matches_action
+      with:
+        evidence: $observations.action_results
+        request: $requests.selected
+    confirmation_requires:
+      check: observation.matches_action
+      with:
+        evidence: $observations.action_results
+        request: $requests.selected
+    inputs:
+      state:
+        type: State
+      operator:
+        type: Identity
+      source:
+        type: NetworkPosition
+    name: controller cleanup of a ConfigMap
+    outputs:
+      effect_target: $bindings.target
+      state: $states.after
+    requests:
+      selected:
+        subject: $inputs.operator
+        verb: $bindings.proposal.verb
+        api_group: $bindings.proposal.api_group
+        resource: $bindings.proposal.resource
+        subresource: ''
+        namespace: $bindings.proposal.namespace
+        name: $bindings.proposal.name
+        body: $bindings.proposal.body
+    requires:
+      all:
+      - result: g01
+      - result: g02
+      - result: g03
+      - result: g04
+      - result: g05
+      - result: g06
+    source_relation: REL-000
+    states:
+      before:
+        from: $inputs.state
+      after:
+        base: before
+        apply_request: $requests.selected
+        mode: HYPOTHETICAL_READ_ONLY
+bindings: {}
+conditions: []
+engine_contract: kubeseek-scenario-engine/2.2-explicit-actions
+entry:
+  inputs:
+    operator:
+      from: context.entry.operator
+      type: Identity
+    source:
+      from: context.entry.source
+      type: NetworkPosition
+evaluation: {}
+flow:
+  hypothetical_state_is_execution_evidence: false
+  live_cluster_writes: false
+goal:
+  effect: RESOURCE_DELETION
+  potential:
+    expression:
+      any:
+      - path_result: p001
+id: CUSTOM-910
+info:
+  name: controller cleanup deletes a ConfigMap
+input:
+  analysis_mode: DECLARATIVE_CONFIGURATION
+  required_fields: {}
+paths:
+  alternatives:
+  - confirmation:
+      check: observation.matches_chain
+      with:
+        evidence: $observations.path_results
+        requests:
+        - $s01.requests.selected
+    entry_inputs:
+    - operator
+    - source
+    entry_requirements:
+    - $entry.operator
+    - $entry.source
+    id: p001
+    links: []
+    requires:
+      input_available:
+      - $entry.operator
+      - $entry.source
+    sequence:
+    - REL-000
+    steps:
+    - id: s01
+      use: cleanup_via_controller
+      with:
+        state: $states.current
+        operator: $entry.operator
+        source: $entry.source
+  combine: ANY
+  on_predecessor_unknown: PROPAGATE_UNKNOWN
+  step_combine: ALL
+provenance:
+  source: USER_DEFINITION
+references: {}
+revision_validation:
+  status: NOT_RUN
+runtime:
+  adapter: kubeseek.scenarios.runtime/0.1
+  analysis_binding: snapshot_sha256
+  execution_verified: false
+  input: kubeseek.snapshot.v1
+  unsupported: UNKNOWN
+scenario_no: CUSTOM-910
+schema_version: '2.2'
+states:
+  current:
+    source: snapshot
+type: scenario
+validation:
+  status: NOT_RUN

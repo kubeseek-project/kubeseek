@@ -1,0 +1,189 @@
+/* Parts the rewrite added on top of the earlier look: path verdicts,
+   evaluation states, evidence and recommendation blocks. Dark first,
+   light under [data-theme="light"], like the files imported before. */
+:root {
+  --ks-true: #ff8792;
+  --ks-true-bg: rgba(229, 68, 84, .16);
+  --ks-true-line: rgba(255, 116, 130, .38);
+  --ks-unknown: #e6b45c;
+  --ks-unknown-bg: rgba(209, 164, 98, .15);
+  --ks-unknown-line: rgba(230, 180, 92, .36);
+  --ks-false: #6fd3a4;
+  --ks-false-bg: rgba(47, 174, 130, .13);
+  --ks-false-line: rgba(111, 211, 164, .32);
+  --ks-surface: #1b2431;
+  --ks-line: #334155;
+  --ks-muted: #93a6bb;
+  --ks-error: #ff9aa4;
+  --ks-error-bg: rgba(229, 68, 84, .12);
+  --ks-note: #e8c77d;
+  --ks-note-bg: rgba(209, 164, 98, .12);
+}
+:root[data-theme="light"] {
+  --ks-true: #c62f3b;
+  --ks-true-bg: #fdecee;
+  --ks-true-line: #f3c2c7;
+  --ks-unknown: #a15c07;
+  --ks-unknown-bg: #fdf3e3;
+  --ks-unknown-line: #efd3a6;
+  --ks-false: #2f7a52;
+  --ks-false-bg: #eaf5ee;
+  --ks-false-line: #bfe0cb;
+  /* --ks-surface for light is set with the other surfaces in theme-light.css */
+  --ks-line: #ccd5dd;
+  --ks-muted: var(--muted-foreground);
+  --ks-error: #a3283a;
+  --ks-error-bg: #fdecee;
+  --ks-note: #7a4b0c;
+  --ks-note-bg: #fdf3e3;
+}
+
+.mono, code { font-family: var(--font-mono); font-size: 12.5px; }
+code { overflow-wrap: anywhere; }
+.ks-muted { color: var(--ks-muted); }
+.ks-small { font-size: 12px; }
+.ks-wrap { white-space: normal !important; overflow-wrap: anywhere; }
+.ks-loading { padding: 14px 0; }
+.ks-push { margin-left: auto; }
+.ks-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ks-actions .ex-button, .settings-actions .ex-button { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.ks-more { margin-top: 12px; text-align: center; }
+.ks-block { margin-top: 14px; }
+.ks-stack { display: grid; gap: 14px; }
+.ks-cards { display: grid; gap: 8px; }
+
+.ks-value { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border: 1px solid transparent; border-radius: 2px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.ks-value.true { color: var(--ks-true); background: var(--ks-true-bg); border-color: var(--ks-true-line); }
+.ks-value.unknown { color: var(--ks-unknown); background: var(--ks-unknown-bg); border-color: var(--ks-unknown-line); }
+.ks-value.false { color: var(--ks-false); background: var(--ks-false-bg); border-color: var(--ks-false-line); }
+.ks-counts { display: inline-flex; gap: 6px; white-space: nowrap; }
+
+.ks-state { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; white-space: nowrap; }
+.ks-state::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--k-ink-3); }
+.ks-state.running::before, .ks-state.queued::before { background: var(--k-run); animation: ks-pulse 1.4s ease-in-out infinite; }
+.ks-state.succeeded::before { background: var(--k-ok); }
+.ks-state.failed::before { background: var(--k-crit); }
+@keyframes ks-pulse { 50% { opacity: .35; } }
+
+.ks-summary { display: grid; gap: 8px; }
+.ks-bar { display: flex; width: 100%; height: 8px; overflow: hidden; border-radius: 2px; background: var(--ks-surface); }
+.ks-bar i { display: block; height: 100%; }
+.ks-bar .true { background: var(--ks-true); }
+.ks-bar .unknown { background: var(--ks-unknown); }
+.ks-bar .false { background: var(--ks-false); opacity: .7; }
+.ks-summary-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 13px; }
+
+.ks-error, .ks-note { border: 1px solid; border-radius: 2px; padding: 8px 12px; font-size: 13px; overflow-wrap: anywhere; }
+.ks-error { color: var(--ks-error); background: var(--ks-error-bg); border-color: var(--ks-true-line); margin-bottom: 12px; }
+.ks-note { color: var(--ks-note); background: var(--ks-note-bg); border-color: var(--ks-unknown-line); }
+.ks-alt-head .ks-note, .ks-candidate .ks-note { padding: 1px 8px; }
+.settings-grid + .ks-error, .ks-block + .ks-error, .ks-error + .ks-note, .ks-note + .ks-note { margin-top: 10px; }
+
+.ks-list { margin: 6px 0; padding-left: 18px; list-style: disc; }
+.ks-list li + li { margin-top: 4px; }
+.ks-kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 6px 0 0; font-size: 13px; }
+.ks-kv dt { color: var(--ks-muted); }
+.ks-kv dd, .attack-path-detail .ks-kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; text-align: left; }
+.attack-path-detail .ks-list { color: var(--k-ink-2); }
+:root[data-theme="light"] .attack-path-detail .ks-list { color: var(--foreground); }
+.ks-hashes { margin-top: 12px; font-size: 12px; }
+
+.ks-fix { display: grid; gap: 8px; margin-top: 12px; }
+.ks-alt, .ks-candidate { border: 1px solid var(--ks-line); border-radius: 2px; background: var(--ks-surface); padding: 10px 12px; font-size: 13px; }
+.ks-alt-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 4px; }
+.ks-candidate p { margin: 4px 0; }
+.ks-criterion { font-size: 13px; }
+.ks-criterion small { display: block; margin-top: 2px; font-size: 12px; }
+
+.ks-form { display: grid; gap: 16px; max-width: 440px; }
+.ks-form label { display: grid; gap: 6px; }
+.ks-form label span { font-size: 13px; font-weight: 500; }
+.ks-form label small { font-size: 12px; color: var(--ks-muted); }
+.ks-form .ks-check { display: flex; align-items: center; gap: 8px; }
+
+.ks-risk-count { display: inline-flex; align-items: center; gap: 8px; }
+
+/* The search box among the security graph filters, sized like its selects. */
+.attack-filters .ks-filter-input { height: 36px; min-width: min(200px, 100%); max-width: 100%; padding: 0 10px; border: 1px solid var(--k-line-strong); border-radius: 2px; background: var(--k-hover); color: var(--k-ink); font: inherit; font-size: 13px; }
+.attack-filters .ks-filter-input::placeholder { color: var(--k-ink-3); }
+:root[data-theme="light"] .attack-filters .ks-filter-input { background: var(--ks-surface); border-color: var(--input); color: var(--foreground); }
+.attack-path-table .ks-value { vertical-align: middle; }
+.attack-detail-header [data-slot="sheet-title"] .ks-value, .attack-detail-header [data-slot="sheet-title"] .attack-risk { margin-left: 6px; vertical-align: middle; }
+.attack-path-detail details { margin-top: 6px; }
+.attack-path-detail details summary { cursor: pointer; overflow-wrap: anywhere; }
+.attack-path-detail small { display: block; margin-top: 8px; overflow-wrap: anywhere; }
+.inventory-details > .settings-grid, .inventory-details > .ks-block { margin-top: 14px; }
+
+/* Recommended fixes listed beside the graph. */
+.attack-choke-card .ks-rec-item + .ks-rec-item{border-top:1px solid color-mix(in srgb, var(--k-crit) 25%, transparent);margin-top:12px;padding-top:4px}
+
+/* Action status and check commands of a recommendation candidate. */
+.ks-remediation { display: grid; gap: 6px; margin-top: 10px; font-size: 12.5px; }
+.ks-remediation .workflow-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ks-remediation .workflow-buttons button { height: 28px; padding: 0 10px; border: 1px solid var(--ks-line); border-radius: 2px; background: transparent; color: inherit; font-size: 12px; cursor: pointer; }
+.ks-remediation .workflow-buttons button:disabled { opacity: .5; cursor: default; }
+.ks-remediation small { display: block; margin: 0; }
+.ks-commands { display: grid; gap: 6px; }
+.ks-commands p { margin: 0; }
+.ks-command { display: flex; align-items: center; gap: 6px; border: 1px solid var(--ks-line); border-radius: 2px; background: var(--ks-surface); padding: 4px 6px 4px 10px; }
+.ks-command code { flex: 1; min-width: 0; }
+.ks-command button { display: inline-grid; place-items: center; width: 26px; height: 26px; border: 0; background: transparent; color: var(--ks-muted); cursor: pointer; }
+
+/* Risk-acceptance exception of a path, under the evidence. */
+.ks-exception { margin-top: 14px; }
+.ks-exception h3 { display: flex; align-items: center; gap: 6px; }
+.ks-exception .workflow-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ks-exception .workflow-buttons button, .ks-exception .workflow-buttons .ex-button { height: 30px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.ks-exception .workflow-form { margin-top: 8px; }
+.ks-exception .workflow-badge { margin-right: 4px; }
+
+/* Small SVG area chart. */
+.ks-trend { position: relative; }
+.ks-trend svg { display: block; }
+.ks-trend-tip { position: absolute; top: 4px; right: 8px; display: grid; gap: 2px; padding: 6px 10px; border: 1px solid var(--graph-control-border, var(--k-line-strong)); border-radius: 2px; background: var(--graph-card, var(--k-hover)); color: var(--graph-text, var(--k-ink)); font-size: 12px; pointer-events: none; }
+:root[data-theme="light"] .ks-trend-tip { background: var(--ks-surface); border-color: var(--border); color: var(--foreground); }
+
+.ks-overview-last { margin-bottom: 24px; }
+.saved-report-list { display: grid; }
+.attack-related-assets .ex-button, .attack-selected-asset .ex-button { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; text-decoration: none; width: fit-content; }
+.workflow-table td small { display: block; }
+.inventory-details > .page-intro { margin-top: 16px; }
+.stat-card { text-decoration: none; color: inherit; }
+/* Heading actions keep their width and wrap below the title instead of spilling past the edge. */
+.page-intro > .ks-actions { flex: 0 0 auto; max-width: 100%; }
+
+/* One-column asset sheet: grid sizing measured the percentage-width graph at ~0 height and the
+   detail panel overlapped it; a column flexbox sizes the graph from its real width. */
+@media (max-width: 1100px) {
+  .asset-sheet-body { display: flex; flex-direction: column; align-items: stretch; }
+  .asset-sheet-body > * { flex-shrink: 0; }
+}
+/* Korean labels: no uppercase tracking */
+.inventory-rack-label { letter-spacing: 0; }
+/* Pointer targets: at least 24px (WCAG 2.5.8) for standalone controls. */
+.attack-sort-button { min-height: 28px; }
+.text-button { min-height: 24px; }
+input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--primary); }
+/* Sort arrows carry the sort state, so they need 3:1 on the header strip. */
+:root[data-theme="light"] .attack-sort-button span { color: var(--muted-foreground); }
+:root[data-theme="light"] .attack-sort-button:hover,
+:root[data-theme="light"] .attack-sort-button:focus-visible,
+:root[data-theme="light"] .attack-path-table th:is([aria-sort="ascending"], [aria-sort="descending"]) .attack-sort-button span { color: var(--primary); }
+
+/* Body text floor: 12px for notes and legends that were 10-11px. */
+.ks-remediation small, .attack-legend span, .chart-legend, .chart-legend b { font-size: 12px; }
+@media (prefers-reduced-motion: reduce) {
+  .ks-state.running::before, .ks-state.queued::before { animation: none; }
+}
+/* Skip link: hidden until keyboard focus reaches it, then sits above the sidebar. */
+.skip-link { position: fixed; top: 8px; left: 8px; z-index: 100; padding: 8px 14px; border-radius: 6px; background: var(--primary); color: var(--primary-foreground); font-weight: 600; transform: translateY(-200%); }
+.skip-link:focus-visible { transform: none; }
+/* The skip target takes focus only to move the reading position; it is not a control. */
+#main-content:focus { outline: none; }
+/* Digits line up in tables and counters. */
+table, .summary-card strong { font-variant-numeric: tabular-nums; }
+/* An input's own error, read with the input through aria-describedby. */
+/* Form small-text rules set a muted color, so this names the forms to outrank them. */
+:is(.ks-form, .workflow-form, form) small.ks-field-error, .ks-field-error { color: var(--ks-true); font-size: 12px; }
+/* The light --ks-true is 4.3:1 on gray panels; error text needs 4.5:1. */
+:root[data-theme="light"] :is(.ks-form, .workflow-form, form) small.ks-field-error, :root[data-theme="light"] .ks-field-error { color: var(--k-crit); }

@@ -1,0 +1,101 @@
+actions:
+  inspect:
+    bindings: {}
+    checks: {}
+    confirmation_correlation:
+      check: observation.matches_action
+      with:
+        evidence: $observations.action_results
+        request: $requests.selected
+    confirmation_requires:
+      check: observation.matches_action
+      with:
+        evidence: $observations.action_results
+        request: $requests.selected
+    inputs:
+      state:
+        type: State
+    name: field-901
+    outputs:
+      effect_target: null
+      state: $states.after
+    requests:
+      selected: {}
+    requires:
+      check: field.compare
+      with:
+        field: configured
+        object:
+          configured: false
+        op: eq
+        value: true
+    source_relation: REL-000
+    states:
+      after:
+        same_as: before
+      before:
+        from: $inputs.state
+bindings: {}
+conditions: []
+engine_contract: kubeseek-scenario-engine/2.2-explicit-actions
+entry:
+  inputs: {}
+evaluation: {}
+flow:
+  hypothetical_state_is_execution_evidence: false
+  live_cluster_writes: false
+goal:
+  effect: CONFIGURATION_CHECK
+  potential:
+    expression:
+      any:
+      - path_result: p001
+id: CUSTOM-901
+info:
+  name: field-901
+input:
+  analysis_mode: DECLARATIVE_CONFIGURATION
+  required_fields: {}
+paths:
+  alternatives:
+  - confirmation:
+      check: observation.matches_chain
+      with:
+        evidence: $observations.path_results
+        requests:
+        - $s01.requests.selected
+    entry_inputs: []
+    entry_requirements: []
+    id: p001
+    links: []
+    requires:
+      input_available: []
+    sequence:
+    - REL-000
+    steps:
+    - id: s01
+      use: inspect
+      with:
+        state: $states.current
+  combine: ANY
+  on_predecessor_unknown: PROPAGATE_UNKNOWN
+  step_combine: ALL
+provenance:
+  source: USER_DEFINITION
+references: {}
+revision_validation:
+  status: NOT_RUN
+runtime:
+  adapter: kubeseek.scenarios.runtime/0.1
+  analysis_binding: snapshot_sha256
+  execution_verified: false
+  input: kubeseek.snapshot.v1
+  unsupported: UNKNOWN
+scenario_no: CUSTOM-901
+schema_version: '2.2'
+states:
+  current:
+    source: snapshot
+type: scenario
+validation:
+  status: NOT_RUN

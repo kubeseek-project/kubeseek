@@ -1,0 +1,378 @@
+import {useEffect, useMemo, useState, type FormEvent} from "react";
+import {ChevronRight, Clock, Download, Layers, Plus, Settings2, Trash2} from "lucide-react";
+import {toast} from "sonner";
+import {api, type Comparison, type Evaluation, type Project} from "@/api";
+import {Button} from "@/components/ui/button";
+import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
+import {download} from "@/lib/assets";
+import {ASSET_CHANGE_LABEL, CHANGE_LABEL, dateTime, EXCEPTION_LABEL, VALUE_LABEL, isValue} from "@/lib/format";
+import {latestSucceeded} from "@/lib/latest";
+import {href, type OperationsTab} from "@/lib/route";
+import {useLoad} from "@/lib/use-load";
+import {CompareWarnings, ErrorNote, FieldSelect, Loading, PageIntro} from "@/components/common";
+import {MatchList} from "@/components/manage";
+import {EXCEPTIONS_CHANGED} from "@/lib/exceptions";
+import {Audit} from "@/screens/settings";
+
+const TABS: [OperationsTab, string][] = [["projects", "프로젝트"], ["exceptions", "예외 관리"], ["compare", "재평가 비교"], ["schedules", "주기 평가"], ["audit", "감사 이력"], ["exposure", "노출 후보"]];
+
+/** What the open tab is for: the line under the title follows the tab. */
+const TAB_NOTE: Record<OperationsTab, string> = {
+  projects: "네임스페이스나 라벨로 볼 범위를 묶습니다.",
+  exceptions: "요청된 예외를 승인하거나 철회합니다.",
+  compare: "두 평가의 경로와 자산 변화를 비교합니다.",
+  schedules: "자동 평가 동작 방식과 예정 시각을 확인합니다.",
+  audit: "언제, 어디서 무엇을 했는지 남긴 기록입니다.",
+  exposure: "외부로 열려 있을 수 있는 주소 후보입니다.",
+};
+
+function ErrorMessage({message}: {message: string}) {
+  return message ? <p role="alert" className="workflow-error">{message}</p> : null;
+}
+
+const message = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback);
+
+function Projects() {
+  const projects = useLoad(signal => api.projects(signal), []);
+  const latest = useLoad(signal => latestSucceeded(signal), []);
+  const assets = useLoad(signal => (latest.data ? api.assets(latest.data.id, signal) : Promise.resolve(null)), [latest.data?.id ?? ""]);
+  const [name, setName] = useState("");
+  const [namespaces, setNamespaces] = useState<string[]>([]);
+  const [labelText, setLabelText] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [doomed, setDoomed] = useState<Project | null>(null);
+  const nsOptions = useMemo(() => [...new Set((assets.data?.assets ?? []).filter(a => a.kind === "Namespace").map(a => a.name))].sort(), [assets.data]);
+
+  async function create(event: FormEvent) {
+    event.preventDefault();
+    const labels: Record<string, string> = {};
+    for (const pair of labelText.split(",").map(x => x.trim()).filter(Boolean)) {
+      const split = pair.indexOf("=");
+      if (split < 1) return setError("라벨은 key=value 형식으로 입력하세요.");
+      labels[pair.slice(0, split).trim()] = pair.slice(split + 1).trim();
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await api.addProject({name: name.trim(), namespaces, labels});
+      toast.success("프로젝트를 등록했습니다.");
+      setName("");
+      setNamespaces([]);
+      setLabelText("");
+      projects.reload();
+    } catch (e) {
+      setError(message(e, "등록하지 못했습니다."));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function remove(id: string) {
+    setBusy(true);
+    setError("");
+    try {
+      await api.removeProject(id);
+      toast.success("프로젝트를 삭제했습니다.");
+      setDoomed(null);
+      projects.reload();
+    } catch (e) {
+      setError(message(e, "삭제하지 못했습니다."));
+      setDoomed(null);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const list = projects.data?.projects ?? [];
+  return (
+    <>
+      <ErrorMessage message={error} />
+      <div className="workflow-two-columns">
+        <section className="panel workflow-pad">
+          <h2>프로젝트 목록</h2>
+          <ErrorNote error={projects.error}>프로젝트를 읽지 못했습니다.</ErrorNote>
+          {list.map(p => (
+            <div className="project-row" key={p.id}>
+              <Layers size={20} />
+              <div>
+                <b>{p.name}</b>
+                <p>{p.namespaces.join(", ") || "모든 네임스페이스 · 라벨 기준"}</p>
+                {Object.keys(p.labels).length > 0 && <code>{Object.entries(p.labels).map(([k, v]) => `${k}=${v}`).join(", ")}</code>}
+              </div>
+              <button disabled={busy} onClick={() => setDoomed(p)}>삭제</button>
+            </div>
+          ))}
+          {projects.data && !list.length && <p>등록된 프로젝트가 없습니다. 네임스페이스·라벨 범위를 지정해 프로젝트를 등록하세요.</p>}
+        </section>
+        <section className="panel workflow-pad">
+          <h2>프로젝트 등록</h2>
+          <form className="workflow-form project-create-form" onSubmit={create}>
+            <label>프로젝트 이름<input required maxLength={100} value={name} onChange={e => setName(e.target.value)} /></label>
+            <fieldset>
+              <legend>네임스페이스</legend>
+              {nsOptions.map(ns => (
+                <label className="workflow-check" key={ns}>
+                  <input type="checkbox" checked={namespaces.includes(ns)} onChange={e => setNamespaces(old => (e.target.checked ? [...old, ns] : old.filter(x => x !== ns)))} />{ns}
+                </label>
+              ))}
+              {!nsOptions.length && <small>{latest.data === null ? "완료된 평가가 없어 네임스페이스 목록을 불러올 수 없습니다." : "불러오는 중…"}</small>}
+            </fieldset>
+            <label>라벨 선택 조건<input value={labelText} placeholder="app.kubernetes.io/part-of=payments" onChange={e => setLabelText(e.target.value)} /></label>
+            <small>네임스페이스와 라벨을 함께 지정하면 두 조건을 모두 만족하는 자산을 포함합니다. 화면의 조회 범위이며 접근 권한을 대신하지 않습니다.</small>
+            <button disabled={busy || !name.trim() || (!namespaces.length && !labelText.trim())} type="submit"><Plus size={15} />프로젝트 등록</button>
+          </form>
+        </section>
+      </div>
+      <Dialog open={!!doomed} onOpenChange={open => { if (!open && !busy) setDoomed(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>프로젝트를 삭제할까요?</DialogTitle>
+            <DialogDescription>
+              “{doomed?.name}” 프로젝트의 이름과 네임스페이스·라벨 범위를 삭제합니다. 평가 결과와 자산은 그대로 유지됩니다. 이 작업은 되돌릴 수 없으며, 다시 사용하려면 새로 등록해야 합니다.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDoomed(null)} disabled={busy}>취소</Button>
+            <Button variant="destructive" onClick={() => { if (doomed) void remove(doomed.id); }} disabled={busy}><Trash2 /> 삭제</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function Exceptions() {
+  const exceptions = useLoad(signal => api.exceptions(signal), []);
+  const latest = useLoad(signal => latestSucceeded(signal), []);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function decide(id: string, operation: "approve" | "revoke") {
+    setBusy(true);
+    setError("");
+    try {
+      await api.decideException(id, operation);
+      toast.success(operation === "approve" ? "예외를 승인했습니다." : "예외를 철회했습니다.");
+      exceptions.reload();
+      window.dispatchEvent(new Event(EXCEPTIONS_CHANGED));
+    } catch (e) {
+      setError(message(e, "변경하지 못했습니다."));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const list = exceptions.data?.exceptions ?? [];
+  return (
+    <section className="panel workflow-pad">
+      <h2>예외 승인과 만료</h2>
+      <p className="workflow-note">보안 그래프의 경로 상세에서 경로 전체 또는 개별 연결 단위로 요청할 수 있습니다. 연결 조건이 있는 예외는 시작·경유 신원·대상이 모두 일치하는 연결에만 적용됩니다. 승인된 예외는 경로에 수용 상태를 표시하고 OCSF·ASFF 내보내기에서 억제(Suppressed) 상태로 처리되며, 만료일이 지나면 자동으로 효력을 잃습니다. 예외는 경로의 판정 자체를 바꾸지 않습니다.</p>
+      <ErrorMessage message={error} />
+      <ErrorNote error={exceptions.error}>예외를 읽지 못했습니다.</ErrorNote>
+      {list.map(x => {
+        const [scenario, path] = x.path_key.split("/");
+        return (
+          <div className="exception-row" key={x.id}>
+            <div>
+              <b>{x.label || x.path_key}</b> <span className={`workflow-badge ${x.effective_status === "APPROVED" ? "accepted" : ""}`}>{EXCEPTION_LABEL[x.effective_status] ?? x.effective_status}</span>
+              <p>{latest.data ? <a className="table-link mono" href={href({name: "path", id: latest.data.id, scenario, path, filter: {}})}>{x.path_key}</a> : <span className="mono">{x.path_key}</span>} · {x.reason}</p>
+              <MatchList match={x.match} />
+              <small>요청 {dateTime(x.created_at)} · {x.decided_at ? `결정 ${dateTime(x.decided_at)} · ` : ""}만료 {dateTime(x.expires_at)}</small>
+            </div>
+            <div>
+              {x.status === "PENDING" && <button disabled={busy} onClick={() => void decide(x.id, "approve")}>승인</button>}
+              {x.status !== "REVOKED" && <button disabled={busy} onClick={() => void decide(x.id, "revoke")}>철회</button>}
+            </div>
+          </div>
+        );
+      })}
+      {exceptions.data && !list.length && <p>등록된 예외가 없습니다.</p>}
+    </section>
+  );
+}
+
+function evaluationLabel(e: Evaluation): string {
+  return `${dateTime(e.collected_at ?? e.finished_at)} · ${e.id}`;
+}
+
+const valueText = (v: string | null) => (v === null ? "없음" : isValue(v) ? VALUE_LABEL[v] : v);
+
+function Compare() {
+  const evaluations = useLoad(signal => api.evaluations({limit: 30}, signal), []);
+  const succeeded = useMemo(() => evaluations.data?.evaluations.filter(e => e.state === "SUCCEEDED") ?? [], [evaluations.data]);
+  const [base, setBase] = useState("");
+  const [head, setHead] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<Comparison | null>(null);
+  useEffect(() => {
+    if (succeeded.length >= 2 && !base && !head) {
+      setHead(succeeded[0].id);
+      setBase(succeeded[1].id);
+    }
+  }, [succeeded, base, head]);
+  async function compare() {
+    setBusy(true);
+    setError("");
+    setResult(null);
+    try {
+      setResult(await api.comparison(base, head));
+    } catch (e) {
+      setError(message(e, "비교하지 못했습니다."));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="panel workflow-pad">
+      <h2>조치 전후 재평가 비교</h2>
+      <div className="workflow-toolbar">
+        <FieldSelect label="비교 이전 평가" value={base} onChange={setBase} placeholder="이전 평가 선택"
+          options={succeeded.map(e => ({value: e.id, label: evaluationLabel(e)}))} />
+        <ChevronRight size={16} />
+        <FieldSelect label="비교 이후 평가" value={head} onChange={setHead} placeholder="이후 평가 선택"
+          options={succeeded.map(e => ({value: e.id, label: evaluationLabel(e)}))} />
+        <button disabled={busy || !base || !head || base === head} onClick={() => void compare()}>비교하기</button>
+      </div>
+      <p className="workflow-note">성공한 두 평가를 경로 키(시나리오/경로) 기준으로 비교합니다. 판정이 성립(TRUE)에서 불성립(FALSE)으로 바뀐 경우만 “해소”로 집계하며, 판단 불가로 변경되거나 범위 밖인 경로는 해소로 보지 않습니다. 변경된 객체는 참고용으로 함께 표시될 뿐 직접 원인으로 단정하지 않습니다.</p>
+      <ErrorMessage message={error} />
+      <ErrorNote error={evaluations.error}>평가 목록을 읽지 못했습니다.</ErrorNote>
+      {succeeded.length < 2 && evaluations.data && <p>비교하려면 성공한 평가가 두 개 이상 있어야 합니다.</p>}
+      {result && (
+        <>
+          <CompareWarnings warnings={result.warnings} />
+          <div className="workflow-stats">
+            {Object.entries(result.counts).filter(([, n]) => n > 0).map(([state, n]) => <div key={state}><b>{n}</b><span>{CHANGE_LABEL[state] ?? state}</span></div>)}
+          </div>
+          <div className="workflow-table-scroll">
+            <table className="workflow-table" aria-label="평가 비교 경로 목록">
+              <thead><tr><th>경로</th><th>이전</th><th>이후</th><th>변화</th><th>변경된 객체</th></tr></thead>
+              <tbody>
+                {result.paths.map(r => (
+                  <tr key={r.key}>
+                    <td>{result.head.id && r.head !== null ? <a className="table-link" href={href({name: "path", id: result.head.id, scenario: r.scenario, path: r.path, filter: {}})}>{r.name ?? r.key}</a> : <b>{r.name ?? r.key}</b>}<small className="mono">{r.key}</small></td>
+                    <td>{valueText(r.base)}</td>
+                    <td>{valueText(r.head)}</td>
+                    <td>{CHANGE_LABEL[r.change] ?? r.change}{r.connections_changed ? <small>연결 변경</small> : null}</td>
+                    <td>{r.changed_objects?.length ? r.changed_objects.slice(0, 5).map((o, i) => <small key={i}>{ASSET_CHANGE_LABEL[o.change] ?? o.change} · {o.kind} {o.namespace ? `${o.namespace}/` : ""}{o.name}</small>) : "—"}{(r.changed_objects?.length ?? 0) > 5 && <small>외 {r.changed_objects!.length - 5}개</small>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {!result.paths.length && <p>판정이 바뀐 경로가 없습니다.</p>}
+          <h3>자산 변화</h3>
+          <div className="workflow-stats">
+            {Object.entries(result.assets.counts).map(([change, n]) => <div key={change}><b>{n}</b><span>{ASSET_CHANGE_LABEL[change] ?? change}</span></div>)}
+          </div>
+          {result.assets.changes.length > 0 && (
+            <div className="workflow-table-scroll">
+              <table className="workflow-table" aria-label="자산 변화">
+                <thead><tr><th>변화</th><th>자산</th><th>변경된 필드</th></tr></thead>
+                <tbody>
+                  {result.assets.changes.slice(0, 100).map((c, i) => (
+                    <tr key={i}>
+                      <td>{ASSET_CHANGE_LABEL[c.change] ?? c.change}</td>
+                      <td><b>{c.name}</b><small>{c.kind} · {c.namespace || "클러스터 범위"}</small></td>
+                      <td className="mono">{c.fields?.join(", ") || "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {result.assets.changes.length > 100 && <p className="panel-note">처음 100개만 보입니다. 전체는 비교 JSON에 있습니다.</p>}
+          <button className="ex-button" onClick={() => download(`kubeseek-comparison-${result.base.id}-${result.head.id}.json`, JSON.stringify(result, null, 2))}><Download size={14} />비교 JSON</button>
+        </>
+      )}
+    </section>
+  );
+}
+
+function Schedules() {
+  const settings = useLoad(signal => api.settings(signal), []);
+  const status = useLoad(signal => api.status(signal), []);
+  const s = settings.data;
+  return (
+    <div className="workflow-two-columns">
+      <section className="panel workflow-pad">
+        <h2>자동 평가</h2>
+        <ErrorNote error={settings.error}>설정을 읽지 못했습니다.</ErrorNote>
+        {!s ? <Loading /> : (
+          <div className="project-row">
+            <Clock size={20} />
+            <div>
+              <b>{s.auto ? "변경 관측 시 자동 평가" : "자동 평가 꺼짐"}</b>
+              <p>안정화 대기 시간 {s.quiet_period_seconds}초 · 최소 간격 {s.min_interval_seconds}초</p>
+              <small>다음 자동 평가 {status.data?.next_automatic ? dateTime(status.data.next_automatic) : "예정 없음"} · 미반영 변경 {status.data?.pending_changes ?? "—"}건</small>
+            </div>
+            <a className="ex-button" href={href({name: "settings"})}><Settings2 size={14} />설정에서 바꾸기</a>
+          </div>
+        )}
+      </section>
+      <section className="panel workflow-pad">
+        <h2>주기 점검과의 차이</h2>
+        <p>고정 주기(N분마다 스캔) 대신, 변경이 관측되면 안정화 대기 시간 후 최소 간격을 유지하며 자동으로 평가합니다. 변경이 없으면 같은 결과를 다시 계산하지 않습니다.</p>
+        <p>저장된 평가 결과는 평가 기록 화면에서 삭제할 수 있습니다. 이미 실행 중인 평가가 있으면 새 평가는 완료 후로 미뤄집니다.</p>
+      </section>
+    </div>
+  );
+}
+
+type Endpoint = Record<string, unknown> & {
+  endpoint_kind?: string;
+  address_type?: string;
+  address?: {state?: string; value?: string};
+  hostname?: {state?: string; value?: string};
+  node_uid?: string;
+  service_uid?: string;
+};
+
+const COLLECTION_WORD: Record<string, string> = {complete: "완료", partial: "일부", unknown: "알 수 없음", not_collected: "수집 안 함"};
+const collectionWord = (v?: string) => (v ? COLLECTION_WORD[v.toLowerCase()] ?? v : "—");
+
+function Exposure() {
+  const latest = useLoad(signal => latestSucceeded(signal), []);
+  const assets = useLoad(signal => (latest.data ? api.assets(latest.data.id, signal) : Promise.resolve(null)), [latest.data?.id ?? ""]);
+  const raw = assets.data?.external_endpoints as unknown as {collection?: {status?: string; coverage?: string}; items?: Endpoint[]} | null | undefined;
+  const byUid = new Map((assets.data?.assets ?? []).map(a => [a.uid, a]));
+  const items = raw?.items ?? [];
+  return (
+    <section className="panel workflow-pad">
+      <h2>외부 노출 구성 후보</h2>
+      <p>수집기가 노드와 Service 객체에서 기록한 외부 주소 후보(network.external_endpoints)입니다. 내부 전용 주소·방화벽·인그레스 컨트롤러와 실제 도달성은 별도로 확인해야 합니다.</p>
+      <ErrorNote error={latest.error ?? assets.error}>자료를 읽지 못했습니다.</ErrorNote>
+      {latest.data === null ? <p>완료된 평가가 없습니다.</p> : !assets.data ? <Loading /> : !raw ? <p>이 평가의 스냅샷에는 외부 노출 자료(network.external_endpoints)가 없습니다.</p> : (
+        <>
+          <p className="ks-muted exposure-status">수집 상태 {collectionWord(raw.collection?.status)} · 범위 {collectionWord(raw.collection?.coverage)} · 후보 {items.length}개 (평가 {assets.data.evaluation})</p>
+          {items.map((x, i) => {
+            const owner = byUid.get(x.node_uid ?? x.service_uid ?? "");
+            const value = x.address?.value ?? x.hostname?.value;
+            return (
+              <details key={i}>
+                <summary>{x.endpoint_kind ?? "ENDPOINT"} · {value ?? "값 없음"}{x.address_type ? ` (${x.address_type})` : ""}{owner ? ` · ${owner.kind} ${owner.namespace ? owner.namespace + "/" : ""}${owner.name}` : ""}</summary>
+                <pre>{JSON.stringify(x, null, 2)}</pre>
+              </details>
+            );
+          })}
+          {!items.length && <p>후보가 없습니다.</p>}
+        </>
+      )}
+    </section>
+  );
+}
+
+export function OperationsView({tab}: {tab?: OperationsTab}) {
+  const current = tab ?? "projects";
+  return (
+    <div className="workflow-page">
+      <PageIntro title="프로젝트 · 운영">{TAB_NOTE[current]}</PageIntro>
+      <div className="workflow-tabs">
+        {TABS.map(([id, title]) => <button key={id} aria-pressed={current === id} onClick={() => { window.location.hash = href({name: "operations", tab: id}); }}>{title}</button>)}
+      </div>
+      {current === "projects" && <Projects />}
+      {current === "exceptions" && <Exceptions />}
+      {current === "compare" && <Compare />}
+      {current === "schedules" && <Schedules />}
+      {current === "audit" && <Audit version={0} />}
+      {current === "exposure" && <Exposure />}
+    </div>
+  );
+}

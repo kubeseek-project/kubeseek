@@ -1,0 +1,47 @@
+KubeSeek 판정 요약
+보고서 발행: 완료. 상세 근거는 연결된 JSON 보고서에 있습니다.
+JSON 저장 파일 SHA-256: 2f9b3a2d7c102e64cac4e90558b86bdcfdd3d32f230610e46928545d15750a2f
+보고서 무결성 SHA-256 (canonical 본문): 72c85b1249d19457f269cab39999005716d4f25771f9c494420299d72d9eed39
+스냅샷 SHA-256: aa7f4b1ec83042e7bb0e76eda9c9e5584ab6fa57d85bdd029086ad853cac454f
+분석 SHA-256: b4a560f9c1be59169b886021b84841053f1bca434f7f1d71284603cbdfc1b4a8
+입력 컨텍스트 SHA-256: aa7f4b1ec83042e7bb0e76eda9c9e5584ab6fa57d85bdd029086ad853cac454f
+보충 입력 SHA-256: 
+모델 계획 SHA-256: 
+native helper SHA-256: 
+실행 모드: CONFIGURATION / CONFIGURATION, 선택: KEYS
+시나리오 집계: 전체 3, TRUE 1, FALSE 1, UNKNOWN 1
+실행 확인: false
+컨트롤 플레인: 판별 불가
+수집 공백: kube-apiserver authorizer chain (--authorization-mode / --authorization-config) — 수집되지 않음 (컨트롤 플레인 형태 판별 불가)
+수집 공백: PodSecurity admission configuration (default level, exemptions) — 수집되지 않음 (컨트롤 플레인 형태 판별 불가)
+수집 공백: kube-controller-manager options (--use-service-account-credentials, --controllers) — 수집되지 않음 (컨트롤 플레인 형태 판별 불가)
+권장: PSA 면제 판정이 모델 가정에 의존합니다. probe-admission으로 dry-run 탐침을 수집해 run --admission-probes로 넣으면 관측값으로 판정합니다.
+
+user:CUSTOM-900:user / p001: true (EVALUATED, decisive_any)
+후보 시도: 1, 열거 완료: true, 증거 노드: e82814b8bc14cd8c9330dc0488f15152f2e9dcb16be13915a86518d4c9a15a4c
+증인 보존: COMPLETE / 사유 []
+고칠 지점: 0곳 (관찰된 증인 1개 기준 추정, 고친 뒤 경로가 끊기는지는 재평가하지 않음)
+  조치 근거가 기록되지 않은 증인: 1개
+     시작: 0곳
+진단 상세 보존: COMPLETE / 사유 []
+모델 none: true (EVALUATED, decisive_any), 열거 완료: true, 시도: 1, 증거 노드: d3e78b561b1254ccb972d294771b93a12a564528abf7119eb33941a256732105
+  모델 진단 상세 보존: COMPLETE / 사유 []
+판정 근거 노드: EVALUATED / entry_inputs_available / 노드 1개 / 예시 d2d12cb3f66cc4c6962227c28a1adc10a3fa2470ad1ad2c4ecb06d71a9d9ec95
+판정 근거 노드: EVALUATED / field_compare_eq / 노드 1개 / 예시 ad84e71619098c1640251c6fdeb16cb163dbbeb98c0ca9d3df4ee05449737749
+
+user:CUSTOM-901:user / p001: false (EVALUATED, complete_any)
+후보 시도: 2, 열거 완료: true, 증거 노드: 15462d0b382b4067ecef0486acda4374ddcc2e315682d6b2b299873e466c4c0e
+증인 보존: COMPLETE / 사유 []
+진단 상세 보존: COMPLETE / 사유 []
+모델 none: false (EVALUATED, complete_any), 열거 완료: true, 시도: 2, 증거 노드: 53d58be1088c79b6aef610515cf8c1494f6a00468540bedb2bf184909c727fe3
+  모델 진단 상세 보존: COMPLETE / 사유 []
+판정 근거 노드: EVALUATED / field_compare_eq / 노드 1개 / 예시 1aafacc7efc93d48dad6f0d3ef7d8e899e2f7084ab223e26c80711f775118b79
+
+user:CUSTOM-902:user / p001: UNKNOWN (INPUT_MISSING, incomplete_any)
+후보 시도: 2, 열거 완료: false, 증거 노드: bb5386eea81478b46ebbfe55786121974355584852c2f6430b006e301246f252
+증인 보존: PARTIAL / 사유 [candidate_unresolved]
+진단 상세 보존: COMPLETE / 사유 []
+모델 none: UNKNOWN (INPUT_MISSING, incomplete_any), 열거 완료: false, 시도: 2, 증거 노드: 6f6f2b5c45e11a23dc8e5986dc83e58562dc22260795a116c591239701f7846a
+  모델 진단 상세 보존: COMPLETE / 사유 []
+미결 노드: INPUT_MISSING / field_missing:configured / 노드 1개 / 예시 f9b60101f4b961d10cc0a75fa3047b5fc78b6a6ca9716747c02e9901e19aec0d
+최초 불일치 단계: 미확정

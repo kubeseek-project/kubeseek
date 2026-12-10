@@ -1,0 +1,727 @@
+schema_version: '2.4'
+type: scenario
+id: KubeSeek-041
+scenario_no: KubeSeek-041
+engine_contract: kubeseek-scenario-engine/2.4
+info:
+  name: kubelet 신원 → 해당 Node에 연결된 SA 토큰/Secret 접근
+  name_en: Kubelet Identity to Node Scoped Credential Access
+  overview: 유효한 system:node 신원 또는 정확한 impersonation → Node에 결합된 Pod → 허용된 TokenRequest/참조 Secret
+  start: 유효한 system:node 신원 또는 정확한 impersonation
+  final_effect: NODE_SCOPED_CREDENTIAL_ACCESS
+input:
+  preprocessing:
+  - resources
+  - identity
+  - rbac
+  - workloads
+  - admission
+  - storage
+  - network
+  - evidence
+  missing_input: UNKNOWN
+  unsupported_engine_operation: ENGINE_UNSUPPORTED
+  common_operations:
+  - authorization.node_mode
+  - authorization.node_token_or_secret_request
+  - identity.node_subject_usable
+  - node.pod_reference_scope
+  - observation.matches_action
+  - api.reachable
+  - admission.allowed
+entry:
+  scope: SELECTED_PATH_ONLY
+  acquisition: OUTSIDE_SCENARIO
+  description: 유효한 system:node 신원 또는 정확한 impersonation
+  binding: NAMED_INPUTS_FOR_SELECTED_PATH
+  inputs:
+    operator:
+      from: context.entry.operator
+      type: Identity
+    source:
+      from: context.entry.source
+      type: NetworkPosition
+  assumptions:
+  - 선택 경로의 시작 능력만 명시. 요청에 쓰이는 다른 신원과 실행 위치는 같은 후보의 통제/발급/위임 근거로 연결
+bindings: {}
+states:
+  current:
+    source: snapshot
+conditions:
+- id: oss_c01
+  description: username system:node:<node>와 system:nodes 그룹이 정확히 연결되고 실제 API 인증/impersonation 범위가 허용
+  purpose: 설정 기반 경로의 필수 조건
+  apply_to:
+    actions:
+    - request_bound_pod_token
+    - read_pod_referenced_secret
+  requires:
+    by_action:
+      request_bound_pod_token:
+        result: g01
+      read_pod_referenced_secret:
+        result: g01
+- id: oss_c02
+  description: NodeAuthorizer 및 별도 인가 모드와 NodeRestriction의 실제 적용 범위를 식별
+  purpose: 설정 기반 경로의 필수 조건
+  apply_to:
+    actions:
+    - request_bound_pod_token
+    - read_pod_referenced_secret
+  requires:
+    by_action:
+      request_bound_pod_token:
+        result: g02
+      read_pod_referenced_secret:
+        result: g02
+- id: oss_c03
+  description: 같은 Node에 배치된 Pod UID/namespace/SA와 참조 Secret을 연결
+  purpose: 설정 기반 경로의 필수 조건
+  apply_to:
+    actions:
+    - request_bound_pod_token
+    - read_pod_referenced_secret
+  requires:
+    by_action:
+      request_bound_pod_token:
+        result: g03
+      read_pod_referenced_secret:
+        result: g03
+- id: oss_c04
+  description: TokenRequest 분기는 Pod binding/audience/만료 및 해당 버전의 Node audience 제한을 충족. Secret 분기는 실제 허용된 Pod 참조 범위만 선택
+  purpose: 설정 기반 경로의 필수 조건
+  apply_to:
+    actions:
+    - request_bound_pod_token
+    - read_pod_referenced_secret
+  requires:
+    by_action:
+      request_bound_pod_token:
+        result: g04
+      read_pod_referenced_secret:
+        result: g04
+actions:
+  request_bound_pod_token:
+    source_relation: REL-082
+    name: Pod에 결합된 SA token 요청
+    inputs:
+      state:
+        type: State
+      operator:
+        type: Identity
+      source:
+        type: NetworkPosition
+    bindings:
+      proposal:
+        from: facts.method_request_candidates
+        state: before
+        select: EACH
+        where:
+        - field: group_id
+          eq: node_credentials
+        - field: variant
+          eq: token_request
+        - field: operator_ref
+          eq: $inputs.operator.resource_ref
+        - field: source_ref
+          eq: $inputs.source.resource_ref
+      target:
+        from: facts.method_bound_targets
+        state: before
+        select: EACH
+        where:
+        - field: resource_ref
+          eq: $bindings.proposal.target_ref
+        - field: candidate_lineage
+          eq: $bindings.proposal.candidate_lineage
+      result:
+        from: facts.method_hypothetical_results
+        state: after
+        select: EACH
+        where:
+        - field: parent_candidate_ref
+          eq: $bindings.proposal.candidate_ref
+        - field: request_chain_fingerprint
+          eq: $bindings.proposal.request_chain_fingerprint
+        - field: candidate_lineage
+          eq: $bindings.proposal.candidate_lineage
+    requests:
+      request_a:
+        transport: KUBERNETES_API
+        api_group: ''
+        resource: serviceaccounts
+        subresource: token
+        verb: create
+        subject: $bindings.proposal.subjects.node_identity
+        target: $bindings.proposal.targets.pod_serviceaccount
+        namespace: $bindings.proposal.targets.pod_serviceaccount.namespace
+        name: $bindings.proposal.targets.pod_serviceaccount.name
+        candidate_lineage: $bindings.proposal.candidate_lineage
+      selected:
+        transport: KUBERNETES_API
+        api_group: ''
+        resource: serviceaccounts
+        subresource: token
+        verb: create
+        subject: $bindings.proposal.subjects.node_identity
+        target: $bindings.proposal.targets.pod_serviceaccount
+        namespace: $bindings.proposal.targets.pod_serviceaccount.namespace
+        name: $bindings.proposal.targets.pod_serviceaccount.name
+        candidate_lineage: $bindings.proposal.candidate_lineage
+    states:
+      before:
+        from: $inputs.state
+      after:
+        base: before
+        apply_requests:
+        - $requests.request_a
+        mode: HYPOTHETICAL_READ_ONLY
+        request_chain_order: DECLARED_LIST
+        derive_results: SAME_CANDIDATE_LINEAGE_ONLY
+    checks:
+      g01:
+        check: identity.node_subject_usable
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.request_a
+          before_state: $states.before
+          after_state: $states.after
+      g02:
+        check: authorization.node_mode
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.request_a
+          before_state: $states.before
+          after_state: $states.after
+      g03:
+        check: node.pod_reference_scope
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.request_a
+          before_state: $states.before
+          after_state: $states.after
+      g04:
+        check: authorization.node_token_or_secret_request
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.request_a
+          before_state: $states.before
+          after_state: $states.after
+      observed:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            effect_target: $bindings.result.effect_target
+            candidate_lineage: $bindings.proposal.candidate_lineage
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+            ordered_request_fingerprints:
+            - $requests.request_a.fingerprint
+      request_a_reachable:
+        check: api.reachable
+        with:
+          source: $inputs.source
+          target: $context.kubernetes_api_endpoint
+          request: $requests.request_a
+          state: $states.before
+      token_request_admission:
+        check: admission.allowed
+        with:
+          actor: $requests.request_a.subject
+          request: $requests.request_a
+          proposal: $bindings.proposal
+          state: $states.before
+    outputs:
+      state: $states.after
+      effect_target: $bindings.result.effect_target
+      candidate_lineage: $bindings.proposal.candidate_lineage
+    requires:
+      all:
+      - result: g01
+      - result: g02
+      - result: g03
+      - result: g04
+      - result: request_a_reachable
+      - result: token_request_admission
+    confirmation_correlation:
+      result: observed
+    confirmation_requires:
+      all:
+      - result: g01
+      - result: g02
+      - result: g03
+      - result: g04
+      - result: request_a_reachable
+      - result: token_request_admission
+  read_pod_referenced_secret:
+    source_relation: REL-082
+    name: Pod가 참조하는 Secret 조회
+    inputs:
+      state:
+        type: State
+      operator:
+        type: Identity
+      source:
+        type: NetworkPosition
+    bindings:
+      proposal:
+        from: facts.method_request_candidates
+        state: before
+        select: EACH
+        where:
+        - field: group_id
+          eq: node_credentials
+        - field: variant
+          eq: referenced_secret
+        - field: operator_ref
+          eq: $inputs.operator.resource_ref
+        - field: source_ref
+          eq: $inputs.source.resource_ref
+      target:
+        from: facts.method_bound_targets
+        state: before
+        select: EACH
+        where:
+        - field: resource_ref
+          eq: $bindings.proposal.target_ref
+        - field: candidate_lineage
+          eq: $bindings.proposal.candidate_lineage
+      result:
+        from: facts.method_hypothetical_results
+        state: after
+        select: EACH
+        where:
+        - field: parent_candidate_ref
+          eq: $bindings.proposal.candidate_ref
+        - field: request_chain_fingerprint
+          eq: $bindings.proposal.request_chain_fingerprint
+        - field: candidate_lineage
+          eq: $bindings.proposal.candidate_lineage
+    requests:
+      request_a:
+        transport: KUBERNETES_API
+        api_group: ''
+        resource: secrets
+        subresource: ''
+        verb: get
+        subject: $bindings.proposal.subjects.node_identity
+        target: $bindings.proposal.targets.pod_referenced_secret
+        namespace: $bindings.proposal.targets.pod_referenced_secret.namespace
+        name: $bindings.proposal.targets.pod_referenced_secret.name
+        candidate_lineage: $bindings.proposal.candidate_lineage
+      selected:
+        transport: KUBERNETES_API
+        api_group: ''
+        resource: secrets
+        subresource: ''
+        verb: get
+        subject: $bindings.proposal.subjects.node_identity
+        target: $bindings.proposal.targets.pod_referenced_secret
+        namespace: $bindings.proposal.targets.pod_referenced_secret.namespace
+        name: $bindings.proposal.targets.pod_referenced_secret.name
+        candidate_lineage: $bindings.proposal.candidate_lineage
+    states:
+      before:
+        from: $inputs.state
+      after:
+        base: before
+        apply_requests:
+        - $requests.request_a
+        mode: HYPOTHETICAL_READ_ONLY
+        request_chain_order: DECLARED_LIST
+        derive_results: SAME_CANDIDATE_LINEAGE_ONLY
+    checks:
+      g01:
+        check: identity.node_subject_usable
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.request_a
+          before_state: $states.before
+          after_state: $states.after
+      g02:
+        check: authorization.node_mode
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.request_a
+          before_state: $states.before
+          after_state: $states.after
+      g03:
+        check: node.pod_reference_scope
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.request_a
+          before_state: $states.before
+          after_state: $states.after
+      g04:
+        check: authorization.node_token_or_secret_request
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.request_a
+          before_state: $states.before
+          after_state: $states.after
+      observed:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            effect_target: $bindings.result.effect_target
+            candidate_lineage: $bindings.proposal.candidate_lineage
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+            ordered_request_fingerprints:
+            - $requests.request_a.fingerprint
+      request_a_reachable:
+        check: api.reachable
+        with:
+          source: $inputs.source
+          target: $context.kubernetes_api_endpoint
+          request: $requests.request_a
+          state: $states.before
+    outputs:
+      state: $states.after
+      effect_target: $bindings.result.effect_target
+      candidate_lineage: $bindings.proposal.candidate_lineage
+    requires:
+      all:
+      - result: g01
+      - result: g02
+      - result: g03
+      - result: g04
+      - result: request_a_reachable
+    confirmation_correlation:
+      result: observed
+    confirmation_requires:
+      all:
+      - result: g01
+      - result: g02
+      - result: g03
+      - result: g04
+      - result: request_a_reachable
+paths:
+  combine: ANY
+  step_combine: ALL
+  on_predecessor_unknown: PROPAGATE_UNKNOWN
+  alternatives:
+  - id: p001
+    sequence:
+    - REL-082
+    steps:
+    - id: s01
+      use: request_bound_pod_token
+      with:
+        state: $states.current
+        operator: $entry.operator
+        source: $entry.source
+    links: []
+    entry_inputs:
+    - operator
+    - source
+    entry_requirements:
+    - $entry.operator
+    - $entry.source
+    requires:
+      all:
+      - input_available:
+        - $entry.operator
+        - $entry.source
+      - declared_links: []
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        evidence: $observations.path_results
+        required_links: []
+        same_candidate_lineage: true
+        temporal_order: true
+  - id: p002
+    sequence:
+    - REL-082
+    steps:
+    - id: s01
+      use: read_pod_referenced_secret
+      with:
+        state: $states.current
+        operator: $entry.operator
+        source: $entry.source
+    links: []
+    entry_inputs:
+    - operator
+    - source
+    entry_requirements:
+    - $entry.operator
+    - $entry.source
+    requires:
+      all:
+      - input_available:
+        - $entry.operator
+        - $entry.source
+      - declared_links: []
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        evidence: $observations.path_results
+        required_links: []
+        same_candidate_lineage: true
+        temporal_order: true
+flow:
+  action_definitions: THIS_YAML_ONLY
+  common_calculations: ENGINE_CONTRACT
+  hypothetical_execution: READ_ONLY_MODEL
+  result_scope: BOUND_REQUEST_CHAIN
+goal:
+  effect: NODE_SCOPED_CREDENTIAL_ACCESS
+  effect_key: NODE_SCOPED_CREDENTIAL_ACCESS
+  potential:
+    expression:
+      any:
+      - path_result: p001
+        mode: POTENTIAL
+      - path_result: p002
+        mode: POTENTIAL
+    path_evidence: POTENTIAL
+  confirmed:
+    expression:
+      any:
+      - path_result: p001
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+      - path_result: p002
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+    requires: CORRELATED_CURRENT_CHAIN_EVIDENCE
+  claim_limits:
+  - Node 신원은 모든 namespace의 임의 Secret 접근 권한이 아니다
+  - TokenRequest와 Secret 읽기는 같은 Node 경계 아래 다른 하위 요청 분기라 따로 평가
+evaluation:
+  values:
+  - true
+  - false
+  - UNKNOWN
+  operation_statuses:
+  - OK
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  execution_statuses:
+  - EVALUATED
+  - NOT_APPLICABLE
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  result_model:
+    truth_value_field: value
+    execution_status_field: status
+    unevaluated_value: null
+  unsupported_operation_policy:
+    operand_truth: UNKNOWN
+    retain_operation_status: true
+    parent_status: ENGINE_UNSUPPORTED_IF_BLOCKS_DECISION
+    decisive_supported_result: PRESERVE
+  on_missing_binding_or_fact: UNKNOWN
+  on_complete_empty_primary_targets: NOT_APPLICABLE
+  on_partial_candidate_enumeration: PRESERVE_UNKNOWN_COVERAGE
+  local_binding_evaluation: DEMAND_DRIVEN
+  output_evaluation: DEMAND_DRIVEN
+  unknown_output_fields: PROPAGATE_UNKNOWN_TO_CONSUMERS
+  optional_checks: LAZY_ONLY_WHEN_REQUESTED
+  confirmed_checks: LAZY_ONLY_WHEN_REQUESTED
+  evidence_rules:
+    missing_observation: UNKNOWN
+    absence_of_record_proves_false: false
+    hypothetical_state_is_observation: false
+    cross_candidate_evidence_join: FORBIDDEN
+    temporal_compatibility: REQUIRED
+    evidence_scope_compatibility: REQUIRED
+    causal_correlation: REQUIRED
+  reporting:
+    execution_verified: false
+references:
+  oss_sources:
+  - - file: internal/analyzer/privesc/graph.go
+      line: 1604
+      end_line: 1604
+      url: https://github.com/0hardik1/kubesplaining/blob/56e77149797ca161fb780a287bc0adadcf8914fa/internal/analyzer/privesc/graph.go#L1604-L1604
+      source_sha256: 52e9de252a702adc41cca58c833375b002d16c4e48483cf0a5c8dc89a25fe9fe
+    - file: internal/analyzer/privesc/node_identity.go
+      line: 62
+      end_line: 145
+      url: https://github.com/0hardik1/kubesplaining/blob/56e77149797ca161fb780a287bc0adadcf8914fa/internal/analyzer/privesc/node_identity.go#L62-L145
+      source_sha256: 22d150efa4a5383a68ad01186daf10cae5aabb11e8064772f8504d2634f9157a
+    - file: internal/analyzer/privesc/graph.go
+      line: 1605
+      end_line: 1605
+      url: https://github.com/0hardik1/kubesplaining/blob/56e77149797ca161fb780a287bc0adadcf8914fa/internal/analyzer/privesc/graph.go#L1605-L1605
+      source_sha256: 52e9de252a702adc41cca58c833375b002d16c4e48483cf0a5c8dc89a25fe9fe
+    - file: internal/analyzer/privesc/node_identity.go
+      line: 186
+      end_line: 237
+      url: https://github.com/0hardik1/kubesplaining/blob/56e77149797ca161fb780a287bc0adadcf8914fa/internal/analyzer/privesc/node_identity.go#L186-L237
+      source_sha256: 22d150efa4a5383a68ad01186daf10cae5aabb11e8064772f8504d2634f9157a
+    - file: internal/analyzer/privesc/graph.go
+      line: 1606
+      end_line: 1606
+      url: https://github.com/0hardik1/kubesplaining/blob/56e77149797ca161fb780a287bc0adadcf8914fa/internal/analyzer/privesc/graph.go#L1606-L1606
+      source_sha256: 52e9de252a702adc41cca58c833375b002d16c4e48483cf0a5c8dc89a25fe9fe
+    - file: internal/analyzer/privesc/node_identity.go
+      line: 186
+      end_line: 237
+      url: https://github.com/0hardik1/kubesplaining/blob/56e77149797ca161fb780a287bc0adadcf8914fa/internal/analyzer/privesc/node_identity.go#L186-L237
+      source_sha256: 22d150efa4a5383a68ad01186daf10cae5aabb11e8064772f8504d2634f9157a
+  - - name: Processor
+      line: 47
+      end_line: 57
+      url: https://github.com/DataDog/KubeHound/blob/b6e43fd764d7c011cd96223e2c301d6e6bc23d4f/pkg/kubehound/graph/edge/identity_assume_container.go#L47-L57
+      file: pkg/kubehound/graph/edge/identity_assume_container.go
+      source_sha256: 9e03fb01eb857c110d90a4e6537fe152b7212bd72a49388cb88a818a30e05ccf
+    - name: Stream
+      line: 59
+      end_line: 125
+      url: https://github.com/DataDog/KubeHound/blob/b6e43fd764d7c011cd96223e2c301d6e6bc23d4f/pkg/kubehound/graph/edge/identity_assume_container.go#L59-L125
+      file: pkg/kubehound/graph/edge/identity_assume_container.go
+      source_sha256: 9e03fb01eb857c110d90a4e6537fe152b7212bd72a49388cb88a818a30e05ccf
+    - name: Processor
+      line: 47
+      end_line: 57
+      url: https://github.com/DataDog/KubeHound/blob/b6e43fd764d7c011cd96223e2c301d6e6bc23d4f/pkg/kubehound/graph/edge/identity_assume_node.go#L47-L57
+      file: pkg/kubehound/graph/edge/identity_assume_node.go
+      source_sha256: ee719dc46ab0ab7c2b2bc76969695752d97758974bb5f40fccbd28aab36089de
+    - name: Stream
+      line: 59
+      end_line: 82
+      url: https://github.com/DataDog/KubeHound/blob/b6e43fd764d7c011cd96223e2c301d6e6bc23d4f/pkg/kubehound/graph/edge/identity_assume_node.go#L59-L82
+      file: pkg/kubehound/graph/edge/identity_assume_node.go
+      source_sha256: ee719dc46ab0ab7c2b2bc76969695752d97758974bb5f40fccbd28aab36089de
+  official_sources:
+  - - Kubernetes Node authorization
+    - https://kubernetes.io/docs/reference/access-authn-authz/node/
+  mitre_mappings:
+  - id: T1552.007
+    status: CONDITIONAL
+    applies_when: 해당 노드 Pod가 참조하는 Secret을 API로 조회하는 분기에 한정한다.
+    source: https://attack.mitre.org/techniques/T1552/007/
+  - id: T1528
+    status: PARTIAL
+    applies_when: TokenRequest로 SA 토큰을 획득하는 분기에 부분 대응한다.
+    source: https://attack.mitre.org/techniques/T1528/
+  conditional_mitre_mappings:
+  - id: T1552.007
+    status: CONDITIONAL
+    applies_when: 해당 노드 Pod가 참조하는 Secret을 API로 조회하는 분기에 한정한다.
+    source: https://attack.mitre.org/techniques/T1552/007/
+  - id: T1528
+    status: PARTIAL
+    applies_when: TokenRequest로 SA 토큰을 획득하는 분기에 부분 대응한다.
+    source: https://attack.mitre.org/techniques/T1528/
+method_branches:
+- method_id: KubeSeek-041-token_request
+  path_id: p001
+  name: kubelet 신원 → 해당 Node에 연결된 SA 토큰/Secret 접근
+  guards:
+  - username system:node:<node>와 system:nodes 그룹이 정확히 연결되고 실제 API 인증/impersonation 범위가 허용
+  - NodeAuthorizer 및 별도 인가 모드와 NodeRestriction의 실제 적용 범위를 식별
+  - 같은 Node에 배치된 Pod UID/namespace/SA와 참조 Secret을 연결
+  - TokenRequest 분기는 Pod binding/audience/만료 및 해당 버전의 Node audience 제한을 충족. Secret 분기는 실제 허용된 Pod 참조 범위만 선택
+  - 시작 주체의 출발 위치에서 Kubernetes API에 연결 가능
+  - 선택한 TokenRequest의 요청 검증과 admission 허용
+  effect_limits:
+  - Node 신원은 모든 namespace의 임의 Secret 접근 권한이 아니다
+  - TokenRequest와 Secret 읽기는 같은 Node 경계 아래 다른 하위 요청 분기라 따로 평가
+  information_scope:
+    category: B
+    reason: 현재 모드와 버전이 API에서 확인되는 배포 프로필이면 규칙을 기본 Kubernetes 인가 계산으로 처리해 A 검토가 가능하다. system:node라는 이름만으로 이 설정을 확인한 것으로 처리하지 않는다.
+    basis: CONFIGURATION_POTENTIAL
+    all_alternatives_worst_required_information: true
+    implementation_support_is_separate: true
+    execution_success_is_separate: true
+    secret_values_required_for_collection: false
+    required_information:
+    - 실제로 선택된 authorizer 조합과 NodeRestriction/feature gate/버전 프로필
+    api_facts:
+    - 원래 시작점의 유효 Node 신원
+    - Node→배치 Pod→SA/참조 Secret의 UID 연결
+    - TokenRequest의 boundObjectRef/audience와 Secret get 요청
+    basic_semantics:
+    - 지원 버전의 Node authorizer와 NodeRestriction 및 audience 제한 규칙
+    missing_information_result: UNKNOWN
+- method_id: KubeSeek-041-referenced_secret
+  path_id: p002
+  name: kubelet 신원 → 해당 Node에 연결된 SA 토큰/Secret 접근
+  guards:
+  - username system:node:<node>와 system:nodes 그룹이 정확히 연결되고 실제 API 인증/impersonation 범위가 허용
+  - NodeAuthorizer 및 별도 인가 모드와 NodeRestriction의 실제 적용 범위를 식별
+  - 같은 Node에 배치된 Pod UID/namespace/SA와 참조 Secret을 연결
+  - TokenRequest 분기는 Pod binding/audience/만료 및 해당 버전의 Node audience 제한을 충족. Secret 분기는 실제 허용된 Pod 참조 범위만 선택
+  - 시작 주체의 출발 위치에서 Kubernetes API에 연결 가능
+  effect_limits:
+  - Node 신원은 모든 namespace의 임의 Secret 접근 권한이 아니다
+  - TokenRequest와 Secret 읽기는 같은 Node 경계 아래 다른 하위 요청 분기라 따로 평가
+  information_scope:
+    category: B
+    reason: 현재 모드와 버전이 API에서 확인되는 배포 프로필이면 규칙을 기본 Kubernetes 인가 계산으로 처리해 A 검토가 가능하다. system:node라는 이름만으로 이 설정을 확인한 것으로 처리하지 않는다.
+    basis: CONFIGURATION_POTENTIAL
+    all_alternatives_worst_required_information: true
+    implementation_support_is_separate: true
+    execution_success_is_separate: true
+    secret_values_required_for_collection: false
+    required_information:
+    - 실제로 선택된 authorizer 조합과 NodeRestriction/feature gate/버전 프로필
+    api_facts:
+    - 원래 시작점의 유효 Node 신원
+    - Node→배치 Pod→SA/참조 Secret의 UID 연결
+    - TokenRequest의 boundObjectRef/audience와 Secret get 요청
+    basic_semantics:
+    - 지원 버전의 Node authorizer와 NodeRestriction 및 audience 제한 규칙
+    missing_information_result: UNKNOWN
+information_scope:
+  category: B
+  reason: 평가 경로별로 요구되는 정보 범위의 최댓값을 적용한다.

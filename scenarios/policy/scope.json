@@ -1,0 +1,5744 @@
+{
+  "status": "USER_APPROVED_SUPPORT_SCOPE",
+  "rule": "Select MODEL_CANDIDATE paths under the collector policy and approved environment models.",
+  "collector_policy": {
+    "secret_mode": "metadata-only",
+    "secret_values": "NOT_REQUESTED",
+    "secret_key_shape_expansion": false,
+    "secret_type_sa_binding_expansion": false,
+    "metadata_negotiation_fallback_to_body": false,
+    "basis": "current scenario capture: full catalog + Secret metadata-only + pre-projection supplement; additional exact-object capture profiles off"
+  },
+  "counts": {
+    "scenarios": 60,
+    "paths": 382,
+    "all_declared_paths": 468,
+    "excluded_paths": 86,
+    "all_declared_path_scenarios": 56,
+    "partial_path_scenarios": 4,
+    "core_assumptions": {
+      "0": 165,
+      "1": 132,
+      "2": 85
+    }
+  },
+  "scenarios": [
+    {
+      "id": "KubeSeek-001",
+      "name": "역할 연결 변경 → 고권한 API 작업",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-002",
+      "name": "워크로드 템플릿 변조 → 재생성 Pod 코드 실행",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-003",
+      "name": "Kubernetes Event 삭제 → 조사 단서 감소",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-004",
+      "name": "역할 변경 → Secret 접근",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-005",
+      "name": "고권한 binding → Secret 접근",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-006",
+      "name": "impersonation → 다른 Pod 실행",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-007",
+      "name": "고권한 binding → Event 삭제",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-008",
+      "name": "실행 중인 Pod image 변경 → 기존 Pod 문맥에서 코드 실행",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-009",
+      "name": "워크로드 템플릿 변경 → Secret 접근",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-010",
+      "name": "워크로드 템플릿 변경 → 예약 실행",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-011",
+      "name": "새 SA → 토큰 → 역할 연결 → API 접근",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-012",
+      "name": "권한 탐색 → 역할 변경 → Secret 접근",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-013",
+      "name": "Native mutation policy 작성 → 대상 workload 변조",
+      "declared_path_count": 2,
+      "selected_path_count": 2,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 2
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        },
+        {
+          "path_id": "p002"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-014",
+      "name": "호스트 파일 접근",
+      "declared_path_count": 6,
+      "selected_path_count": 6,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "2": 6
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        },
+        {
+          "path_id": "p002"
+        },
+        {
+          "path_id": "p003"
+        },
+        {
+          "path_id": "p004"
+        },
+        {
+          "path_id": "p005"
+        },
+        {
+          "path_id": "p006"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-015",
+      "name": "Secret 값 접근",
+      "declared_path_count": 5,
+      "selected_path_count": 5,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 5
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        },
+        {
+          "path_id": "p002"
+        },
+        {
+          "path_id": "p003"
+        },
+        {
+          "path_id": "p004"
+        },
+        {
+          "path_id": "p005"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-016",
+      "name": "다른 컨테이너 명령 실행",
+      "declared_path_count": 80,
+      "selected_path_count": 80,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 34,
+        "1": 46
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        },
+        {
+          "path_id": "p002"
+        },
+        {
+          "path_id": "p003"
+        },
+        {
+          "path_id": "p004"
+        },
+        {
+          "path_id": "p005"
+        },
+        {
+          "path_id": "p006"
+        },
+        {
+          "path_id": "p007"
+        },
+        {
+          "path_id": "p008"
+        },
+        {
+          "path_id": "p009"
+        },
+        {
+          "path_id": "p010"
+        },
+        {
+          "path_id": "p011"
+        },
+        {
+          "path_id": "p012"
+        },
+        {
+          "path_id": "p013"
+        },
+        {
+          "path_id": "p014"
+        },
+        {
+          "path_id": "p015"
+        },
+        {
+          "path_id": "p016"
+        },
+        {
+          "path_id": "p017"
+        },
+        {
+          "path_id": "p018"
+        },
+        {
+          "path_id": "p019"
+        },
+        {
+          "path_id": "p020"
+        },
+        {
+          "path_id": "p021"
+        },
+        {
+          "path_id": "p022"
+        },
+        {
+          "path_id": "p023"
+        },
+        {
+          "path_id": "p024"
+        },
+        {
+          "path_id": "p025"
+        },
+        {
+          "path_id": "p026"
+        },
+        {
+          "path_id": "p027"
+        },
+        {
+          "path_id": "p028"
+        },
+        {
+          "path_id": "p029"
+        },
+        {
+          "path_id": "p030"
+        },
+        {
+          "path_id": "p031"
+        },
+        {
+          "path_id": "p032"
+        },
+        {
+          "path_id": "p033"
+        },
+        {
+          "path_id": "p034"
+        },
+        {
+          "path_id": "p035"
+        },
+        {
+          "path_id": "p036"
+        },
+        {
+          "path_id": "p037"
+        },
+        {
+          "path_id": "p038"
+        },
+        {
+          "path_id": "p039"
+        },
+        {
+          "path_id": "p040"
+        },
+        {
+          "path_id": "p041"
+        },
+        {
+          "path_id": "p042"
+        },
+        {
+          "path_id": "p043"
+        },
+        {
+          "path_id": "p044"
+        },
+        {
+          "path_id": "p045"
+        },
+        {
+          "path_id": "p046"
+        },
+        {
+          "path_id": "p047"
+        },
+        {
+          "path_id": "p048"
+        },
+        {
+          "path_id": "p049"
+        },
+        {
+          "path_id": "p050"
+        },
+        {
+          "path_id": "p051"
+        },
+        {
+          "path_id": "p052"
+        },
+        {
+          "path_id": "p053"
+        },
+        {
+          "path_id": "p054"
+        },
+        {
+          "path_id": "p055"
+        },
+        {
+          "path_id": "p056"
+        },
+        {
+          "path_id": "p057"
+        },
+        {
+          "path_id": "p058"
+        },
+        {
+          "path_id": "p059"
+        },
+        {
+          "path_id": "p060"
+        },
+        {
+          "path_id": "p061"
+        },
+        {
+          "path_id": "p062"
+        },
+        {
+          "path_id": "p063"
+        },
+        {
+          "path_id": "p064"
+        },
+        {
+          "path_id": "p065"
+        },
+        {
+          "path_id": "p066"
+        },
+        {
+          "path_id": "p067"
+        },
+        {
+          "path_id": "p068"
+        },
+        {
+          "path_id": "p069"
+        },
+        {
+          "path_id": "p070"
+        },
+        {
+          "path_id": "p071"
+        },
+        {
+          "path_id": "p072"
+        },
+        {
+          "path_id": "p073"
+        },
+        {
+          "path_id": "p074"
+        },
+        {
+          "path_id": "p075"
+        },
+        {
+          "path_id": "p076"
+        },
+        {
+          "path_id": "p077"
+        },
+        {
+          "path_id": "p078"
+        },
+        {
+          "path_id": "p079"
+        },
+        {
+          "path_id": "p080"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-017",
+      "name": "scale·eviction·삭제·자원 소모 → 서비스 거부",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-018",
+      "name": "클러스터 내부 대상 탐색 → 실제 서비스 도달",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "1": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-019",
+      "name": "특권 워크로드 생성 → 노드 root 확보",
+      "declared_path_count": 6,
+      "selected_path_count": 2,
+      "coverage": "PARTIAL",
+      "core_assumption_counts": {
+        "1": 1,
+        "2": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        },
+        {
+          "path_id": "p005"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-020",
+      "name": "여러 노드 코드 실행",
+      "declared_path_count": 32,
+      "selected_path_count": 32,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 24,
+        "1": 8
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        },
+        {
+          "path_id": "p002"
+        },
+        {
+          "path_id": "p003"
+        },
+        {
+          "path_id": "p004"
+        },
+        {
+          "path_id": "p005"
+        },
+        {
+          "path_id": "p006"
+        },
+        {
+          "path_id": "p007"
+        },
+        {
+          "path_id": "p008"
+        },
+        {
+          "path_id": "p009"
+        },
+        {
+          "path_id": "p010"
+        },
+        {
+          "path_id": "p011"
+        },
+        {
+          "path_id": "p012"
+        },
+        {
+          "path_id": "p013"
+        },
+        {
+          "path_id": "p014"
+        },
+        {
+          "path_id": "p015"
+        },
+        {
+          "path_id": "p016"
+        },
+        {
+          "path_id": "p017"
+        },
+        {
+          "path_id": "p018"
+        },
+        {
+          "path_id": "p019"
+        },
+        {
+          "path_id": "p020"
+        },
+        {
+          "path_id": "p021"
+        },
+        {
+          "path_id": "p022"
+        },
+        {
+          "path_id": "p023"
+        },
+        {
+          "path_id": "p024"
+        },
+        {
+          "path_id": "p025"
+        },
+        {
+          "path_id": "p026"
+        },
+        {
+          "path_id": "p027"
+        },
+        {
+          "path_id": "p028"
+        },
+        {
+          "path_id": "p029"
+        },
+        {
+          "path_id": "p030"
+        },
+        {
+          "path_id": "p031"
+        },
+        {
+          "path_id": "p032"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-022",
+      "name": "Secret 값 외부 반출",
+      "declared_path_count": 5,
+      "selected_path_count": 5,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "1": 5
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        },
+        {
+          "path_id": "p002"
+        },
+        {
+          "path_id": "p003"
+        },
+        {
+          "path_id": "p004"
+        },
+        {
+          "path_id": "p005"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-023",
+      "name": "워크로드 생성과 연결 허용 조건 결합 → 내부 서비스 접근",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "1": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-025",
+      "name": "Service 경로 변경 → 트래픽 우회",
+      "declared_path_count": 2,
+      "selected_path_count": 2,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "1": 1,
+        "2": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        },
+        {
+          "path_id": "p002"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-027",
+      "name": "호스트 네트워크 접근 → 트래픽 수집",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "2": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-028",
+      "name": "토큰 발급 → Secret 접근",
+      "declared_path_count": 3,
+      "selected_path_count": 3,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 3
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        },
+        {
+          "path_id": "p002"
+        },
+        {
+          "path_id": "p003"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-033",
+      "name": "고권한 binding → 서비스 거부",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-034",
+      "name": "익명 API 접근 → 워크로드 생성·실행",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "1": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-035",
+      "name": "CSR 승인 → API 인증 → 워크로드 실행",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "2": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-036",
+      "name": "Admission webhook 통제 → 이후 워크로드 변조 실행",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "1": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-037",
+      "name": "로컬 image build → 실행",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-038",
+      "name": "정책 적용 범위 예외 → 제한된 워크로드 실행",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "2": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-039",
+      "name": "Pod 재배치 조작 → 장악한 Node에서 자격증명 접근",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "1": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-041",
+      "name": "kubelet 신원 → 해당 Node에 연결된 SA 토큰/Secret 접근",
+      "declared_path_count": 2,
+      "selected_path_count": 2,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "1": 2
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        },
+        {
+          "path_id": "p002"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-042",
+      "name": "APIService 통제 → 집계 API 요청 수신 및 응답 통제",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "1": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-043",
+      "name": "Static Pod manifest 작성 → kubelet 실행",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "1": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-044",
+      "name": "hostPath 쓰기 → Static Pod 실행",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "2": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-045",
+      "name": "정책 범위 변경 → 특권 생성 → 노드 root",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "1": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-046",
+      "name": "삭제 대응 이후 예약 실행",
+      "declared_path_count": 32,
+      "selected_path_count": 32,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 24,
+        "1": 8
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        },
+        {
+          "path_id": "p002"
+        },
+        {
+          "path_id": "p003"
+        },
+        {
+          "path_id": "p004"
+        },
+        {
+          "path_id": "p005"
+        },
+        {
+          "path_id": "p006"
+        },
+        {
+          "path_id": "p007"
+        },
+        {
+          "path_id": "p008"
+        },
+        {
+          "path_id": "p009"
+        },
+        {
+          "path_id": "p010"
+        },
+        {
+          "path_id": "p011"
+        },
+        {
+          "path_id": "p012"
+        },
+        {
+          "path_id": "p013"
+        },
+        {
+          "path_id": "p014"
+        },
+        {
+          "path_id": "p015"
+        },
+        {
+          "path_id": "p016"
+        },
+        {
+          "path_id": "p017"
+        },
+        {
+          "path_id": "p018"
+        },
+        {
+          "path_id": "p019"
+        },
+        {
+          "path_id": "p020"
+        },
+        {
+          "path_id": "p021"
+        },
+        {
+          "path_id": "p022"
+        },
+        {
+          "path_id": "p023"
+        },
+        {
+          "path_id": "p024"
+        },
+        {
+          "path_id": "p025"
+        },
+        {
+          "path_id": "p026"
+        },
+        {
+          "path_id": "p027"
+        },
+        {
+          "path_id": "p028"
+        },
+        {
+          "path_id": "p029"
+        },
+        {
+          "path_id": "p030"
+        },
+        {
+          "path_id": "p031"
+        },
+        {
+          "path_id": "p032"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-047",
+      "name": "예약 작업 경유 → 호스트 파일 접근",
+      "declared_path_count": 32,
+      "selected_path_count": 18,
+      "coverage": "PARTIAL",
+      "core_assumption_counts": {
+        "2": 18
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        },
+        {
+          "path_id": "p003"
+        },
+        {
+          "path_id": "p004"
+        },
+        {
+          "path_id": "p005"
+        },
+        {
+          "path_id": "p007"
+        },
+        {
+          "path_id": "p008"
+        },
+        {
+          "path_id": "p009"
+        },
+        {
+          "path_id": "p011"
+        },
+        {
+          "path_id": "p012"
+        },
+        {
+          "path_id": "p021"
+        },
+        {
+          "path_id": "p023"
+        },
+        {
+          "path_id": "p024"
+        },
+        {
+          "path_id": "p025"
+        },
+        {
+          "path_id": "p027"
+        },
+        {
+          "path_id": "p028"
+        },
+        {
+          "path_id": "p029"
+        },
+        {
+          "path_id": "p031"
+        },
+        {
+          "path_id": "p032"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-048",
+      "name": "예약 작업 경유 → Secret 값 접근",
+      "declared_path_count": 9,
+      "selected_path_count": 9,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 9
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        },
+        {
+          "path_id": "p002"
+        },
+        {
+          "path_id": "p003"
+        },
+        {
+          "path_id": "p004"
+        },
+        {
+          "path_id": "p005"
+        },
+        {
+          "path_id": "p006"
+        },
+        {
+          "path_id": "p007"
+        },
+        {
+          "path_id": "p008"
+        },
+        {
+          "path_id": "p009"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-049",
+      "name": "다른 Pod 경유 → 호스트 파일 접근",
+      "declared_path_count": 80,
+      "selected_path_count": 26,
+      "coverage": "PARTIAL",
+      "core_assumption_counts": {
+        "2": 26
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        },
+        {
+          "path_id": "p003"
+        },
+        {
+          "path_id": "p007"
+        },
+        {
+          "path_id": "p009"
+        },
+        {
+          "path_id": "p011"
+        },
+        {
+          "path_id": "p013"
+        },
+        {
+          "path_id": "p017"
+        },
+        {
+          "path_id": "p019"
+        },
+        {
+          "path_id": "p021"
+        },
+        {
+          "path_id": "p023"
+        },
+        {
+          "path_id": "p027"
+        },
+        {
+          "path_id": "p029"
+        },
+        {
+          "path_id": "p045"
+        },
+        {
+          "path_id": "p047"
+        },
+        {
+          "path_id": "p051"
+        },
+        {
+          "path_id": "p053"
+        },
+        {
+          "path_id": "p055"
+        },
+        {
+          "path_id": "p059"
+        },
+        {
+          "path_id": "p061"
+        },
+        {
+          "path_id": "p063"
+        },
+        {
+          "path_id": "p067"
+        },
+        {
+          "path_id": "p069"
+        },
+        {
+          "path_id": "p071"
+        },
+        {
+          "path_id": "p073"
+        },
+        {
+          "path_id": "p077"
+        },
+        {
+          "path_id": "p079"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-050",
+      "name": "다른 Pod 경유 → Secret 값 접근",
+      "declared_path_count": 20,
+      "selected_path_count": 20,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 11,
+        "1": 9
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        },
+        {
+          "path_id": "p002"
+        },
+        {
+          "path_id": "p003"
+        },
+        {
+          "path_id": "p004"
+        },
+        {
+          "path_id": "p005"
+        },
+        {
+          "path_id": "p006"
+        },
+        {
+          "path_id": "p007"
+        },
+        {
+          "path_id": "p008"
+        },
+        {
+          "path_id": "p009"
+        },
+        {
+          "path_id": "p010"
+        },
+        {
+          "path_id": "p011"
+        },
+        {
+          "path_id": "p012"
+        },
+        {
+          "path_id": "p013"
+        },
+        {
+          "path_id": "p014"
+        },
+        {
+          "path_id": "p015"
+        },
+        {
+          "path_id": "p016"
+        },
+        {
+          "path_id": "p017"
+        },
+        {
+          "path_id": "p018"
+        },
+        {
+          "path_id": "p019"
+        },
+        {
+          "path_id": "p020"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-051",
+      "name": "다중 노드 배포 경유 → 호스트 파일 접근",
+      "declared_path_count": 32,
+      "selected_path_count": 18,
+      "coverage": "PARTIAL",
+      "core_assumption_counts": {
+        "2": 18
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        },
+        {
+          "path_id": "p003"
+        },
+        {
+          "path_id": "p004"
+        },
+        {
+          "path_id": "p005"
+        },
+        {
+          "path_id": "p007"
+        },
+        {
+          "path_id": "p008"
+        },
+        {
+          "path_id": "p009"
+        },
+        {
+          "path_id": "p011"
+        },
+        {
+          "path_id": "p012"
+        },
+        {
+          "path_id": "p021"
+        },
+        {
+          "path_id": "p022"
+        },
+        {
+          "path_id": "p024"
+        },
+        {
+          "path_id": "p025"
+        },
+        {
+          "path_id": "p027"
+        },
+        {
+          "path_id": "p028"
+        },
+        {
+          "path_id": "p029"
+        },
+        {
+          "path_id": "p031"
+        },
+        {
+          "path_id": "p032"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-052",
+      "name": "다중 노드 배포 경유 → Secret 값 접근",
+      "declared_path_count": 9,
+      "selected_path_count": 9,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 9
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        },
+        {
+          "path_id": "p002"
+        },
+        {
+          "path_id": "p003"
+        },
+        {
+          "path_id": "p004"
+        },
+        {
+          "path_id": "p005"
+        },
+        {
+          "path_id": "p006"
+        },
+        {
+          "path_id": "p007"
+        },
+        {
+          "path_id": "p008"
+        },
+        {
+          "path_id": "p009"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-053",
+      "name": "다중 노드 배포 경유 → 여러 노드의 자원 점유",
+      "declared_path_count": 32,
+      "selected_path_count": 32,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 24,
+        "1": 8
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        },
+        {
+          "path_id": "p002"
+        },
+        {
+          "path_id": "p003"
+        },
+        {
+          "path_id": "p004"
+        },
+        {
+          "path_id": "p005"
+        },
+        {
+          "path_id": "p006"
+        },
+        {
+          "path_id": "p007"
+        },
+        {
+          "path_id": "p008"
+        },
+        {
+          "path_id": "p009"
+        },
+        {
+          "path_id": "p010"
+        },
+        {
+          "path_id": "p011"
+        },
+        {
+          "path_id": "p012"
+        },
+        {
+          "path_id": "p013"
+        },
+        {
+          "path_id": "p014"
+        },
+        {
+          "path_id": "p015"
+        },
+        {
+          "path_id": "p016"
+        },
+        {
+          "path_id": "p017"
+        },
+        {
+          "path_id": "p018"
+        },
+        {
+          "path_id": "p019"
+        },
+        {
+          "path_id": "p020"
+        },
+        {
+          "path_id": "p021"
+        },
+        {
+          "path_id": "p022"
+        },
+        {
+          "path_id": "p023"
+        },
+        {
+          "path_id": "p024"
+        },
+        {
+          "path_id": "p025"
+        },
+        {
+          "path_id": "p026"
+        },
+        {
+          "path_id": "p027"
+        },
+        {
+          "path_id": "p028"
+        },
+        {
+          "path_id": "p029"
+        },
+        {
+          "path_id": "p030"
+        },
+        {
+          "path_id": "p031"
+        },
+        {
+          "path_id": "p032"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-055",
+      "name": "예약 작업 경유 → Secret 값 외부 반출",
+      "declared_path_count": 9,
+      "selected_path_count": 9,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "1": 9
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        },
+        {
+          "path_id": "p002"
+        },
+        {
+          "path_id": "p003"
+        },
+        {
+          "path_id": "p004"
+        },
+        {
+          "path_id": "p005"
+        },
+        {
+          "path_id": "p006"
+        },
+        {
+          "path_id": "p007"
+        },
+        {
+          "path_id": "p008"
+        },
+        {
+          "path_id": "p009"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-057",
+      "name": "다른 Pod 경유 → Secret 값 외부 반출",
+      "declared_path_count": 20,
+      "selected_path_count": 20,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "1": 11,
+        "2": 9
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        },
+        {
+          "path_id": "p002"
+        },
+        {
+          "path_id": "p003"
+        },
+        {
+          "path_id": "p004"
+        },
+        {
+          "path_id": "p005"
+        },
+        {
+          "path_id": "p006"
+        },
+        {
+          "path_id": "p007"
+        },
+        {
+          "path_id": "p008"
+        },
+        {
+          "path_id": "p009"
+        },
+        {
+          "path_id": "p010"
+        },
+        {
+          "path_id": "p011"
+        },
+        {
+          "path_id": "p012"
+        },
+        {
+          "path_id": "p013"
+        },
+        {
+          "path_id": "p014"
+        },
+        {
+          "path_id": "p015"
+        },
+        {
+          "path_id": "p016"
+        },
+        {
+          "path_id": "p017"
+        },
+        {
+          "path_id": "p018"
+        },
+        {
+          "path_id": "p019"
+        },
+        {
+          "path_id": "p020"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-059",
+      "name": "다중 노드 배포 경유 → Secret 값 외부 반출",
+      "declared_path_count": 9,
+      "selected_path_count": 9,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "1": 9
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        },
+        {
+          "path_id": "p002"
+        },
+        {
+          "path_id": "p003"
+        },
+        {
+          "path_id": "p004"
+        },
+        {
+          "path_id": "p005"
+        },
+        {
+          "path_id": "p006"
+        },
+        {
+          "path_id": "p007"
+        },
+        {
+          "path_id": "p008"
+        },
+        {
+          "path_id": "p009"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-060",
+      "name": "워크로드 템플릿 변경 → 다중 노드 자원 영향",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-061",
+      "name": "webhook 통제 → Secret 접근",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-062",
+      "name": "webhook 통제 → 예약 실행",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-063",
+      "name": "webhook 통제 → 다중 노드 자원 영향",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-064",
+      "name": "기존 실행 위치 탈출 → 노드 root 확보",
+      "declared_path_count": 3,
+      "selected_path_count": 3,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "1": 1,
+        "2": 2
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        },
+        {
+          "path_id": "p002"
+        },
+        {
+          "path_id": "p003"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-065",
+      "name": "클러스터 밖에서 노출된 서비스의 백엔드 Pod 도달",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "1": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-066",
+      "name": "새 admission webhook 생성 → 워크로드 코드 실행",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "1": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-067",
+      "name": "새 admission webhook 생성 → Secret 접근",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "1": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-068",
+      "name": "새 admission webhook 생성 → 예약 실행",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "1": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-069",
+      "name": "새 admission webhook 생성 → 다중 노드 자원 영향",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "1": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-070",
+      "name": "CR 작성 → 컨트롤러 대행 조회 → CR의 주소로 전송",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "1": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    },
+    {
+      "id": "KubeSeek-071",
+      "name": "CR 작성 → 컨트롤러 대행 조회 → 작성자가 읽는 곳에 기록",
+      "declared_path_count": 1,
+      "selected_path_count": 1,
+      "coverage": "ALL_DECLARED_PATHS",
+      "core_assumption_counts": {
+        "0": 1
+      },
+      "selected_paths": [
+        {
+          "path_id": "p001"
+        }
+      ]
+    }
+  ],
+  "paths": [
+    {
+      "id": "KubeSeek-001",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-001.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-002",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-002.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-003",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-003.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-004",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-004.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-005",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-005.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-006",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-006.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-007",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-007.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-008",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-008.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-009",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-009.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-010",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-010.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-011",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-011.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-012",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-012.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-013",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-013.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-013",
+      "path_id": "p002",
+      "source": "definitions/KubeSeek-013.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-014",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-014.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-014",
+      "path_id": "p002",
+      "source": "definitions/KubeSeek-014.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-014",
+      "path_id": "p003",
+      "source": "definitions/KubeSeek-014.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-014",
+      "path_id": "p004",
+      "source": "definitions/KubeSeek-014.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-014",
+      "path_id": "p005",
+      "source": "definitions/KubeSeek-014.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-014",
+      "path_id": "p006",
+      "source": "definitions/KubeSeek-014.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-015",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-015.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-015",
+      "path_id": "p002",
+      "source": "definitions/KubeSeek-015.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-015",
+      "path_id": "p003",
+      "source": "definitions/KubeSeek-015.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-015",
+      "path_id": "p004",
+      "source": "definitions/KubeSeek-015.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-015",
+      "path_id": "p005",
+      "source": "definitions/KubeSeek-015.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p002",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p003",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p004",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p005",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p006",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p007",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p008",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p009",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p010",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p011",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p012",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p013",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p014",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p015",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p016",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p017",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p018",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p019",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p020",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p021",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p022",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p023",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p024",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p025",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p026",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p027",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p028",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p029",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p030",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p031",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p032",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p033",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p034",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p035",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p036",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p037",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p038",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p039",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p040",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p041",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p042",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p043",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p044",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p045",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p046",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p047",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p048",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p049",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p050",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p051",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p052",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p053",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p054",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p055",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p056",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p057",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p058",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p059",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p060",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p061",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p062",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p063",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p064",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p065",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p066",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p067",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p068",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p069",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p070",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p071",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p072",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p073",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p074",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p075",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p076",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p077",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p078",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p079",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-016",
+      "path_id": "p080",
+      "source": "definitions/KubeSeek-016.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-017",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-017.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-018",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-018.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-019",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-019.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-019",
+      "path_id": "p005",
+      "source": "definitions/KubeSeek-019.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p002",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p003",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p004",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p005",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p006",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p007",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p008",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p009",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p010",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p011",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p012",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p013",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p014",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p015",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p016",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p017",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p018",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p019",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p020",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p021",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p022",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p023",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p024",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p025",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p026",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p027",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p028",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p029",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p030",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p031",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-020",
+      "path_id": "p032",
+      "source": "definitions/KubeSeek-020.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-022",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-022.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-022",
+      "path_id": "p002",
+      "source": "definitions/KubeSeek-022.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-022",
+      "path_id": "p003",
+      "source": "definitions/KubeSeek-022.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-022",
+      "path_id": "p004",
+      "source": "definitions/KubeSeek-022.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-022",
+      "path_id": "p005",
+      "source": "definitions/KubeSeek-022.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-023",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-023.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-025",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-025.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-025",
+      "path_id": "p002",
+      "source": "definitions/KubeSeek-025.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-027",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-027.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-028",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-028.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-028",
+      "path_id": "p002",
+      "source": "definitions/KubeSeek-028.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-028",
+      "path_id": "p003",
+      "source": "definitions/KubeSeek-028.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-033",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-033.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-034",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-034.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-035",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-035.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-036",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-036.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 0,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": true
+    },
+    {
+      "id": "KubeSeek-037",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-037.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-038",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-038.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-039",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-039.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 0,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": true
+    },
+    {
+      "id": "KubeSeek-041",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-041.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-041",
+      "path_id": "p002",
+      "source": "definitions/KubeSeek-041.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-042",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-042.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-043",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-043.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-044",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-044.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-045",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-045.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p002",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p003",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p004",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p005",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p006",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p007",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p008",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p009",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p010",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p011",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p012",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p013",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p014",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p015",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p016",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p017",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p018",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p019",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p020",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p021",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p022",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p023",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p024",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p025",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p026",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p027",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p028",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p029",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p030",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p031",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-046",
+      "path_id": "p032",
+      "source": "definitions/KubeSeek-046.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-047.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p003",
+      "source": "definitions/KubeSeek-047.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p004",
+      "source": "definitions/KubeSeek-047.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p005",
+      "source": "definitions/KubeSeek-047.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p007",
+      "source": "definitions/KubeSeek-047.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p008",
+      "source": "definitions/KubeSeek-047.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p009",
+      "source": "definitions/KubeSeek-047.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p011",
+      "source": "definitions/KubeSeek-047.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p012",
+      "source": "definitions/KubeSeek-047.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p021",
+      "source": "definitions/KubeSeek-047.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p023",
+      "source": "definitions/KubeSeek-047.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p024",
+      "source": "definitions/KubeSeek-047.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p025",
+      "source": "definitions/KubeSeek-047.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p027",
+      "source": "definitions/KubeSeek-047.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p028",
+      "source": "definitions/KubeSeek-047.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p029",
+      "source": "definitions/KubeSeek-047.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p031",
+      "source": "definitions/KubeSeek-047.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p032",
+      "source": "definitions/KubeSeek-047.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-048",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-048.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-048",
+      "path_id": "p002",
+      "source": "definitions/KubeSeek-048.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-048",
+      "path_id": "p003",
+      "source": "definitions/KubeSeek-048.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-048",
+      "path_id": "p004",
+      "source": "definitions/KubeSeek-048.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-048",
+      "path_id": "p005",
+      "source": "definitions/KubeSeek-048.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-048",
+      "path_id": "p006",
+      "source": "definitions/KubeSeek-048.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-048",
+      "path_id": "p007",
+      "source": "definitions/KubeSeek-048.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-048",
+      "path_id": "p008",
+      "source": "definitions/KubeSeek-048.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-048",
+      "path_id": "p009",
+      "source": "definitions/KubeSeek-048.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-049.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p003",
+      "source": "definitions/KubeSeek-049.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p007",
+      "source": "definitions/KubeSeek-049.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p009",
+      "source": "definitions/KubeSeek-049.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p011",
+      "source": "definitions/KubeSeek-049.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p013",
+      "source": "definitions/KubeSeek-049.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p017",
+      "source": "definitions/KubeSeek-049.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p019",
+      "source": "definitions/KubeSeek-049.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p021",
+      "source": "definitions/KubeSeek-049.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p023",
+      "source": "definitions/KubeSeek-049.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p027",
+      "source": "definitions/KubeSeek-049.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p029",
+      "source": "definitions/KubeSeek-049.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p045",
+      "source": "definitions/KubeSeek-049.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p047",
+      "source": "definitions/KubeSeek-049.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p051",
+      "source": "definitions/KubeSeek-049.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p053",
+      "source": "definitions/KubeSeek-049.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p055",
+      "source": "definitions/KubeSeek-049.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p059",
+      "source": "definitions/KubeSeek-049.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p061",
+      "source": "definitions/KubeSeek-049.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p063",
+      "source": "definitions/KubeSeek-049.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p067",
+      "source": "definitions/KubeSeek-049.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p069",
+      "source": "definitions/KubeSeek-049.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p071",
+      "source": "definitions/KubeSeek-049.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p073",
+      "source": "definitions/KubeSeek-049.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p077",
+      "source": "definitions/KubeSeek-049.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p079",
+      "source": "definitions/KubeSeek-049.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-050",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-050.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-050",
+      "path_id": "p002",
+      "source": "definitions/KubeSeek-050.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-050",
+      "path_id": "p003",
+      "source": "definitions/KubeSeek-050.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-050",
+      "path_id": "p004",
+      "source": "definitions/KubeSeek-050.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-050",
+      "path_id": "p005",
+      "source": "definitions/KubeSeek-050.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-050",
+      "path_id": "p006",
+      "source": "definitions/KubeSeek-050.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-050",
+      "path_id": "p007",
+      "source": "definitions/KubeSeek-050.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-050",
+      "path_id": "p008",
+      "source": "definitions/KubeSeek-050.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-050",
+      "path_id": "p009",
+      "source": "definitions/KubeSeek-050.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-050",
+      "path_id": "p010",
+      "source": "definitions/KubeSeek-050.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-050",
+      "path_id": "p011",
+      "source": "definitions/KubeSeek-050.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-050",
+      "path_id": "p012",
+      "source": "definitions/KubeSeek-050.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-050",
+      "path_id": "p013",
+      "source": "definitions/KubeSeek-050.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-050",
+      "path_id": "p014",
+      "source": "definitions/KubeSeek-050.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-050",
+      "path_id": "p015",
+      "source": "definitions/KubeSeek-050.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-050",
+      "path_id": "p016",
+      "source": "definitions/KubeSeek-050.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-050",
+      "path_id": "p017",
+      "source": "definitions/KubeSeek-050.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-050",
+      "path_id": "p018",
+      "source": "definitions/KubeSeek-050.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-050",
+      "path_id": "p019",
+      "source": "definitions/KubeSeek-050.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-050",
+      "path_id": "p020",
+      "source": "definitions/KubeSeek-050.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-051.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p003",
+      "source": "definitions/KubeSeek-051.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p004",
+      "source": "definitions/KubeSeek-051.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p005",
+      "source": "definitions/KubeSeek-051.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p007",
+      "source": "definitions/KubeSeek-051.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p008",
+      "source": "definitions/KubeSeek-051.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p009",
+      "source": "definitions/KubeSeek-051.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p011",
+      "source": "definitions/KubeSeek-051.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p012",
+      "source": "definitions/KubeSeek-051.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p021",
+      "source": "definitions/KubeSeek-051.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p022",
+      "source": "definitions/KubeSeek-051.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p024",
+      "source": "definitions/KubeSeek-051.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p025",
+      "source": "definitions/KubeSeek-051.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p027",
+      "source": "definitions/KubeSeek-051.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p028",
+      "source": "definitions/KubeSeek-051.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p029",
+      "source": "definitions/KubeSeek-051.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p031",
+      "source": "definitions/KubeSeek-051.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p032",
+      "source": "definitions/KubeSeek-051.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-052",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-052.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-052",
+      "path_id": "p002",
+      "source": "definitions/KubeSeek-052.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-052",
+      "path_id": "p003",
+      "source": "definitions/KubeSeek-052.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-052",
+      "path_id": "p004",
+      "source": "definitions/KubeSeek-052.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-052",
+      "path_id": "p005",
+      "source": "definitions/KubeSeek-052.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-052",
+      "path_id": "p006",
+      "source": "definitions/KubeSeek-052.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-052",
+      "path_id": "p007",
+      "source": "definitions/KubeSeek-052.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-052",
+      "path_id": "p008",
+      "source": "definitions/KubeSeek-052.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-052",
+      "path_id": "p009",
+      "source": "definitions/KubeSeek-052.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p002",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p003",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p004",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p005",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p006",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p007",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p008",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p009",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p010",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p011",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p012",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p013",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p014",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p015",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p016",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p017",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p018",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p019",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p020",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p021",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p022",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p023",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p024",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p025",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p026",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p027",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p028",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p029",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p030",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p031",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-053",
+      "path_id": "p032",
+      "source": "definitions/KubeSeek-053.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-055",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-055.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-055",
+      "path_id": "p002",
+      "source": "definitions/KubeSeek-055.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-055",
+      "path_id": "p003",
+      "source": "definitions/KubeSeek-055.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-055",
+      "path_id": "p004",
+      "source": "definitions/KubeSeek-055.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-055",
+      "path_id": "p005",
+      "source": "definitions/KubeSeek-055.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-055",
+      "path_id": "p006",
+      "source": "definitions/KubeSeek-055.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-055",
+      "path_id": "p007",
+      "source": "definitions/KubeSeek-055.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-055",
+      "path_id": "p008",
+      "source": "definitions/KubeSeek-055.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-055",
+      "path_id": "p009",
+      "source": "definitions/KubeSeek-055.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-057",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-057.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-057",
+      "path_id": "p002",
+      "source": "definitions/KubeSeek-057.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-057",
+      "path_id": "p003",
+      "source": "definitions/KubeSeek-057.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-057",
+      "path_id": "p004",
+      "source": "definitions/KubeSeek-057.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-057",
+      "path_id": "p005",
+      "source": "definitions/KubeSeek-057.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-057",
+      "path_id": "p006",
+      "source": "definitions/KubeSeek-057.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-057",
+      "path_id": "p007",
+      "source": "definitions/KubeSeek-057.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-057",
+      "path_id": "p008",
+      "source": "definitions/KubeSeek-057.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-057",
+      "path_id": "p009",
+      "source": "definitions/KubeSeek-057.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-057",
+      "path_id": "p010",
+      "source": "definitions/KubeSeek-057.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-057",
+      "path_id": "p011",
+      "source": "definitions/KubeSeek-057.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-057",
+      "path_id": "p012",
+      "source": "definitions/KubeSeek-057.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-057",
+      "path_id": "p013",
+      "source": "definitions/KubeSeek-057.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-057",
+      "path_id": "p014",
+      "source": "definitions/KubeSeek-057.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-057",
+      "path_id": "p015",
+      "source": "definitions/KubeSeek-057.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-057",
+      "path_id": "p016",
+      "source": "definitions/KubeSeek-057.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-057",
+      "path_id": "p017",
+      "source": "definitions/KubeSeek-057.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-057",
+      "path_id": "p018",
+      "source": "definitions/KubeSeek-057.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-057",
+      "path_id": "p019",
+      "source": "definitions/KubeSeek-057.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-057",
+      "path_id": "p020",
+      "source": "definitions/KubeSeek-057.yaml",
+      "core_assumption_count": 2,
+      "audit_core_min": 2,
+      "audit_core_max": 2,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-059",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-059.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-059",
+      "path_id": "p002",
+      "source": "definitions/KubeSeek-059.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-059",
+      "path_id": "p003",
+      "source": "definitions/KubeSeek-059.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-059",
+      "path_id": "p004",
+      "source": "definitions/KubeSeek-059.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-059",
+      "path_id": "p005",
+      "source": "definitions/KubeSeek-059.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-059",
+      "path_id": "p006",
+      "source": "definitions/KubeSeek-059.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-059",
+      "path_id": "p007",
+      "source": "definitions/KubeSeek-059.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-059",
+      "path_id": "p008",
+      "source": "definitions/KubeSeek-059.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-059",
+      "path_id": "p009",
+      "source": "definitions/KubeSeek-059.yaml",
+      "core_assumption_count": 1,
+      "audit_core_min": 1,
+      "audit_core_max": 1,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-060",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-060.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-061",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-061.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-062",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-062.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-063",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-063.yaml",
+      "core_assumption_count": 0,
+      "audit_core_min": 0,
+      "audit_core_max": 0,
+      "conditional_count_fixed_to_one": false
+    },
+    {
+      "id": "KubeSeek-064",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-064.yaml",
+      "core_assumption_count": 1
+    },
+    {
+      "id": "KubeSeek-064",
+      "path_id": "p002",
+      "source": "definitions/KubeSeek-064.yaml",
+      "core_assumption_count": 2
+    },
+    {
+      "id": "KubeSeek-064",
+      "path_id": "p003",
+      "source": "definitions/KubeSeek-064.yaml",
+      "core_assumption_count": 2
+    },
+    {
+      "id": "KubeSeek-065",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-065.yaml",
+      "core_assumption_count": 1
+    },
+    {
+      "id": "KubeSeek-066",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-066.yaml",
+      "core_assumption_count": 1
+    },
+    {
+      "id": "KubeSeek-067",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-067.yaml",
+      "core_assumption_count": 1
+    },
+    {
+      "id": "KubeSeek-068",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-068.yaml",
+      "core_assumption_count": 1
+    },
+    {
+      "id": "KubeSeek-069",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-069.yaml",
+      "core_assumption_count": 1
+    },
+    {
+      "id": "KubeSeek-070",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-070.yaml",
+      "core_assumption_count": 1
+    },
+    {
+      "id": "KubeSeek-071",
+      "path_id": "p001",
+      "source": "definitions/KubeSeek-071.yaml",
+      "core_assumption_count": 0
+    }
+  ],
+  "excluded_paths": [
+    {
+      "id": "KubeSeek-019",
+      "path_id": "p002",
+      "reason": "CORE_ASSUMPTIONS_ABOVE_TWO"
+    },
+    {
+      "id": "KubeSeek-019",
+      "path_id": "p003",
+      "reason": "CORE_ASSUMPTIONS_ABOVE_TWO"
+    },
+    {
+      "id": "KubeSeek-019",
+      "path_id": "p004",
+      "reason": "CORE_ASSUMPTIONS_ABOVE_TWO"
+    },
+    {
+      "id": "KubeSeek-019",
+      "path_id": "p006",
+      "reason": "SCC_NOT_COLLECTED"
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p002",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p006",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p010",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p013",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p014",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p015",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p016",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p017",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p018",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p019",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p020",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p022",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p026",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-047",
+      "path_id": "p030",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p002",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p004",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p005",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p006",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p008",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p010",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p012",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p014",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p015",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p016",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p018",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p020",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p022",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p024",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p025",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p026",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p028",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p030",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p031",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p032",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p033",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p034",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p035",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p036",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p037",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p038",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p039",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p040",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p041",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p042",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p043",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p044",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p046",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p048",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p049",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p050",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p052",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p054",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p056",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p057",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p058",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p060",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p062",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p064",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p065",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p066",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p068",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p070",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p072",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p074",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p075",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p076",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p078",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-049",
+      "path_id": "p080",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p002",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p006",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p010",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p013",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p014",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p015",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p016",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p017",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p018",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p019",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p020",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p023",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p026",
+      "reason": "PRIOR_155_EXCLUDED"
+    },
+    {
+      "id": "KubeSeek-051",
+      "path_id": "p030",
+      "reason": "PRIOR_155_EXCLUDED"
+    }
+  ]
+}

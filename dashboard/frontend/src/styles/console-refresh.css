@@ -1,0 +1,15 @@
+:root{--ksc-blue:#0752e8;--ksc-blue-dark:#073eb7;--ksc-ink:#182330;--ksc-muted:#647386;--ksc-line:#e5eaf1;--ksc-soft:#f5f8fd}
+.ks-main{background:var(--k-surface-2)!important}
+@media(min-width:768px){[data-slot="sidebar-gap"]{display:none!important}.ks-sidebar{top:58px;height:calc(100svh - 58px);z-index:60}}
+.ksc-topnav{position:sticky;top:0;z-index:70;width:100%;background:linear-gradient(100deg,var(--k-accent),var(--k-accent));color:var(--k-ink);box-shadow:0 2px 12px #102d7030}
+
+.ksc-topnav-main{height:58px;display:flex;align-items:center;gap:20px;padding:0 27px;min-width:0;max-width:1800px;margin:auto}
+.ksc-logo{border:0;background:transparent;color:var(--k-ink);font-size:21px;font-weight:800;letter-spacing:-1.4px;padding:0;white-space:nowrap}.ksc-logo span{font-weight:600}.ksc-logo i{font-style:normal;font-size:10px;vertical-align:top;margin-left:1px}
+
+.ksc-topnav-actions{display:flex;align-items:center;gap:10px;margin-left:auto;white-space:nowrap}.ksc-topnav-actions>button{color:var(--k-ink);background:transparent;border:0;padding:6px}.ksc-connection{display:flex;align-items:center;gap:5px;color:var(--k-ink);font-size:11px}.ksc-connection.connected svg{color:var(--k-ok)}
+.content{max-width:1600px;padding:21px 28px 0}.filterbar{margin:0 0 18px;padding:10px 0;min-height:52px;border-bottom:1px solid var(--k-line)}.filterbar .scope-controls>svg{color:var(--k-ink-3)}.filterbar .filter-actions button{border-color:var(--k-line)}.filterbar .primary-button{background:var(--k-accent)!important;border-color:var(--k-line-strong)!important}.filterbar .primary-button:hover{background:var(--k-accent-hover)!important}.main-footer{border-top:1px solid var(--k-line)}
+
+@media(max-width:1190px){.ksc-topnav-main{gap:12px;padding:0 16px}.ksc-connection{display:none}}
+@media(max-width:767px){.ksc-topnav{z-index:40}.ksc-topnav-main{height:auto;min-height:54px;flex-wrap:wrap;gap:8px;padding:8px 13px}.ksc-logo{font-size:18px}.ksc-topnav-actions{margin-left:0}.ksc-topnav-actions button{display:none}.content{padding:13px 15px 0}.filterbar{gap:8px;flex-wrap:wrap;padding:5px 0 11px;margin-bottom:13px}.filterbar .filter-actions{margin-left:auto}.filterbar .filter-actions button:not(.launch-scan-button){display:none}}
+@media(max-width:520px){.ksc-topnav-actions{display:none}}
+

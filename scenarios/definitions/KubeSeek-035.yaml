@@ -1,0 +1,551 @@
+schema_version: '2.2'
+type: scenario
+id: KubeSeek-035
+scenario_no: KubeSeek-035
+engine_contract: kubeseek-scenario-engine/2.2-explicit-actions
+info:
+  name: CSR 승인 → API 인증 → 워크로드 실행
+  name_en: CSR Approval to Workload Execution
+  overview: CSR 생성·승인·발급 조건을 가진 공격자가 CSR 승인·발급 및 client cert 인증 → 워크로드 생성·실행 경로를 거쳐 새 코드 실행에 도달하는 시나리오다.
+  start: CSR 생성·승인·발급 조건
+  final_effect: 새 코드 실행
+input:
+  preprocessing:
+  - admission
+  - credentials
+  - evidence
+  - extensions
+  - identity
+  - rbac
+  - resources
+  - scheduling
+  - selectors
+  - workloads
+  missing_input: UNKNOWN
+  unsupported_engine_operation: ENGINE_UNSUPPORTED
+  common_operations:
+  - admission.allowed
+  - api.reachable
+  - authn.accepted
+  - csr.issuance_allowed
+  - execution.controlled
+  - identity.usable
+  - observation.matches_action
+  - observation.matches_chain
+  - rbac.allowed
+  - scheduling.allowed
+entry:
+  scope: SELECTED_PATH_ONLY
+  acquisition: OUTSIDE_SCENARIO
+  description: CSR 생성·승인·발급 조건
+  alternatives: null
+  binding: NAMED_INPUTS_FOR_SELECTED_PATH
+  inputs:
+    operator:
+      from: context.entry.operator
+      type: Identity
+    source:
+      from: context.entry.source
+      type: NetworkPosition
+  assumption_policy: CHECK_ONLY_SELECTED_START_CAPABILITY; EVALUATE_ACTION_PERMISSIONS_SEPARATELY
+  assumptions:
+  - 선택 경로의 실행 위치·설정 통제를 명시한 시작 가정으로 사용
+  - API 신원의 사용 가능성과 작업 권한을 공통 계산으로 평가
+bindings: {}
+states:
+  current:
+    source: snapshot
+conditions:
+- id: c01
+  description: client cert 인증 후 생성 권한·Admission
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - create_workload
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      create_workload:
+        all:
+        - result: authn_accepted
+        - result: rbac_allowed
+        - result: admission_allowed
+- id: c02
+  description: CSR 조회/생성·approval update와 해당 signer approve 권한을 구분
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - issue_client_certificate
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      issue_client_certificate:
+        result: csr_issuance_allowed
+- id: c03
+  description: signer·subject 제한·client auth 용도·Admission 확인
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - issue_client_certificate
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      issue_client_certificate:
+        result: csr_issuance_allowed
+- id: c04
+  description: 승인·서명 주체가 실제 발급, API의 CA 신뢰·인가 충족
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - issue_client_certificate
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      issue_client_certificate:
+        result: csr_issuance_allowed
+actions:
+  issue_client_certificate:
+    source_relation: REL-070
+    name: CSR 승인 권한을 이용한 클라이언트 인증서 신원 확보
+    inputs:
+      state:
+        type: State
+      source:
+        type: NetworkPosition
+      operator:
+        type: Identity
+    bindings:
+      target:
+        from: context.csr_proposals
+        state: before
+        select: EACH
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: issue_client_certificate
+        - field: target_ref
+          eq: $bindings.target.resource_ref
+      issued_certificate:
+        from: facts.issued_credential_candidates
+        state: after
+        select: EACH
+        where:
+        - field: request_fingerprint
+          eq: $requests.selected.fingerprint
+    requests:
+      selected: $bindings.proposal.csr_create_request
+      approval: $bindings.proposal.approval_update_request
+    states:
+      before:
+        from: $inputs.state
+      after:
+        base: before
+        apply_requests:
+        - $requests.selected
+        - $requests.approval
+        mode: HYPOTHETICAL_READ_ONLY
+    checks:
+      csr_issuance_allowed:
+        check: csr.issuance_allowed
+        with:
+          actor: $inputs.operator
+          request: $requests.selected
+          subject: $bindings.proposal.subject
+          target: $bindings.target
+          state: $states.before
+          approval: $requests.approval
+          source: $inputs.source
+          endpoint: $context.kubernetes_api_endpoint
+      authn_accepted_after:
+        check: authn.accepted
+        with:
+          subject: $bindings.proposal.subject
+          credential: $bindings.issued_certificate
+          target: $context.kubernetes_api_endpoint
+          state: $states.after
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            credential: $outputs.credential
+            credential_origin: $outputs.credential_origin
+            identity: $outputs.identity
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+          requests:
+          - $requests.selected
+          - $requests.approval
+    requires:
+      all:
+      - all:
+        - result: csr_issuance_allowed
+        - result: authn_accepted_after
+      - condition: c02
+        mode: POTENTIAL
+      - condition: c03
+        mode: POTENTIAL
+      - condition: c04
+        mode: POTENTIAL
+    outputs:
+      state: $states.after
+      credential: $bindings.issued_certificate
+      credential_origin: $inputs.source
+      identity:
+        resource_ref: $bindings.issued_certificate.subject_ref
+        authentication:
+          credential: $bindings.issued_certificate
+          request_origin: $inputs.source
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - all:
+        - result: csr_issuance_allowed
+        - result: authn_accepted_after
+      - condition: c02
+        mode: FULL
+      - condition: c03
+        mode: FULL
+      - condition: c04
+        mode: FULL
+    confirmation_correlation:
+      result: observation_matches_action
+  create_workload:
+    source_relation: REL-027
+    name: 일반 워크로드 생성으로 코드 실행
+    inputs:
+      state:
+        type: State
+      operator:
+        type: Identity
+      source:
+        type: NetworkPosition
+      credential:
+        type: Credential
+    bindings:
+      target:
+        from: resources.Namespace
+        state: before
+        select: EACH
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: create_workload
+        - field: target_ref
+          eq: $bindings.target.resource_ref
+      result_execution:
+        from: facts.execution_candidates
+        state: after
+        select: EACH
+        where:
+        - field: request_fingerprint
+          eq: $requests.selected.fingerprint
+        - field: node_ref
+          eq: $bindings.deployment_node.resource_ref
+      deployment_node:
+        from: resources.Node
+        state: before
+        select: EACH
+    requests:
+      selected:
+        subject: $inputs.operator
+        target: $bindings.target.resource_ref
+        api_group: $bindings.proposal.api_group
+        resource: $bindings.proposal.resource
+        subresource: ''
+        verb: create
+        namespace: $bindings.target.resource_ref.name
+        name: $bindings.proposal.name
+        body: $bindings.proposal.body
+        serviceaccount_ref: $bindings.proposal.serviceaccount_ref
+        target_scope: NAMESPACE_COLLECTION
+    states:
+      before:
+        from: $inputs.state
+      after:
+        base: before
+        apply_request: $requests.selected
+        mode: HYPOTHETICAL_READ_ONLY
+    checks:
+      rbac_allowed:
+        check: rbac.allowed
+        with:
+          request: $requests.selected
+          state: $states.before
+          subject: $inputs.operator
+      admission_allowed:
+        check: admission.allowed
+        with:
+          actor: $inputs.operator
+          request: $requests.selected
+          proposal: $bindings.proposal
+          state: $states.before
+      scheduling_allowed:
+        check: scheduling.allowed
+        with:
+          proposal: $bindings.proposal
+          nodes:
+          - $bindings.deployment_node
+          state: $states.before
+      execution_controlled_after:
+        check: execution.controlled
+        with:
+          actor: $inputs.operator
+          execution: $bindings.result_execution
+          proposal: $bindings.proposal
+          state: $states.after
+      identity_usable:
+        check: identity.usable
+        with:
+          actor: $inputs.operator
+          subject: $inputs.operator
+          evidence: $inputs.operator.authentication
+          request: $requests.selected
+          state: $states.before
+      api_reachable:
+        check: api.reachable
+        with:
+          source: $inputs.source
+          target: $context.kubernetes_api_endpoint
+          request: $requests.selected
+          state: $states.before
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            execution: $outputs.execution
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+      authn_accepted:
+        check: authn.accepted
+        with:
+          subject: $inputs.operator
+          credential: $inputs.credential
+          target: $context.kubernetes_api_endpoint
+          state: $states.before
+    requires:
+      all:
+      - all:
+        - all:
+          - result: rbac_allowed
+          - result: admission_allowed
+          - result: scheduling_allowed
+          - result: execution_controlled_after
+        - result: identity_usable
+        - result: api_reachable
+      - condition: c01
+        mode: POTENTIAL
+    outputs:
+      state: $states.after
+      execution: $bindings.result_execution
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - all:
+        - all:
+          - result: rbac_allowed
+          - result: admission_allowed
+          - result: scheduling_allowed
+          - result: execution_controlled_after
+        - result: identity_usable
+        - result: api_reachable
+      - condition: c01
+        mode: FULL
+    confirmation_correlation:
+      result: observation_matches_action
+paths:
+  combine: ANY
+  step_combine: ALL
+  on_predecessor_unknown: PROPAGATE_UNKNOWN
+  alternatives:
+  - id: p001
+    sequence:
+    - REL-070
+    - REL-027
+    steps:
+    - id: s01
+      use: issue_client_certificate
+      with:
+        state: $states.current
+        source: $entry.source
+        operator: $entry.operator
+    - id: s02
+      use: create_workload
+      after: s01
+      with:
+        state: $s01.outputs.state
+        operator: $s01.outputs.identity
+        source: $entry.source
+        credential: $s01.outputs.credential
+    links:
+    - from: $s01.outputs.state
+      to: s02.inputs.state
+    - from: $s01.outputs.identity
+      to: s02.inputs.operator
+    - from: $s01.outputs.credential
+      to: s02.inputs.credential
+    entry_inputs:
+    - operator
+    - source
+    entry_requirements:
+    - $entry.operator
+    - $entry.source
+    requires:
+      all:
+      - input_available:
+        - $entry.operator
+        - $entry.source
+      - declared_links:
+        - from: $s01.outputs.state
+          to: s02.inputs.state
+        - from: $s01.outputs.identity
+          to: s02.inputs.operator
+        - from: $s01.outputs.credential
+          to: s02.inputs.credential
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        - $s02.requests.selected
+        evidence: $observations.path_results
+        required_links:
+        - from: $s01.outputs.state
+          to: s02.inputs.state
+        - from: $s01.outputs.identity
+          to: s02.inputs.operator
+        - from: $s01.outputs.credential
+          to: s02.inputs.credential
+        same_candidate_lineage: true
+        temporal_order: true
+flow:
+  resource_flow: PRESERVE_EXPLICIT_LINKS
+  state_flow: FOLLOW_DECLARED_TRANSITIONS
+  branch_conditions: SELECTED_PATH_ONLY
+  runtime_claims: REQUIRE_COMPATIBLE_OBSERVATION
+  future_schedule_observation_required: false
+  target_sets:
+    selection: BEFORE_EVALUATION
+    keep_completeness: true
+    execution_context: PER_MEMBER
+    successful_subset_is_original_target_set: false
+  evaluation: LOCAL_ACTIONS_WITH_EXPLICIT_ARGUMENTS
+  relation_ids: PROVENANCE_ONLY_NO_IMPLICIT_GUARDS
+  action_definitions: THIS_YAML_ONLY
+  candidate_lineage: EACH_PARENT_CANDIDATE_SEPARATELY
+  live_cluster_writes: false
+  hypothetical_state_is_execution_evidence: false
+goal:
+  effect: 새 코드 실행
+  effect_key: POD_EXEC
+  potential:
+    expression:
+      any:
+      - path_result: p001
+        mode: POTENTIAL
+    path_evidence: POTENTIAL
+  confirmed:
+    expression:
+      any:
+      - path_result: p001
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+    requires: ALL_ORIGINAL_GUARDS_AND_CONFIRMATION_CONDITIONS_AND_MATCHING_CHAIN
+  claim_limits: []
+evaluation:
+  reporting:
+    format: kubeseek.scenario-assessment.v1
+    start_assumptions: COMMON_START
+    environment_assumptions: SEPARATE_DECLARED_INPUTS
+    configuration_checks: PER_CANDIDATE
+    missing_required_condition: PRESERVE_UNKNOWN
+    execution_verified: false
+  values:
+  - true
+  - false
+  - UNKNOWN
+  operation_statuses:
+  - OK
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  execution_statuses:
+  - EVALUATED
+  - NOT_APPLICABLE
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  result_model:
+    truth_value_field: value
+    execution_status_field: status
+    unevaluated_value: null
+  unsupported_operation_policy:
+    operand_truth: UNKNOWN
+    retain_operation_status: true
+    parent_status: ENGINE_UNSUPPORTED_IF_BLOCKS_DECISION
+    decisive_supported_result: PRESERVE
+  on_missing_binding_or_fact: UNKNOWN
+  on_complete_empty_primary_targets: NOT_APPLICABLE
+  on_partial_candidate_enumeration: PRESERVE_UNKNOWN_COVERAGE
+  local_binding_evaluation: DEMAND_DRIVEN
+  output_evaluation: DEMAND_DRIVEN
+  unknown_output_fields: PROPAGATE_UNKNOWN_TO_CONSUMERS
+  optional_checks: LAZY_ONLY_WHEN_REQUESTED
+  confirmed_checks: LAZY_ONLY_WHEN_REQUESTED
+  evidence_rules:
+    missing_observation: UNKNOWN
+    absence_of_record_proves_false: false
+    hypothetical_state_is_observation: false
+    cross_candidate_evidence_join: FORBIDDEN
+    temporal_compatibility: REQUIRED
+    evidence_scope_compatibility: REQUIRED
+    causal_correlation: REQUIRED
+references:
+  mitre_mappings:
+  - id: T1610
+    status: DIRECT
+    applies_when: null
+  conditional_mitre_mappings: []
+  incident_references: []
+  deferred_mitre_mappings:
+  - id: T1078
+    status: DEFERRED
+    reason: 기존 계정 자격증명 악용 근거 부족으로 직접 매핑 보류
+    source: https://attack.mitre.org/techniques/T1078/
+runtime:
+  adapter: kubeseek.scenarios.runtime/0.1
+  input: kubeseek.snapshot.v1
+  analysis_binding: snapshot_sha256
+  unsupported: UNKNOWN
+  execution_verified: false

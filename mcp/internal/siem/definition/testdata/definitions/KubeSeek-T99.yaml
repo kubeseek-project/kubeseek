@@ -1,0 +1,321 @@
+# SYNTHETIC test definition (not an engine scenario): one single-step path per
+# engine action so fixtures and the catalog can be tested action by action.
+# Request shapes are copied from the engine definitions on 2026-11-30.
+schema_version: '2.2'
+type: scenario
+id: KubeSeek-T99
+scenario_no: KubeSeek-T99
+info:
+  name: 액션별 시험 정의
+  name_en: Per-action test definition
+actions:
+  read_secret:
+    source_relation: REL-T
+    name: read_secret
+    requests:
+      selected:
+        subject: $inputs.operator
+        api_group: ''
+        resource: secrets
+        subresource: ''
+        verb: get
+  read_pod_referenced_secret:
+    source_relation: REL-T
+    name: read_pod_referenced_secret
+    requests:
+      selected:
+        subject: $inputs.operator
+        api_group: ''
+        resource: secrets
+        subresource: ''
+        verb: get
+  exec_in_pod:
+    source_relation: REL-T
+    name: exec_in_pod
+    requests:
+      selected:
+        subject: $inputs.operator
+        api_group: ''
+        resource: pods
+        subresource: exec
+        verb: create
+  impersonate_api_subject:
+    source_relation: REL-T
+    name: impersonate_api_subject
+    requests:
+      selected:
+        subject: $inputs.operator
+        operation: IMPERSONATE_REQUEST
+  run_via_node_proxy:
+    source_relation: REL-T
+    name: run_via_node_proxy
+    requests:
+      selected:
+        subject: $inputs.operator
+        api_group: ''
+        resource: nodes
+        subresource: proxy
+        verb: create
+  issue_sa_token:
+    source_relation: REL-T
+    name: issue_sa_token
+    requests:
+      selected:
+        subject: $inputs.operator
+        api_group: ''
+        resource: serviceaccounts
+        subresource: token
+        verb: create
+  request_bound_pod_token:
+    source_relation: REL-T
+    name: request_bound_pod_token
+    requests:
+      selected:
+        subject: $inputs.operator
+        api_group: ''
+        resource: serviceaccounts
+        subresource: token
+        verb: create
+  create_pod_with_sa:
+    source_relation: REL-T
+    name: create_pod_with_sa
+    requests:
+      selected:
+        subject: $inputs.operator
+        api_group: ''
+        resource: pods
+        subresource: ''
+        verb: create
+  create_workload:
+    source_relation: REL-T
+    name: create_workload
+    requests:
+      selected:
+        subject: $inputs.operator
+        api_group: $bindings.proposal.api_group
+        resource: $bindings.proposal.resource
+        subresource: ''
+        verb: create
+  create_controller_with_sa:
+    source_relation: REL-T
+    name: create_controller_with_sa
+    requests:
+      selected:
+        subject: $inputs.operator
+        api_group: $bindings.proposal.api_group
+        resource: $bindings.proposal.resource
+        subresource: ''
+        verb: create
+  create_workload_from_anonymous:
+    source_relation: REL-T
+    name: create_workload_from_anonymous
+    requests:
+      selected:
+        subject: $inputs.operator
+        api_group: $bindings.proposal.api_group
+        resource: $bindings.proposal.resource
+        subresource: ''
+        verb: create
+  use_anonymous_api_create_workload:
+    source_relation: REL-T
+    name: use_anonymous_api_create_workload
+    requests:
+      selected:
+        subject: $inputs.operator
+        api_group: $bindings.proposal.api_group
+        resource: $bindings.proposal.resource
+        subresource: ''
+        verb: create
+  change_role_binding:
+    source_relation: REL-T
+    name: change_role_binding
+    requests:
+      selected:
+        subject: $inputs.operator
+        api_group: rbac.authorization.k8s.io
+        resource: $bindings.proposal.resource
+        subresource: ''
+        verb: $bindings.proposal.verb
+      bind:
+        api_group: rbac.authorization.k8s.io
+        resource: $bindings.target.resource
+        verb: bind
+  modify_bound_role:
+    source_relation: REL-T
+    name: modify_bound_role
+    requests:
+      selected:
+        subject: $inputs.operator
+        api_group: rbac.authorization.k8s.io
+        resource: $bindings.target.role.resource
+        subresource: ''
+        verb: $bindings.proposal.verb
+      escalate:
+        api_group: rbac.authorization.k8s.io
+        resource: $bindings.target.resource
+        verb: escalate
+  create_privileged_workload:
+    source_relation: REL-T
+    name: create_privileged_workload
+    requests:
+      selected:
+        subject: $inputs.operator
+        api_group: $bindings.proposal.api_group
+        resource: $bindings.proposal.resource
+        subresource: ''
+        verb: create
+  delete_event:
+    source_relation: REL-T
+    name: delete_event
+    requests:
+      selected:
+        subject: $inputs.operator
+        api_group: $bindings.target.api_group
+        resource: events
+        subresource: ''
+        verb: delete
+  read_provided_token:
+    source_relation: REL-T
+    name: read_provided_token
+    requests:
+      selected:
+        subject: $inputs.operator
+        operation: read
+  connect_internal_service:
+    source_relation: REL-T
+    name: connect_internal_service
+    requests:
+      selected:
+        subject: $inputs.operator
+        operation: connect
+  obtain_host_control:
+    source_relation: REL-T
+    name: obtain_host_control
+    requests:
+      selected:
+        subject: $inputs.operator
+        operation: $bindings.proposal.operation
+  create_admission_webhook:
+    source_relation: REL-T
+    name: create_admission_webhook
+    requests:
+      selected:
+        subject: $inputs.operator
+        operation: $bindings.proposal.operation
+        api_group: $bindings.proposal.api_group
+        resource: $bindings.proposal.resource
+        subresource: $bindings.proposal.subresource
+        verb: $bindings.proposal.verb
+  create_custom_resource:
+    source_relation: REL-T
+    name: create_custom_resource
+    requests:
+      selected:
+        subject: $inputs.operator
+        api_group: $bindings.proposal.api_group
+        resource: $bindings.proposal.resource
+        subresource: ''
+        verb: create
+  unmapped_custom:
+    source_relation: REL-T
+    name: unmapped_custom
+    requests:
+      selected:
+        subject: $inputs.operator
+        api_group: ''
+        resource: $bindings.proposal.resource
+        subresource: ''
+        verb: create
+paths:
+  combine: ANY
+  alternatives:
+  - id: read_secret
+    steps:
+    - id: s01
+      use: read_secret
+  - id: read_pod_referenced_secret
+    steps:
+    - id: s01
+      use: read_pod_referenced_secret
+  - id: exec_in_pod
+    steps:
+    - id: s01
+      use: exec_in_pod
+  - id: impersonate_api_subject
+    steps:
+    - id: s01
+      use: impersonate_api_subject
+  - id: run_via_node_proxy
+    steps:
+    - id: s01
+      use: run_via_node_proxy
+  - id: issue_sa_token
+    steps:
+    - id: s01
+      use: issue_sa_token
+  - id: request_bound_pod_token
+    steps:
+    - id: s01
+      use: request_bound_pod_token
+  - id: create_pod_with_sa
+    steps:
+    - id: s01
+      use: create_pod_with_sa
+  - id: create_workload
+    steps:
+    - id: s01
+      use: create_workload
+  - id: create_controller_with_sa
+    steps:
+    - id: s01
+      use: create_controller_with_sa
+  - id: create_workload_from_anonymous
+    steps:
+    - id: s01
+      use: create_workload_from_anonymous
+  - id: use_anonymous_api_create_workload
+    steps:
+    - id: s01
+      use: use_anonymous_api_create_workload
+  - id: change_role_binding
+    steps:
+    - id: s01
+      use: change_role_binding
+  - id: modify_bound_role
+    steps:
+    - id: s01
+      use: modify_bound_role
+  - id: create_privileged_workload
+    steps:
+    - id: s01
+      use: create_privileged_workload
+  - id: delete_event
+    steps:
+    - id: s01
+      use: delete_event
+  - id: read_provided_token
+    steps:
+    - id: s01
+      use: read_provided_token
+  - id: connect_internal_service
+    steps:
+    - id: s01
+      use: connect_internal_service
+  - id: obtain_host_control
+    steps:
+    - id: s01
+      use: obtain_host_control
+  - id: create_admission_webhook
+    steps:
+    - id: s01
+      use: create_admission_webhook
+  - id: create_custom_resource
+    steps:
+    - id: s01
+      use: create_custom_resource
+  - id: unmapped_custom
+    steps:
+    - id: s01
+      use: unmapped_custom
+references:
+  mitre_mappings: []

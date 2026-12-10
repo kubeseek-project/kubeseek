@@ -1,0 +1,44 @@
+# Temporary Pod for copying results off the volume (the KubeSeek image has
+# no shell or tar). Create it after the scan finished (the volume is
+# ReadWriteOnce), copy, then delete it:
+#
+#   kubectl apply -f deploy/run/results-reader.yaml
+#   kubectl -n kubeseek wait --for=condition=Ready pod/kubeseek-results-reader
+#   kubectl -n kubeseek cp kubeseek-results-reader:/results/kubeseek-results ./kubeseek-results
+#   kubectl -n kubeseek delete pod kubeseek-results-reader
+#
+# The results hold attack paths with object names: keep the copy private.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: kubeseek-results-reader
+  namespace: kubeseek
+  labels:
+    app.kubernetes.io/name: kubeseek
+spec:
+  automountServiceAccountToken: false
+  restartPolicy: Never
+  activeDeadlineSeconds: 3600
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    fsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: reader
+      image: busybox:1.37
+      command: ["sleep", "3600"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      volumeMounts:
+        - name: results
+          mountPath: /results
+  volumes:
+    - name: results
+      persistentVolumeClaim:
+        claimName: kubeseek-results

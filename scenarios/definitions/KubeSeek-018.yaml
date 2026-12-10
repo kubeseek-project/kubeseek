@@ -1,0 +1,460 @@
+schema_version: '2.2'
+type: scenario
+id: KubeSeek-018
+scenario_no: KubeSeek-018
+engine_contract: kubeseek-scenario-engine/2.2-explicit-actions
+info:
+  name: 클러스터 내부 대상 탐색 → 실제 서비스 도달
+  name_en: Internal Resource Discovery to Service Reachability
+  overview: 클러스터 내부 대상을 찾고 현재 실행 위치에서 실제 연결 가능한 서비스까지 확인한다.
+  start: 클러스터 내부 대상 정보를 탐색할 수 있는 권한
+  final_effect: INTERNAL_DISCOVERY_REACHABILITY
+input:
+  preprocessing:
+  - credentials
+  - evidence
+  - identity
+  - network
+  - rbac
+  - resources
+  - selectors
+  - workloads
+  missing_input: UNKNOWN
+  unsupported_engine_operation: ENGINE_UNSUPPORTED
+  common_operations:
+  - discovery.target_known
+  - network.allowed
+  - observation.matches_action
+  - observation.matches_chain
+  - service.endpoint_known
+  required_contract_revision: 2026-10-22.1
+entry:
+  scope: SELECTED_PATH_ONLY
+  acquisition: OUTSIDE_SCENARIO
+  description: 클러스터 내부 대상 정보를 탐색할 수 있는 권한
+  alternatives:
+  - predicate: INTERNAL_DISCOVERY
+    description: 클러스터 내부 대상 정보를 탐색할 수 있는 권한
+    source_relation: REL-039
+  binding: NAMED_INPUTS_FOR_SELECTED_PATH
+  inputs:
+    control:
+      from: context.entry.control
+      type: DeclaredCapability
+    source:
+      from: context.entry.source
+      type: NetworkPosition
+  assumption_policy: CHECK_ONLY_SELECTED_START_CAPABILITY; EVALUATE_ACTION_PERMISSIONS_SEPARATELY
+  assumptions:
+  - 선택 경로의 실행 위치·설정 통제를 명시한 시작 가정으로 사용
+  - API 신원의 사용 가능성과 작업 권한을 공통 계산으로 평가
+bindings:
+  service:
+    from: facts.service_endpoints
+    select: EACH
+states:
+  current:
+    source: snapshot
+conditions:
+- id: c01
+  description: 공격 위치에서 클러스터 내부 대상 정보를 얻을 수 있어야 함.
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - discover_internal_targets
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      discover_internal_targets:
+        result: discovery_target_known
+- id: c02
+  description: 서비스 주소·포트·프로토콜을 식별할 수 있어야 함.
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - connect_internal_service
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      connect_internal_service:
+        result: service_endpoint_known_2
+- id: c03
+  description: egress·ingress·NetworkPolicy와 실제 라우팅이 연결을 허용해야 함.
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - connect_internal_service
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      connect_internal_service:
+        result: network_allowed
+- id: c04
+  description: 연결 성공과 인증 성공을 따로 판정해야 함.
+  purpose: CLAIM_LIMIT
+  claim_limit:
+    limit: CONNECTIVITY_IS_NOT_AUTHENTICATION
+    meaning: 연결·인증·목표 작업 권한을 각각 판정한다.
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - connect_internal_service
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+actions:
+  discover_internal_targets:
+    source_relation: REL-039
+    name: 클러스터 내부 대상 탐색
+    inputs:
+      state:
+        type: State
+      source:
+        type: NetworkPosition
+      control:
+        type: DiscoveryActor
+    bindings:
+      target:
+        from: context.discovery_requests
+        state: before
+        select: EACH
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: discover_internal_targets
+        - field: target_ref
+          eq: $bindings.target.resource_ref
+      discovery_candidates:
+        from: facts.discovery_candidates
+        state: before
+        select: EACH
+        where:
+        - field: request_fingerprint
+          eq: $requests.selected.fingerprint
+    requests:
+      selected:
+        subject: $inputs.control.subject
+        target: $bindings.target.resource_ref
+        system: $bindings.proposal.system
+        operation: $bindings.proposal.operation
+        body: $bindings.proposal.body
+    states:
+      before:
+        from: $inputs.state
+      after:
+        same_as: before
+    checks:
+      discovery_target_known:
+        check: discovery.target_known
+        with:
+          actor: $inputs.control.subject
+          source: $inputs.source
+          target: $bindings.target
+          request: $requests.selected
+          state: $states.before
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            knowledge: $outputs.knowledge
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+    requires:
+      all:
+      - result: discovery_target_known
+      - condition: c01
+        mode: POTENTIAL
+    outputs:
+      state: $states.after
+      knowledge: $bindings.discovery_candidates
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - result: discovery_target_known
+      - condition: c01
+        mode: FULL
+    confirmation_correlation:
+      result: observation_matches_action
+  connect_internal_service:
+    source_relation: REL-028
+    name: 내부 서비스 도달성 확인
+    inputs:
+      state:
+        type: State
+      service_target:
+        type: ServiceEndpoint
+      knowledge:
+        type: TargetKnowledge
+      source:
+        type: NetworkPosition
+    bindings:
+      target:
+        from: facts.service_endpoints
+        state: before
+        select: EACH
+        where:
+        - field: resource_ref
+          eq: $inputs.service_target.resource_ref
+        - field: resource_ref
+          in: $inputs.knowledge.resource_refs
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: connect_internal_service
+        - field: target_ref
+          eq: $bindings.target.resource_ref
+    requests:
+      selected:
+        subject: $inputs.source
+        operation: connect
+        target: $bindings.target.resource_ref
+        port: $bindings.target.port
+        protocol: $bindings.target.protocol
+    states:
+      before:
+        from: $inputs.state
+      after:
+        same_as: before
+    checks:
+      service_endpoint_known:
+        check: service.endpoint_known
+        with:
+          target: $bindings.target
+          port: $bindings.proposal.port
+          protocol: $bindings.proposal.protocol
+          state: $states.before
+      network_allowed:
+        check: network.allowed
+        with:
+          source: $inputs.source
+          target: $bindings.target
+          port: $bindings.target.port
+          protocol: $bindings.target.protocol
+          state: $states.before
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            connection: $outputs.connection
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+      service_endpoint_known_2:
+        check: service.endpoint_known
+        with:
+          target: $bindings.target
+          port: $bindings.proposal.port
+          protocol: $bindings.proposal.protocol
+          state: $states.before
+          require_discovered_target: true
+    requires:
+      all:
+      - all:
+        - result: service_endpoint_known
+        - result: network_allowed
+      - condition: c02
+        mode: POTENTIAL
+      - condition: c03
+        mode: POTENTIAL
+    outputs:
+      state: $states.after
+      connection: $requests.selected
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - all:
+        - result: service_endpoint_known
+        - result: network_allowed
+      - condition: c02
+        mode: FULL
+      - condition: c03
+        mode: FULL
+    confirmation_correlation:
+      result: observation_matches_action
+paths:
+  combine: ANY
+  step_combine: ALL
+  on_predecessor_unknown: PROPAGATE_UNKNOWN
+  alternatives:
+  - id: p001
+    sequence:
+    - REL-039
+    - REL-028
+    steps:
+    - id: s01
+      use: discover_internal_targets
+      with:
+        state: $states.current
+        source: $entry.source
+        control: $entry.control
+    - id: s02
+      use: connect_internal_service
+      after: s01
+      with:
+        state: $s01.outputs.state
+        service_target: $bindings.service
+        knowledge: $s01.outputs.knowledge
+        source: $entry.source
+    links:
+    - from: $s01.outputs.state
+      to: s02.inputs.state
+    - from: $s01.outputs.knowledge
+      to: s02.inputs.knowledge
+    entry_inputs:
+    - control
+    - source
+    entry_requirements:
+    - $entry.control
+    - $entry.source
+    requires:
+      all:
+      - input_available:
+        - $entry.control
+        - $entry.source
+      - declared_links:
+        - from: $s01.outputs.state
+          to: s02.inputs.state
+        - from: $s01.outputs.knowledge
+          to: s02.inputs.knowledge
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        - $s02.requests.selected
+        evidence: $observations.path_results
+        required_links:
+        - from: $s01.outputs.state
+          to: s02.inputs.state
+        - from: $s01.outputs.knowledge
+          to: s02.inputs.knowledge
+        same_candidate_lineage: true
+        temporal_order: true
+flow:
+  resource_flow: PRESERVE_EXPLICIT_LINKS
+  state_flow: FOLLOW_DECLARED_TRANSITIONS
+  branch_conditions: SELECTED_PATH_ONLY
+  runtime_claims: REQUIRE_COMPATIBLE_OBSERVATION
+  future_schedule_observation_required: false
+  target_sets:
+    selection: BEFORE_EVALUATION
+    keep_completeness: true
+    execution_context: PER_MEMBER
+    successful_subset_is_original_target_set: false
+  evaluation: LOCAL_ACTIONS_WITH_EXPLICIT_ARGUMENTS
+  relation_ids: PROVENANCE_ONLY_NO_IMPLICIT_GUARDS
+  action_definitions: THIS_YAML_ONLY
+  candidate_lineage: EACH_PARENT_CANDIDATE_SEPARATELY
+  live_cluster_writes: false
+  hypothetical_state_is_execution_evidence: false
+goal:
+  effect: INTERNAL_DISCOVERY_REACHABILITY
+  effect_key: SERVICE_REACHABLE
+  potential:
+    expression:
+      any:
+      - path_result: p001
+        mode: POTENTIAL
+    path_evidence: POTENTIAL
+  confirmed:
+    expression:
+      any:
+      - path_result: p001
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+    requires: ALL_ORIGINAL_GUARDS_AND_CONFIRMATION_CONDITIONS_AND_MATCHING_CHAIN
+  claim_limits:
+  - c04
+evaluation:
+  reporting:
+    format: kubeseek.scenario-assessment.v1
+    start_assumptions: COMMON_START
+    environment_assumptions: SEPARATE_DECLARED_INPUTS
+    configuration_checks: PER_CANDIDATE
+    missing_required_condition: PRESERVE_UNKNOWN
+    execution_verified: false
+  values:
+  - true
+  - false
+  - UNKNOWN
+  operation_statuses:
+  - OK
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  execution_statuses:
+  - EVALUATED
+  - NOT_APPLICABLE
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  result_model:
+    truth_value_field: value
+    execution_status_field: status
+    unevaluated_value: null
+  unsupported_operation_policy:
+    operand_truth: UNKNOWN
+    retain_operation_status: true
+    parent_status: ENGINE_UNSUPPORTED_IF_BLOCKS_DECISION
+    decisive_supported_result: PRESERVE
+  on_missing_binding_or_fact: UNKNOWN
+  on_complete_empty_primary_targets: NOT_APPLICABLE
+  on_partial_candidate_enumeration: PRESERVE_UNKNOWN_COVERAGE
+  local_binding_evaluation: DEMAND_DRIVEN
+  output_evaluation: DEMAND_DRIVEN
+  unknown_output_fields: PROPAGATE_UNKNOWN_TO_CONSUMERS
+  optional_checks: LAZY_ONLY_WHEN_REQUESTED
+  confirmed_checks: LAZY_ONLY_WHEN_REQUESTED
+  evidence_rules:
+    missing_observation: UNKNOWN
+    absence_of_record_proves_false: false
+    hypothetical_state_is_observation: false
+    cross_candidate_evidence_join: FORBIDDEN
+    temporal_compatibility: REQUIRED
+    evidence_scope_compatibility: REQUIRED
+    causal_correlation: REQUIRED
+references:
+  mitre_mappings:
+  - id: T1613
+    status: DIRECT
+    applies_when: null
+  - id: T1046
+    status: DIRECT
+    applies_when: null
+  conditional_mitre_mappings: []
+  incident_references: []
+runtime:
+  adapter: kubeseek.scenarios.runtime/0.1
+  input: kubeseek.snapshot.v1
+  analysis_binding: snapshot_sha256
+  unsupported: UNKNOWN
+  execution_verified: false

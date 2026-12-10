@@ -1,0 +1,620 @@
+schema_version: '2.2'
+type: scenario
+id: KubeSeek-034
+scenario_no: KubeSeek-034
+engine_contract: kubeseek-scenario-engine/2.2-explicit-actions
+info:
+  name: 익명 API 접근 → 워크로드 생성·실행
+  name_en: Anonymous API Access to Workload Execution
+  overview: 인증정보가 없는 연결이 system:anonymous로 처리되고 특정 namespace의 Pod 생성 권한이 연결되어 있으면, 익명 요청으로 워크로드를 생성·실행하는 시나리오다.
+  start: 인증정보 없는 Kubernetes API 연결
+  final_effect: 익명 신원에 의한 워크로드 실행
+input:
+  preprocessing:
+  - admission
+  - credentials
+  - evidence
+  - identity
+  - network
+  - rbac
+  - resources
+  - scheduling
+  - selectors
+  - workloads
+  missing_input: UNKNOWN
+  unsupported_engine_operation: ENGINE_UNSUPPORTED
+  common_operations:
+  - admission.allowed
+  - api.reachable
+  - authn.anonymous
+  - execution.controlled
+  - execution.started
+  - identity.usable
+  - observation.matches_action
+  - observation.matches_chain
+  - rbac.allowed
+  - scheduling.allowed
+entry:
+  scope: SELECTED_PATH_ONLY
+  acquisition: OUTSIDE_SCENARIO
+  description: 인증정보 없는 Kubernetes API 연결
+  alternatives: null
+  binding: NAMED_INPUTS_FOR_SELECTED_PATH
+  inputs:
+    source:
+      from: context.entry.source
+      type: NetworkPosition
+  assumption_policy: CHECK_ONLY_SELECTED_START_CAPABILITY; EVALUATE_ACTION_PERMISSIONS_SEPARATELY
+  assumptions:
+  - 선택 경로의 실행 위치·설정 통제를 명시한 시작 가정으로 사용
+  - API 신원의 사용 가능성과 작업 권한을 공통 계산으로 평가
+bindings: {}
+states:
+  current:
+    source: snapshot
+conditions:
+- id: c01
+  description: 요청에 Authorization header나 client credential 없음
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - use_anonymous_api_create_workload
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      use_anonymous_api_create_workload:
+        result: authn_anonymous_2
+- id: c02
+  description: system:anonymous에 대상 namespace Pod create 허용
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - use_anonymous_api_create_workload
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      use_anonymous_api_create_workload:
+        result: rbac_allowed_2
+- id: c03
+  description: Admission·scheduler·runtime이 생성 Pod 실행
+  purpose: OBSERVATION
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - create_workload_from_anonymous
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      create_workload_from_anonymous:
+        all:
+        - result: admission_allowed
+        - result: scheduling_allowed
+        - result: execution_started_after
+- id: c04
+  description: RoleBinding 제거와 다른 namespace 요청은 거부
+  purpose: COUNTERFACTUAL_CONTROL
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - use_anonymous_api_create_workload
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      use_anonymous_api_create_workload:
+        all:
+        - not:
+            result: rbac_allowed_3
+        - not:
+            result: rbac_allowed_other_namespace
+actions:
+  use_anonymous_api_create_workload:
+    source_relation: REL-014
+    name: 익명 API 생성 능력 사용
+    inputs:
+      state:
+        type: State
+      source:
+        type: NetworkPosition
+    bindings:
+      target:
+        from: resources.Namespace
+        state: before
+        select: EACH
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: create_workload
+        - field: target_ref
+          eq: $bindings.target.resource_ref
+      anonymous_binding:
+        from: facts.rbac_memberships
+        state: before
+        select: EACH
+        where:
+        - field: subject.resource_ref.name
+          in:
+          - system:anonymous
+          - system:unauthenticated
+        - field: binding.resource_ref.kind
+          eq: RoleBinding
+        - field: scope.namespace
+          eq: $bindings.target.resource_ref.name
+    requests:
+      selected:
+        subject: system:anonymous
+        target: $bindings.target.resource_ref
+        api_group: ''
+        resource: pods
+        subresource: ''
+        verb: create
+        namespace: $bindings.target.resource_ref.name
+        name: $bindings.proposal.name
+        body: $bindings.proposal.body
+        authorization_header: ABSENT
+        client_credential: ABSENT
+      other_namespace:
+        copy_of: $requests.selected
+        overrides:
+          namespace: $context.other_namespace.resource_ref.name
+          body.metadata.namespace: $context.other_namespace.resource_ref.name
+        preserve_fields:
+        - body.spec
+    states:
+      before:
+        from: $inputs.state
+      after:
+        same_as: before
+      without_selected_binding:
+        base: before
+        remove_resource: $bindings.anonymous_binding.binding.resource_ref
+        mode: HYPOTHETICAL_READ_ONLY
+    checks:
+      authn_anonymous:
+        check: authn.anonymous
+        with:
+          source: $inputs.source
+          request: $requests.selected
+          target: $context.kubernetes_api_endpoint
+          state: $states.before
+      rbac_allowed:
+        check: rbac.allowed
+        with:
+          request: $requests.selected
+          state: $states.before
+          subject:
+            resource_ref:
+              kind: User
+              name: system:anonymous
+              cluster_id: $context.cluster_id
+            groups:
+            - system:unauthenticated
+      api_reachable:
+        check: api.reachable
+        with:
+          source: $inputs.source
+          target: $context.kubernetes_api_endpoint
+          request: $requests.selected
+          state: $states.before
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            identity: $outputs.identity
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+      authn_anonymous_2:
+        check: authn.anonymous
+        with:
+          source: $inputs.source
+          request: $requests.selected
+          target: $context.kubernetes_api_endpoint
+          state: $states.before
+          request_has_client_credential: false
+      rbac_allowed_2:
+        check: rbac.allowed
+        with:
+          request: $requests.selected
+          state: $states.before
+          subject: system:anonymous
+      rbac_allowed_3:
+        check: rbac.allowed
+        with:
+          request: $requests.selected
+          state: $states.without_selected_binding
+          subject:
+            resource_ref:
+              kind: User
+              name: system:anonymous
+              cluster_id: $context.cluster_id
+            groups:
+            - system:unauthenticated
+      rbac_allowed_other_namespace:
+        check: rbac.allowed
+        with:
+          request: $requests.other_namespace
+          state: $states.before
+          subject:
+            resource_ref:
+              kind: User
+              name: system:anonymous
+              cluster_id: $context.cluster_id
+            groups:
+            - system:unauthenticated
+    requires:
+      all:
+      - all:
+        - result: authn_anonymous
+        - result: rbac_allowed
+        - result: api_reachable
+      - condition: c01
+        mode: POTENTIAL
+      - condition: c02
+        mode: POTENTIAL
+    outputs:
+      state: $states.after
+      identity:
+        resource_ref:
+          kind: User
+          name: system:anonymous
+          cluster_id: $context.cluster_id
+        groups:
+        - system:unauthenticated
+        authentication:
+          mode: ANONYMOUS
+          request_origin: $inputs.source
+      effect_target: $bindings.target
+      authorized_proposal: $bindings.proposal
+    confirmation_requires:
+      all:
+      - all:
+        - result: authn_anonymous
+        - result: rbac_allowed
+        - result: api_reachable
+      - condition: c01
+        mode: FULL
+      - condition: c02
+        mode: FULL
+    confirmation_correlation:
+      result: observation_matches_action
+  create_workload_from_anonymous:
+    source_relation: REL-027
+    name: 일반 워크로드 생성으로 코드 실행
+    inputs:
+      state:
+        type: State
+      operator:
+        type: Identity
+      source:
+        type: NetworkPosition
+      authorized_proposal:
+        type: WorkloadProposal
+    bindings:
+      target:
+        from: resources.Namespace
+        state: before
+        select: EACH
+        where:
+        - field: resource_ref
+          eq: $inputs.authorized_proposal.target_ref
+      proposal:
+        value: $inputs.authorized_proposal
+      result_execution:
+        from: facts.execution_candidates
+        state: after
+        select: EACH
+        where:
+        - field: request_fingerprint
+          eq: $requests.selected.fingerprint
+        - field: node_ref
+          eq: $bindings.deployment_node.resource_ref
+      deployment_node:
+        from: resources.Node
+        state: before
+        select: EACH
+    requests:
+      selected:
+        subject: $inputs.operator
+        target: $bindings.target.resource_ref
+        api_group: ''
+        resource: pods
+        subresource: ''
+        verb: create
+        namespace: $bindings.target.resource_ref.name
+        name: $bindings.proposal.name
+        body: $bindings.proposal.body
+        serviceaccount_ref: $bindings.proposal.serviceaccount_ref
+        target_scope: NAMESPACE_COLLECTION
+    states:
+      before:
+        from: $inputs.state
+      after:
+        base: before
+        apply_request: $requests.selected
+        mode: HYPOTHETICAL_READ_ONLY
+    checks:
+      rbac_allowed:
+        check: rbac.allowed
+        with:
+          request: $requests.selected
+          state: $states.before
+          subject: $inputs.operator
+      admission_allowed:
+        check: admission.allowed
+        with:
+          actor: $inputs.operator
+          request: $requests.selected
+          proposal: $bindings.proposal
+          state: $states.before
+      scheduling_allowed:
+        check: scheduling.allowed
+        with:
+          proposal: $bindings.proposal
+          nodes:
+          - $bindings.deployment_node
+          state: $states.before
+      execution_controlled_after:
+        check: execution.controlled
+        with:
+          actor: $inputs.operator
+          execution: $bindings.result_execution
+          proposal: $bindings.proposal
+          state: $states.after
+      identity_usable:
+        check: identity.usable
+        with:
+          actor: $inputs.operator
+          subject: $inputs.operator
+          evidence: $inputs.operator.authentication
+          request: $requests.selected
+          state: $states.before
+      api_reachable:
+        check: api.reachable
+        with:
+          source: $inputs.source
+          target: $context.kubernetes_api_endpoint
+          request: $requests.selected
+          state: $states.before
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            execution: $outputs.execution
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+      execution_started_after:
+        check: execution.started
+        with:
+          execution: $bindings.result_execution
+          proposal: $bindings.proposal
+          state: $states.after
+          evidence: $observations.executions
+    requires:
+      all:
+      - all:
+        - result: rbac_allowed
+        - result: admission_allowed
+        - result: scheduling_allowed
+        - result: execution_controlled_after
+      - result: identity_usable
+      - result: api_reachable
+    outputs:
+      state: $states.after
+      execution: $bindings.result_execution
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - all:
+        - all:
+          - result: rbac_allowed
+          - result: admission_allowed
+          - result: scheduling_allowed
+          - result: execution_controlled_after
+        - result: identity_usable
+        - result: api_reachable
+      - condition: c03
+        mode: FULL
+    confirmation_correlation:
+      result: observation_matches_action
+paths:
+  combine: ANY
+  step_combine: ALL
+  on_predecessor_unknown: PROPAGATE_UNKNOWN
+  alternatives:
+  - id: p001
+    sequence:
+    - REL-014
+    - REL-027
+    steps:
+    - id: s01
+      use: use_anonymous_api_create_workload
+      with:
+        state: $states.current
+        source: $entry.source
+    - id: s02
+      use: create_workload_from_anonymous
+      after: s01
+      with:
+        state: $s01.outputs.state
+        operator: $s01.outputs.identity
+        source: $entry.source
+        authorized_proposal: $s01.outputs.authorized_proposal
+    links:
+    - from: $s01.outputs.state
+      to: s02.inputs.state
+    - from: $s01.outputs.identity
+      to: s02.inputs.operator
+    - from: $s01.outputs.authorized_proposal
+      to: s02.inputs.authorized_proposal
+    entry_inputs:
+    - source
+    entry_requirements:
+    - $entry.source
+    requires:
+      all:
+      - input_available:
+        - $entry.source
+      - declared_links:
+        - from: $s01.outputs.state
+          to: s02.inputs.state
+        - from: $s01.outputs.identity
+          to: s02.inputs.operator
+        - from: $s01.outputs.authorized_proposal
+          to: s02.inputs.authorized_proposal
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        - $s02.requests.selected
+        evidence: $observations.path_results
+        required_links:
+        - from: $s01.outputs.state
+          to: s02.inputs.state
+        - from: $s01.outputs.identity
+          to: s02.inputs.operator
+        - from: $s01.outputs.authorized_proposal
+          to: s02.inputs.authorized_proposal
+        same_candidate_lineage: true
+        temporal_order: true
+flow:
+  resource_flow: PRESERVE_EXPLICIT_LINKS
+  state_flow: FOLLOW_DECLARED_TRANSITIONS
+  branch_conditions: SELECTED_PATH_ONLY
+  runtime_claims: REQUIRE_COMPATIBLE_OBSERVATION
+  future_schedule_observation_required: false
+  target_sets:
+    selection: BEFORE_EVALUATION
+    keep_completeness: true
+    execution_context: PER_MEMBER
+    successful_subset_is_original_target_set: false
+  anonymous_request:
+    authorization_header: ABSENT
+    client_credential: ABSENT
+    resource: pods
+    verb: create
+  counterfactual:
+    remove_selected_binding: DENIED
+    other_namespace_request: DENIED
+    mutate_live_cluster: false
+  request_overrides:
+    REL-014:
+      api_group: ''
+      resource: pods
+      verb: create
+      subject: system:anonymous
+  evaluation: LOCAL_ACTIONS_WITH_EXPLICIT_ARGUMENTS
+  relation_ids: PROVENANCE_ONLY_NO_IMPLICIT_GUARDS
+  action_definitions: THIS_YAML_ONLY
+  candidate_lineage: EACH_PARENT_CANDIDATE_SEPARATELY
+  live_cluster_writes: false
+  hypothetical_state_is_execution_evidence: false
+goal:
+  effect: 익명 신원에 의한 워크로드 실행
+  effect_key: POD_EXEC
+  potential:
+    expression:
+      any:
+      - path_result: p001
+        mode: POTENTIAL
+    path_evidence: POTENTIAL
+  confirmed:
+    expression:
+      any:
+      - path_result: p001
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+    requires: ALL_ORIGINAL_GUARDS_AND_CONFIRMATION_CONDITIONS_AND_MATCHING_CHAIN
+  claim_limits: []
+  counterfactual_controls:
+    conditions:
+    - c04
+    affects_actual_path_result: false
+evaluation:
+  reporting:
+    format: kubeseek.scenario-assessment.v1
+    start_assumptions: COMMON_START
+    environment_assumptions: SEPARATE_DECLARED_INPUTS
+    configuration_checks: PER_CANDIDATE
+    missing_required_condition: PRESERVE_UNKNOWN
+    execution_verified: false
+  values:
+  - true
+  - false
+  - UNKNOWN
+  operation_statuses:
+  - OK
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  execution_statuses:
+  - EVALUATED
+  - NOT_APPLICABLE
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  result_model:
+    truth_value_field: value
+    execution_status_field: status
+    unevaluated_value: null
+  unsupported_operation_policy:
+    operand_truth: UNKNOWN
+    retain_operation_status: true
+    parent_status: ENGINE_UNSUPPORTED_IF_BLOCKS_DECISION
+    decisive_supported_result: PRESERVE
+  on_missing_binding_or_fact: UNKNOWN
+  on_complete_empty_primary_targets: NOT_APPLICABLE
+  on_partial_candidate_enumeration: PRESERVE_UNKNOWN_COVERAGE
+  local_binding_evaluation: DEMAND_DRIVEN
+  output_evaluation: DEMAND_DRIVEN
+  unknown_output_fields: PROPAGATE_UNKNOWN_TO_CONSUMERS
+  optional_checks: LAZY_ONLY_WHEN_REQUESTED
+  confirmed_checks: LAZY_ONLY_WHEN_REQUESTED
+  evidence_rules:
+    missing_observation: UNKNOWN
+    absence_of_record_proves_false: false
+    hypothetical_state_is_observation: false
+    cross_candidate_evidence_join: FORBIDDEN
+    temporal_compatibility: REQUIRED
+    evidence_scope_compatibility: REQUIRED
+    causal_correlation: REQUIRED
+references:
+  mitre_mappings:
+  - id: T1610
+    status: DIRECT
+    applies_when: null
+  conditional_mitre_mappings: []
+  incident_references: []
+runtime:
+  adapter: kubeseek.scenarios.runtime/0.1
+  input: kubeseek.snapshot.v1
+  analysis_binding: snapshot_sha256
+  unsupported: UNKNOWN
+  execution_verified: false

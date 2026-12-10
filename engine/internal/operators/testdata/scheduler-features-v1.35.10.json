@@ -1,0 +1,879 @@
+{
+ "emulation_version": "1.35",
+ "features": {
+  "APIResponseCompression": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "APIServerIdentity": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "APIServerTracing": {
+   "enabled": true,
+   "stage": ""
+  },
+  "APIServingWithRoutine": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "AggregatedDiscoveryRemoveBetaType": {
+   "enabled": true,
+   "stage": "DEPRECATED"
+  },
+  "AllAlpha": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "AllBeta": {
+   "enabled": false,
+   "stage": "BETA"
+  },
+  "AllowDNSOnlyNodeCSR": {
+   "enabled": false,
+   "stage": "DEPRECATED"
+  },
+  "AllowInsecureKubeletCertificateSigningRequests": {
+   "enabled": false,
+   "stage": "DEPRECATED"
+  },
+  "AllowOverwriteTerminationGracePeriodSeconds": {
+   "enabled": false,
+   "stage": "DEPRECATED"
+  },
+  "AllowParsingUserUIDFromCertAuth": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "AllowUnsafeMalformedObjectDeletion": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "AnonymousAuthConfigurableEndpoints": {
+   "enabled": true,
+   "stage": ""
+  },
+  "AnyVolumeDataSource": {
+   "enabled": true,
+   "stage": ""
+  },
+  "AuthorizeNodeWithSelectors": {
+   "enabled": true,
+   "stage": ""
+  },
+  "AuthorizePodWebsocketUpgradeCreatePermission": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "AuthorizeWithSelectors": {
+   "enabled": true,
+   "stage": ""
+  },
+  "BtreeWatchCache": {
+   "enabled": true,
+   "stage": ""
+  },
+  "CBORServingAndStorage": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "CPUManagerPolicyAlphaOptions": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "CPUManagerPolicyBetaOptions": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "CPUManagerPolicyOptions": {
+   "enabled": true,
+   "stage": ""
+  },
+  "CRDObservedGenerationTracking": {
+   "enabled": false,
+   "stage": "BETA"
+  },
+  "CRDValidationRatcheting": {
+   "enabled": true,
+   "stage": ""
+  },
+  "CSIMigrationPortworx": {
+   "enabled": true,
+   "stage": ""
+  },
+  "CSIServiceAccountTokenSecrets": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "CSIVolumeHealth": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "ChangeContainerStatusOnKubeletRestart": {
+   "enabled": false,
+   "stage": "DEPRECATED"
+  },
+  "ClearingNominatedNodeNameAfterBinding": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "ClientsAllowCBOR": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "ClientsPreferCBOR": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "CloudControllerManagerWatchBasedRoutesReconciliation": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "CloudControllerManagerWebhook": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "ClusterTrustBundle": {
+   "enabled": false,
+   "stage": "BETA"
+  },
+  "ClusterTrustBundleProjection": {
+   "enabled": false,
+   "stage": "BETA"
+  },
+  "ComponentFlagz": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "ComponentStatusz": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "ConcurrentWatchObjectDecode": {
+   "enabled": false,
+   "stage": "BETA"
+  },
+  "ConsistentListFromCache": {
+   "enabled": true,
+   "stage": ""
+  },
+  "ConstrainedImpersonation": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "ContainerCheckpoint": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "ContainerRestartRules": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "ContainerStopSignals": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "ContextualLogging": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "CoordinatedLeaderElection": {
+   "enabled": false,
+   "stage": "BETA"
+  },
+  "CrossNamespaceVolumeDataSource": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "CustomCPUCFSQuotaPeriod": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "CustomResourceFieldSelectors": {
+   "enabled": true,
+   "stage": ""
+  },
+  "DRAAdminAccess": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "DRAConsumableCapacity": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "DRADeviceBindingConditions": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "DRADeviceTaintRules": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "DRADeviceTaints": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "DRAExtendedResource": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "DRAPartitionableDevices": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "DRAPrioritizedList": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "DRAResourceClaimDeviceStatus": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "DRASchedulerFilterTimeout": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "DeclarativeValidation": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "DeclarativeValidationTakeover": {
+   "enabled": false,
+   "stage": "BETA"
+  },
+  "DeploymentReplicaSetTerminatingReplicas": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "DetectCacheInconsistency": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "DisableAllocatorDualWrite": {
+   "enabled": true,
+   "stage": ""
+  },
+  "DisableCPUQuotaWithExclusiveCPUs": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "DisableNodeKubeProxyVersion": {
+   "enabled": true,
+   "stage": "DEPRECATED"
+  },
+  "DynamicResourceAllocation": {
+   "enabled": true,
+   "stage": ""
+  },
+  "EnvFiles": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "EventedPLEG": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "ExecProbeTimeout": {
+   "enabled": true,
+   "stage": ""
+  },
+  "ExternalServiceAccountTokenSigner": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "GangScheduling": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "GenericWorkload": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "GitRepoVolumeDriver": {
+   "enabled": false,
+   "stage": "DEPRECATED"
+  },
+  "GracefulNodeShutdown": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "GracefulNodeShutdownBasedOnPodPriority": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "HPAConfigurableTolerance": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "HPAScaleToZero": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "HonorPVReclaimPolicy": {
+   "enabled": true,
+   "stage": ""
+  },
+  "HostnameOverride": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "ImageMaximumGCAge": {
+   "enabled": true,
+   "stage": ""
+  },
+  "ImageVolume": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "InOrderInformers": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "InOrderInformersBatchProcess": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "InPlacePodLevelResourcesVerticalScaling": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "InPlacePodVerticalScaling": {
+   "enabled": true,
+   "stage": ""
+  },
+  "InPlacePodVerticalScalingAllocatedStatus": {
+   "enabled": false,
+   "stage": "DEPRECATED"
+  },
+  "InPlacePodVerticalScalingExclusiveCPUs": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "InPlacePodVerticalScalingExclusiveMemory": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "InTreePluginPortworxUnregister": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "InformerResourceVersion": {
+   "enabled": true,
+   "stage": ""
+  },
+  "JobBackoffLimitPerIndex": {
+   "enabled": true,
+   "stage": ""
+  },
+  "JobManagedBy": {
+   "enabled": true,
+   "stage": ""
+  },
+  "JobPodReplacementPolicy": {
+   "enabled": true,
+   "stage": ""
+  },
+  "JobSuccessPolicy": {
+   "enabled": true,
+   "stage": ""
+  },
+  "KMSv1": {
+   "enabled": false,
+   "stage": "DEPRECATED"
+  },
+  "KubeletCgroupDriverFromCRI": {
+   "enabled": true,
+   "stage": ""
+  },
+  "KubeletCrashLoopBackOffMax": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "KubeletEnsureSecretPulledImages": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "KubeletFineGrainedAuthz": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "KubeletInUserNamespace": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "KubeletPSI": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "KubeletPodResourcesDynamicResources": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "KubeletPodResourcesGet": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "KubeletPodResourcesListUseActivePods": {
+   "enabled": true,
+   "stage": "DEPRECATED"
+  },
+  "KubeletRegistrationGetOnExistsOnly": {
+   "enabled": false,
+   "stage": "DEPRECATED"
+  },
+  "KubeletSeparateDiskGC": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "KubeletServiceAccountTokenForCredentialProviders": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "KubeletTracing": {
+   "enabled": true,
+   "stage": ""
+  },
+  "ListFromCacheSnapshot": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "LocalStorageCapacityIsolationFSQuotaMonitoring": {
+   "enabled": false,
+   "stage": "BETA"
+  },
+  "LogarithmicScaleDown": {
+   "enabled": true,
+   "stage": ""
+  },
+  "LoggingAlphaOptions": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "LoggingBetaOptions": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "MatchLabelKeysInPodAffinity": {
+   "enabled": true,
+   "stage": ""
+  },
+  "MatchLabelKeysInPodTopologySpread": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "MatchLabelKeysInPodTopologySpreadSelectorMerge": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "MaxUnavailableStatefulSet": {
+   "enabled": false,
+   "stage": "BETA"
+  },
+  "MemoryManager": {
+   "enabled": true,
+   "stage": ""
+  },
+  "MemoryQoS": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "MultiCIDRServiceAllocator": {
+   "enabled": true,
+   "stage": ""
+  },
+  "MutableCSINodeAllocatableCount": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "MutablePVNodeAffinity": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "MutablePodResourcesForSuspendedJobs": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "MutableSchedulingDirectivesForSuspendedJobs": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "MutatingAdmissionPolicy": {
+   "enabled": false,
+   "stage": "BETA"
+  },
+  "NFTablesProxyMode": {
+   "enabled": true,
+   "stage": ""
+  },
+  "NodeDeclaredFeatures": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "NodeInclusionPolicyInPodTopologySpread": {
+   "enabled": true,
+   "stage": ""
+  },
+  "NodeLogQuery": {
+   "enabled": false,
+   "stage": "BETA"
+  },
+  "NodeSwap": {
+   "enabled": true,
+   "stage": ""
+  },
+  "NominatedNodeNameForExpectation": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "OpenAPIEnums": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "OpportunisticBatching": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "OrderedNamespaceDeletion": {
+   "enabled": true,
+   "stage": ""
+  },
+  "PodAndContainerStatsFromCRI": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "PodCertificateRequest": {
+   "enabled": false,
+   "stage": "BETA"
+  },
+  "PodDeletionCost": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "PodLevelResources": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "PodLifecycleSleepAction": {
+   "enabled": true,
+   "stage": ""
+  },
+  "PodLifecycleSleepActionAllowZero": {
+   "enabled": true,
+   "stage": ""
+  },
+  "PodLogsQuerySplitStreams": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "PodObservedGenerationTracking": {
+   "enabled": true,
+   "stage": ""
+  },
+  "PodReadyToStartContainersCondition": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "PodSchedulingReadiness": {
+   "enabled": true,
+   "stage": ""
+  },
+  "PodTopologyLabelsAdmission": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "PortForwardWebsockets": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "PreferSameTrafficDistribution": {
+   "enabled": true,
+   "stage": ""
+  },
+  "PreventStaticPodAPIReferences": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "ProcMountType": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "QOSReserved": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "RecoverVolumeExpansionFailure": {
+   "enabled": true,
+   "stage": ""
+  },
+  "RecursiveReadOnlyMounts": {
+   "enabled": true,
+   "stage": ""
+  },
+  "ReduceDefaultCrashLoopBackOffDecay": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "RelaxedDNSSearchValidation": {
+   "enabled": true,
+   "stage": ""
+  },
+  "RelaxedEnvironmentVariableValidation": {
+   "enabled": true,
+   "stage": ""
+  },
+  "RelaxedServiceNameValidation": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "ReloadKubeletServerCertificateFile": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "RemoteRequestHeaderUID": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "ResilientWatchCacheInitialization": {
+   "enabled": true,
+   "stage": ""
+  },
+  "ResourceHealthStatus": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "RestartAllContainersOnContainerExits": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "RetryGenerateName": {
+   "enabled": true,
+   "stage": ""
+  },
+  "RotateKubeletServerCertificate": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "RuntimeClassInImageCriApi": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "SELinuxChangePolicy": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "SELinuxMount": {
+   "enabled": false,
+   "stage": "BETA"
+  },
+  "SELinuxMountReadWriteOncePod": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "SchedulerAsyncAPICalls": {
+   "enabled": false,
+   "stage": "BETA"
+  },
+  "SchedulerAsyncPreemption": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "SchedulerPopFromBackoffQ": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "SchedulerQueueingHints": {
+   "enabled": true,
+   "stage": ""
+  },
+  "SeparateCacheWatchRPC": {
+   "enabled": false,
+   "stage": "DEPRECATED"
+  },
+  "SeparateTaintEvictionController": {
+   "enabled": true,
+   "stage": ""
+  },
+  "ServiceAccountNodeAudienceRestriction": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "ServiceAccountTokenJTI": {
+   "enabled": true,
+   "stage": ""
+  },
+  "ServiceAccountTokenNodeBinding": {
+   "enabled": true,
+   "stage": ""
+  },
+  "ServiceAccountTokenNodeBindingValidation": {
+   "enabled": true,
+   "stage": ""
+  },
+  "ServiceAccountTokenPodNodeInfo": {
+   "enabled": true,
+   "stage": ""
+  },
+  "ServiceTrafficDistribution": {
+   "enabled": true,
+   "stage": ""
+  },
+  "SidecarContainers": {
+   "enabled": true,
+   "stage": ""
+  },
+  "SizeBasedListCostEstimate": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "StatefulSetSemanticRevisionComparison": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "StorageCapacityScoring": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "StorageNamespaceIndex": {
+   "enabled": true,
+   "stage": "DEPRECATED"
+  },
+  "StorageVersionAPI": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "StorageVersionHash": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "StorageVersionMigrator": {
+   "enabled": false,
+   "stage": "BETA"
+  },
+  "StreamingCollectionEncodingToJSON": {
+   "enabled": true,
+   "stage": ""
+  },
+  "StreamingCollectionEncodingToProtobuf": {
+   "enabled": true,
+   "stage": ""
+  },
+  "StrictIPCIDRValidation": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "StructuredAuthenticationConfiguration": {
+   "enabled": true,
+   "stage": ""
+  },
+  "StructuredAuthenticationConfigurationEgressSelector": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "StructuredAuthenticationConfigurationJWKSMetrics": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "StructuredAuthorizationConfiguration": {
+   "enabled": true,
+   "stage": ""
+  },
+  "SupplementalGroupsPolicy": {
+   "enabled": true,
+   "stage": ""
+  },
+  "SystemdWatchdog": {
+   "enabled": true,
+   "stage": ""
+  },
+  "TaintTolerationComparisonOperators": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "TokenRequestServiceAccountUIDValidation": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "TopologyAwareHints": {
+   "enabled": true,
+   "stage": ""
+  },
+  "TopologyManagerPolicyAlphaOptions": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "TopologyManagerPolicyBetaOptions": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "TopologyManagerPolicyOptions": {
+   "enabled": true,
+   "stage": ""
+  },
+  "TranslateStreamCloseWebsocketRequests": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "UnauthenticatedHTTP2DOSMitigation": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "UnknownVersionInteroperabilityProxy": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "UserNamespacesHostNetworkSupport": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "UserNamespacesSupport": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "VolumeAttributesClass": {
+   "enabled": true,
+   "stage": ""
+  },
+  "VolumeLimitScaling": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "WatchCacheInitializationPostStartHook": {
+   "enabled": false,
+   "stage": "BETA"
+  },
+  "WatchFromStorageWithoutResourceVersion": {
+   "enabled": false,
+   "stage": "DEPRECATED"
+  },
+  "WatchList": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "WatchListClient": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "WinDSR": {
+   "enabled": true,
+   "stage": ""
+  },
+  "WinOverlay": {
+   "enabled": true,
+   "stage": ""
+  },
+  "WindowsCPUAndMemoryAffinity": {
+   "enabled": false,
+   "stage": "ALPHA"
+  },
+  "WindowsGracefulNodeShutdown": {
+   "enabled": true,
+   "stage": "BETA"
+  },
+  "WindowsHostNetwork": {
+   "enabled": false,
+   "stage": "DEPRECATED"
+  }
+ },
+ "provenance": "kubernetes_feature_enabled rows of a kube-scheduler v1.35.10 at its own emulation version 1.35, generated 2026-12-02 from k8s.io/kubernetes v1.35.10 pkg/features plus k8s.io/component-base logs/api/v1 gates (the same generator reproduces all 169 rows of the metric helper bundle's v1.37.2 example at emulation 1.34)",
+ "scheduler_version": "v1.35.10"
+}

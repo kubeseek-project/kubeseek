@@ -1,0 +1,238 @@
+package recommend
+
+import (
+	"encoding/json"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/kubeseek-project/kubeseek/contracts/observation"
+	"github.com/kubeseek-project/kubeseek/contracts/wire"
+	"github.com/kubeseek-project/kubeseek/recommend/adapter"
+	"github.com/kubeseek-project/kubeseek/recommend/candidate"
+	"github.com/kubeseek-project/kubeseek/recommend/criteria"
+	"github.com/kubeseek-project/kubeseek/recommend/policy"
+)
+
+// Fix points stage 2: WORKLOAD_SECURITY and NODE_SETTING candidates.
+
+func settingSnapshot() *observation.Snapshot {
+	node := func(name string) []any {
+		return []any{map[string]any{"kind": "Node", "name": name, "uid": "node-" + name, "controller": true}}
+	}
+	return snapshot(
+		obj{kind: "Node", name: "cp", uid: "node-cp"},
+		obj{kind: "Node", name: "w1", uid: "node-w1"},
+		// an operator owns the DaemonSet (as Tigera's Installation owns calico-node)
+		obj{kind: "Installation", name: "default", uid: "inst-default"},
+		obj{kind: "DaemonSet", ns: "sys", name: "agent", uid: "ds-agent", props: map[string]any{
+			"template": map[string]any{"metadata": map[string]any{"labels": map[string]any{"app": "agent"}}}},
+			owners: []any{map[string]any{"kind": "Installation", "name": "default", "uid": "inst-default", "controller": true}}},
+		obj{kind: "Pod", ns: "sys", name: "agent-a", uid: "pod-agent-a", labels: map[string]any{"app": "agent"},
+			owners: []any{map[string]any{"kind": "DaemonSet", "name": "agent", "uid": "ds-agent", "controller": true}}},
+		obj{kind: "Pod", ns: "sys", name: "agent-b", uid: "pod-agent-b", labels: map[string]any{"app": "agent"},
+			owners: []any{map[string]any{"kind": "DaemonSet", "name": "agent", "uid": "ds-agent", "controller": true}}},
+		obj{kind: "Service", ns: "sys", name: "agent-metrics", uid: "svc-agent", props: map[string]any{
+			"spec": map[string]any{"selector": map[string]any{"app": "agent"}}}},
+		obj{kind: "Job", ns: "app", name: "backup", uid: "job-backup"},
+		obj{kind: "Pod", ns: "app", name: "backup-x", uid: "pod-backup",
+			owners: []any{map[string]any{"kind": "Job", "name": "backup", "uid": "job-backup", "controller": true}}},
+		obj{kind: "Pod", ns: "kube-system", name: "kube-apiserver-cp", uid: "pod-apiserver",
+			labels: map[string]any{"component": "kube-apiserver", "tier": "control-plane"}, owners: node("cp")},
+		obj{kind: "Pod", ns: "edge", name: "proxy-w1", uid: "pod-proxy-w1", labels: map[string]any{"app": "proxy"}, owners: node("w1")},
+	)
+}
+
+func settingAlt(kind, fix string, object map[string]any, detail map[string]any, request string) map[string]any {
+	return map[string]any{"kind": kind, "fix": fix, "objects": []any{object}, "requests": []any{request}, "detail": detail}
+}
+
+func ref(kind, ns, name, uid string) map[string]any {
+	return map[string]any{"kind": kind, "namespace": ns, "name": name, "uid": uid}
+}
+
+func settingsOf(s ...string) []any {
+	out := make([]any, len(s))
+	for i, x := range s {
+		out[i] = x
+	}
+	return out
+}
+
+func settingReport(t *testing.T) *adapter.Report {
+	t.Helper()
+	ws := func(object map[string]any, container string, extra map[string]any, settings ...string) map[string]any {
+		d := map[string]any{"container": container, "settings": settingsOf(settings...)}
+		for k, v := range extra {
+			d[k] = v
+		}
+		return settingAlt("WORKLOAD_SECURITY", "remove_host_access_settings", object, d, "host control: root")
+	}
+	agentPriv := ws(ref("DaemonSet", "sys", "agent", "ds-agent"), "agent", nil, "privileged")
+	agentAll := ws(ref("DaemonSet", "sys", "agent", "ds-agent"), "agent", nil, "privileged", "hostPID", "hostPath / (volume root)")
+	backup := ws(ref("Job", "app", "backup", "job-backup"), "backup", nil, "hostPath /var/run (volume run)")
+	apiserver := ws(ref("Pod", "kube-system", "kube-apiserver-cp", "pod-apiserver"), "kube-apiserver",
+		map[string]any{"static_pod_of_node": "cp"}, "hostPath /etc/kubernetes/pki (volume k8s-certs, read-only)")
+	nodeW1 := settingAlt("NODE_SETTING", "disable_static_pod_path", ref("Node", "", "w1", "node-w1"),
+		map[string]any{"settings": settingsOf("staticPodPath=/etc/kubernetes/manifests"), "assumed": "STATIC_POD_CONFIG"},
+		"kubelet runs static Pod manifests")
+	nodeCP := settingAlt("NODE_SETTING", "disable_static_pod_path", ref("Node", "", "cp", "node-cp"),
+		map[string]any{"settings": settingsOf("staticPodPath=/etc/kubernetes/manifests")}, "kubelet runs static Pod manifests")
+	gap := map[string]any{"kind": "ADMISSION_GAP", "fix": "set_psa_enforce", "objects": []any{ref("Namespace", "", "app", "ns-app")},
+		"requests": []any{"create pods in app"}}
+	doc := map[string]any{
+		"format": "kubeseek.scenario-report.v1", "snapshot_sha256": snapSHA, "supplement_sha256": nil,
+		"results": []any{
+			map[string]any{"id": "S1", "definition_ref": "builtin:S1", "scenario_sha256": "h1",
+				"paths": []any{
+					tpath("p001", 10, point(6, agentPriv, agentAll), point(4, backup, apiserver)),
+					tpath("p002", 8, point(8, nodeW1, nodeCP)),
+					tpath("p003", 2, point(2, gap)),
+				}},
+		},
+	}
+	raw, err := wire.Canonical(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := wire.Decode(raw, wire.Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep, err := adapter.Parse(v.(map[string]any))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep.SHA256 = wire.SHA256Hex(raw)
+	return rep
+}
+
+func buildSettings(t *testing.T) *Output {
+	t.Helper()
+	proc, err := policy.LoadProcedures("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := &observation.Context{Snapshot: settingSnapshot(), SnapshotSHA: snapSHA}
+	out, err := Build(Inputs{Report: settingReport(t), Context: ctx, Impact: loadImpact(t, impactDoc), Procedures: proc, clusterScope: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+const (
+	kAgentPriv = "workload.security|WORKLOAD_SECURITY|DaemonSet/sys/agent|agent|privileged"
+	kAgentAll  = "workload.security|WORKLOAD_SECURITY|DaemonSet/sys/agent|agent|privileged,hostPID,hostPath / (volume root)"
+	kBackup    = "workload.security|WORKLOAD_SECURITY|Job/app/backup|backup|hostPath /var/run (volume run)"
+	kAPIServer = "workload.security|WORKLOAD_SECURITY|Pod/kube-system/kube-apiserver-cp|kube-apiserver|hostPath /etc/kubernetes/pki (volume k8s-certs, read-only)"
+	kNodeW1    = "node.setting|NODE_SETTING|Node//w1||staticPodPath=/etc/kubernetes/manifests"
+	kNodeCP    = "node.setting|NODE_SETTING|Node//cp||staticPodPath=/etc/kubernetes/manifests"
+)
+
+func TestSettingCandidatesAndModes(t *testing.T) {
+	o := buildSettings(t)
+	if o.Summary.Candidates != 6 {
+		keys := []string{}
+		for _, c := range o.Candidates {
+			keys = append(keys, c.Key)
+		}
+		t.Fatalf("candidates = %v", keys)
+	}
+	// one workload with two setting lists is two changes
+	if candidateOf(o, kAgentPriv).Key == candidateOf(o, kAgentAll).Key {
+		t.Fatal("setting lists merged")
+	}
+	modes := map[string]string{kAgentPriv: "edit_pod_template", kBackup: "recreate_workload",
+		kAPIServer: "edit_static_manifest", kNodeW1: "kubelet_config", kNodeCP: "kubelet_config"}
+	for k, m := range modes {
+		c := candidateOf(o, k)
+		if len(c.Changes) != 1 || c.Changes[0].Mode != m || !c.Changes[0].Observed {
+			t.Fatalf("%s changes = %+v", k, c.Changes)
+		}
+	}
+	api := candidateOf(o, kAPIServer)
+	if api.Changes[0].Node != "cp" || !has(api.Limitations, candidate.LimitControlPlane) || !has(api.Limitations, candidate.LimitStaticManifest) {
+		t.Fatalf("apiserver = %+v", api.Candidate)
+	}
+	w1 := candidateOf(o, kNodeW1)
+	if w1.Assumed != "STATIC_POD_CONFIG" || !has(w1.Limitations, candidate.LimitSettingAssumed) ||
+		!has(w1.Limitations, candidate.LimitStaticPodsStop) || has(w1.Limitations, candidate.LimitControlPlane) {
+		t.Fatalf("w1 = %+v", w1.Candidate)
+	}
+	if !has(candidateOf(o, kNodeCP).Limitations, candidate.LimitControlPlane) {
+		t.Fatal("cp node: control plane static Pods not flagged")
+	}
+	if !has(candidateOf(o, kAgentPriv).Limitations, candidate.LimitWorkloadFunction) {
+		t.Fatal("workload function limitation missing")
+	}
+	if d := candidateOf(o, kAgentAll).Description; !strings.Contains(d, "DaemonSet sys/agent") || !strings.Contains(d, "privileged") {
+		t.Fatalf("description = %q", d)
+	}
+	if o.Summary.UnsupportedFixKinds["ADMISSION_GAP"] != 1 || !reflect.DeepEqual(o.Summary.TPathsUnsupportedOnly, []string{"S1/p003"}) {
+		t.Fatalf("summary = %+v", o.Summary)
+	}
+}
+
+func TestSettingServiceImpact(t *testing.T) {
+	c := criterion(buildSettings(t), criteria.ServiceImpact)
+	m := c.CandidateMetrics[kAgentPriv]
+	if m["services"] != 1 || m["workloads"] != 1 || m["pods"] != 2 || m["restarted_pods"] != 2 ||
+		m["subjects"] != 0 || m["removed_settings"] != 1 {
+		t.Fatalf("agent = %v", m)
+	}
+	if m := c.CandidateMetrics[kNodeW1]; m["workloads"] != 1 || m["restarted_pods"] != 1 ||
+		!reflect.DeepEqual(m["workload_names"], []string{"Pod edge/proxy-w1"}) {
+		t.Fatalf("w1 = %v", m)
+	}
+	unknown := map[string]string{}
+	for _, u := range c.Unknown {
+		unknown[u.Key] = u.Reason
+	}
+	if unknown[kAPIServer] != criteria.ReasonControlPlane || unknown[kNodeCP] != criteria.ReasonControlPlane || len(unknown) != 2 {
+		t.Fatalf("unknown = %v", unknown)
+	}
+}
+
+func TestSettingEase(t *testing.T) {
+	c := criterion(buildSettings(t), criteria.Ease)
+	grades := map[string]string{kAgentPriv: "MODERATE", kAgentAll: "MODERATE", kBackup: "COMPLEX",
+		kAPIServer: "COMPLEX", kNodeW1: "COMPLEX"}
+	for k, g := range grades {
+		if got := c.CandidateMetrics[k]["grade"]; got != g {
+			t.Fatalf("%s grade = %v, want %s", k, got, g)
+		}
+	}
+	// three settings in one Pod template are one edit
+	if m := c.CandidateMetrics[kAgentAll]; m["changes"] != 1 || m["steps"] != 7 || m["rollout"] != true {
+		t.Fatalf("agent all = %v", m)
+	}
+	// both setting lists are one edit of the same template: they tie
+	if !reflect.DeepEqual(c.Tiers[0], []string{kAgentPriv, kAgentAll}) {
+		t.Fatalf("ease tiers = %v", c.Tiers)
+	}
+}
+
+func TestSettingOutputMeetsContract(t *testing.T) {
+	o := buildSettings(t)
+	if err := CheckReferences(o); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateJSON(raw); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSettingAlternativeNeedsSettings(t *testing.T) {
+	doc := map[string]any{"format": "kubeseek.scenario-report.v1", "snapshot_sha256": snapSHA,
+		"results": []any{map[string]any{"id": "S1", "paths": []any{tpath("p001", 1, point(1,
+			settingAlt("WORKLOAD_SECURITY", "remove_host_access_settings", ref("DaemonSet", "sys", "agent", "ds-agent"),
+				map[string]any{"container": "agent"}, "host control: root")))}}}}
+	if _, err := adapter.Parse(doc); err == nil || !strings.Contains(err.Error(), "settings missing") {
+		t.Fatalf("err = %v", err)
+	}
+}

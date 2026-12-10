@@ -1,0 +1,481 @@
+# Enrichment catalog for the scenario engine's actions.
+#
+# The Sigma selection comes from each action's requests.selected in the engine
+# definition (api_group / resource / subresource / verb). This catalog only:
+#   - fills binding variables ($bindings.proposal.resource ...) with defaults,
+#   - adds extra verbs the audit log really shows (kubectl exec over WebSocket = get),
+#   - adds titles, levels, false positives, tuning hints and request-body conditions,
+#   - says what to do with non-API operations (read, authenticate, EXPORT_DATA ...).
+# Action names are the engine's names (scenarios/definitions/*.yaml).
+format: kubeseek.catalog.v1
+catalog_version: k8s_audit.v2
+telemetry_profile: kubernetes_audit
+default_level: medium
+success_codes: [101, 200, 201, 202]
+# Steps after which API requests come from a different identity. Whole-path
+# correlation rules group by user.username, so they are split at these steps.
+identity_changing_actions: [use_token_for_api, issue_client_certificate, relocate_victim_pod, run_from_schedule]
+
+actions:
+  read_secret:
+    title: Kubernetes Secret Read
+    level: high
+    extra_verbs: [list, watch]
+    attack_tags: [attack.credential-access, attack.t1552.007]
+    scope_fields: [objectRef.namespace, objectRef.name, user.username]
+    falsepositives:
+      - Controllers that watch Secrets (cert-manager, external-secrets)
+      - Backup and secret rotation workloads
+    tuning_hints:
+      - id: exclude-system-controllers
+        text: Consider excluding kube-system service accounts that legitimately watch Secrets.
+        suggested_op: add_filter
+        field: user.username
+        modifier: startswith
+        values: ['system:serviceaccount:kube-system:']
+      - id: list-has-no-name
+        text: list and watch requests have no objectRef.name, so a name scope only narrows get.
+        suggested_op: none
+  read_pod_referenced_secret:
+    title: Kubernetes Secret Read by Node Identity
+    level: high
+    attack_tags: [attack.credential-access, attack.t1552.007]
+    scope_fields: [objectRef.namespace, objectRef.name, user.username]
+  exec_in_pod:
+    title: Kubernetes Pod Exec
+    level: high
+    extra_verbs: [get]
+    attack_tags: [attack.execution, attack.t1609]
+    scope_fields: [objectRef.namespace, objectRef.name, user.username]
+    falsepositives:
+      - Operators debugging workloads with kubectl exec
+    tuning_hints:
+      - id: websocket-verb
+        text: kubectl 1.30+ execs over WebSocket and the audit verb is get; SPDY clients log create. Keep both.
+        suggested_op: none
+  run_via_node_proxy:
+    title: Kubernetes Node Proxy Command Execution
+    level: high
+    extra_verbs: [get]
+    attack_tags: [attack.execution, attack.t1609]
+    scope_fields: [objectRef.name, user.username]
+    falsepositives:
+      - Metrics collectors scraping the kubelet through the API server proxy
+  issue_sa_token:
+    title: Kubernetes ServiceAccount Token Requested
+    level: medium
+    attack_tags: [attack.credential-access, attack.t1528]
+    scope_fields: [objectRef.namespace, objectRef.name, user.username]
+    falsepositives:
+      - kubelet requesting projected tokens (system:node:*)
+    tuning_hints:
+      - id: exclude-kubelet
+        text: Exclude kubelets, which request projected tokens constantly.
+        suggested_op: add_filter
+        field: user.username
+        modifier: startswith
+        values: ['system:node:']
+  request_bound_pod_token:
+    title: Kubernetes ServiceAccount Token Requested by Node Identity
+    level: high
+    attack_tags: [attack.credential-access, attack.t1528]
+    scope_fields: [objectRef.namespace, objectRef.name, user.username]
+  create_serviceaccount:
+    title: Kubernetes ServiceAccount Created
+    level: low
+    attack_tags: [attack.persistence, attack.t1136]
+    scope_fields: [objectRef.namespace, user.username]
+  change_role_binding:
+    title: Kubernetes RoleBinding or ClusterRoleBinding Changed
+    level: high
+    defaults:
+      resource: [rolebindings, clusterrolebindings]
+      verb: [create, update, patch]
+    attack_tags: [attack.privilege-escalation, attack.t1098.006]
+    scope_fields: [objectRef.namespace, objectRef.name, user.username]
+    falsepositives:
+      - GitOps controllers (Argo CD, Flux) applying RBAC manifests
+    tuning_hints:
+      - id: exclude-gitops
+        text: Exclude the GitOps controller service account if RBAC changes only arrive through it.
+        suggested_op: add_filter
+        field: user.username
+        values: ['system:serviceaccount:argocd:argocd-application-controller']
+  modify_bound_role:
+    title: Kubernetes Role or ClusterRole Modified
+    level: high
+    defaults:
+      resource: [roles, clusterroles]
+      verb: [update, patch]
+    attack_tags: [attack.privilege-escalation, attack.t1098.006]
+    scope_fields: [objectRef.namespace, objectRef.name, user.username]
+    falsepositives:
+      - Operators reconciling aggregated roles
+  create_pod_with_sa:
+    title: Kubernetes Pod Created
+    level: medium
+    attack_tags: [attack.execution, attack.t1610]
+    scope_fields: [objectRef.namespace, user.username]
+    falsepositives:
+      - Controllers creating pods (filter the replicaset/job controllers)
+    tuning_hints:
+      - id: exclude-controllers
+        text: Pods created by controllers carry the controller identity; exclude kube-system controller service accounts.
+        suggested_op: add_filter
+        field: user.username
+        modifier: startswith
+        values: ['system:serviceaccount:kube-system:']
+  create_controller_with_sa:
+    title: Kubernetes Workload Controller Created
+    level: medium
+    defaults:
+      api_group: [apps, batch]
+      resource: [deployments, daemonsets, statefulsets, replicasets, jobs, cronjobs]
+    attack_tags: [attack.execution, attack.t1610]
+    scope_fields: [objectRef.namespace, user.username]
+  create_workload:
+    title: Kubernetes Workload Created
+    level: medium
+    defaults:
+      resource: [pods, deployments, daemonsets, statefulsets, replicasets, jobs, cronjobs]
+    attack_tags: [attack.execution, attack.t1610]
+    scope_fields: [objectRef.namespace, user.username]
+  create_workload_from_anonymous:
+    title: Kubernetes Workload Created Anonymously
+    level: high
+    defaults:
+      resource: [pods, deployments, daemonsets, statefulsets, replicasets, jobs, cronjobs]
+    anonymous: true
+    attack_tags: [attack.initial-access, attack.t1078.001]
+    scope_fields: [objectRef.namespace]
+  use_anonymous_api_create_workload:
+    title: Kubernetes Workload Created Anonymously
+    level: high
+    defaults:
+      resource: [pods, deployments, daemonsets, statefulsets, replicasets, jobs, cronjobs]
+    anonymous: true
+    attack_tags: [attack.initial-access, attack.t1078.001]
+    scope_fields: [objectRef.namespace]
+  create_cronjob:
+    title: Kubernetes CronJob Created
+    level: medium
+    attack_tags: [attack.persistence, attack.t1053.007]
+    scope_fields: [objectRef.namespace, user.username]
+  create_cronjob_from_anonymous:
+    title: Kubernetes CronJob Created Anonymously
+    level: high
+    anonymous: true
+    attack_tags: [attack.persistence, attack.t1053.007]
+    scope_fields: [objectRef.namespace]
+  use_anonymous_api_create_cronjob:
+    title: Kubernetes CronJob Created Anonymously
+    level: high
+    anonymous: true
+    attack_tags: [attack.persistence, attack.t1053.007]
+    scope_fields: [objectRef.namespace]
+  deploy_daemonset:
+    title: Kubernetes DaemonSet Created
+    level: medium
+    attack_tags: [attack.execution, attack.t1610]
+    scope_fields: [objectRef.namespace, user.username]
+  deploy_daemonset_from_anonymous:
+    title: Kubernetes DaemonSet Created Anonymously
+    level: high
+    anonymous: true
+    attack_tags: [attack.execution, attack.t1610]
+    scope_fields: [objectRef.namespace]
+  use_anonymous_api_deploy_daemonset:
+    title: Kubernetes DaemonSet Created Anonymously
+    level: high
+    anonymous: true
+    attack_tags: [attack.execution, attack.t1610]
+    scope_fields: [objectRef.namespace]
+  create_privileged_workload:
+    title: Kubernetes Privileged or Host-Namespace Pod Created
+    level: high
+    defaults:
+      resource: [pods]
+    any_of:
+      privileged:
+        requestObject.spec.containers.securityContext.privileged: true
+      privilegedinit:
+        requestObject.spec.initContainers.securityContext.privileged: true
+      hostpid:
+        requestObject.spec.hostPID: true
+      hostnetwork:
+        requestObject.spec.hostNetwork: true
+      hostpath:
+        requestObject.spec.volumes.hostPath.path|exists: true
+    attack_tags: [attack.privilege-escalation, attack.t1610, attack.t1611]
+    scope_fields: [objectRef.namespace, user.username]
+    falsepositives:
+      - CNI, CSI and monitoring DaemonSets that need host access
+    tuning_hints:
+      - id: controller-template
+        text: Controllers carry the pod spec under requestObject.spec.template.spec; this rule only inspects bare pods.
+        suggested_op: none
+  modify_workload_template:
+    title: Kubernetes Workload Template Modified
+    level: medium
+    defaults:
+      resource: [deployments, daemonsets, statefulsets, replicasets, jobs, cronjobs]
+      subresource: ['']   # the template lives on the object itself, not on /scale or /status
+      verb: [update, patch]
+    attack_tags: [attack.persistence, attack.t1525]
+    scope_fields: [objectRef.namespace, objectRef.name, user.username]
+    falsepositives:
+      - Deployments by CI/CD and GitOps controllers
+  change_container_image:
+    title: Kubernetes Running Pod Image Changed
+    level: high
+    defaults:
+      verb: [update, patch]
+    attack_tags: [attack.persistence, attack.t1525]
+    scope_fields: [objectRef.namespace, objectRef.name, user.username]
+  delete_event:
+    title: Kubernetes Events Deleted
+    level: medium
+    extra_verbs: [deletecollection]
+    defaults:
+      api_group: ['', events.k8s.io]
+    attack_tags: [attack.defense-evasion, attack.t1070]
+    scope_fields: [objectRef.namespace, user.username]
+    falsepositives:
+      - Event TTL garbage collection by kube-apiserver (filter system identities)
+  change_service_routing:
+    title: Kubernetes Service Routing Changed
+    level: medium
+    defaults:
+      resource: [services, endpoints, endpointslices]
+      verb: [update, patch]
+    attack_tags: [attack.collection, attack.t1557]
+    scope_fields: [objectRef.namespace, objectRef.name, user.username]
+  redirect_by_pod_status_ip:
+    title: Kubernetes Pod Status Address Rewritten
+    level: high
+    defaults:
+      verb: [update, patch]
+    attack_tags: [attack.collection, attack.t1557]
+    scope_fields: [objectRef.namespace, objectRef.name, user.username]
+  control_webhook:
+    title: Kubernetes Admission Webhook Configuration Changed
+    level: high
+    defaults:
+      api_group: [admissionregistration.k8s.io]
+      resource: [mutatingwebhookconfigurations, validatingwebhookconfigurations]
+      subresource: ['']
+      verb: [create, update, patch]
+    attack_tags: [attack.persistence, attack.t1546]
+    scope_fields: [objectRef.name, user.username]
+  # A new MutatingWebhookConfiguration pointing at the attacker's endpoint
+  # (the engine's proposal creates exactly this cluster-scoped object).
+  # Re-pointing an existing configuration is control_webhook.
+  create_admission_webhook:
+    title: Kubernetes Mutating Admission Webhook Created
+    level: high
+    defaults:
+      api_group: [admissionregistration.k8s.io]
+      resource: [mutatingwebhookconfigurations]
+      subresource: ['']
+      verb: [create]
+    attack_tags: [attack.persistence, attack.t1546]
+    scope_fields: [objectRef.name, user.username]
+    falsepositives:
+      - Installing or upgrading an operator or service mesh that ships its own webhook (cert-manager, Istio, Kyverno, OPA Gatekeeper)
+    tuning_hints:
+      - id: exclude-installers
+        text: Exclude the identity that installs cluster add-ons (the GitOps controller or the Helm service account) if new webhooks only arrive through it.
+        suggested_op: none
+  # A custom resource whose controller reads a Secret for the attacker
+  # (KubeSeek-070, 071). Its CRD is per cluster: a report binds the exact
+  # group and plural. Without one the rule covers creates in any API group
+  # with a dot: every CRD group has one (apiextensions validation), while the
+  # built-in groups without one (core, apps, batch, policy, autoscaling) do
+  # not. Built-in *.k8s.io groups remain, so pass a report where possible.
+  create_custom_resource:
+    title: Kubernetes Custom Resource Created
+    level: low
+    defaults:
+      api_group: ['*.*']
+      resource: ['*']
+    attack_tags: [attack.credential-access, attack.t1552.007]
+    scope_fields: [objectRef.namespace, objectRef.name, user.username]
+    falsepositives:
+      - GitOps controllers and operators creating custom resources as part of normal reconciling
+      - Application teams applying their own custom resources (certificates, external secrets, ingress routes)
+    tuning_hints:
+      - id: bind-with-report
+        text: Pass the engine report; it binds the custom resource the path creates, so the rule names one group and plural instead of any custom resource.
+        suggested_op: none
+  # The schedule fires as the CronJob controller creating a Job; the attacker
+  # is not the identity on that request.
+  run_from_schedule:
+    title: Kubernetes Job Created by the CronJob Controller
+    level: low
+    actor: system:serviceaccount:kube-system:cronjob-controller
+    request:
+      api_group: [batch]
+      resource: [jobs]
+      verb: [create]
+    attack_tags: [attack.execution, attack.persistence, attack.t1053.007]
+    scope_fields: [objectRef.namespace, objectRef.name]
+    falsepositives:
+      - Every scheduled run of every CronJob; scope the rule to the CronJob on the path (Job names start with the CronJob name)
+    tuning_hints:
+      - id: scope-to-cronjob
+        text: Scope objectRef.name with startswith to the CronJob the path creates or modifies.
+        suggested_op: apply_scope
+        field: objectRef.name
+  # requests.selected is a reference ($bindings.target): the request block
+  # says which API call that reference stands for.
+  discover_permissions:
+    title: Kubernetes Permission Self-Review
+    level: low
+    request:
+      api_group: [authorization.k8s.io]
+      resource: [selfsubjectrulesreviews, selfsubjectaccessreviews]
+      verb: [create]
+    attack_tags: [attack.discovery, attack.t1069]
+    scope_fields: [user.username]
+    falsepositives:
+      - kubectl auth can-i, dashboards and IDE plugins (Lens, k9s, Headlamp) that check permissions on startup
+    tuning_hints:
+      - id: correlate-not-alert
+        text: On its own this is reconnaissance; prefer it as the first step of a sequence rule rather than a standalone alert.
+        suggested_op: none
+  issue_client_certificate:
+    title: Kubernetes CertificateSigningRequest Created
+    level: medium
+    request:
+      api_group: [certificates.k8s.io]
+      resource: [certificatesigningrequests]
+      verb: [create]
+    attack_tags: [attack.persistence, attack.credential-access, attack.t1649]
+    scope_fields: [objectRef.name, user.username]
+    falsepositives:
+      - Kubelet client and serving certificate bootstrap and rotation (system:node:*, system:bootstrap:*)
+    tuning_hints:
+      - id: exclude-kubelet-csr
+        text: Kubelets create CSRs on bootstrap and rotation; exclude node and bootstrap identities.
+        suggested_op: add_filter
+        field: user.username
+        modifier: startswith
+        values: ['system:node:', 'system:bootstrap:']
+      - id: watch-approval
+        text: The approval (certificatesigningrequests/approval update) by a non-controller identity is the stronger signal.
+        suggested_op: none
+  mutate_admission_request:
+    observability: NOT_OBSERVABLE
+    reason: >-
+      The mutated request is the victim's own workload request. The webhook's
+      change is only visible in per-round audit annotations
+      (mutation.webhook.admission.k8s.io/round_N_index_M, patch.webhook.admission.k8s.io/...),
+      whose keys Sigma field matching cannot address; detect the preceding control_webhook step.
+    suggested_telemetry:
+      - Request-level audit with annotation search for patch.webhook.admission.k8s.io in the SIEM
+      - Admission webhook server logs
+  build_and_run_local_image:
+    observability: NOT_OBSERVABLE
+    reason: >-
+      The image is built and run through the container runtime on the node
+      (containerd/CRI-O/Docker socket), which never reaches the Kubernetes API audit log.
+    suggested_telemetry:
+      - Runtime security events (Falco, Tetragon) for container runtime socket access
+      - containerd/CRI-O event logs and node process auditing (auditd)
+  change_admission_scope:
+    title: Kubernetes Admission Policy Scope Changed
+    level: high
+    defaults:
+      resource: [validatingadmissionpolicies, validatingadmissionpolicybindings, namespaces]
+      verb: [update, patch]
+    attack_tags: [attack.defense-evasion, attack.t1562]
+    scope_fields: [objectRef.name, user.username]
+  create_mutating_policy_binding:
+    title: Kubernetes MutatingAdmissionPolicy Created
+    level: high
+    attack_tags: [attack.persistence, attack.t1546]
+    scope_fields: [objectRef.name, user.username]
+  modify_active_mutating_policy:
+    title: Kubernetes MutatingAdmissionPolicy Changed
+    level: high
+    defaults:
+      verb: [update, patch]
+    attack_tags: [attack.persistence, attack.t1546]
+    scope_fields: [objectRef.name, user.username]
+  relocate_victim_pod:
+    title: Kubernetes Pod Evicted or Deleted for Relocation
+    level: medium
+    defaults:
+      subresource: [eviction]
+      verb: [create]
+    attack_tags: [attack.privilege-escalation, attack.t1610]
+    scope_fields: [objectRef.namespace, objectRef.name, user.username]
+  control_aggregated_api:
+    title: Kubernetes APIService Registration Changed
+    level: high
+    defaults:
+      verb: [create, update, patch]
+    attack_tags: [attack.persistence, attack.t1556]
+    scope_fields: [objectRef.name, user.username]
+  deliver_host_path_via_pv:
+    title: Kubernetes PersistentVolume Created
+    level: medium
+    any_of:
+      hostpath:
+        requestObject.spec.hostPath.path|exists: true
+    attack_tags: [attack.privilege-escalation, attack.t1611]
+    scope_fields: [user.username]
+  mount_issued_token_secret:
+    title: Kubernetes Secret Created
+    level: medium
+    attack_tags: [attack.credential-access, attack.t1528]
+    scope_fields: [objectRef.namespace, user.username]
+  read_issued_token_secret:
+    title: Kubernetes Secret Created
+    level: medium
+    attack_tags: [attack.credential-access, attack.t1528]
+    scope_fields: [objectRef.namespace, user.username]
+  use_privileged_scc:
+    title: Kubernetes Workload Created Under Privileged SCC
+    level: high
+    defaults:
+      resource: [pods]
+    attack_tags: [attack.privilege-escalation, attack.t1610]
+    scope_fields: [objectRef.namespace, user.username]
+
+# Non-API operations (requests.selected.operation). Most never reach the
+# API server and become coverage gaps; a few have an audit footprint.
+operations:
+  IMPERSONATE_REQUEST:
+    title: Kubernetes Request Using Impersonation
+    level: medium
+    match:
+      impersonatedUser.username|exists: true
+    attack_tags: [attack.privilege-escalation, attack.t1078]
+    scope_fields: [user.username]
+    falsepositives:
+      - Admin tooling and API gateways that impersonate end users
+  read:
+    reason: File reads inside a container or on a host never reach the API server.
+    suggested_telemetry: [falco, tetragon]
+  authenticate:
+    reason: Using a stolen token leaves no event of its own; it shows up as user.username on the next step's rule.
+    suggested_telemetry: [kubernetes-audit-next-step]
+  EXPORT_DATA:
+    reason: Data exfiltration happens over the network, outside the Kubernetes API.
+    suggested_telemetry: [network-flow-logs, egress-proxy]
+  connect:
+    reason: Service-to-service traffic is not audited by the API server.
+    suggested_telemetry: [network-flow-logs, service-mesh]
+  connect_external_service:
+    reason: A client outside the cluster reaching an exposed Service passes the load balancer, ingress or node port, never the API server.
+    suggested_telemetry: [load-balancer-logs, ingress-logs, network-flow-logs]
+  WRITE_BACK:
+    reason: >-
+      The controller writes the value back through the API with its own service
+      account, the same request it sends on every reconcile, so the audit event
+      cannot be told from normal work. Detect the custom resource create that asked for it.
+    suggested_telemetry: [kubernetes-audit-previous-step]
+  default:
+    reason: This operation happens outside the Kubernetes API, so the audit log cannot see it.
+    suggested_telemetry: [falco, tetragon, network-flow-logs]

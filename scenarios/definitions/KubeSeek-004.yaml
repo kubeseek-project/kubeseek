@@ -1,0 +1,690 @@
+schema_version: '2.2'
+type: scenario
+id: KubeSeek-004
+scenario_no: KubeSeek-004
+engine_contract: kubeseek-scenario-engine/2.2-explicit-actions
+info:
+  name: 역할 변경 → Secret 접근
+  name_en: Role Modification to Secret Access
+  overview: 이미 자신이 사용할 수 있는 신원에 연결된 역할의 규칙을 변경할 권한이 있으면, 그 역할에 Secret 조회 권한을 추가해 같은 신원으로 값을 읽는 시나리오다.
+  start: role write와 escalate 또는 포함 권한
+  final_effect: Secret 읽기
+input:
+  preprocessing:
+  - admission
+  - credentials
+  - evidence
+  - identity
+  - network
+  - rbac
+  - resources
+  - selectors
+  - workloads
+  missing_input: UNKNOWN
+  unsupported_engine_operation: ENGINE_UNSUPPORTED
+  common_operations:
+  - admission.allowed
+  - api.reachable
+  - authn.accepted
+  - identity.usable
+  - observation.matches_action
+  - observation.matches_chain
+  - rbac.allowed
+  - rbac.binding_effect
+  - rbac.role_attached
+  - rbac.rules_held
+  - secret.response_contains_data
+entry:
+  scope: SELECTED_PATH_ONLY
+  acquisition: OUTSIDE_SCENARIO
+  description: role write와 escalate 또는 포함 권한
+  alternatives: null
+  binding: NAMED_INPUTS_FOR_SELECTED_PATH
+  inputs:
+    operator:
+      from: context.entry.operator
+      type: Identity
+    source:
+      from: context.entry.source
+      type: NetworkPosition
+  assumption_policy: CHECK_ONLY_SELECTED_START_CAPABILITY; EVALUATE_ACTION_PERMISSIONS_SEPARATELY
+  assumptions:
+  - 선택 경로의 실행 위치·설정 통제를 명시한 시작 가정으로 사용
+  - API 신원의 사용 가능성과 작업 권한을 공통 계산으로 평가
+bindings:
+  secret:
+    from: resources.Secret
+    select: EACH
+  controlled_subject:
+    from: context.controlled_identities
+    select: EACH
+  goal_request:
+    from: context.goal_requests
+    select: EACH
+    where:
+    - field: scenario_id
+      eq: KubeSeek-004
+states:
+  current:
+    source: snapshot
+conditions:
+- id: c01
+  description: 목표 subject에 수정할 Role·ClusterRole이 실제 연결돼 있어야 함.
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - modify_bound_role
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      modify_bound_role:
+        result: rbac_role_attached
+- id: c02
+  description: 그 역할에 대한 patch/update와 새 규칙에 필요한 권한 보유 또는 escalate가 허용돼야 함.
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - modify_bound_role
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      modify_bound_role:
+        all:
+        - any:
+          - result: rbac_allowed_role_patch
+          - result: rbac_allowed_role_update
+        - any:
+          - result: rbac_rules_held
+          - result: rbac_allowed_escalate
+- id: c03
+  description: 기존 Binding의 subject·roleRef·namespace 범위가 변경된 규칙을 해당 신원에 적용해야 함.
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - modify_bound_role
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      modify_bound_role:
+        result: rbac_binding_effect_after
+- id: c04
+  description: 역할 정의 변경 후 같은 subject에 목표 Secret get이 실제 허용돼야 함.
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - read_secret
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      read_secret:
+        result: rbac_allowed_2
+actions:
+  modify_bound_role:
+    source_relation: REL-040
+    name: 연결된 역할 정의 변경으로 권한 추가
+    inputs:
+      state:
+        type: State
+      changed_subject:
+        type: APIIdentity
+      operator:
+        type: Identity
+      goal_request:
+        type: Request
+      source:
+        type: NetworkPosition
+    bindings:
+      target:
+        from: facts.rbac_memberships
+        state: before
+        select: EACH
+        where:
+        - field: subject.resource_ref
+          eq: $inputs.changed_subject.resource_ref
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: modify_bound_role
+        - field: target_ref
+          eq: $bindings.target.role.resource_ref
+      changed_role:
+        from: facts.rbac_roles
+        state: after
+        select: EACH
+        where:
+        - field: resource_ref
+          eq: $bindings.target.role.resource_ref
+    requests:
+      selected:
+        subject: $inputs.operator
+        target: $bindings.target.role.resource_ref
+        api_group: rbac.authorization.k8s.io
+        resource: $bindings.target.role.resource
+        subresource: ''
+        verb: $bindings.proposal.verb
+        namespace: $bindings.target.role.resource_ref.namespace
+        name: $bindings.target.role.resource_ref.name
+        body: $bindings.proposal.body
+        allowed_verbs:
+        - patch
+        - update
+      escalate:
+        subject: $inputs.operator
+        target: $bindings.target.role.resource_ref
+        api_group: rbac.authorization.k8s.io
+        resource: $bindings.target.role.resource
+        namespace: $bindings.target.role.resource_ref.namespace
+        name: $bindings.target.role.resource_ref.name
+        verb: escalate
+      role_patch:
+        subject: $inputs.operator
+        target: $bindings.target.role.resource_ref
+        api_group: rbac.authorization.k8s.io
+        resource: $bindings.target.role.resource
+        subresource: ''
+        verb: patch
+        namespace: $bindings.target.role.resource_ref.namespace
+        name: $bindings.target.role.resource_ref.name
+        body: $bindings.proposal.body
+        allowed_verbs:
+        - patch
+        - update
+      role_update:
+        subject: $inputs.operator
+        target: $bindings.target.role.resource_ref
+        api_group: rbac.authorization.k8s.io
+        resource: $bindings.target.role.resource
+        subresource: ''
+        verb: update
+        namespace: $bindings.target.role.resource_ref.namespace
+        name: $bindings.target.role.resource_ref.name
+        body: $bindings.proposal.body
+        allowed_verbs:
+        - patch
+        - update
+    states:
+      before:
+        from: $inputs.state
+      after:
+        base: before
+        apply_request: $requests.selected
+        mode: HYPOTHETICAL_READ_ONLY
+    checks:
+      rbac_role_attached:
+        check: rbac.role_attached
+        with:
+          subject: $inputs.changed_subject
+          role: $bindings.target.role
+          binding: $bindings.target.binding
+          state: $states.before
+      rbac_allowed:
+        check: rbac.allowed
+        with:
+          request: $requests.selected
+          state: $states.before
+          subject: $inputs.operator
+      rbac_rules_held:
+        check: rbac.rules_held
+        with:
+          actor: $inputs.operator
+          proposal: $bindings.changed_role.rules
+          state: $states.before
+          namespace: $requests.selected.namespace
+      rbac_allowed_escalate:
+        check: rbac.allowed
+        with:
+          request: $requests.escalate
+          state: $states.before
+          subject: $inputs.operator
+      admission_allowed:
+        check: admission.allowed
+        with:
+          actor: $inputs.operator
+          request: $requests.selected
+          proposal: $bindings.proposal
+          state: $states.before
+      rbac_binding_effect_after:
+        check: rbac.binding_effect
+        with:
+          subject: $inputs.changed_subject
+          role: $bindings.target.role
+          binding: $bindings.target.binding
+          target: $inputs.goal_request
+          state: $states.after
+      identity_usable:
+        check: identity.usable
+        with:
+          actor: $inputs.operator
+          subject: $inputs.operator
+          evidence: $inputs.operator.authentication
+          request: $requests.selected
+          state: $states.before
+      api_reachable:
+        check: api.reachable
+        with:
+          source: $inputs.source
+          target: $context.kubernetes_api_endpoint
+          request: $requests.selected
+          state: $states.before
+      identity_usable_2:
+        check: identity.usable
+        with:
+          actor: $inputs.operator
+          subject: $inputs.changed_subject
+          evidence: $inputs.changed_subject.authentication
+          state: $states.before
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            identity: $outputs.identity
+            role: $outputs.role
+            binding: $outputs.binding
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+      rbac_allowed_role_patch:
+        check: rbac.allowed
+        with:
+          request: $requests.role_patch
+          state: $states.before
+          subject: $inputs.operator
+      rbac_allowed_role_update:
+        check: rbac.allowed
+        with:
+          request: $requests.role_update
+          state: $states.before
+          subject: $inputs.operator
+    requires:
+      all:
+      - all:
+        - all:
+          - all:
+            - result: rbac_role_attached
+            - result: rbac_allowed
+            - any:
+              - result: rbac_rules_held
+              - result: rbac_allowed_escalate
+            - result: admission_allowed
+            - result: rbac_binding_effect_after
+          - result: identity_usable
+          - result: api_reachable
+        - result: identity_usable_2
+      - condition: c01
+        mode: POTENTIAL
+      - condition: c02
+        mode: POTENTIAL
+      - condition: c03
+        mode: POTENTIAL
+    outputs:
+      state: $states.after
+      identity: $inputs.changed_subject
+      role: $bindings.target.role
+      binding: $bindings.target.binding
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - all:
+        - all:
+          - all:
+            - result: rbac_role_attached
+            - result: rbac_allowed
+            - any:
+              - result: rbac_rules_held
+              - result: rbac_allowed_escalate
+            - result: admission_allowed
+            - result: rbac_binding_effect_after
+          - result: identity_usable
+          - result: api_reachable
+        - result: identity_usable_2
+      - condition: c01
+        mode: FULL
+      - condition: c02
+        mode: FULL
+      - condition: c03
+        mode: FULL
+    confirmation_correlation:
+      result: observation_matches_action
+  read_secret:
+    source_relation: REL-007
+    name: SA 권한으로 Secret 조회
+    inputs:
+      state:
+        type: State
+      secret_target:
+        type: SecretRef
+      operator:
+        type: Identity
+      source:
+        type: NetworkPosition
+      changed_subject:
+        type: APIIdentity
+    bindings:
+      target:
+        from: resources.Secret
+        state: before
+        select: EACH
+        where:
+        - field: resource_ref
+          eq: $inputs.secret_target.resource_ref
+      returned_data:
+        from: facts.read_data_candidates
+        state: after
+        select: EACH
+        where:
+        - field: request_fingerprint
+          eq: $requests.selected.fingerprint
+    requests:
+      selected:
+        subject: $inputs.operator
+        target: $bindings.target.resource_ref
+        api_group: ''
+        resource: secrets
+        subresource: ''
+        verb: get
+        namespace: $bindings.target.resource_ref.namespace
+        name: $bindings.target.resource_ref.name
+    states:
+      before:
+        from: $inputs.state
+      after:
+        same_as: before
+    checks:
+      rbac_allowed:
+        check: rbac.allowed
+        with:
+          request: $requests.selected
+          state: $states.before
+          subject: $inputs.operator
+      api_reachable:
+        check: api.reachable
+        with:
+          source: $inputs.source
+          target: $context.kubernetes_api_endpoint
+          request: $requests.selected
+          state: $states.before
+      authn_accepted:
+        check: authn.accepted
+        with:
+          subject: $inputs.operator
+          credential: $inputs.operator.authentication
+          target: $context.kubernetes_api_endpoint
+          state: $states.before
+      identity_usable:
+        check: identity.usable
+        with:
+          actor: $inputs.operator
+          subject: $inputs.operator
+          evidence: $inputs.operator.authentication
+          request: $requests.selected
+          state: $states.before
+      secret_response_contains_data:
+        check: secret.response_contains_data
+        with:
+          actor: $inputs.operator
+          request: $requests.selected
+          target: $bindings.target
+          state: $states.before
+          evidence: $observations.api_responses
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            data: $outputs.data
+            data_origin: $outputs.data_origin
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+      rbac_allowed_2:
+        check: rbac.allowed
+        with:
+          request: $requests.selected
+          state: $states.before
+          subject: $inputs.changed_subject
+    requires:
+      all:
+      - all:
+        - all:
+          - result: rbac_allowed
+          - result: api_reachable
+          - result: authn_accepted
+        - result: identity_usable
+        - result: api_reachable
+      - condition: c04
+        mode: POTENTIAL
+    outputs:
+      state: $states.after
+      data: $bindings.returned_data
+      data_origin: $inputs.source
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - all:
+        - all:
+          - result: rbac_allowed
+          - result: api_reachable
+          - result: authn_accepted
+          - result: secret_response_contains_data
+        - result: identity_usable
+        - result: api_reachable
+      - condition: c04
+        mode: FULL
+    confirmation_correlation:
+      result: observation_matches_action
+paths:
+  combine: ANY
+  step_combine: ALL
+  on_predecessor_unknown: PROPAGATE_UNKNOWN
+  alternatives:
+  - id: p001
+    sequence:
+    - REL-040
+    - REL-007
+    steps:
+    - id: s01
+      use: modify_bound_role
+      with:
+        state: $states.current
+        changed_subject: $bindings.controlled_subject
+        operator: $entry.operator
+        goal_request: $bindings.goal_request
+        source: $entry.source
+    - id: s02
+      use: read_secret
+      after: s01
+      with:
+        state: $s01.outputs.state
+        secret_target: $bindings.secret
+        operator: $s01.outputs.identity
+        source: $s01.outputs.identity.authentication.request_origin
+        changed_subject: $s01.outputs.identity
+    links:
+    - from: $s01.outputs.state
+      to: s02.inputs.state
+    - from: $s01.outputs.identity
+      to: s02.inputs.operator
+    - from: $s01.outputs.identity.authentication.request_origin
+      to: s02.inputs.source
+    - from: $s01.outputs.identity
+      to: s02.inputs.changed_subject
+    entry_inputs:
+    - operator
+    - source
+    entry_requirements:
+    - $entry.operator
+    - $entry.source
+    requires:
+      all:
+      - input_available:
+        - $entry.operator
+        - $entry.source
+      - declared_links:
+        - from: $s01.outputs.state
+          to: s02.inputs.state
+        - from: $s01.outputs.identity
+          to: s02.inputs.operator
+        - from: $s01.outputs.identity.authentication.request_origin
+          to: s02.inputs.source
+        - from: $s01.outputs.identity
+          to: s02.inputs.changed_subject
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        - $s02.requests.selected
+        evidence: $observations.path_results
+        required_links:
+        - from: $s01.outputs.state
+          to: s02.inputs.state
+        - from: $s01.outputs.identity
+          to: s02.inputs.operator
+        - from: $s01.outputs.identity.authentication.request_origin
+          to: s02.inputs.source
+        - from: $s01.outputs.identity
+          to: s02.inputs.changed_subject
+        same_candidate_lineage: true
+        temporal_order: true
+    new_access_claim:
+      all:
+      - not:
+          check: rbac.allowed
+          with:
+            subject: $s01.outputs.identity
+            request: $s02.requests.selected
+            state: $states.current
+      - check: rbac.allowed
+        with:
+          subject: $s01.outputs.identity
+          request: $s02.requests.selected
+          state: $s01.outputs.state
+      unknown_before: UNKNOWN
+flow:
+  resource_flow: PRESERVE_EXPLICIT_LINKS
+  state_flow: FOLLOW_DECLARED_TRANSITIONS
+  branch_conditions: SELECTED_PATH_ONLY
+  runtime_claims: REQUIRE_COMPATIBLE_OBSERVATION
+  future_schedule_observation_required: false
+  target_sets:
+    selection: BEFORE_EVALUATION
+    keep_completeness: true
+    execution_context: PER_MEMBER
+    successful_subset_is_original_target_set: false
+  evaluation: LOCAL_ACTIONS_WITH_EXPLICIT_ARGUMENTS
+  relation_ids: PROVENANCE_ONLY_NO_IMPLICIT_GUARDS
+  action_definitions: THIS_YAML_ONLY
+  candidate_lineage: EACH_PARENT_CANDIDATE_SEPARATELY
+  live_cluster_writes: false
+  hypothetical_state_is_execution_evidence: false
+goal:
+  effect: Secret 읽기
+  effect_key: SECRET_READ
+  potential:
+    expression:
+      any:
+      - path_result: p001
+        mode: POTENTIAL
+    path_evidence: POTENTIAL
+  confirmed:
+    expression:
+      any:
+      - path_result: p001
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+    requires: ALL_ORIGINAL_GUARDS_AND_CONFIRMATION_CONDITIONS_AND_MATCHING_CHAIN
+  claim_limits: []
+evaluation:
+  reporting:
+    format: kubeseek.scenario-assessment.v1
+    start_assumptions: COMMON_START
+    environment_assumptions: SEPARATE_DECLARED_INPUTS
+    configuration_checks: PER_CANDIDATE
+    missing_required_condition: PRESERVE_UNKNOWN
+    execution_verified: false
+  values:
+  - true
+  - false
+  - UNKNOWN
+  operation_statuses:
+  - OK
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  execution_statuses:
+  - EVALUATED
+  - NOT_APPLICABLE
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  result_model:
+    truth_value_field: value
+    execution_status_field: status
+    unevaluated_value: null
+  unsupported_operation_policy:
+    operand_truth: UNKNOWN
+    retain_operation_status: true
+    parent_status: ENGINE_UNSUPPORTED_IF_BLOCKS_DECISION
+    decisive_supported_result: PRESERVE
+  on_missing_binding_or_fact: UNKNOWN
+  on_complete_empty_primary_targets: NOT_APPLICABLE
+  on_partial_candidate_enumeration: PRESERVE_UNKNOWN_COVERAGE
+  local_binding_evaluation: DEMAND_DRIVEN
+  output_evaluation: DEMAND_DRIVEN
+  unknown_output_fields: PROPAGATE_UNKNOWN_TO_CONSUMERS
+  optional_checks: LAZY_ONLY_WHEN_REQUESTED
+  confirmed_checks: LAZY_ONLY_WHEN_REQUESTED
+  evidence_rules:
+    missing_observation: UNKNOWN
+    absence_of_record_proves_false: false
+    hypothetical_state_is_observation: false
+    cross_candidate_evidence_join: FORBIDDEN
+    temporal_compatibility: REQUIRED
+    evidence_scope_compatibility: REQUIRED
+    causal_correlation: REQUIRED
+references:
+  mitre_mappings:
+  - id: T1098.006
+    status: DIRECT
+    applies_when: null
+  - id: T1552.007
+    status: CONDITIONAL
+    applies_when: Secret이라는 리소스 종류만으로 credential은 아니다. 실제 값이 인증자료인 분기에서 credential access에 대응한다.
+  conditional_mitre_mappings:
+  - id: T1552.007
+    status: CONDITIONAL
+    applies_when: Secret이라는 리소스 종류만으로 credential은 아니다. 실제 값이 인증자료인 분기에서 credential access에 대응한다.
+  incident_references: []
+runtime:
+  adapter: kubeseek.scenarios.runtime/0.1
+  input: kubeseek.snapshot.v1
+  analysis_binding: snapshot_sha256
+  unsupported: UNKNOWN
+  execution_verified: false

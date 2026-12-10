@@ -1,0 +1,290 @@
+{
+  "apiserver": {
+    "anonymous_auth_false": {
+      "anonymous_authentication": {
+        "collection": {
+          "cluster_id": "c",
+          "coverage": "complete",
+          "fields_complete": true,
+          "scope": "cluster",
+          "source_refs": [
+            "process:control-plane"
+          ],
+          "status": "complete"
+        },
+        "items": [
+          {
+            "authentication_config": {
+              "source": "PROCESS_CMDLINE",
+              "state": "ABSENT"
+            },
+            "enabled": {
+              "source": "PROCESS_CMDLINE",
+              "state": "PRESENT",
+              "value": false
+            },
+            "labels": {
+              "component": "kube-apiserver"
+            },
+            "metadata": {
+              "name": "u-cp:kube-apiserver:0",
+              "uid": "u-cp:kube-apiserver:0"
+            },
+            "node_uid": "u-cp",
+            "resolution": {
+              "status": "resolved"
+            },
+            "source_refs": [
+              "node:u-cp"
+            ]
+          }
+        ]
+      },
+      "command_line": "/usr/local/bin/kube-apiserver --anonymous-auth=false",
+      "process_arguments": {
+        "collection": {
+          "cluster_id": "c",
+          "coverage": "complete",
+          "fields_complete": true,
+          "scope": "cluster",
+          "source_refs": [
+            "process:control-plane",
+            "process:kubelet",
+            "process:kube-proxy"
+          ],
+          "status": "complete"
+        },
+        "items": [
+          {
+            "labels": {
+              "component": "kube-apiserver"
+            },
+            "metadata": {
+              "name": "u-cp:kube-apiserver:0",
+              "uid": "u-cp:kube-apiserver:0"
+            },
+            "node_uid": "u-cp",
+            "resolution": {
+              "status": "resolved"
+            },
+            "source_refs": [
+              "node:u-cp"
+            ],
+            "values": {
+              "anonymous-auth": {
+                "source": "PROCESS_CMDLINE",
+                "state": "PRESENT",
+                "value": "false"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "authentication_config": {
+      "anonymous_authentication": {
+        "collection": {
+          "cluster_id": "c",
+          "coverage": "complete",
+          "fields_complete": true,
+          "scope": "cluster",
+          "source_refs": [
+            "process:control-plane"
+          ],
+          "status": "complete"
+        },
+        "items": [
+          {
+            "authentication_config": {
+              "source": "PROCESS_CMDLINE",
+              "state": "PRESENT",
+              "value": "/etc/k/authn.yaml"
+            },
+            "labels": {
+              "component": "kube-apiserver"
+            },
+            "metadata": {
+              "name": "u-cp:kube-apiserver:0",
+              "uid": "u-cp:kube-apiserver:0"
+            },
+            "node_uid": "u-cp",
+            "resolution": {
+              "reason": "authentication_configuration_file_not_read",
+              "status": "unresolved"
+            },
+            "source_refs": [
+              "node:u-cp"
+            ]
+          }
+        ]
+      },
+      "command_line": "/usr/local/bin/kube-apiserver --authentication-config=/etc/k/authn.yaml",
+      "process_arguments": {
+        "collection": {
+          "cluster_id": "c",
+          "coverage": "complete",
+          "fields_complete": true,
+          "scope": "cluster",
+          "source_refs": [
+            "process:control-plane",
+            "process:kubelet",
+            "process:kube-proxy"
+          ],
+          "status": "complete"
+        },
+        "items": [
+          {
+            "labels": {
+              "component": "kube-apiserver"
+            },
+            "metadata": {
+              "name": "u-cp:kube-apiserver:0",
+              "uid": "u-cp:kube-apiserver:0"
+            },
+            "node_uid": "u-cp",
+            "resolution": {
+              "status": "resolved"
+            },
+            "source_refs": [
+              "node:u-cp"
+            ],
+            "values": {
+              "authentication-config": {
+                "source": "PROCESS_CMDLINE",
+                "state": "PRESENT",
+                "value": "/etc/k/authn.yaml"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "authorization_mode": {
+      "anonymous_authentication": {
+        "collection": {
+          "cluster_id": "c",
+          "coverage": "complete",
+          "fields_complete": true,
+          "scope": "cluster",
+          "source_refs": [
+            "process:control-plane"
+          ],
+          "status": "complete"
+        },
+        "items": [
+          {
+            "authentication_config": {
+              "source": "PROCESS_CMDLINE",
+              "state": "ABSENT"
+            },
+            "enabled": {
+              "source": "PROCESS_CMDLINE",
+              "state": "ABSENT"
+            },
+            "labels": {
+              "component": "kube-apiserver"
+            },
+            "metadata": {
+              "name": "u-cp:kube-apiserver:0",
+              "uid": "u-cp:kube-apiserver:0"
+            },
+            "node_uid": "u-cp",
+            "resolution": {
+              "status": "resolved"
+            },
+            "source_refs": [
+              "node:u-cp"
+            ]
+          }
+        ]
+      },
+      "command_line": "/usr/local/bin/kube-apiserver --authorization-mode=Node,RBAC --secure-port=6443",
+      "process_arguments": {
+        "collection": {
+          "cluster_id": "c",
+          "coverage": "complete",
+          "fields_complete": true,
+          "scope": "cluster",
+          "source_refs": [
+            "process:control-plane",
+            "process:kubelet",
+            "process:kube-proxy"
+          ],
+          "status": "complete"
+        },
+        "items": [
+          {
+            "labels": {
+              "component": "kube-apiserver"
+            },
+            "metadata": {
+              "name": "u-cp:kube-apiserver:0",
+              "uid": "u-cp:kube-apiserver:0"
+            },
+            "node_uid": "u-cp",
+            "resolution": {
+              "status": "resolved"
+            },
+            "source_refs": [
+              "node:u-cp"
+            ],
+            "values": {
+              "authorization-mode": {
+                "source": "PROCESS_CMDLINE",
+                "state": "PRESENT",
+                "value": "Node,RBAC"
+              },
+              "secure-port": {
+                "source": "PROCESS_CMDLINE",
+                "state": "PRESENT",
+                "value": "6443"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "format": "kubeseek.test.node-inputs.v1",
+  "kubelet_configuration": {
+    "binding": {
+      "kind": "Node",
+      "name": "w1",
+      "resourceVersion": "",
+      "uid": "u-w1"
+    },
+    "state": "PRESENT",
+    "value": {
+      "config_file": "/var/lib/kubelet/config.yaml",
+      "defaults_inferred": false,
+      "field_sources": {
+        "authentication.anonymous.enabled": "PROCESS_CMDLINE",
+        "authentication.webhook.enabled": "CONFIG_FILE",
+        "authorization.mode": "CONFIG_FILE",
+        "enableDebuggingHandlers": "CONFIG_FILE",
+        "featureGates": "CONFIG_FILE",
+        "port": "CONFIG_FILE",
+        "readOnlyPort": "CONFIG_FILE",
+        "staticPodPath": "CONFIG_FILE"
+      },
+      "field_states": {
+        "authentication.anonymous.enabled": "PRESENT",
+        "authentication.webhook.enabled": "ABSENT_IN_API",
+        "authorization.mode": "PRESENT",
+        "enableDebuggingHandlers": "ABSENT_IN_API",
+        "featureGates": "ABSENT_IN_API",
+        "port": "PRESENT",
+        "readOnlyPort": "ABSENT_IN_API",
+        "staticPodPath": "PRESENT"
+      },
+      "profile": "kubelet-config-node-v1",
+      "runtime_effective_configuration_inferred": false,
+      "settings": {
+        "authentication.anonymous.enabled": false,
+        "authorization.mode": "Webhook",
+        "port": 10250,
+        "staticPodPath": ""
+      }
+    }
+  }
+}

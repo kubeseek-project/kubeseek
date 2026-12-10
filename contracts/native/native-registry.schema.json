@@ -1,0 +1,870 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kubeseek:helper-registry:v1",
+  "$comment": "DRAFT_REVIEW_REQUIRED. This file defines a proposed format. No helper or Kubernetes version is registered by publishing this schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "helpers"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "kubeseek/helper-registry/v1"
+    },
+    "helpers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/helper"
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._/-]{0,95}$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "release": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+    },
+    "protocol": {
+      "enum": [
+        "legacy-jsonl-v1",
+        "helper-query-v1",
+        "native-evaluator-jsonl-v1"
+      ]
+    },
+    "sourcePin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sha256"
+      ],
+      "properties": {
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "sdk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "module",
+        "version"
+      ],
+      "properties": {
+        "module": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "versionRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "min",
+        "max",
+        "allow_build_metadata"
+      ],
+      "properties": {
+        "min": {
+          "$ref": "#/$defs/release"
+        },
+        "max": {
+          "$ref": "#/$defs/release"
+        },
+        "allow_build_metadata": {
+          "type": "boolean"
+        }
+      },
+      "$comment": "Inclusive range within one major/minor. Prereleases are excluded. Ordering, overlaps and evidence are loader checks, not proved by the regular expression."
+    },
+    "profiles": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "feature",
+        "native"
+      ],
+      "properties": {
+        "feature": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "native": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "strategyOverride": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "versions",
+        "sdk"
+      ],
+      "properties": {
+        "versions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/versionRange"
+          }
+        },
+        "sdk": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/sdk"
+          }
+        }
+      }
+    },
+    "capability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "operation",
+        "protocol",
+        "component",
+        "versions",
+        "request_phases",
+        "result_phases",
+        "sdk",
+        "profiles"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "$ref": "#/$defs/id"
+        },
+        "protocol": {
+          "$ref": "#/$defs/protocol"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "process_lifetime": {
+          "description": "spec 6.3: kept as registered; the engine starts one helper process per request",
+          "enum": [
+            "request"
+          ]
+        },
+        "component": {
+          "enum": [
+            "apiserver",
+            "controller-manager",
+            "scheduler",
+            "kubelet",
+            "implementation"
+          ]
+        },
+        "versions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/versionRange"
+          }
+        },
+        "request_phases": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "result_phases": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "sdk": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/sdk"
+          }
+        },
+        "response_sdk": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "response_library": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "profiles": {
+          "$ref": "#/$defs/profiles"
+        },
+        "api_allowed_semantics": {
+          "enum": [
+            "not-returned",
+            "operation-allowance",
+            "phase-dependent"
+          ]
+        },
+        "allowed_semantics": {
+          "enum": [
+            "operation-allowance",
+            "phase-dependent",
+            "not-a-decision"
+          ]
+        },
+        "strategy_overrides": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/strategyOverride"
+          }
+        },
+        "static_profile": {
+          "$ref": "#/$defs/staticProfilePin"
+        },
+        "public_projection": {
+          "$ref": "#/$defs/publicProjectionPin"
+        },
+        "source_version_binding": {
+          "const": "api_server_version"
+        },
+        "request_selector": {
+          "enum": [
+            "operation",
+            "image_reference"
+          ]
+        },
+        "quota_capture": {
+          "enum": [
+            "legacy",
+            "public"
+          ]
+        },
+        "node_capture": {
+          "$ref": "#/$defs/nodeCapturePolicy"
+        },
+        "type_versions": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "maxLength": 96,
+            "pattern": "^v1\\.(0|[1-9][0-9]*)$",
+            "not": {
+              "pattern": "[^ -~]"
+            }
+          }
+        },
+        "policy_max": {
+          "type": "string",
+          "maxLength": 96,
+          "pattern": "^v1\\.(0|[1-9][0-9]*)$",
+          "not": {
+            "pattern": "[^ -~]"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "protocol": {
+                "const": "helper-query-v1"
+              }
+            },
+            "required": [
+              "protocol"
+            ]
+          },
+          "then": {
+            "required": [
+              "mode",
+              "api_allowed_semantics",
+              "response_sdk"
+            ],
+            "properties": {
+              "mode": {
+                "const": "helper-query-v1"
+              },
+              "component": {
+                "const": "implementation"
+              },
+              "operation": {
+                "pattern": "^rules/"
+              },
+              "request_phases": {
+                "maxItems": 1,
+                "items": {
+                  "const": ""
+                }
+              },
+              "result_phases": {
+                "maxItems": 1,
+                "items": {
+                  "const": ""
+                }
+              },
+              "api_allowed_semantics": {
+                "const": "not-returned"
+              },
+              "response_sdk": {
+                "maxItems": 0
+              }
+            },
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "response_library"
+                  ]
+                },
+                {
+                  "required": [
+                    "allowed_semantics"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "protocol": {
+                "const": "legacy-jsonl-v1"
+              }
+            },
+            "required": [
+              "protocol"
+            ]
+          },
+          "then": {
+            "required": [
+              "mode",
+              "api_allowed_semantics",
+              "response_sdk"
+            ],
+            "properties": {
+              "mode": {
+                "not": {
+                  "const": "helper-query-v1"
+                }
+              },
+              "response_sdk": {
+                "minItems": 1
+              }
+            },
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "response_library"
+                  ]
+                },
+                {
+                  "required": [
+                    "allowed_semantics"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "protocol": {
+                "const": "native-evaluator-jsonl-v1"
+              }
+            },
+            "required": [
+              "protocol"
+            ]
+          },
+          "then": {
+            "required": [
+              "response_library",
+              "allowed_semantics"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "mode"
+                  ]
+                },
+                {
+                  "required": [
+                    "response_sdk"
+                  ]
+                },
+                {
+                  "required": [
+                    "api_allowed_semantics"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "static_profile"
+            ]
+          },
+          "then": {
+            "properties": {
+              "operation": {
+                "enum": [
+                  "rules/native-profile",
+                  "rules/public-admission-policy",
+                  "rules/aggregation-backend"
+                ]
+              },
+              "protocol": {
+                "const": "helper-query-v1"
+              },
+              "mode": {
+                "const": "helper-query-v1"
+              },
+              "component": {
+                "const": "implementation"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "public_projection"
+            ]
+          },
+          "then": {
+            "properties": {
+              "operation": {
+                "const": "pod-security"
+              },
+              "protocol": {
+                "const": "native-evaluator-jsonl-v1"
+              },
+              "component": {
+                "const": "apiserver"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "source_version_binding"
+            ]
+          },
+          "then": {
+            "properties": {
+              "protocol": {
+                "const": "legacy-jsonl-v1"
+              },
+              "mode": {
+                "const": "workload-api-validation"
+              },
+              "component": {
+                "const": "apiserver"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "request_selector"
+            ]
+          },
+          "then": {
+            "properties": {
+              "protocol": {
+                "const": "native-evaluator-jsonl-v1"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "request_selector": {
+                "const": "image_reference"
+              }
+            },
+            "required": [
+              "request_selector"
+            ]
+          },
+          "then": {
+            "properties": {
+              "operation": {
+                "const": "image-reference"
+              },
+              "component": {
+                "const": "implementation"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["policy_max"]
+          },
+          "then": {
+            "properties": {
+              "operation": {"const": "pod-security"},
+              "protocol": {"const": "native-evaluator-jsonl-v1"},
+              "component": {"enum": ["apiserver", "implementation"]}
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["type_versions"]
+          },
+          "then": {
+            "properties": {
+              "operation": {"const": "cel-inspect-policy-types"},
+              "protocol": {"const": "native-evaluator-jsonl-v1"},
+              "component": {"const": "apiserver"}
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {"const": "cel-inspect-policy-types"},
+              "protocol": {"const": "native-evaluator-jsonl-v1"},
+              "component": {"const": "apiserver"}
+            },
+            "required": ["operation", "protocol", "component"]
+          },
+          "then": {
+            "required": ["type_versions"]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "quota_capture"
+            ]
+          },
+          "then": {
+            "required": [
+              "mode"
+            ],
+            "properties": {
+              "protocol": {
+                "const": "legacy-jsonl-v1"
+              },
+              "component": {
+                "const": "apiserver"
+              },
+              "mode": {
+                "const": "pod-quota"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "node_capture"
+            ]
+          },
+          "then": {
+            "required": [
+              "mode"
+            ],
+            "properties": {
+              "protocol": {
+                "const": "legacy-jsonl-v1"
+              },
+              "component": {
+                "const": "apiserver"
+              },
+              "mode": {
+                "const": "node-declared-feature-validation"
+              }
+            }
+          }
+        }
+      ],
+      "$comment": "Empty mode/phase means the actual legacy empty or absent field, never an any-mode wildcard. implementation is an SDK/profile selection context and does not assert a cluster component version."
+    },
+    "helper": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "artifact",
+        "source_manifest",
+        "audit_manifest",
+        "metadata_source",
+        "protocols",
+        "capabilities"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "artifact": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "sha256",
+            "host_os",
+            "host_arch"
+          ],
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sha256": {
+              "$ref": "#/$defs/sha256"
+            },
+            "host_os": {
+              "enum": [
+                "windows",
+                "linux",
+                "darwin"
+              ]
+            },
+            "host_arch": {
+              "enum": [
+                "amd64",
+                "arm64"
+              ]
+            }
+          }
+        },
+        "source_manifest": {
+          "$ref": "#/$defs/sourcePin"
+        },
+        "audit_manifest": {
+          "$ref": "#/$defs/sourcePin"
+        },
+        "metadata_source": {
+          "enum": [
+            "static-audit",
+            "query-v1"
+          ]
+        },
+        "protocols": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/protocol"
+          }
+        },
+        "capabilities": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/capability"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "metadata_source": {
+                "const": "static-audit"
+              }
+            },
+            "required": [
+              "metadata_source"
+            ]
+          },
+          "then": {
+            "properties": {
+              "protocols": {
+                "items": {
+                  "enum": [
+                    "legacy-jsonl-v1",
+                    "native-evaluator-jsonl-v1"
+                  ]
+                }
+              },
+              "capabilities": {
+                "items": {
+                  "properties": {
+                    "protocol": {
+                      "enum": [
+                        "legacy-jsonl-v1",
+                        "native-evaluator-jsonl-v1"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "metadata_source": {
+                "const": "query-v1"
+              }
+            },
+            "required": [
+              "metadata_source"
+            ]
+          },
+          "then": {
+            "properties": {
+              "protocols": {
+                "contains": {
+                  "const": "helper-query-v1"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "staticProfilePin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    },
+    "publicProjectionPin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "path",
+        "sha256"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._/-]{0,95}$"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    },
+    "nodeCapturePolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "evidence_profile",
+        "emulation"
+      ],
+      "properties": {
+        "evidence_profile": {
+          "$ref": "#/$defs/id"
+        },
+        "emulation": {
+          "$ref": "#/$defs/captureEmulation"
+        }
+      }
+    },
+    "captureEmulation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "allow_absent",
+        "versions"
+      ],
+      "properties": {
+        "allow_absent": {
+          "type": "boolean"
+        },
+        "versions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "maxLength": 96,
+            "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+          }
+        }
+      },
+      "anyOf": [
+        {
+          "properties": {
+            "allow_absent": {
+              "const": true
+            }
+          }
+        },
+        {
+          "properties": {
+            "versions": {
+              "minItems": 1
+            }
+          }
+        }
+      ]
+    }
+  }
+}

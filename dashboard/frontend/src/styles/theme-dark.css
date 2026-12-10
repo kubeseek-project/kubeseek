@@ -1,0 +1,11 @@
+/* Keep KubeSeek's original navy/teal palette while using the refreshed layouts. */
+:root{--ksc-ink:#dce7f2;--ksc-muted:#92a8be;--ksc-line:#344255;--ksc-soft:#192534}
+body,.ks-main{background:var(--k-ground)!important;color:var(--k-ink)}
+.ksc-topnav{background:var(--k-surface);border-bottom:1px solid var(--k-line-strong);box-shadow:none;color:var(--k-ink)}.ksc-logo{color:var(--k-ink)}.ksc-logo span,.ksc-logo i{color:var(--k-accent-ink)}.ksc-topnav-actions>button{color:var(--k-ink-2)}.ksc-connection{color:var(--k-ink-2)}.ksc-connection.connected svg{color:var(--k-ok)}
+.filterbar{background:var(--k-surface);border-color:var(--k-line-strong)}.filterbar .filter-actions button{background:var(--k-line);color:var(--k-ink);border-color:var(--k-line-strong)}.filterbar .primary-button{background:var(--k-accent)!important;border-color:var(--k-line-strong)!important}.filterbar .primary-button:hover{background:var(--k-accent-hover)!important}.main-footer{border-color:var(--k-line)}
+.filterbar .scope-controls>svg:first-child,.filterbar .scope-controls>.picker:first-of-type{display:none}
+
+@media(max-width:767px){.filterbar{flex-wrap:nowrap;align-items:center}.filterbar .filter-actions{width:auto!important;flex:0 0 auto;margin-left:auto;flex-wrap:nowrap}.filterbar .scope-controls{min-width:0}}
+
+.ksc-topnav-actions>.ksc-theme-toggle{display:inline-grid;place-items:center;width:32px;height:32px;padding:6px;border-radius:6px}.ksc-theme-toggle:hover{background:var(--k-line)}.ksc-theme-toggle:focus-visible{outline:2px solid var(--k-accent);outline-offset:2px}
+

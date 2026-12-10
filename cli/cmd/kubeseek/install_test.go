@@ -1,0 +1,568 @@
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// The tests stand in for kubectl with this test binary too: it answers as
+// kubectl does in mode fakeKubectlEnv and records every call in the file
+// fakeKubectlLogEnv names.
+const (
+	fakeKubectlEnv    = "KUBESEEK_TEST_FAKE_KUBECTL" // ok | deny | nosecret | down | nocontext | existing | applyfail | missing | nostorage | rolloutfail | nodash | fwdfail
+	fakeKubectlLogEnv = "KUBESEEK_TEST_FAKE_KUBECTL_LOG"
+)
+
+type kubectlCall struct {
+	Args  []string `json:"args"`
+	Stdin string   `json:"stdin,omitempty"`
+}
+
+// verb is the kubectl command of the call, after the global flags.
+func (c kubectlCall) verb() string {
+	for i := 0; i < len(c.Args); i++ {
+		switch c.Args[i] {
+		case "--kubeconfig", "--context", "-n":
+			i++
+		default:
+			return c.Args[i]
+		}
+	}
+	return ""
+}
+
+func fakeKubectl(mode string, args []string, log string) int {
+	call := kubectlCall{Args: args}
+	if call.verb() == "apply" {
+		b, _ := io.ReadAll(os.Stdin)
+		call.Stdin = string(b)
+	}
+	if f, err := os.OpenFile(log, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+		b, _ := json.Marshal(call)
+		f.Write(append(b, '\n'))
+		f.Close()
+	}
+	rest := strings.Join(args, " ")
+	switch call.verb() {
+	case "config":
+		if mode == "nocontext" {
+			fmt.Fprintln(os.Stderr, "error: current-context is not set")
+			return 1
+		}
+		if slices.Contains(args, "current-context") {
+			fmt.Println("test-ctx")
+		} else {
+			fmt.Print("https://127.0.0.1:6443")
+		}
+	case "auth":
+		switch {
+		case mode == "down":
+			fmt.Fprintln(os.Stderr, "Unable to connect to the server: dial tcp 127.0.0.1:6443: connect: connection refused")
+			return 1
+		case mode == "deny" && strings.Contains(rest, "clusterrolebindings"), mode == "nosecret" && strings.Contains(rest, "secrets"):
+			fmt.Println("no")
+			return 1
+		}
+		fmt.Println("yes")
+	case "get":
+		switch {
+		case slices.Contains(args, "cronjob"):
+			if mode == "existing" {
+				fmt.Println("cronjob.batch/kubeseek-scan")
+			}
+		case slices.Contains(args, "storageclass"):
+			switch {
+			case mode == "nostorage":
+				fmt.Println("") // one class, not the default
+			case slices.Contains(args, "local-path"):
+				fmt.Println("storageclass.storage.k8s.io/local-path")
+			case !slices.Contains(args, "missing-class"):
+				fmt.Println("true")
+			}
+		case slices.Contains(args, "pvc"):
+			fmt.Println("kubeseek-results Bound")
+			fmt.Println("kubeseek-server-data Pending")
+		case slices.Contains(args, "deployment"):
+			if mode != "nodash" {
+				fmt.Println("deployment.apps/kubeseek-dashboard")
+			}
+		}
+	case "rollout":
+		if mode == "rolloutfail" {
+			fmt.Fprintln(os.Stderr, `error: deployment "kubeseek-dashboard" exceeded its progress deadline`)
+			return 1
+		}
+		fmt.Println(`deployment "kubeseek-dashboard" successfully rolled out`)
+	case "port-forward":
+		if mode == "fwdfail" {
+			fmt.Fprintln(os.Stderr, "Unable to listen on port 8080: address already in use")
+			return 1
+		}
+		fmt.Println("Forwarding from 127.0.0.1:8080 -> 8080")
+	case "apply":
+		if mode == "applyfail" {
+			fmt.Fprintln(os.Stderr, `Error from server (Forbidden): clusterroles.rbac.authorization.k8s.io "kubeseek-read" is forbidden`)
+			return 1
+		}
+		fmt.Println("namespace/kubeseek serverside-applied")
+	case "delete":
+		fmt.Println(`cronjob.batch "kubeseek-scan" deleted`)
+	case "wait":
+		if mode == "waitfail" {
+			fmt.Fprintln(os.Stderr, "error: timed out waiting for the condition on pods/kubeseek-results-reader")
+			return 1
+		}
+		fmt.Println("pod/kubeseek-results-reader condition met")
+	case "exec":
+		return fakeReaderExec(mode, args)
+	default:
+		fmt.Fprintf(os.Stderr, "error: unknown command %q\n", call.verb())
+		return 1
+	}
+	return 0
+}
+
+// runKubectl runs kubeseek with the fake kubectl in mode, input on stdin
+// and, with tty, stdin and stderr taken for terminals. It returns the
+// kubectl calls made.
+func runKubectl(t *testing.T, mode, input string, tty bool, args ...string) (result, []kubectlCall) {
+	t.Helper()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := filepath.Join(t.TempDir(), "kubectl.log")
+	r := runAppWith(t, "", "", func(a *app) {
+		get := a.getenv
+		a.getenv = func(k string) string {
+			if k != toolEnv[kubectlTool] {
+				return get(k)
+			}
+			if mode == "missing" {
+				return filepath.Join(t.TempDir(), "missing", kubectlTool)
+			}
+			return self
+		}
+		a.toolEnv = append(a.toolEnv, fakeKubectlEnv+"="+mode, fakeKubectlLogEnv+"="+log)
+		a.stdin = strings.NewReader(input)
+		a.in, a.tty = tty, tty
+	}, args...)
+	var calls []kubectlCall
+	if f, err := os.Open(log); err == nil {
+		defer f.Close()
+		sc := bufio.NewScanner(f)
+		sc.Buffer(nil, 1<<22)
+		for sc.Scan() {
+			var c kubectlCall
+			if err := json.Unmarshal(sc.Bytes(), &c); err != nil {
+				t.Fatal(err)
+			}
+			calls = append(calls, c)
+		}
+	}
+	return r, calls
+}
+
+func callsOf(calls []kubectlCall, verb string) []kubectlCall {
+	var out []kubectlCall
+	for _, c := range calls {
+		if c.verb() == verb {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func mustRender(t *testing.T, s installSpec) string {
+	t.Helper()
+	y, err := renderManifests(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return y
+}
+
+// TestManifestCopies: the embedded manifests are deploy/'s.
+// KUBESEEK_UPDATE_MANIFESTS=1 copies deploy/ over them.
+func TestManifestCopies(t *testing.T) {
+	update := os.Getenv("KUBESEEK_UPDATE_MANIFESTS") == "1"
+	for _, f := range copiedFiles() {
+		want, err := os.ReadFile(filepath.Join("..", "..", "..", "deploy", filepath.FromSlash(f.deploy)))
+		if err != nil {
+			t.Skipf("deploy/ not found (cli outside the monorepo?): %v", err)
+		}
+		if update {
+			if err := os.WriteFile(filepath.Join("manifests", f.name), want, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		got, err := manifest(f.name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != strings.ReplaceAll(string(want), "\r\n", "\n") {
+			t.Errorf("manifests/%s differs from deploy/%s: KUBESEEK_UPDATE_MANIFESTS=1 go test -run TestManifestCopies", f.name, f.deploy)
+		}
+	}
+}
+
+func TestRenderManifests(t *testing.T) {
+	y := mustRender(t, installSpec{image: "reg.example/kubeseek:1", schedule: "30 1 * * 0", secrets: true})
+	for _, s := range []string{"image: reg.example/kubeseek:1\n", `schedule: "30 1 * * 0"`, "name: kubeseek-secrets-list"} {
+		if !strings.Contains(y, s) {
+			t.Errorf("render lacks %q", s)
+		}
+	}
+	for _, s := range []string{manifestImage, defaultSchedule, "kubeseek-api-only"} {
+		if strings.Contains(y, s) {
+			t.Errorf("render still has %q", s)
+		}
+	}
+	var got []string
+	for _, r := range resources(y) {
+		got = append(got, r.kind+" "+r.namespace+"/"+r.name)
+	}
+	want := []string{"Namespace /kubeseek", "ServiceAccount kubeseek/kubeseek", "ClusterRole /kubeseek-read",
+		"ClusterRoleBinding /kubeseek-read", "ClusterRole /kubeseek-secrets-list", "ClusterRoleBinding /kubeseek-secrets-list",
+		"PersistentVolumeClaim kubeseek/kubeseek-results", "CronJob kubeseek/kubeseek-scan"}
+	if !slices.Equal(got, want) {
+		t.Errorf("resources:\n got %q\nwant %q", got, want)
+	}
+
+	y = mustRender(t, installSpec{image: "k:1", schedule: "@daily", networkPolicy: true})
+	if strings.Contains(y, "kubeseek-secrets-list") || !strings.Contains(y, "name: kubeseek-api-only") {
+		t.Error("--no-secrets --network-policy: wrong objects")
+	}
+	if n := len(resources(y)); n != 7 {
+		t.Errorf("--no-secrets --network-policy: %d objects, want 7", n)
+	}
+
+	y = mustRender(t, installSpec{image: "k:1", schedule: "@daily", dashboard: true, excludeSelf: true, storageClass: "local-path"})
+	got = nil
+	for _, r := range resources(y) {
+		got = append(got, r.kind+" "+r.namespace+"/"+r.name)
+	}
+	want = []string{"Namespace /kubeseek", "ServiceAccount kubeseek/kubeseek", "ClusterRole /kubeseek-read",
+		"ClusterRoleBinding /kubeseek-read", "PersistentVolumeClaim kubeseek/kubeseek-results", "CronJob kubeseek/kubeseek-scan",
+		"PersistentVolumeClaim kubeseek/kubeseek-server-data", "Deployment kubeseek/kubeseek-dashboard", "Service kubeseek/kubeseek-dashboard"}
+	if !slices.Equal(got, want) {
+		t.Errorf("--dashboard resources:\n got %q\nwant %q", got, want)
+	}
+	for s, n := range map[string]int{"image: k:1\n": 2, manifestImage: 0, "storageClassName: local-path\n": 2,
+		`args: ["scan", "--html", "--exclude-self"]`: 1, "- --collect-arg=--exclude-self\n": 1} {
+		if c := strings.Count(y, s); c != n {
+			t.Errorf("--dashboard --exclude-self --storage-class: %q %d times, want %d", s, c, n)
+		}
+	}
+	if y := mustRender(t, installSpec{image: "k:1", schedule: "@daily"}); strings.Contains(y, "kubeseek-dashboard") ||
+		strings.Contains(y, `"--exclude-self"]`) || strings.Contains(y, "  storageClassName:") {
+		t.Error("the defaults render the dashboard, --exclude-self or a StorageClass")
+	}
+	for s, ok := range map[string]bool{"local-path": true, "gp3.csi": true, "": false, "Local": false, "a b": false,
+		"-a": false, "a\nkind: Pod": false} {
+		if validStorageClass(s) != ok {
+			t.Errorf("validStorageClass(%q) = %v", s, !ok)
+		}
+	}
+
+	for s, ok := range map[string]bool{"0 3 * * *": true, "*/15 * * * 1-5": true, "@daily": true, "@every 1h": false,
+		"0 3 * *": false, "0 3 * * * *": false, "x": false, "0 3 * * *\nkind: Pod": false, `0 3 * * *"`: false} {
+		if validSchedule(s) != ok {
+			t.Errorf("validSchedule(%q) = %v", s, !ok)
+		}
+	}
+	for s, ok := range map[string]bool{"kubeseek:dev": true, "reg.example:5000/a/b@sha256:abc": true, "": false,
+		"a b": false, "a\nkind: Pod": false, "-x": false, `a"`: false} {
+		if validImage(s) != ok {
+			t.Errorf("validImage(%q) = %v", s, !ok)
+		}
+	}
+}
+
+func TestInstallDryRun(t *testing.T) {
+	r, calls := runKubectl(t, "missing", "", false, "install", "--image", "reg.example/kubeseek:1", "--dry-run")
+	if r.code != exitOK || len(calls) != 0 {
+		t.Fatalf("exit %d, %d kubectl calls: %s", r.code, len(calls), r.stderr)
+	}
+	if want := mustRender(t, installSpec{image: "reg.example/kubeseek:1", schedule: defaultSchedule, secrets: true}); r.stdout != want {
+		t.Errorf("stdout is not the rendered YAML:\n%s", r.stdout)
+	}
+	r, _ = runKubectl(t, "missing", "", false, "install", "--image", "k:1", "--dry-run", "--no-secrets", "--network-policy", "--schedule", "@weekly")
+	if r.code != exitOK || strings.Contains(r.stdout, "kubeseek-secrets-list") || !strings.Contains(r.stdout, "kubeseek-api-only") ||
+		!strings.Contains(r.stdout, `schedule: "@weekly"`) {
+		t.Errorf("flags not applied (exit %d):\n%s", r.code, r.stdout)
+	}
+}
+
+func TestInstallUsage(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"install"}, "docker build"},
+		{[]string{"install", "--image", "a b"}, "not an image name"},
+		{[]string{"install", "--image", "k:1", "--schedule", "daily"}, "not a cron schedule"},
+		{[]string{"install", "--image", "k:1"}, "--yes"}, // not a terminal
+		{[]string{"uninstall"}, "--yes"},
+		{[]string{"install", "--image", "k:1", "--yes", "--dashboard", "--no-dashboard"}, "cannot be combined"},
+		{[]string{"install", "--image", "k:1", "--yes", "--storage-class", "Fast SSD"}, "not a StorageClass name"},
+		{[]string{"dashboard", "--port", "0"}, "not a port"},
+	} {
+		r, calls := runKubectl(t, "ok", "", false, c.args...)
+		if r.code != exitUsage || !strings.Contains(r.stderr, c.want) || len(calls) != 0 {
+			t.Errorf("%v: exit %d, %d kubectl calls, stderr %q (want %q)", c.args, r.code, len(calls), r.stderr, c.want)
+		}
+	}
+}
+
+func TestInstallYes(t *testing.T) {
+	r, calls := runKubectl(t, "ok", "", false, "install", "--image", "k:1", "--yes", "--context", "prod", "--kubeconfig", "kc.yaml")
+	if r.code != exitOK {
+		t.Fatalf("exit %d: %s", r.code, r.stderr)
+	}
+	for _, c := range calls {
+		if !slices.Equal(c.Args[:4], []string{"--kubeconfig", "kc.yaml", "--context", "prod"}) {
+			t.Errorf("call without the user's kubeconfig and context: %q", c.Args)
+		}
+	}
+	var canI []string
+	for _, c := range callsOf(calls, "auth") {
+		canI = append(canI, strings.Join(c.Args[6:], " "))
+	}
+	for _, want := range []string{"create clusterrolebindings.rbac.authorization.k8s.io", "create cronjobs.batch -n kubeseek", "list secrets --all-namespaces"} {
+		if !slices.Contains(canI, want) {
+			t.Errorf("no can-i %q in %q", want, canI)
+		}
+	}
+	apply := callsOf(calls, "apply")
+	if len(apply) != 1 {
+		t.Fatalf("%d apply calls", len(apply))
+	}
+	if !slices.Contains(apply[0].Args, "--server-side") || apply[0].Stdin != mustRender(t, installSpec{image: "k:1", schedule: defaultSchedule, secrets: true}) {
+		t.Errorf("apply: %q\n%s", apply[0].Args, apply[0].Stdin)
+	}
+	for _, s := range []string{"Cluster: prod (https://127.0.0.1:6443)", "CronJob", "kubeseek/kubeseek-scan", "kubeseek-secrets-list:",
+		"serverside-applied", "Installed.", "kubectl --kubeconfig kc.yaml --context prod -n kubeseek create job --from=cronjob/kubeseek-scan kubeseek-scan-2026120",
+		"kubeseek uninstall"} {
+		if !strings.Contains(r.stdout, s) {
+			t.Errorf("stdout lacks %q:\n%s", s, r.stdout)
+		}
+	}
+	if strings.Contains(r.stderr, "?") {
+		t.Errorf("--yes asked: %s", r.stderr)
+	}
+}
+
+func TestInstallAsk(t *testing.T) {
+	// no dashboard, no Secret list, default schedule, yes
+	r, calls := runKubectl(t, "ok", "\nn\n\ny\n", true, "install", "--image", "k:1")
+	apply := callsOf(calls, "apply")
+	if r.code != exitOK || len(apply) != 1 {
+		t.Fatalf("exit %d, %d apply calls: %s", r.code, len(apply), r.stderr)
+	}
+	if apply[0].Stdin != mustRender(t, installSpec{image: "k:1", schedule: defaultSchedule}) {
+		t.Errorf("answers not applied:\n%s", apply[0].Stdin)
+	}
+	for _, s := range []string{"Also run the dashboard in the cluster?", "Let KubeSeek list Secrets?", "[Y/n]", "Scan schedule", "Continue? [y/N]"} {
+		if !strings.Contains(r.stderr, s) {
+			t.Errorf("stderr lacks %q: %s", s, r.stderr)
+		}
+	}
+	if !strings.Contains(r.stdout, "No Secret list") {
+		t.Errorf("plan does not say there is no Secret list:\n%s", r.stdout)
+	}
+	if slices.ContainsFunc(callsOf(calls, "auth"), func(c kubectlCall) bool { return slices.Contains(c.Args, "secrets") }) {
+		t.Error("checked the Secret permission that is not granted")
+	}
+
+	// a bad schedule is asked again; a flag is not asked
+	r, calls = runKubectl(t, "ok", "daily\n30 1 * * *\nyes\n", true, "install", "--image", "k:1", "--no-secrets", "--no-dashboard")
+	if apply := callsOf(calls, "apply"); r.code != exitOK || len(apply) != 1 || !strings.Contains(apply[0].Stdin, `schedule: "30 1 * * *"`) {
+		t.Fatalf("exit %d: %s", r.code, r.stderr)
+	}
+	if strings.Contains(r.stderr, "list Secrets?") || strings.Contains(r.stderr, "dashboard") || !strings.Contains(r.stderr, `"daily" is not a cron schedule`) {
+		t.Errorf("stderr: %s", r.stderr)
+	}
+
+	// a dashboard answered yes is applied and waited for
+	r, calls = runKubectl(t, "ok", "y\n\n\ny\n", true, "install", "--image", "k:1")
+	if apply := callsOf(calls, "apply"); r.code != exitOK || len(apply) != 1 || !strings.Contains(apply[0].Stdin, "kind: Deployment") ||
+		len(callsOf(calls, "rollout")) != 1 {
+		t.Errorf("dashboard answer not applied (exit %d): %s", r.code, r.stderr)
+	}
+
+	// Enter at the confirmation: nothing applied
+	r, calls = runKubectl(t, "ok", "\n\n\n\n", true, "install", "--image", "k:1")
+	if r.code != exitOK || len(callsOf(calls, "apply")) != 0 || !strings.Contains(r.stdout, "Cancelled") {
+		t.Errorf("exit %d, applied %d: %s", r.code, len(callsOf(calls, "apply")), r.stdout)
+	}
+	// end of input: no
+	r, calls = runKubectl(t, "ok", "", true, "install", "--image", "k:1")
+	if r.code != exitOK || len(callsOf(calls, "apply")) != 0 {
+		t.Errorf("end of input applied (exit %d)", r.code)
+	}
+}
+
+func TestInstallFails(t *testing.T) {
+	for _, c := range []struct {
+		mode string
+		args []string
+		code int
+		want []string
+	}{
+		{"missing", nil, exitRuntime, []string{"kubectl not found", "KUBESEEK_KUBECTL", "--dry-run"}},
+		{"nocontext", nil, exitRuntime, []string{"kubectl has no cluster to use", "current-context is not set", "get-contexts"}},
+		{"down", nil, exitRuntime, []string{"cannot check permissions", "connection refused"}},
+		{"deny", nil, exitRuntime, []string{"you lack permissions", "create clusterrolebindings", "cluster admin"}},
+		{"nosecret", nil, exitRuntime, []string{"list secrets (needed to grant it to KubeSeek; or --no-secrets)"}},
+		{"nosecret", []string{"--no-secrets"}, exitOK, nil},
+		{"applyfail", nil, exitRuntime, []string{"Forbidden", "kubectl failed (exit 1)"}},
+	} {
+		r, calls := runKubectl(t, c.mode, "", false, append([]string{"install", "--image", "k:1", "--yes"}, c.args...)...)
+		if r.code != c.code {
+			t.Errorf("%s %v: exit %d, want %d: %s", c.mode, c.args, r.code, c.code, r.stderr)
+		}
+		for _, s := range c.want {
+			if !strings.Contains(r.stderr, s) {
+				t.Errorf("%s: stderr lacks %q: %s", c.mode, s, r.stderr)
+			}
+		}
+		if c.code != exitOK && c.mode != "applyfail" && len(callsOf(calls, "apply")) != 0 {
+			t.Errorf("%s: applied", c.mode)
+		}
+	}
+	r, _ := runKubectl(t, "existing", "", false, "install", "--image", "k:1", "--yes")
+	if r.code != exitOK || !strings.Contains(r.stdout, "already installed") {
+		t.Errorf("existing install not said (exit %d):\n%s", r.code, r.stdout)
+	}
+}
+
+func TestInstallDashboard(t *testing.T) {
+	r, calls := runKubectl(t, "ok", "", false, "install", "--image", "k:1", "--yes", "--dashboard", "--exclude-self",
+		"--storage-class", "local-path", "--context", "prod")
+	if r.code != exitOK {
+		t.Fatalf("exit %d: %s", r.code, r.stderr)
+	}
+	apply := callsOf(calls, "apply")
+	want := mustRender(t, installSpec{image: "k:1", schedule: defaultSchedule, secrets: true, dashboard: true, excludeSelf: true, storageClass: "local-path"})
+	if len(apply) != 1 || apply[0].Stdin != want {
+		t.Fatalf("%d apply calls, or not the dashboard render", len(apply))
+	}
+	var canI []string
+	for _, c := range callsOf(calls, "auth") {
+		canI = append(canI, strings.Join(c.Args[4:], " "))
+	}
+	for _, s := range []string{"create deployments.apps -n kubeseek", "create services -n kubeseek"} {
+		if !slices.Contains(canI, s) {
+			t.Errorf("no can-i %q in %q", s, canI)
+		}
+	}
+	ro := callsOf(calls, "rollout")
+	if len(ro) != 1 || !slices.Contains(ro[0].Args, "deployment/kubeseek-dashboard") {
+		t.Errorf("rollout: %v", ro)
+	}
+	for _, s := range []string{"Dashboard: yes", "left out of the results", "StorageClass local-path", "kubeseek dashboard --context prod"} {
+		if !strings.Contains(r.stdout, s) {
+			t.Errorf("stdout lacks %q:\n%s", s, r.stdout)
+		}
+	}
+	if strings.Contains(r.stdout, "StorageClass:") || strings.Contains(r.stdout, "Pending") {
+		t.Errorf("warned about an existing StorageClass:\n%s", r.stdout)
+	}
+
+	// no default StorageClass: said before applying
+	r, _ = runKubectl(t, "nostorage", "", false, "install", "--image", "k:1", "--yes", "--dashboard")
+	if r.code != exitOK || !strings.Contains(r.stdout, "no default StorageClass") {
+		t.Errorf("no warning without a default StorageClass (exit %d):\n%s", r.code, r.stdout)
+	}
+	r, _ = runKubectl(t, "ok", "", false, "install", "--image", "k:1", "--yes", "--storage-class", "missing-class")
+	if r.code != exitOK || !strings.Contains(r.stdout, "StorageClass missing-class does not exist") {
+		t.Errorf("no warning for a missing StorageClass (exit %d):\n%s", r.code, r.stdout)
+	}
+
+	// the server does not come up: the Pending volume is named
+	r, _ = runKubectl(t, "rolloutfail", "", false, "install", "--image", "k:1", "--yes", "--dashboard")
+	for _, s := range []string{"dashboard server is not ready", "kubeseek-server-data is Pending", "describe pvc kubeseek-server-data", "--storage-class NAME"} {
+		if r.code != exitRuntime || !strings.Contains(r.stderr, s) {
+			t.Errorf("exit %d, stderr lacks %q: %s", r.code, s, r.stderr)
+		}
+	}
+	if strings.Contains(r.stderr, "kubeseek-results is Pending") {
+		t.Error("a Bound volume named Pending")
+	}
+
+	// without --dashboard, nothing of it
+	_, calls = runKubectl(t, "ok", "", false, "install", "--image", "k:1", "--yes")
+	if len(callsOf(calls, "rollout")) != 0 || strings.Contains(callsOf(calls, "apply")[0].Stdin, "kubeseek-dashboard") {
+		t.Error("the dashboard without --dashboard")
+	}
+}
+
+func TestDashboardCmd(t *testing.T) {
+	r, calls := runKubectl(t, "ok", "", false, "dashboard", "--port", "18080", "--context", "prod")
+	if r.code != exitOK {
+		t.Fatalf("exit %d: %s", r.code, r.stderr)
+	}
+	pf := callsOf(calls, "port-forward")
+	want := []string{"--context", "prod", "-n", "kubeseek", "port-forward", "--address", "127.0.0.1", "svc/kubeseek-dashboard", "18080:8080"}
+	if len(pf) != 1 || !slices.Equal(pf[0].Args, want) {
+		t.Errorf("port-forward: %v", pf)
+	}
+	if !strings.Contains(r.stdout, "http://127.0.0.1:18080") {
+		t.Errorf("no address:\n%s", r.stdout)
+	}
+
+	r, calls = runKubectl(t, "nodash", "", false, "dashboard")
+	if r.code != exitRuntime || !strings.Contains(r.stderr, "no dashboard in this cluster") || !strings.Contains(r.stderr, "--dashboard") ||
+		len(callsOf(calls, "port-forward")) != 0 {
+		t.Errorf("no dashboard: exit %d: %s", r.code, r.stderr)
+	}
+	r, _ = runKubectl(t, "fwdfail", "", false, "dashboard")
+	if r.code != exitRuntime || !strings.Contains(r.stderr, "address already in use") || !strings.Contains(r.stderr, "--port 18080") {
+		t.Errorf("failed forward: exit %d: %s", r.code, r.stderr)
+	}
+	r, _ = runKubectl(t, "missing", "", false, "dashboard")
+	if r.code != exitRuntime || !strings.Contains(r.stderr, "kubectl not found") {
+		t.Errorf("no kubectl: exit %d: %s", r.code, r.stderr)
+	}
+}
+
+func TestUninstall(t *testing.T) {
+	r, calls := runKubectl(t, "ok", "", false, "uninstall", "--yes", "--context", "prod")
+	del := callsOf(calls, "delete")
+	if r.code != exitOK || len(del) != 1 {
+		t.Fatalf("exit %d, %d delete calls: %s", r.code, len(del), r.stderr)
+	}
+	want := append([]string{"--context", "prod", "-n", "kubeseek", "delete", "--ignore-not-found"}, uninstallTargets...)
+	if !slices.Equal(del[0].Args, want) {
+		t.Errorf("delete:\n got %q\nwant %q", del[0].Args, want)
+	}
+	if !slices.Contains(del[0].Args, "deployment/kubeseek-dashboard") || !slices.Contains(del[0].Args, "service/kubeseek-dashboard") ||
+		slices.Contains(del[0].Args, "pvc/kubeseek-server-data") {
+		t.Errorf("uninstall does not remove the dashboard, or removes its data: %q", del[0].Args)
+	}
+	if !strings.Contains(r.stdout, "kubeseek-server-data") || !strings.Contains(r.stdout, "stay (--delete-results") || !strings.Contains(r.stdout, "Removed.") {
+		t.Errorf("stdout:\n%s", r.stdout)
+	}
+
+	r, calls = runKubectl(t, "ok", "", false, "uninstall", "--yes", "--delete-results")
+	if del := callsOf(calls, "delete"); r.code != exitOK || len(del) != 1 || !slices.Contains(del[0].Args, "namespace/kubeseek") {
+		t.Errorf("--delete-results does not delete the namespace (exit %d)", r.code)
+	}
+	if !strings.Contains(r.stdout, "every scan result") {
+		t.Errorf("no warning about the results:\n%s", r.stdout)
+	}
+
+	r, calls = runKubectl(t, "ok", "n\n", true, "uninstall")
+	if r.code != exitOK || len(callsOf(calls, "delete")) != 0 || !strings.Contains(r.stdout, "Cancelled") {
+		t.Errorf("declined uninstall deleted (exit %d)", r.code)
+	}
+}

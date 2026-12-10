@@ -1,0 +1,241 @@
+// Command kubeseek-collector reads a cluster through the Kubernetes API
+// (GET only) and writes the scenario engine's input documents.
+//
+//	kubeseek-collector collect --out snapshot.json --supplement-out supplement.json
+//	    [--kubeconfig FILE] [--context NAME] [--timeout 60s] [--page-size 500]
+//	    [--allow-insecure-tls]
+//	kubeseek-collector target [--kubeconfig FILE] [--context NAME]
+//
+// collect prints a one-line JSON summary on stdout; target prints the
+// context and API server it would read, without sending a request. In a
+// KubeSeek Pod, KUBESEEK_SELF_NAMESPACE and KUBESEEK_SELF_SERVICE_ACCOUNT
+// name the identity it runs as (snapshot collector.self). The
+// kubeseek CLI runs this command as a process.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"time"
+
+	"github.com/kubeseek-project/kubeseek/collector/internal/collect"
+	"github.com/kubeseek-project/kubeseek/collector/internal/kubeapi"
+	"github.com/kubeseek-project/kubeseek/contracts/wire"
+)
+
+const usage = `usage:
+  kubeseek-collector collect --out SNAPSHOT --supplement-out SUPPLEMENT
+      [--kubeconfig FILE] [--context NAME] [--timeout DURATION] [--page-size N]
+      [--allow-insecure-tls] [--progress-json] [--exclude-self]
+  kubeseek-collector target [--kubeconfig FILE] [--context NAME] [--allow-insecure-tls]`
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	os.Exit(run(ctx, os.Args[1:], os.Stdout, os.Stderr, nil))
+}
+
+// options are the flags of both commands.
+type options struct {
+	out, supplementOut  string
+	kubeconfig, context string
+	timeout             time.Duration // one API request
+	pageSize            int
+	allowInsecureTLS    bool
+	progressJSON        bool // one JSON line per collection on stderr
+	excludeSelf         bool // drop KubeSeek's own objects (needs the self env)
+}
+
+func (o *options) register(fs *flag.FlagSet, withOutputs bool) {
+	if withOutputs {
+		fs.StringVar(&o.out, "out", "", "snapshot output file")
+		fs.StringVar(&o.supplementOut, "supplement-out", "", "supplement output file")
+		fs.DurationVar(&o.timeout, "timeout", 60*time.Second, "timeout of one API request")
+		fs.IntVar(&o.pageSize, "page-size", 500, "objects per LIST page")
+		fs.BoolVar(&o.progressJSON, "progress-json", false,
+			`write {"phase":"collecting","done","total","kind","objects"} on stderr before each collection and {"phase":"collected",...} at the end`)
+		fs.BoolVar(&o.excludeSelf, "exclude-self", false,
+			"leave out KubeSeek's own ServiceAccount, the Pods, Jobs and CronJobs running as it and the bindings granting it alone (needs "+envSelfNamespace+" and "+envSelfServiceAccount+"; default: keep and mark them)")
+	}
+	fs.StringVar(&o.kubeconfig, "kubeconfig", "", "kubeconfig file (default: KUBECONFIG, else the Pod's service account in a Pod, else ~/.kube/config)")
+	fs.StringVar(&o.context, "context", "", "kubeconfig context (default: current-context)")
+	fs.BoolVar(&o.allowInsecureTLS, "allow-insecure-tls", false, "accept a context that disables server certificate verification")
+}
+
+func (o *options) validate() error {
+	if o.pageSize < 1 || o.pageSize > 5000 {
+		return errors.New("--page-size must be within 1..5000")
+	}
+	if o.timeout < time.Second {
+		return errors.New("--timeout must be at least 1s")
+	}
+	return nil
+}
+
+func (o *options) client() (*kubeapi.Client, error) {
+	return kubeapi.New(kubeapi.Options{Kubeconfig: o.kubeconfig, Context: o.context, Timeout: o.timeout, AllowInsecureTLS: o.allowInsecureTLS})
+}
+
+// run executes the command. getter replaces the API client in tests.
+func run(ctx context.Context, args []string, stdout, stderr io.Writer, getter collect.Getter) int {
+	if len(args) == 0 || (args[0] != "collect" && args[0] != "target") {
+		fmt.Fprintln(stderr, usage)
+		return 2
+	}
+	o := &options{}
+	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	o.register(fs, args[0] == "collect")
+	if err := fs.Parse(args[1:]); err != nil {
+		return 2
+	}
+	if fs.NArg() != 0 {
+		fmt.Fprintln(stderr, usage)
+		return 2
+	}
+	if args[0] == "target" {
+		return target(o, stdout, stderr)
+	}
+	if o.out == "" || o.supplementOut == "" {
+		fmt.Fprintln(stderr, usage)
+		return 2
+	}
+	if err := o.validate(); err != nil {
+		fmt.Fprintf(stderr, "kubeseek-collector: %v\n", err)
+		return 2
+	}
+	if same(o.out, o.supplementOut) {
+		fmt.Fprintln(stderr, "kubeseek-collector: --out and --supplement-out must differ")
+		return 2
+	}
+	if getter == nil {
+		c, err := o.client()
+		if err != nil {
+			fmt.Fprintf(stderr, "kubeseek-collector: %v\n", err)
+			return 1
+		}
+		getter = c
+	}
+	self, err := selfFromEnv(os.Getenv)
+	if err == nil && o.excludeSelf {
+		if self == nil {
+			err = fmt.Errorf("--exclude-self needs %s and %s (set in a KubeSeek Pod)", envSelfNamespace, envSelfServiceAccount)
+		} else {
+			self.Exclude = true
+		}
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "kubeseek-collector: %v\n", err)
+		return 2
+	}
+	opts := collect.Options{PageSize: o.pageSize, Self: self}
+	if o.progressJSON {
+		opts.Progress = func(p collect.Progress) {
+			phase := "collecting"
+			if p.Kind == "" {
+				phase = "collected"
+			}
+			b, _ := json.Marshal(map[string]any{"phase": phase, "done": p.Done, "total": p.Total, "kind": p.Kind, "objects": p.Objects})
+			fmt.Fprintln(stderr, string(b))
+		}
+	}
+	res, err := collect.Collect(ctx, getter, opts)
+	if err != nil {
+		fmt.Fprintf(stderr, "kubeseek-collector: collection failed: %v\n", err)
+		return 1
+	}
+	for _, w := range []struct {
+		path string
+		doc  map[string]any
+	}{{o.out, res.Snapshot}, {o.supplementOut, res.Supplement}} {
+		if err := writeDoc(w.path, w.doc); err != nil {
+			fmt.Fprintf(stderr, "kubeseek-collector: write %s: %v\n", w.path, err)
+			return 1
+		}
+	}
+	summary, _ := json.Marshal(map[string]any{
+		"snapshot": o.out, "supplement": o.supplementOut, "cluster_id": res.ClusterID,
+		"collections_complete": res.Complete, "collections_incomplete": res.Incomplete,
+	})
+	fmt.Fprintln(stdout, string(summary))
+	return 0
+}
+
+// Environment of a KubeSeek Pod (downward API in deploy/run): the namespace
+// and ServiceAccount the collector itself runs as.
+const (
+	envSelfNamespace      = "KUBESEEK_SELF_NAMESPACE"
+	envSelfServiceAccount = "KUBESEEK_SELF_SERVICE_ACCOUNT"
+)
+
+// selfFromEnv is the identity KubeSeek runs as, or nil when neither
+// variable is set. One without the other is an error: the identity is
+// never completed by guessing.
+func selfFromEnv(getenv func(string) string) (*collect.Self, error) {
+	ns, sa := getenv(envSelfNamespace), getenv(envSelfServiceAccount)
+	switch {
+	case ns == "" && sa == "":
+		return nil, nil
+	case ns == "" || sa == "":
+		return nil, fmt.Errorf("set both %s and %s, or neither", envSelfNamespace, envSelfServiceAccount)
+	}
+	return &collect.Self{Namespace: ns, ServiceAccount: sa}, nil
+}
+
+// target prints the context ("in-cluster" for the Pod's own service
+// account) and API server it would read. It sends no request: kubeseek
+// shows it before collecting.
+func target(o *options, stdout, stderr io.Writer) int {
+	o.timeout = time.Second
+	c, err := o.client()
+	if err != nil {
+		fmt.Fprintf(stderr, "kubeseek-collector: %v\n", err)
+		return 1
+	}
+	name, server := c.Target()
+	out, _ := json.Marshal(map[string]any{"context": name, "server": server})
+	fmt.Fprintln(stdout, string(out))
+	return 0
+}
+
+// writeDoc writes the canonical document through a temporary file, so a
+// failed run never leaves a truncated input behind (mode 0600).
+func writeDoc(path string, doc map[string]any) error {
+	b, err := wire.Canonical(doc)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".kubeseek-collector-*")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	_, werr := tmp.Write(b)
+	cerr := tmp.Close()
+	if err := errors.Join(werr, cerr); err != nil {
+		os.Remove(name)
+		return err
+	}
+	if err := os.Chmod(name, 0o600); err != nil {
+		os.Remove(name)
+		return err
+	}
+	if err := os.Rename(name, path); err != nil {
+		os.Remove(name)
+		return err
+	}
+	return nil
+}
+
+func same(a, b string) bool {
+	x, err1 := filepath.Abs(a)
+	y, err2 := filepath.Abs(b)
+	return err1 == nil && err2 == nil && x == y
+}

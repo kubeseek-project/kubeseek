@@ -1,0 +1,241 @@
+# 설정 → 영향 분류 대응표 (recommend 위험도 기준의 1·2순위).
+# 근거: Kubernetes 공식 문서 RBAC Good Practices(권한 상승·서비스 거부 위험 절)와 Pod Security
+# Standards(Baseline·Restricted 표), capability 의미는 Linux capabilities(7)만 쓴다. "(자체 분류)" 행은
+# 영향 등급표(impact.yaml)의 분류 설명만 근거다. 점수는 새로 만들지 않고 영향 등급표의 분류 점수를 쓴다.
+format: kubeseek.recommend.setting-impact.v1
+policy_version: kubeseek-setting-impact/1.1
+status: APPROVED
+impact_policy_version: kubeseek-impact/1.1
+rule: 후보 등급은 조치가 없애는 설정 가운데 가장 높은 분류 점수다. 맞는 행이 없는 설정은 UNCLASSIFIED이고 낮은 위험으로 보지 않는다. 경로 수는 쓰지 않는다.
+order: [setting_score, scope, max_score]
+# 분류 원칙:
+# - 종류가 다른 설정끼리도 범위 수준으로 비교한다.
+# - 워크로드 생성·변경은 네임스페이스의 pod-security.kubernetes.io/enforce가 baseline·restricted면 7, 라벨이 없거나
+#   privileged면 9다. 라벨만 보므로 다른 admission이 특권 Pod를 막는 클러스터에서는 과탐일 수 있다.
+# - nodes/proxy, CSR 발급·승인, PV 생성, 네임스페이스 라벨 변경, 컨트롤 플레인 비밀 경로 hostPath는 9다.
+# - 네임스페이스 전체 Secret 읽기는 7, hostNetwork 단독은 5다.
+# - capability는 SYS_ADMIN·SYS_MODULE·SYS_RAWIO·DAC_READ_SEARCH·BPF만 9, NET_ADMIN+hostNetwork는 7, 나머지는 미분류다.
+# - 권한을 가진 주체가 노출되는 정도는 넣지 않는다.
+
+# 근거. 분류·점수에는 쓰지 않고 보여 주기만 한다.
+#   행의 ref: {doc, anchor}는 그 행이 옮긴 Kubernetes 공식 문서 절, cis는 같은 위험을 다루는 CIS 권고 번호다.
+#   ref가 없는 행은 "(자체 분류)"다. CIS 번호는 CIS Kubernetes Benchmark v2.0 번호다
+#   (5.1은 v1.9·v1.10과 같고, 5.2는 v2.0에서 "added capabilities"가 합쳐져 v1.10과 번호가 다르다).
+references:
+  k8s:
+    RBAC: {title: "Kubernetes RBAC Good Practices", url: "https://kubernetes.io/docs/concepts/security/rbac-good-practices/"}
+    PSS: {title: "Kubernetes Pod Security Standards", url: "https://kubernetes.io/docs/concepts/security/pod-security-standards/"}
+  cis:
+    benchmark: "CIS Kubernetes Benchmark v2.0"
+    items:
+      "5.1.2": "Minimize access to secrets"
+      "5.1.3": "Minimize wildcard use in Roles and ClusterRoles"
+      "5.1.4": "Minimize access to create pods"
+      "5.1.6": "Ensure that Service Account Tokens are only mounted where necessary"
+      "5.1.8": "Limit use of the Bind, Impersonate and Escalate permissions in the Kubernetes cluster"
+      "5.1.9": "Minimize access to create persistent volumes"
+      "5.1.10": "Minimize access to the proxy sub-resource of nodes"
+      "5.1.11": "Minimize access to the approval sub-resource of certificatesigningrequests objects"
+      "5.1.12": "Minimize access to webhook configuration objects"
+      "5.1.13": "Minimize access to the service account token creation"
+      "5.2.2": "Minimize the admission of privileged containers"
+      "5.2.3": "Minimize the admission of containers wishing to share the host process ID namespace"
+      "5.2.4": "Minimize the admission of containers wishing to share the host IPC namespace"
+      "5.2.5": "Minimize the admission of containers wishing to share the host network namespace"
+      "5.2.9": "Minimize the admission of containers with capabilities assigned"
+      "5.2.10": "Minimize the admission of Windows HostProcess containers"
+      "5.2.11": "Minimize the admission of HostPath volumes"
+      "5.2.12": "Minimize the admission of containers which use HostPorts"
+
+# 범위 수준. RBAC: 이름 지정 1, 네임스페이스 2, 클러스터 3.
+# 호스트·노드: 노드 하나(단독 Pod, static Pod, 노드 설정) 1, 여러 노드 2, 모든 노드 3.
+scope_levels:
+  - {level: 1, rbac: "resourceNames로 이름을 지정한 객체", host: "노드 하나(단독 Pod, static Pod, 노드 설정)"}
+  - {level: 2, rbac: "네임스페이스 전체(RoleBinding, 이름 지정 없음)", host: "여러 노드(워크로드의 Pod가 도는 노드 집합)"}
+  - {level: 3, rbac: "클러스터 전체(ClusterRoleBinding)", host: "모든 노드"}
+
+# 이 값 중 하나가 enforce 라벨이면 특권 Pod가 막힌 네임스페이스다.
+psa_label: pod-security.kubernetes.io/enforce
+psa_blocking_levels: [baseline, restricted]
+
+# RBAC 규칙 (RBAC Good Practices). requests는 그 규칙이 허용하면 행에 맞는 (동사, 그룹, 리소스)다.
+#   class: ClusterRoleBinding 범위의 분류. namespace_class: RoleBinding 범위의 분류(없으면 class).
+#   psa_unblocked_class: 특권 Pod가 막히지 않은 네임스페이스면 이 분류.
+#   cluster_scoped: 클러스터 범위 리소스라 RoleBinding으로는 허용되지 않는다(Kubernetes RBAC 의미).
+#   names: any(기본) | unnamed(resourceNames 없음) | named(resourceNames 있음).
+#   all_of: 나열한 요청 묶음을 모두 허용해야 맞는다(R-07).
+rbac:
+  - id: R-01
+    doc: "Escalate verb"
+    ref: {doc: RBAC, anchor: escalate-verb}
+    cis: ["5.1.8"]
+    requests: [{verbs: [escalate], groups: [rbac.authorization.k8s.io], resources: [roles, clusterroles]}]
+    class: cluster_control
+    namespace_class: workload_execution
+  - id: R-02
+    doc: "Bind verb"
+    ref: {doc: RBAC, anchor: bind-verb}
+    cis: ["5.1.8"]
+    requests: [{verbs: [bind], groups: [rbac.authorization.k8s.io], resources: [roles, clusterroles]}]
+    class: cluster_control
+    namespace_class: workload_execution
+  - id: R-03
+    doc: "Impersonate verb"
+    ref: {doc: RBAC, anchor: impersonate-verb}
+    cis: ["5.1.8"]
+    requests: [{verbs: [impersonate], groups: [""], resources: [users, groups, serviceaccounts]}]
+    class: cluster_control
+    namespace_class: workload_execution
+  - id: R-04
+    doc: "(자체 분류: R-01~R-03을 포함)"
+    cis: ["5.1.3"]
+    wildcard_all: true
+    class: cluster_control
+    namespace_class: workload_execution
+  - id: R-05
+    doc: "Control admission webhooks"
+    ref: {doc: RBAC, anchor: control-admission-webhooks}
+    cis: ["5.1.12"]
+    requests: [{verbs: [create, update, patch], groups: [admissionregistration.k8s.io], resources: [validatingwebhookconfigurations, mutatingwebhookconfigurations]}]
+    class: cluster_control
+    cluster_scoped: true
+  - id: R-06
+    doc: "Access to proxy subresource of Nodes"
+    ref: {doc: RBAC, anchor: access-to-proxy-subresource-of-nodes}
+    cis: ["5.1.10"]
+    requests: [{verbs: [get, create], groups: [""], resources: [nodes/proxy]}]
+    class: node_control
+    cluster_scoped: true
+  - id: R-07
+    doc: "CSRs and certificate issuing"
+    ref: {doc: RBAC, anchor: csrs-and-certificate-issuing}
+    cis: ["5.1.11"]
+    all_of:
+      - [{verbs: [create], groups: [certificates.k8s.io], resources: [certificatesigningrequests]}]
+      - [{verbs: [update], groups: [certificates.k8s.io], resources: [certificatesigningrequests/approval]}]
+    class: cluster_control
+    cluster_scoped: true
+  - id: R-08
+    doc: "Persistent volume creation"
+    ref: {doc: RBAC, anchor: persistent-volume-creation}
+    cis: ["5.1.9"]
+    requests: [{verbs: [create], groups: [""], resources: [persistentvolumes]}]
+    class: node_control
+    cluster_scoped: true
+  - id: R-09
+    doc: "Workload creation"
+    ref: {doc: RBAC, anchor: workload-creation}
+    cis: ["5.1.4"]
+    requests:
+      - {verbs: [create], groups: [""], resources: [pods, replicationcontrollers]}
+      - {verbs: [create], groups: [apps], resources: [deployments, replicasets, statefulsets, daemonsets]}
+      - {verbs: [create], groups: [batch], resources: [jobs, cronjobs]}
+    class: workload_execution
+    psa_unblocked_class: node_control
+  - id: R-10
+    doc: "(자체 분류: Workload creation과 같은 효과)"
+    requests:
+      - {verbs: [update, patch], groups: [""], resources: [replicationcontrollers]}
+      - {verbs: [update, patch], groups: [apps], resources: [deployments, replicasets, statefulsets, daemonsets]}
+      - {verbs: [update, patch], groups: [batch], resources: [jobs, cronjobs]}
+    class: workload_execution
+    psa_unblocked_class: node_control
+  - id: R-11
+    doc: "(자체 분류: 컨테이너 안 실행)"
+    requests:
+      - {verbs: [create], groups: [""], resources: [pods/exec, pods/attach]}
+      - {verbs: [update, patch], groups: [""], resources: [pods/ephemeralcontainers]}
+    class: workload_execution
+  - id: R-12
+    doc: "Token request"
+    ref: {doc: RBAC, anchor: token-request}
+    cis: ["5.1.13"]
+    requests: [{verbs: [create], groups: [""], resources: [serviceaccounts/token]}]
+    class: credential_access
+  - id: R-13
+    doc: "Listing secrets"
+    ref: {doc: RBAC, anchor: listing-secrets}
+    cis: ["5.1.2"]
+    requests: [{verbs: [get, list, watch], groups: [""], resources: [secrets]}]
+    names: unnamed
+    class: credential_access
+  - id: R-14
+    doc: "(자체 분류: Listing secrets를 이름 지정으로 좁힌 경우)"
+    cis: ["5.1.2"]
+    requests: [{verbs: [get, list, watch], groups: [""], resources: [secrets]}]
+    names: named
+    class: limited_read
+  - id: R-15
+    doc: "Namespace modification"
+    ref: {doc: RBAC, anchor: namespace-modification}
+    requests: [{verbs: [update, patch], groups: [""], resources: [namespaces]}]
+    class: node_control
+  - id: R-16
+    doc: "(자체 분류: 요청 흐름 통제)"
+    requests:
+      - {verbs: [create, update, patch], groups: [""], resources: [services, endpoints]}
+      - {verbs: [create, update, patch], groups: [discovery.k8s.io], resources: [endpointslices]}
+      - {verbs: [create, update, patch], groups: [networking.k8s.io], resources: [ingresses]}
+    class: service_control
+  - id: R-17
+    doc: "(자체 분류: 조사 단서 삭제)"
+    requests:
+      - {verbs: [delete, deletecollection], groups: ["", events.k8s.io], resources: [events]}
+    class: evidence_deletion
+  - id: R-18
+    doc: "(자체 분류: 제한된 읽기)"
+    requests:
+      - {verbs: [get], groups: [""], resources: [pods/log]}
+      - {verbs: [get, list], groups: [""], resources: [configmaps]}
+    class: limited_read
+  - id: R-19
+    doc: "(자체 분류: 내부 대상 도달)"
+    requests: [{verbs: [create], groups: [""], resources: [pods/portforward]}]
+    class: internal_reach
+# RBAC Good Practices의 Object creation denial-of-service는 따로 세지 않는다. 같은 요청이 R-09로 이미 7이다.
+
+# 호스트 접근 설정 (Pod Security Standards Baseline). 엔진 고칠 지점의 설정 표기를 맞춘다.
+#   settings: 설정 이름이 같으면 맞는다.
+#   capabilities: capabilities.add에 하나라도 있으면 맞는다(ALL은 모두를 포함).
+#   with_pod: 같은 Pod 명세에 이 설정이 함께 있어야 맞는다.
+#   host_path: hostPath(또는 hostPath PV를 쓰는 PVC) 마운트. mode write|read|any, paths가 있으면 그 경로를 덮는 마운트만.
+#   capabilities_other: 위 행에 맞지 않은 나머지 capability. "capabilities.drop without NET_RAW"(런타임 기본 NET_RAW)도 여기다.
+#   class UNCLASSIFIED: 표에 있지만 점수를 주지 않는 설정(따로 보인다).
+#   W-02는 두 줄이다: hostPID·hostIPC 자체, 그리고 hostPID Pod의 SYS_PTRACE(hostPID와 함께면 W-02로 9).
+workload:
+  - {id: W-01, doc: "Privileged Containers", settings: [privileged], class: node_control, ref: {doc: PSS, anchor: baseline}, cis: ["5.2.2"]}
+  - {id: W-01b, doc: "HostProcess", settings: [hostProcess], class: node_control, ref: {doc: PSS, anchor: baseline}, cis: ["5.2.10"]}
+  - {id: W-02, doc: "Host Namespaces", settings: [hostPID, hostIPC], class: node_control, ref: {doc: PSS, anchor: baseline}, cis: ["5.2.3", "5.2.4"]}
+  - {id: W-02, doc: "Host Namespaces (hostPID와 SYS_PTRACE)", capabilities: [SYS_PTRACE], with_pod: hostPID, class: node_control, ref: {doc: PSS, anchor: baseline}, cis: ["5.2.3", "5.2.9"]}
+  - {id: W-03, doc: "Host Namespaces", settings: [hostNetwork], class: limited_read, ref: {doc: PSS, anchor: baseline}, cis: ["5.2.5"]}
+  - {id: W-04, doc: "Capabilities (capabilities(7))", capabilities: [SYS_ADMIN, SYS_MODULE, SYS_RAWIO, DAC_READ_SEARCH, BPF], class: node_control, ref: {doc: PSS, anchor: baseline}, cis: ["5.2.9"]}
+  - {id: W-04b, doc: "Capabilities, Host Namespaces", capabilities: [NET_ADMIN], with_pod: hostNetwork, class: service_control, ref: {doc: PSS, anchor: baseline}, cis: ["5.2.9", "5.2.5"]}
+  - {id: W-04c, doc: "Capabilities", capabilities_other: true, class: UNCLASSIFIED, ref: {doc: PSS, anchor: baseline}, cis: ["5.2.9"]}
+  - {id: W-05, doc: "HostPath Volumes", host_path: {mode: write}, class: node_control, ref: {doc: PSS, anchor: baseline}, cis: ["5.2.11"]}
+  - {id: W-06, doc: "HostPath Volumes", host_path: {mode: read}, class: limited_read, ref: {doc: PSS, anchor: baseline}, cis: ["5.2.11"]}
+  - id: W-07
+    doc: "HostPath Volumes (컨트롤 플레인 비밀 경로)"
+    host_path:
+      mode: read
+      paths:
+        - /etc/kubernetes/pki/sa.key
+        - /etc/kubernetes/pki/ca.key
+        - /etc/kubernetes/admin.conf
+        - /etc/kubernetes/super-admin.conf
+        - /etc/kubernetes/controller-manager.conf
+    class: cluster_control
+    ref: {doc: PSS, anchor: baseline}
+    cis: ["5.2.11"]
+  - {id: W-08, doc: "HostPath Volumes (etcd 데이터)", host_path: {mode: any, paths: [/var/lib/etcd]}, class: cluster_control, ref: {doc: PSS, anchor: baseline}, cis: ["5.2.11"]}
+  - {id: W-09, doc: "Host Ports, Host Probes / Lifecycle Hooks, /proc Mount Type, Sysctls, Seccomp, AppArmor, SELinux", settings: [hostPort, hostProbe, procMount, sysctls, seccompUnconfined, appArmorUnconfined, seLinuxOptions], class: UNCLASSIFIED, ref: {doc: PSS, anchor: baseline}, cis: ["5.2.12"]}
+
+# 노드 설정
+node:
+  - {id: N-01, doc: "static Pod 실행 (영향 등급표처럼 특권을 가정하지 않음)", settings: [staticPodPath], class: workload_execution}
+
+# 자동 마운트 토큰: 그 ServiceAccount가 가진 RBAC 권한에 rbac 표를 적용한 등급
+token:
+  id: T-01
+  doc: "Token request와 같은 효과"
+  ref: {doc: RBAC, anchor: minimize-distribution-of-privileged-tokens}
+  cis: ["5.1.6"]

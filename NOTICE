@@ -1,0 +1,8 @@
+KubeSeek
+Copyright 2026 Team LGTM
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The dashboard includes components adapted from shadcn/ui (MIT License,
+Copyright (c) 2023 shadcn). Its license text is in
+dashboard/licenses/shadcn-tailwind-4.13.0.LICENSE.md.

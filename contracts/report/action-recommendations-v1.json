@@ -1,0 +1,616 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "KubeSeek action recommendations v1",
+  "description": "Output of recommend/cmd/action-recommendation. For every T path, ranks the remediation candidates built from that path's fix_points by each criterion; there is no cluster-wide ranking. The four built-in criteria are always present; user criteria declared in a criteria file (kubeseek.recommend.criteria.v1) follow them, so the number of criteria is open. A user may select one criterion (selected_criterion); readers then show each path's ranking by it. Every ranking states its metrics and directions, so a reader can show a criterion it does not know. Equal metric vectors share a tier; the order inside a tier is key order and carries no rank. Referential rules a schema cannot state (every key in ranked/top_candidates/unknown/excluded_candidates is one of the path's candidate_keys and every candidate_keys entry is a candidates[].key, the tiers, unknown and excluded keys of one ranking partition the path's candidates, path results list the criteria of criteria[] in the same order, selected_criterion is one of them) are checked by recommend.CheckReferences.",
+  "type": "object",
+  "required": ["format", "report_sha256", "snapshot_sha256", "supplement_sha256", "policy", "basis", "summary",
+    "candidates", "criteria", "selected_criterion", "path_results", "metric_catalog", "limitation_notes", "family_labels", "criteria_labels"],
+  "additionalProperties": false,
+  "properties": {
+    "format": {"const": "kubeseek.action-recommendations.v1"},
+    "report_sha256": {"$ref": "#/$defs/sha256"},
+    "snapshot_sha256": {"$ref": "#/$defs/sha256"},
+    "supplement_sha256": {"oneOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}]},
+    "policy": {
+      "type": "object",
+      "required": ["impact_sha256", "impact_policy_version", "impact_status", "procedures_sha256", "procedures_policy_version", "likelihood_sha256", "likelihood_policy_version", "likelihood_status", "criteria_sha256", "setting_impact_sha256", "setting_impact_policy_version", "setting_impact_status"],
+      "additionalProperties": false,
+      "properties": {
+        "impact_sha256": {"$ref": "#/$defs/sha256"},
+        "impact_policy_version": {"type": "string"},
+        "impact_status": {"type": "string", "description": "APPROVED, or the table's draft status (then RISK is UNKNOWN for every candidate)"},
+        "procedures_sha256": {"$ref": "#/$defs/sha256"},
+        "procedures_policy_version": {"type": "string"},
+        "likelihood_sha256": {"oneOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}], "description": "path likelihood table (policy/likelihood.yaml); null when none was loaded"},
+        "likelihood_policy_version": {"type": ["string", "null"]},
+        "likelihood_status": {"type": ["string", "null"], "description": "APPROVED, or the table's draft status (then paths have no likelihood and RISK ranks by impact alone)"},
+        "criteria_sha256": {"oneOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}], "description": "user criteria file (--criteria); null when none was given"},
+        "setting_impact_sha256": {"$ref": "#/$defs/sha256"},
+        "setting_impact_policy_version": {"type": "string"},
+        "setting_impact_status": {"type": "string", "description": "APPROVED, or the setting table draft status (then RISK is UNKNOWN for every candidate)"}
+      }
+    },
+    "basis": {"const": "OBSERVED_WITNESSES"},
+    "summary": {
+      "type": "object",
+      "required": ["t_paths", "t_paths_with_candidates", "t_paths_without_fix_points", "t_paths_without_points", "t_paths_with_unsupported_points_only", "candidates",
+        "distinct_targets", "unsupported_fix_kinds", "criteria", "user_criteria", "node_infrastructure_paths"],
+      "additionalProperties": false,
+      "properties": {
+        "t_paths": {"$ref": "#/$defs/count"},
+        "t_paths_with_candidates": {"$ref": "#/$defs/count"},
+        "t_paths_without_fix_points": {"type": "array", "items": {"$ref": "#/$defs/pathId"}, "uniqueItems": true},
+        "t_paths_without_points": {"type": "array", "items": {"$ref": "#/$defs/pathId"}, "uniqueItems": true},
+        "t_paths_with_unsupported_points_only": {"type": "array", "items": {"$ref": "#/$defs/pathId"}, "uniqueItems": true, "description": "paths with fix points, all of fix kinds without a variant (no candidate)"},
+        "candidates": {"$ref": "#/$defs/count"},
+        "distinct_targets": {"$ref": "#/$defs/count"},
+        "unsupported_fix_kinds": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}},
+        "criteria": {"type": "integer", "minimum": 4},
+        "user_criteria": {"$ref": "#/$defs/count"},
+        "node_infrastructure_paths": {"type": "array", "items": {"$ref": "#/$defs/pathId"}, "uniqueItems": true, "description": "every T path (with or without candidates) whose start scope is node_infrastructure; views show these apart from the default ones"}
+      }
+    },
+    "candidates": {"type": "array", "items": {"$ref": "#/$defs/candidate"}},
+    "criteria": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/criterionDef"},
+      "allOf": [{"$ref": "#/$defs/hasBuiltins"}],
+      "description": "the criteria every path is ranked by, in path_results order; a user selects one of them"
+    },
+    "selected_criterion": {
+      "oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}],
+      "description": "criterion the user chose (--select); null when none was chosen and readers show every criterion"
+    },
+    "path_results": {"type": "array", "items": {"$ref": "#/$defs/pathResult"}},
+    "metric_catalog": {
+      "type": "array", "minItems": 1,
+      "description": "metrics a lexicographic user criterion may rank by",
+      "items": {
+        "type": "object",
+        "required": ["name", "criterion", "direction", "description"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"$ref": "#/$defs/metricName"},
+          "criterion": {"$ref": "#/$defs/builtinId"},
+          "direction": {"$ref": "#/$defs/direction"},
+          "description": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "limitation_notes": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1}},
+    "family_labels": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1}},
+    "criteria_labels": {
+      "type": "object",
+      "required": ["RISK", "SERVICE_IMPACT", "BLOCKING_EFFECT", "EASE"],
+      "additionalProperties": {"type": "string", "minLength": 1}
+    },
+    "setting_basis": {
+      "type": "object",
+      "description": "what the setting table rows (metrics.RISK.settings[].row; a token row is T-01/<RBAC row>) rest on: the Kubernetes documentation section a row is taken from, or OWN for a row of the table's own, and the CIS Kubernetes Benchmark recommendations on the same risk. Shown beside the RISK grade; never scored. Absent in documents written before setting table 1.1.",
+      "required": ["rows", "cis_benchmark", "cis", "class_labels"],
+      "additionalProperties": false,
+      "properties": {
+        "rows": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["doc", "source", "cis"],
+            "additionalProperties": false,
+            "properties": {
+              "doc": {"type": "string", "minLength": 1},
+              "source": {"type": "string", "minLength": 1, "description": "RBAC (Kubernetes RBAC Good Practices), PSS (Pod Security Standards), or OWN"},
+              "title": {"type": "string", "minLength": 1},
+              "url": {"type": "string", "pattern": "^https://"},
+              "cis": {"type": "array", "items": {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+)+$"}, "uniqueItems": true}
+            }
+          }
+        },
+        "cis_benchmark": {"type": "string"},
+        "cis": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1}},
+        "class_labels": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1}}
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "count": {"type": "integer", "minimum": 0},
+    "code": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$", "description": "limitation or reason code; explained in limitation_notes"},
+    "codes": {"type": "array", "items": {"$ref": "#/$defs/code"}},
+    "key": {"type": "string", "minLength": 1, "description": "candidate key: <family>|<engine key> or <family>|<fix kind>|<Kind/namespace/name,...>"},
+    "keys": {"type": "array", "items": {"$ref": "#/$defs/key"}, "uniqueItems": true},
+    "pathId": {"type": "string", "pattern": "^[^/]+/[^/]+$", "description": "<scenario id>/<path id>"},
+    "builtinCriterion": {"enum": ["RISK", "SERVICE_IMPACT", "BLOCKING_EFFECT", "EASE"]},
+    "builtinId": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "not": {"const": "PREFERENCE"}, "description": "built-in criterion id; the four of builtinCriterion today, more when a provider is registered"},
+    "userId": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$", "not": {"anyOf": [{"$ref": "#/$defs/builtinCriterion"}, {"const": "PREFERENCE"}]}},
+    "metricName": {"type": "string", "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$", "description": "<criterion prefix>.<metric>"},
+    "direction": {"enum": ["higher", "lower"]},
+    "family": {"enum": ["rbac.binding.remove", "rbac.rule.narrow", "workload.security", "node.setting", "admission.psa", "serviceaccount.automount", "networkpolicy.create"]},
+    "fixKind": {"enum": ["RBAC_GRANT", "WORKLOAD_SECURITY", "NODE_SETTING", "ADMISSION_GAP", "TOKEN_EXPOSURE", "NETWORK_GAP"]},
+    "hasBuiltins": {
+      "description": "the four built-in criteria are always ranked",
+      "allOf": [
+        {"contains": {"properties": {"criterion": {"const": "RISK"}, "source": {"const": "builtin"}}, "required": ["criterion", "source"]}},
+        {"contains": {"properties": {"criterion": {"const": "SERVICE_IMPACT"}, "source": {"const": "builtin"}}, "required": ["criterion", "source"]}},
+        {"contains": {"properties": {"criterion": {"const": "BLOCKING_EFFECT"}, "source": {"const": "builtin"}}, "required": ["criterion", "source"]}},
+        {"contains": {"properties": {"criterion": {"const": "EASE"}, "source": {"const": "builtin"}}, "required": ["criterion", "source"]}}
+      ]
+    },
+
+    "ref": {
+      "type": "object",
+      "required": ["apiVersion", "kind", "namespace", "name", "uid"],
+      "additionalProperties": false,
+      "properties": {
+        "cluster_id": {"type": "string"},
+        "apiVersion": {"type": "string"},
+        "kind": {"type": "string", "minLength": 1},
+        "namespace": {"type": "string", "description": "empty for cluster-scoped objects"},
+        "name": {"type": "string", "minLength": 1},
+        "uid": {"type": "string"}
+      }
+    },
+    "subject": {
+      "type": "object",
+      "required": ["kind", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"enum": ["ServiceAccount", "User", "Group"]},
+        "name": {"type": "string", "minLength": 1},
+        "namespace": {"type": "string"}
+      }
+    },
+    "rbacRule": {
+      "type": "object",
+      "required": ["verbs"],
+      "additionalProperties": false,
+      "properties": {
+        "apiGroups": {"type": "array", "items": {"type": "string"}},
+        "resources": {"type": "array", "items": {"type": "string"}},
+        "resourceNames": {"type": "array", "items": {"type": "string"}},
+        "verbs": {"type": "array", "items": {"type": "string"}},
+        "nonResourceURLs": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "ruleChange": {
+      "type": "object",
+      "required": ["index", "rule", "removed_verbs", "remove_rule"],
+      "additionalProperties": false,
+      "properties": {
+        "index": {"type": "integer", "minimum": 0, "description": "rule index in the observed role; when the role was not observed (change.observed=false), index among the rules the engine reported for it"},
+        "rule": {"$ref": "#/$defs/rbacRule"},
+        "removed_verbs": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "remove_rule": {"type": "boolean"},
+        "wildcard": {"type": "boolean"},
+        "whole_rule": {"type": "boolean"}
+      }
+    },
+    "change": {
+      "type": "object",
+      "required": ["object", "mode", "observed"],
+      "additionalProperties": false,
+      "properties": {
+        "object": {"$ref": "#/$defs/ref"},
+        "mode": {"type": "string", "minLength": 1, "description": "procedure mode of the family in procedures.yaml"},
+        "observed": {"type": "boolean"},
+        "removed_subjects": {"type": "array", "items": {"$ref": "#/$defs/subject"}},
+        "remaining_subjects": {"$ref": "#/$defs/count"},
+        "rules": {"type": "array", "items": {"$ref": "#/$defs/ruleChange"}},
+        "container": {"type": "string", "description": "workload.security: the container whose settings are removed"},
+        "settings": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}, "description": "workload.security: host access settings to remove, all of them; node.setting: kubelet settings to change"},
+        "node": {"type": "string", "minLength": 1, "description": "the node whose file is edited (mirror Pod manifest, kubelet configuration)"},
+        "unsupported": {"$ref": "#/$defs/code"},
+        "limitations": {"$ref": "#/$defs/codes"}
+      }
+    },
+    "pathHit": {
+      "type": "object",
+      "required": ["path_id", "covers", "witnesses", "points", "cut"],
+      "additionalProperties": false,
+      "properties": {
+        "path_id": {"$ref": "#/$defs/pathId"},
+        "covers": {"description": "witnesses resting on the candidate's fix point, removed by it alone (fix points covers_total; the greedy covers of a report before fix points v1)", "$ref": "#/$defs/count"},
+        "witnesses": {"$ref": "#/$defs/count"},
+        "points": {"$ref": "#/$defs/count"},
+        "cut_order": {"type": "integer", "minimum": 1, "description": "place of the fix point in the engine's greedy cut; absent when the cut did not pick it"},
+        "cut": {"type": "boolean", "description": "the fix point alone covers every traced witness of the path and the path has no untraced or enabler-less witness"},
+        "lower_bound": {"$ref": "#/$defs/codes"},
+        "marginal_covers": {"type": "boolean"}
+      }
+    },
+    "candidate": {
+      "type": "object",
+      "required": ["key", "family", "fix_kind", "fix", "alternative", "targets", "requests", "identities", "changes", "paths", "description", "metrics"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {"$ref": "#/$defs/key"},
+        "family": {"$ref": "#/$defs/family"},
+        "fix_kind": {"$ref": "#/$defs/fixKind"},
+        "fix": {"type": "string", "minLength": 1},
+        "alternative": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/ref"}, "description": "enabler objects of the fix point alternative (AND)"},
+        "targets": {"type": "array", "items": {"$ref": "#/$defs/ref"}, "description": "objects this variant changes"},
+        "requests": {"type": "array", "items": {"type": "string"}},
+        "identities": {"type": "array", "items": {"type": "string"}},
+        "changes": {"type": "array", "items": {"$ref": "#/$defs/change"}},
+        "paths": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/pathHit"}},
+        "limitations": {"$ref": "#/$defs/codes"},
+        "assumed": {"type": "string", "minLength": 1, "description": "node.setting: the model plan assumption standing for an unobserved setting"},
+        "infrastructure": {"$ref": "#/$defs/infrastructureKind", "description": "workload.security: the setting belongs to a node infrastructure component; shown, not ranked by"},
+        "description": {"type": "string", "minLength": 1},
+        "metrics": {
+          "type": "object",
+          "description": "the candidate's values of each built-in criterion; a criterion that has none for it (unknown) may be absent. Blocking values here count all T paths; a path ranking leads with path-local metrics",
+          "propertyNames": {"$ref": "#/$defs/builtinId"},
+          "additionalProperties": {"type": "object"},
+          "properties": {
+            "RISK": {"$ref": "#/$defs/riskMetrics"},
+            "SERVICE_IMPACT": {"$ref": "#/$defs/serviceMetrics"},
+            "BLOCKING_EFFECT": {"$ref": "#/$defs/blockingMetrics"},
+            "EASE": {"$ref": "#/$defs/easeMetrics"}
+          }
+        }
+      }
+    },
+    "criterionDef": {
+      "type": "object",
+      "required": ["criterion", "label", "source", "kind"],
+      "additionalProperties": false,
+      "properties": {
+        "criterion": {"type": "string", "minLength": 1},
+        "label": {"type": "string", "minLength": 1},
+        "description": {"type": "string", "maxLength": 300},
+        "source": {"enum": ["builtin", "user"]},
+        "kind": {"enum": ["builtin", "lexicographic", "weighted"]}
+      },
+      "if": {"properties": {"kind": {"const": "builtin"}}},
+      "then": {"properties": {"source": {"const": "builtin"}, "criterion": {"$ref": "#/$defs/builtinId"}}},
+      "else": {"properties": {"source": {"const": "user"}, "criterion": {"$ref": "#/$defs/userId"}}}
+    },
+
+    "selectionReason": {
+      "type": "object",
+      "required": ["status"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {"enum": ["UNIQUE_TOP", "TIED_TOP", "ONLY_RANKED", "UNKNOWN"]},
+        "deciding_metric": {"type": "string", "minLength": 1, "description": "first metric that separates the first tier from the second"},
+        "limitations": {"$ref": "#/$defs/codes"}
+      }
+    },
+    "unknownEntry": {
+      "type": "object",
+      "required": ["key", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {"$ref": "#/$defs/key"},
+        "reason": {"type": "string", "minLength": 1, "description": "a code, or for RISK comma-joined impact lookup statuses"}
+      }
+    },
+    "tiers": {
+      "type": "array",
+      "items": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/key"}, "uniqueItems": true},
+      "description": "tier 0 ranks first; keys in one tier are tied"
+    },
+    "ranking": {
+      "description": "fields every criterion has, in any scope",
+      "type": "object",
+      "required": ["criterion", "label", "source", "kind", "basis", "metric_order", "metric_directions", "ranked",
+        "top_candidates", "unknown", "excluded_candidates", "selection_reason"],
+      "properties": {
+        "criterion": {"type": "string", "minLength": 1},
+        "label": {"type": "string", "minLength": 1},
+        "description": {"type": "string", "maxLength": 300},
+        "source": {"enum": ["builtin", "user"]},
+        "kind": {"enum": ["builtin", "lexicographic", "weighted"]},
+        "basis": {"type": "string", "minLength": 1},
+        "metric_order": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+        "metric_directions": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/direction"}},
+        "ranked": {"$ref": "#/$defs/tiers"},
+        "top_candidates": {"$ref": "#/$defs/keys"},
+        "unknown": {"type": "array", "items": {"$ref": "#/$defs/unknownEntry"}},
+        "excluded_candidates": {"$ref": "#/$defs/keys"},
+        "selection_reason": {"$ref": "#/$defs/selectionReason"},
+        "limitations": {"$ref": "#/$defs/codes"},
+        "metric_values": {
+          "type": "object",
+          "additionalProperties": {"type": "array", "items": {"type": "number"}},
+          "description": "metric vector per ranked key, in metric_order"
+        }
+      },
+      "allOf": [
+        {"if": {"properties": {"kind": {"const": "builtin"}}},
+         "then": {"properties": {"source": {"const": "builtin"}, "criterion": {"$ref": "#/$defs/builtinId"}, "excluded_candidates": {"maxItems": 0}}},
+         "else": {"properties": {"source": {"const": "user"}, "criterion": {"$ref": "#/$defs/userId"}}}},
+        {"if": {"properties": {"kind": {"const": "builtin"}, "criterion": {"const": "RISK"}}},
+         "then": {"properties": {"basis": {"const": "SETTING_IMPACT_TABLE"}}}},
+        {"if": {"properties": {"kind": {"const": "builtin"}, "criterion": {"const": "SERVICE_IMPACT"}}},
+         "then": {"properties": {"basis": {"const": "OBSERVED_RELATION"}}}},
+        {"if": {"properties": {"kind": {"const": "builtin"}, "criterion": {"const": "BLOCKING_EFFECT"}}},
+         "then": {"properties": {"basis": {"const": "OBSERVED_WITNESSES"}}}},
+        {"if": {"properties": {"kind": {"const": "builtin"}, "criterion": {"const": "EASE"}}},
+         "then": {"properties": {"basis": {"const": "STATIC_PROCEDURE"}}}},
+        {"if": {"properties": {"kind": {"const": "lexicographic"}}},
+         "then": {"properties": {"basis": {"const": "USER_DECLARED_METRICS"}, "metric_order": {"items": {"$ref": "#/$defs/metricName"}}}}},
+        {"if": {"properties": {"kind": {"const": "weighted"}}},
+         "then": {"$ref": "#/$defs/weightedFields"}}
+      ]
+    },
+    "pathCriterion": {
+      "description": "a criterion ranked over one path's candidates",
+      "allOf": [{"$ref": "#/$defs/ranking"}],
+      "unevaluatedProperties": false
+    },
+    "blockingMetrics": {
+      "type": "object",
+      "required": ["cut_paths", "path_share", "touched_paths", "lower_bound"],
+      "additionalProperties": false,
+      "properties": {
+        "cut_paths": {"$ref": "#/$defs/count"},
+        "path_share": {"type": "number", "minimum": 0},
+        "touched_paths": {"type": "integer", "minimum": 1},
+        "lower_bound": {"type": "boolean"}
+      }
+    },
+    "riskMetrics": {
+      "type": "object",
+      "required": ["max_impact", "max_score", "paths_at_max", "max_score_touched", "graded_paths", "classes", "score_basis"],
+      "additionalProperties": false,
+      "properties": {
+        "max_impact": {"$ref": "#/$defs/count", "description": "highest approved impact score of the scenarios whose paths the candidate cuts; the third RISK key"},
+        "max_score": {"$ref": "#/$defs/count", "description": "highest path risk (impact x likelihood) of the cut paths; shown, not ranked by"},
+        "paths_at_max": {"$ref": "#/$defs/count"},
+        "max_score_touched": {"$ref": "#/$defs/count"},
+        "graded_paths": {"$ref": "#/$defs/count"},
+        "classes": {"type": "array", "items": {"type": "string"}},
+        "score_basis": {"enum": ["IMPACT_X_LIKELIHOOD", "APPROVED_IMPACT_TABLE"], "description": "path risk = impact x likelihood, or the impact alone while the likelihood table is not approved"},
+        "ungraded": {"type": "array", "items": {"type": "string"}},
+        "setting_score": {"$ref": "#/$defs/count", "description": "highest impact score of the settings the candidate removes (policy/setting-impact.yaml); 0 when none is classified"},
+        "scope": {"type": "integer", "minimum": 0, "maximum": 3, "description": "1 one named object or one node, 2 a namespace or several nodes, 3 the cluster or every node; 0 when unclassified"},
+        "setting_class": {"type": "string", "description": "impact class of the top setting; empty when unclassified"},
+        "setting_rows": {"type": "array", "items": {"type": "string"}, "description": "setting table rows that give setting_score"},
+        "settings": {"type": "array", "items": {"$ref": "#/$defs/settingMatch"}},
+        "unclassified_settings": {"type": "array", "items": {"type": "string"}, "description": "removed settings no row scores: shown apart, never read as low risk"}
+      },
+      "dependentRequired": {"setting_score": ["scope", "setting_class", "setting_rows", "settings", "unclassified_settings"]}
+    },
+    "settingMatch": {
+      "type": "object",
+      "required": ["row", "class", "score", "scope", "setting"],
+      "additionalProperties": false,
+      "properties": {
+        "row": {"type": "string", "minLength": 1},
+        "class": {"type": "string", "minLength": 1},
+        "score": {"type": "integer", "minimum": 1},
+        "scope": {"type": "integer", "minimum": 1, "maximum": 3},
+        "setting": {"type": "string", "minLength": 1}
+      }
+    },
+    "serviceMetrics": {
+      "type": "object",
+      "required": ["services", "workloads", "pods", "subjects", "service_accounts", "removed_verbs", "restarted_pods", "removed_settings", "service_names", "workload_names", "subject_names"],
+      "additionalProperties": false,
+      "properties": {
+        "services": {"$ref": "#/$defs/count"},
+        "workloads": {"$ref": "#/$defs/count"},
+        "pods": {"$ref": "#/$defs/count"},
+        "subjects": {"$ref": "#/$defs/count"},
+        "service_accounts": {"$ref": "#/$defs/count"},
+        "removed_verbs": {"$ref": "#/$defs/count"},
+        "restarted_pods": {"$ref": "#/$defs/count"},
+        "removed_settings": {"$ref": "#/$defs/count"},
+        "service_names": {"type": "array", "items": {"type": "string"}},
+        "workload_names": {"type": "array", "items": {"type": "string"}},
+        "subject_names": {"type": "array", "items": {"type": "string"}},
+        "subjects_beyond_snapshot": {"type": "boolean"}
+      }
+    },
+    "easeMetrics": {
+      "type": "object",
+      "required": ["grade", "resources", "changes", "steps", "phase_instances_apply_verify_recover", "rollout"],
+      "additionalProperties": false,
+      "properties": {
+        "grade": {"enum": ["SIMPLE", "MODERATE", "COMPLEX"]},
+        "resources": {"type": "integer", "minimum": 1},
+        "changes": {"type": "integer", "minimum": 1},
+        "steps": {"type": "integer", "minimum": 1},
+        "phase_instances_apply_verify_recover": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"$ref": "#/$defs/count"}},
+        "rollout": {"type": "boolean"}
+      }
+    },
+
+    "percent": {"type": "integer", "minimum": 0, "maximum": 100},
+    "share": {"type": "number", "minimum": 0, "maximum": 1},
+    "weightKey": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$", "description": "a built-in criterion, a lexicographic user criterion, or PREFERENCE"},
+    "component": {
+      "type": "object",
+      "required": ["criterion", "weight", "weight_share", "status", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "criterion": {"$ref": "#/$defs/weightKey"},
+        "weight": {"type": "integer", "minimum": 1, "maximum": 100},
+        "weight_share": {"$ref": "#/$defs/share"},
+        "status": {"enum": ["RANKED", "UNKNOWN", "PREFERENCE"]},
+        "value": {"$ref": "#/$defs/share"},
+        "rank": {"type": "integer", "minimum": 1},
+        "of": {"type": "integer", "minimum": 1},
+        "reason": {"type": "string", "minLength": 1},
+        "action_score": {"$ref": "#/$defs/percent"}
+      },
+      "allOf": [
+        {"if": {"properties": {"status": {"const": "RANKED"}}},
+         "then": {"required": ["rank", "of"], "properties": {"criterion": {"not": {"const": "PREFERENCE"}}}}},
+        {"if": {"properties": {"status": {"const": "UNKNOWN"}}},
+         "then": {"required": ["reason"], "properties": {"criterion": {"not": {"const": "PREFERENCE"}}, "value": {"const": 0}}}},
+        {"if": {"properties": {"status": {"const": "PREFERENCE"}}},
+         "then": {"required": ["action_score"], "properties": {"criterion": {"const": "PREFERENCE"}}}}
+      ]
+    },
+    "candidateScore": {
+      "type": "object",
+      "required": ["score", "family", "missing_criteria", "components"],
+      "additionalProperties": false,
+      "properties": {
+        "score": {"$ref": "#/$defs/share"},
+        "family": {"$ref": "#/$defs/family"},
+        "excluded": {"const": true},
+        "missing_criteria": {"type": "array", "items": {"$ref": "#/$defs/weightKey"}, "uniqueItems": true},
+        "components": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/component"}}
+      }
+    },
+    "weightedFields": {
+      "description": "a weighted user criterion: the weighted average of the rank tiers of other criteria and a family preference score",
+      "required": ["candidate_scores", "weights", "weight_shares", "action_scores", "excluded_families", "limitations"],
+      "properties": {
+        "basis": {"const": "WEIGHTED_RANK_OF_CRITERIA"},
+        "metric_order": {"const": ["score"]},
+        "metric_directions": {"const": ["higher"]},
+        "reason": {"enum": ["all_candidates_excluded", "no_candidates"]},
+        "candidate_scores": {"type": "object", "additionalProperties": {"$ref": "#/$defs/candidateScore"}},
+        "weights": {
+          "type": "object", "minProperties": 1,
+          "propertyNames": {"$ref": "#/$defs/weightKey"},
+          "additionalProperties": {"$ref": "#/$defs/percent"}
+        },
+        "weight_shares": {
+          "type": "object", "minProperties": 1,
+          "propertyNames": {"$ref": "#/$defs/weightKey"},
+          "additionalProperties": {"$ref": "#/$defs/share"}
+        },
+        "action_scores": {
+          "type": "object",
+          "required": ["rbac.binding.remove", "rbac.rule.narrow", "workload.security", "node.setting", "admission.psa", "serviceaccount.automount", "networkpolicy.create"],
+          "propertyNames": {"$ref": "#/$defs/family"},
+          "additionalProperties": {"$ref": "#/$defs/percent"}
+        },
+        "excluded_families": {"type": "array", "items": {"$ref": "#/$defs/family"}, "uniqueItems": true, "maxItems": 6},
+        "unknown": {"type": "array", "items": {"properties": {"reason": {"const": "all_weighted_criteria_unknown"}}}}
+      }
+    },
+
+    "pathImpact": {
+      "description": "approved impact grade of the path's scenario (policy/impact.yaml, the grade RISK uses); score is null and reason says why when there is none",
+      "type": "object",
+      "additionalProperties": false,
+      "oneOf": [
+        {"required": ["score", "severity", "class", "label"],
+         "properties": {"score": {"type": "integer", "minimum": 0}, "severity": {"type": "string", "minLength": 1},
+           "class": {"type": "string", "minLength": 1}, "label": {"type": "string", "minLength": 1}, "reason": false}},
+        {"required": ["score", "reason"],
+         "properties": {"score": {"type": "null"}, "reason": {"$ref": "#/$defs/code"}, "severity": false, "class": false, "label": false}}
+      ],
+      "properties": {
+        "score": {}, "severity": {}, "class": {}, "label": {}, "reason": {}
+      }
+    },
+    "level": {"type": "integer", "minimum": 1, "maximum": 3},
+    "likelihoodFactor": {
+      "type": "object",
+      "required": ["level"],
+      "additionalProperties": false,
+      "properties": {
+        "level": {"$ref": "#/$defs/level"},
+        "class": {"type": "string", "minLength": 1},
+        "count": {"$ref": "#/$defs/count"},
+        "names": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+        "start": {"type": "string", "minLength": 1},
+        "exposure": {"type": "string", "minLength": 1}
+      }
+    },
+    "pathLikelihood": {
+      "description": "how readily the path can happen (policy/likelihood.yaml): entry + steps + assumptions levels of its easiest witness (3..9); score is null and reason says why when there is none",
+      "type": "object",
+      "additionalProperties": false,
+      "oneOf": [
+        {"required": ["score", "level", "factors"],
+         "properties": {"score": {"type": "integer", "minimum": 3, "maximum": 9}, "level": {"type": "string", "minLength": 1},
+           "factors": {
+             "type": "object",
+             "required": ["entry", "steps", "assumptions"],
+             "additionalProperties": false,
+             "properties": {
+               "entry": {"allOf": [{"$ref": "#/$defs/likelihoodFactor"}, {"required": ["class"]}]},
+               "steps": {"allOf": [{"$ref": "#/$defs/likelihoodFactor"}, {"required": ["count"]}]},
+               "assumptions": {"allOf": [{"$ref": "#/$defs/likelihoodFactor"}, {"required": ["count"]}]}
+             }
+           },
+           "basis_lineage": {"type": "string"}, "reason": false}},
+        {"required": ["score", "reason"],
+         "properties": {"score": {"type": "null"}, "reason": {"$ref": "#/$defs/code"}, "level": false, "factors": false, "basis_lineage": false}}
+      ],
+      "properties": {"score": {}, "level": {}, "factors": {}, "basis_lineage": {}, "reason": {}}
+    },
+    "pathRisk": {
+      "description": "the score paths are ordered by and RISK ranks with: impact x likelihood (IMPACT_X_LIKELIHOOD), or the impact alone while the likelihood table is not approved (APPROVED_IMPACT_TABLE); score is null and reason says why when a part is missing",
+      "type": "object",
+      "required": ["score", "basis", "impact", "likelihood"],
+      "additionalProperties": false,
+      "properties": {
+        "score": {"type": ["integer", "null"], "minimum": 0},
+        "basis": {"enum": ["IMPACT_X_LIKELIHOOD", "APPROVED_IMPACT_TABLE"]},
+        "impact": {"type": ["integer", "null"], "minimum": 0},
+        "likelihood": {"type": ["integer", "null"], "minimum": 3, "maximum": 9},
+        "reason": {"$ref": "#/$defs/code"}
+      },
+      "allOf": [
+        {"if": {"properties": {"score": {"type": "null"}}}, "then": {"required": ["reason"]}, "else": {"properties": {"reason": false}}},
+        {"if": {"properties": {"basis": {"const": "IMPACT_X_LIKELIHOOD"}, "score": {"type": "integer"}}},
+         "then": {"properties": {"impact": {"type": "integer"}, "likelihood": {"type": "integer"}}}},
+        {"if": {"properties": {"basis": {"const": "APPROVED_IMPACT_TABLE"}}},
+         "then": {"properties": {"likelihood": {"type": "null"}}}}
+      ]
+    },
+    "infrastructureKind": {"enum": ["daemonset_host_access", "control_plane"]},
+    "startScope": {
+      "type": "object",
+      "description": "where the path's observed witnesses start; node_infrastructure when every one starts in a node infrastructure Pod (a DaemonSet Pod with host access settings, or a control plane static Pod). Scores are not changed",
+      "required": ["scope", "basis", "starts"],
+      "additionalProperties": false,
+      "properties": {
+        "scope": {"enum": ["node_infrastructure", "workload"]},
+        "basis": {"const": "OBSERVED_WITNESSES"},
+        "reason": {"enum": ["no_witness_detail", "witness_detail_incomplete", "start_not_node_infrastructure"]},
+        "starts": {"type": "array", "items": {
+          "type": "object",
+          "required": ["class", "witnesses"],
+          "additionalProperties": false,
+          "properties": {
+            "start": {"type": "string", "minLength": 1},
+            "class": {"type": "string"},
+            "infrastructure": {"$ref": "#/$defs/infrastructureKind"},
+            "owner": {"$ref": "#/$defs/ref"},
+            "settings": {"type": "array", "items": {"type": "string", "minLength": 1}},
+            "witnesses": {"type": "integer", "minimum": 1}
+          }
+        }},
+        "limitations": {"$ref": "#/$defs/codes"}
+      },
+      "allOf": [
+        {"if": {"properties": {"scope": {"const": "node_infrastructure"}}}, "then": {"not": {"required": ["reason"]}, "properties": {"starts": {"minItems": 1}}}, "else": {"required": ["reason"]}}
+      ]
+    },
+    "pathResult": {
+      "type": "object",
+      "required": ["path_id", "scenario_id", "scenario_name", "witnesses", "impact", "likelihood", "risk", "points", "cut_points", "residual", "start_scope", "candidate_keys", "criteria"],
+      "additionalProperties": false,
+      "properties": {
+        "path_id": {"$ref": "#/$defs/pathId"},
+        "scenario_id": {"type": "string", "minLength": 1},
+        "scenario_name": {"type": "string"},
+        "witnesses": {"$ref": "#/$defs/count"},
+        "impact": {"$ref": "#/$defs/pathImpact"},
+        "likelihood": {"$ref": "#/$defs/pathLikelihood"},
+        "risk": {"$ref": "#/$defs/pathRisk"},
+        "points": {"type": "integer", "minimum": 1, "description": "fix points of the path the report lists: the greedy cut and the points it did not pick"},
+        "cut_points": {"$ref": "#/$defs/count", "description": "points of the engine's greedy cut"},
+        "residual": {"type": "array", "items": {"enum": ["enumeration_incomplete", "untraced_witnesses", "witnesses_without_enabler", "omitted_points"]}, "uniqueItems": true},
+        "start_scope": {"$ref": "#/$defs/startScope"},
+        "candidate_keys": {"allOf": [{"$ref": "#/$defs/keys"}, {"minItems": 1}]},
+        "criteria": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/pathCriterion"},
+          "allOf": [{"$ref": "#/$defs/hasBuiltins"}],
+          "description": "every criterion of criteria[] in the same order, ranked over this path's candidates (the action priority of this path by that criterion); the blocking criterion leads with path-local metrics"
+        }
+      }
+    }
+  }
+}

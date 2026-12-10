@@ -1,0 +1,1284 @@
+{
+ "CertificateSigningRequest": {},
+ "ClusterRoleBinding": {},
+ "CronJob": {
+  ".spec.concurrencyPolicy": {
+   "versions": "all",
+   "values": [
+    "Allow"
+   ]
+  },
+  ".spec.failedJobsHistoryLimit": {
+   "versions": "all",
+   "values": [
+    1
+   ]
+  },
+  ".spec.jobTemplate.metadata.creationTimestamp": {
+   "versions": "1.33.0",
+   "values": [
+    null
+   ]
+  },
+  ".spec.jobTemplate.metadata{}": {
+   "versions": "1.34.13,1.35.10,1.36.6,1.37.2",
+   "values": [
+    "{}"
+   ]
+  },
+  ".spec.jobTemplate.spec.template.metadata.creationTimestamp": {
+   "versions": "1.33.0",
+   "values": [
+    null
+   ]
+  },
+  ".spec.jobTemplate.spec.template.spec.containers[].imagePullPolicy": {
+   "versions": "all",
+   "values": [
+    "Always"
+   ]
+  },
+  ".spec.jobTemplate.spec.template.spec.containers[].resources{}": {
+   "versions": "all",
+   "values": [
+    "{}"
+   ]
+  },
+  ".spec.jobTemplate.spec.template.spec.containers[].terminationMessagePath": {
+   "versions": "all",
+   "values": [
+    "/dev/termination-log"
+   ]
+  },
+  ".spec.jobTemplate.spec.template.spec.containers[].terminationMessagePolicy": {
+   "versions": "all",
+   "values": [
+    "File"
+   ]
+  },
+  ".spec.jobTemplate.spec.template.spec.dnsPolicy": {
+   "versions": "all",
+   "values": [
+    "ClusterFirst"
+   ]
+  },
+  ".spec.jobTemplate.spec.template.spec.schedulerName": {
+   "versions": "all",
+   "values": [
+    "default-scheduler"
+   ]
+  },
+  ".spec.jobTemplate.spec.template.spec.securityContext{}": {
+   "versions": "all",
+   "values": [
+    "{}"
+   ]
+  },
+  ".spec.jobTemplate.spec.template.spec.serviceAccount": {
+   "versions": "all",
+   "values": [
+    "default",
+    "legacy-service-account-token-cleaner",
+    "metrics.reader"
+   ]
+  },
+  ".spec.jobTemplate.spec.template.spec.terminationGracePeriodSeconds": {
+   "versions": "all",
+   "values": [
+    30
+   ]
+  },
+  ".spec.jobTemplate.spec.template.spec.volumes[].hostPath.type": {
+   "versions": "all",
+   "values": [
+    ""
+   ]
+  },
+  ".spec.jobTemplate.spec.template.spec.volumes[].projected.defaultMode": {
+   "versions": "all",
+   "values": [
+    420
+   ]
+  },
+  ".spec.successfulJobsHistoryLimit": {
+   "versions": "all",
+   "values": [
+    3
+   ]
+  },
+  ".spec.suspend": {
+   "versions": "all",
+   "values": [
+    false
+   ]
+  }
+ },
+ "DaemonSet": {
+  ".spec.revisionHistoryLimit": {
+   "versions": "all",
+   "values": [
+    10
+   ]
+  },
+  ".spec.template.metadata.creationTimestamp": {
+   "versions": "1.33.0",
+   "values": [
+    null
+   ]
+  },
+  ".spec.template.spec.containers[].imagePullPolicy": {
+   "versions": "all",
+   "values": [
+    "Always"
+   ]
+  },
+  ".spec.template.spec.containers[].resources{}": {
+   "versions": "all",
+   "values": [
+    "{}"
+   ]
+  },
+  ".spec.template.spec.containers[].terminationMessagePath": {
+   "versions": "all",
+   "values": [
+    "/dev/termination-log"
+   ]
+  },
+  ".spec.template.spec.containers[].terminationMessagePolicy": {
+   "versions": "all",
+   "values": [
+    "File"
+   ]
+  },
+  ".spec.template.spec.dnsPolicy": {
+   "versions": "all",
+   "values": [
+    "ClusterFirst"
+   ]
+  },
+  ".spec.template.spec.restartPolicy": {
+   "versions": "all",
+   "values": [
+    "Always"
+   ]
+  },
+  ".spec.template.spec.schedulerName": {
+   "versions": "all",
+   "values": [
+    "default-scheduler"
+   ]
+  },
+  ".spec.template.spec.securityContext{}": {
+   "versions": "all",
+   "values": [
+    "{}"
+   ]
+  },
+  ".spec.template.spec.serviceAccount": {
+   "versions": "all",
+   "values": [
+    "default",
+    "legacy-service-account-token-cleaner",
+    "metrics.reader"
+   ]
+  },
+  ".spec.template.spec.terminationGracePeriodSeconds": {
+   "versions": "all",
+   "values": [
+    30
+   ]
+  },
+  ".spec.template.spec.volumes[].hostPath.type": {
+   "versions": "all",
+   "values": [
+    ""
+   ]
+  },
+  ".spec.template.spec.volumes[].projected.defaultMode": {
+   "versions": "all",
+   "values": [
+    420
+   ]
+  },
+  ".spec.updateStrategy.rollingUpdate.maxSurge": {
+   "versions": "all",
+   "values": [
+    0
+   ]
+  },
+  ".spec.updateStrategy.rollingUpdate.maxUnavailable": {
+   "versions": "all",
+   "values": [
+    1
+   ]
+  },
+  ".spec.updateStrategy.type": {
+   "versions": "all",
+   "values": [
+    "RollingUpdate"
+   ]
+  }
+ },
+ "Deployment": {
+  ".spec.progressDeadlineSeconds": {
+   "versions": "all",
+   "values": [
+    600
+   ]
+  },
+  ".spec.replicas": {
+   "versions": "all",
+   "values": [
+    1
+   ]
+  },
+  ".spec.revisionHistoryLimit": {
+   "versions": "all",
+   "values": [
+    10
+   ]
+  },
+  ".spec.strategy.rollingUpdate.maxSurge": {
+   "versions": "all",
+   "values": [
+    "25%"
+   ]
+  },
+  ".spec.strategy.rollingUpdate.maxUnavailable": {
+   "versions": "all",
+   "values": [
+    "25%"
+   ]
+  },
+  ".spec.strategy.type": {
+   "versions": "all",
+   "values": [
+    "RollingUpdate"
+   ]
+  },
+  ".spec.template.metadata.creationTimestamp": {
+   "versions": "1.33.0",
+   "values": [
+    null
+   ]
+  },
+  ".spec.template.spec.containers[].imagePullPolicy": {
+   "versions": "all",
+   "values": [
+    "Always"
+   ]
+  },
+  ".spec.template.spec.containers[].resources{}": {
+   "versions": "all",
+   "values": [
+    "{}"
+   ]
+  },
+  ".spec.template.spec.containers[].terminationMessagePath": {
+   "versions": "all",
+   "values": [
+    "/dev/termination-log"
+   ]
+  },
+  ".spec.template.spec.containers[].terminationMessagePolicy": {
+   "versions": "all",
+   "values": [
+    "File"
+   ]
+  },
+  ".spec.template.spec.dnsPolicy": {
+   "versions": "all",
+   "values": [
+    "ClusterFirst"
+   ]
+  },
+  ".spec.template.spec.restartPolicy": {
+   "versions": "all",
+   "values": [
+    "Always"
+   ]
+  },
+  ".spec.template.spec.schedulerName": {
+   "versions": "all",
+   "values": [
+    "default-scheduler"
+   ]
+  },
+  ".spec.template.spec.securityContext{}": {
+   "versions": "all",
+   "values": [
+    "{}"
+   ]
+  },
+  ".spec.template.spec.serviceAccount": {
+   "versions": "all",
+   "values": [
+    "default",
+    "legacy-service-account-token-cleaner",
+    "metrics.reader"
+   ]
+  },
+  ".spec.template.spec.terminationGracePeriodSeconds": {
+   "versions": "all",
+   "values": [
+    30
+   ]
+  },
+  ".spec.template.spec.volumes[].hostPath.type": {
+   "versions": "all",
+   "values": [
+    ""
+   ]
+  },
+  ".spec.template.spec.volumes[].projected.defaultMode": {
+   "versions": "all",
+   "values": [
+    420
+   ]
+  }
+ },
+ "Job": {
+  ".spec.backoffLimit": {
+   "versions": "all",
+   "values": [
+    6
+   ]
+  },
+  ".spec.completionMode": {
+   "versions": "all",
+   "values": [
+    "NonIndexed"
+   ]
+  },
+  ".spec.completions": {
+   "versions": "all",
+   "values": [
+    1
+   ]
+  },
+  ".spec.manualSelector": {
+   "versions": "all",
+   "values": [
+    false
+   ]
+  },
+  ".spec.parallelism": {
+   "versions": "all",
+   "values": [
+    1
+   ]
+  },
+  ".spec.podReplacementPolicy": {
+   "versions": "all",
+   "values": [
+    "TerminatingOrFailed"
+   ]
+  },
+  ".spec.selector.matchLabels.batch.kubernetes.io/controller-uid": {
+   "versions": "all",
+   "values": [
+    "018ce45e-8470-4826-9c28-1b90eabe77d8",
+    "03469211-0846-4b13-a0ca-72e0185aadce",
+    "0461e516-6d41-4d27-aa94-8fc9f94e6de8",
+    "05af6d33-d6a8-44b4-9642-27c380c8df86",
+    "07719b96-0744-484c-a6c8-b7d8bd06ce27",
+    "07c664c4-39bd-4080-9edc-05300d4ac6c2",
+    "0ca50b02-57c1-4456-87a8-58d64defe888",
+    "0df8dcea-095e-45af-bda4-a8bcb3783789",
+    "0f0e2e7b-bd38-4106-b948-acdae9a1df5c",
+    "0fdda5a2-6074-4409-8dc2-c8494a0dac42",
+    "13242108-8001-4819-b3ca-c971130518a0",
+    "14ae7de8-ccba-4138-a808-ca3b43c4b564",
+    "16b33961-b327-4b26-be63-cec282d07fcc",
+    "1ab4af35-7131-411c-bc6d-4b4f3efe4957",
+    "1af693a6-f459-4b3b-8775-c1ca48c7bc8d",
+    "1bc1f6a3-1d4d-4cb8-af86-b5dc1805f27d",
+    "1c02076a-6990-4bf4-850d-d6554832b246",
+    "1cc49b72-c8fa-420d-8d55-44e29c42e30b",
+    "1d6e7663-a8f9-4885-a22c-7425ece48700",
+    "1e9449e1-ed9d-43da-8aa2-98f3aea41dd2",
+    "202c425d-f0c4-4d1a-9abe-0a943d390fb3",
+    "2459eab7-a14d-40ef-a66a-8581cc8a893f",
+    "2517c7be-2796-4421-913d-e510b3fa69c1",
+    "29108851-1b2c-4c95-b54f-2ae8a30192c2",
+    "292cc65a-5f68-424a-8a2a-78ff11152f63",
+    "2be9136c-f2c9-4fbf-a6ef-4d6dc0d12267",
+    "2eae6dd2-32fd-42b1-ae12-a4a6b51df3db",
+    "2fd06729-c2a0-487e-baff-23c6fae9c86e",
+    "32bfacab-db65-471b-b73a-17ec364752d5",
+    "3349b646-fb66-4fef-9eea-f0845fbea601",
+    "335f0f72-2af2-47cb-92f6-e5406125ba7f",
+    "35fa5772-5d8c-4395-a298-2efefb5f371c",
+    "373d28fb-5118-4abd-9069-61f072691da7",
+    "37563f88-ad4c-48ba-8bcc-a17259549db0",
+    "381eb95b-8c8b-4249-a3af-f3b7d92892c5",
+    "42bf4827-d758-4491-a244-ab6a285aba48",
+    "44f14e2a-3ab6-4eba-b04b-c61e901f8998",
+    "46359b85-3176-4b59-859a-3ac466fe6080",
+    "47520250-5687-4863-a2c8-ad49ab0ad707",
+    "498f7d90-3e12-4576-befa-3b9b08414425",
+    "4b5e48e0-2fb0-46b6-bf9f-50a84bf3eeca",
+    "4c6156e8-32e3-4b99-bd7e-70f8d273cc3a",
+    "4e38c247-ed14-44ed-9aac-7a5b488f32fb",
+    "504b6991-9053-4425-9f2c-35abff789abb",
+    "50cc2659-ea46-453b-85b0-752dac7e3392",
+    "5175299a-8a30-4dfa-b960-fe308f1d0d5b",
+    "54616b4b-568f-4ad8-beb7-dab0a0348314",
+    "580ac4bf-dbcc-4bae-ab5d-9bb4ab844d3e",
+    "58a27968-d474-4ab8-b1ab-0aa4b2b743e5",
+    "5a643bb7-3be8-4cc7-bd2d-c36c03253eab",
+    "5a823a11-1197-430f-ac5d-e1daa8d158e8",
+    "5dad2f62-f419-4f1c-a8cc-3563c6f5885e",
+    "5ef19450-55c6-473e-8e00-a68216e37858",
+    "5f24da70-a002-428d-b098-07fe67659203",
+    "6193e2be-f0d0-4d17-953f-796e98dd68b9",
+    "65cfc016-cbd3-4f63-a869-e432da0f188d",
+    "67db833e-ffda-458e-a093-a2c31fe8726b",
+    "6bfd6ab4-57f8-4e5e-83df-15111c8e38f6",
+    "6c9aa854-6faf-4128-a3bc-4b3566d0343f",
+    "7134a5d6-3f18-4155-b1f0-eb75525fceda",
+    "71e99b5c-2ba0-46ad-9f76-cb4745230971",
+    "733032b0-3a1e-4443-89b4-2a7f342dc006",
+    "733ce9aa-2cb5-4f18-94ad-e0845ceaeecf",
+    "7824bb12-7d27-4442-80b0-5d4b066d4d3d",
+    "7933bbcb-77d2-4537-951e-e2e9ac3b30f0",
+    "7e3f6fa3-7127-4894-b145-7660a994396d",
+    "7ea553fc-5f8d-4242-8b1b-02fb6848e416",
+    "7f4ee981-c9ff-4b7d-949d-38546b04010e",
+    "831b279f-c224-4b93-b064-e2180bf632d1",
+    "8bc19805-cc39-4f47-a7a0-050669e84e26",
+    "8beadbea-e396-48d3-addc-e326454ab138",
+    "8f131031-759d-4f0f-8dfe-4ce515128784",
+    "945649b3-c438-413e-bf0f-4476d7c3897c",
+    "9636d7e6-ba56-4261-a7c1-173946583a5d",
+    "972fd14c-572c-4dd4-9db0-560f9ebfece4",
+    "982a4564-cd72-4dc1-8045-91682274274d",
+    "99dd8b68-074e-4226-9097-6b9c7e751aa5",
+    "a0ed18f1-8a86-44ce-b65d-e702113506e4",
+    "a50eb3b2-a925-4389-8294-96ad7b3c4770",
+    "a87173cc-933d-4f76-9508-a6c17f75223c",
+    "a91f0ffb-0b64-4c5c-a760-97f7c5c0eb67",
+    "a97d7c0f-5b57-4264-bdc0-cb13733d02fc",
+    "aa2ebd80-4933-41a6-bb24-3df014c49ae7",
+    "aab826e5-fb27-4525-ac53-ebd389af9194",
+    "aca9ad50-10e7-49e3-87ff-08201d7fd3ff",
+    "aeda4bd9-d43b-4aa5-b6dd-77027d6ebd88",
+    "aef291ba-b560-4346-a90d-0756178dc706",
+    "b048e071-c5ff-4fb3-9047-185ad7cef316",
+    "b7837a41-338b-4249-b61f-e9ac8cfe68ea",
+    "bb59acfe-b8b7-4099-b13b-4e2882f6b5d1",
+    "bc05c1c4-08a9-42e3-98c7-a97f2d7d63b2",
+    "bd9d340b-53ce-48b4-9ac5-c6a15e03c29a",
+    "bf4b2968-61f2-4b5d-ac9a-467a04027ae6",
+    "c12aa65b-eba7-459f-95e6-7aff8e010c27",
+    "c1a10991-275b-4452-99ed-100c293b5a15",
+    "c28469d4-e668-4182-ae67-0e2da350bde8",
+    "c2e6aaa9-ce01-43b1-b1c2-ea8c36ee4b4b",
+    "c493684b-7650-4093-bf7c-c4b8235e30fd",
+    "ca417fe9-5c27-411d-95c1-0d2bb75b1b44",
+    "cb2338d4-7e6d-4cdb-8181-06e5fd108d39",
+    "cb2aa5d6-8101-43d7-ae13-d09cb64f72a6",
+    "cd97c894-cb61-4aee-8804-654ac9aaf43b",
+    "cf669238-b7bb-4acc-91b5-6bba8cd87d2b",
+    "d4379cc0-92d5-46d6-aaa8-b3bf5c15688b",
+    "d787b879-7750-45b3-b9f2-c36bf9f0b72d",
+    "d7b61075-8f99-4f83-acf5-cddfcb7f33d7",
+    "d875c405-5015-4d11-9742-87257ef590b6",
+    "daf8b038-9882-4cc3-b67c-94ee04fc95bb",
+    "de461e94-0b32-4603-9a04-2cd8e881451c",
+    "df05e0c5-cab7-46f7-8dd3-53d4a17f0db6",
+    "e4f2e631-9e36-4e8c-b514-7a57ad59b7da",
+    "ed878e78-ba9e-439a-a9bf-a99ca6c80015",
+    "eed7a84d-0682-4a4b-8909-3782e40c9cac",
+    "f131b5b2-3952-4a9d-844b-e67bd8e0ba2d",
+    "f439464e-f015-4e79-a049-ce9b76ecd10a",
+    "f55a676a-698d-41ec-b9dc-f3e4cee76f3c",
+    "fd015a82-552a-433d-8607-7b9fb444eb25",
+    "fd1ba9f4-f450-4e5a-b937-2bdd30721c70",
+    "fe4532d1-64f6-4057-8692-abfeebe1a51c",
+    "ff1ca83a-9f2e-447a-82f1-f8cd13736f93"
+   ]
+  },
+  ".spec.suspend": {
+   "versions": "all",
+   "values": [
+    false
+   ]
+  },
+  ".spec.template.metadata.creationTimestamp": {
+   "versions": "1.33.0",
+   "values": [
+    null
+   ]
+  },
+  ".spec.template.metadata.labels.batch.kubernetes.io/controller-uid": {
+   "versions": "all",
+   "values": [
+    "018ce45e-8470-4826-9c28-1b90eabe77d8",
+    "03469211-0846-4b13-a0ca-72e0185aadce",
+    "0461e516-6d41-4d27-aa94-8fc9f94e6de8",
+    "05af6d33-d6a8-44b4-9642-27c380c8df86",
+    "07719b96-0744-484c-a6c8-b7d8bd06ce27",
+    "07c664c4-39bd-4080-9edc-05300d4ac6c2",
+    "0ca50b02-57c1-4456-87a8-58d64defe888",
+    "0df8dcea-095e-45af-bda4-a8bcb3783789",
+    "0f0e2e7b-bd38-4106-b948-acdae9a1df5c",
+    "0fdda5a2-6074-4409-8dc2-c8494a0dac42",
+    "13242108-8001-4819-b3ca-c971130518a0",
+    "14ae7de8-ccba-4138-a808-ca3b43c4b564",
+    "16b33961-b327-4b26-be63-cec282d07fcc",
+    "1ab4af35-7131-411c-bc6d-4b4f3efe4957",
+    "1af693a6-f459-4b3b-8775-c1ca48c7bc8d",
+    "1bc1f6a3-1d4d-4cb8-af86-b5dc1805f27d",
+    "1c02076a-6990-4bf4-850d-d6554832b246",
+    "1cc49b72-c8fa-420d-8d55-44e29c42e30b",
+    "1d6e7663-a8f9-4885-a22c-7425ece48700",
+    "1e9449e1-ed9d-43da-8aa2-98f3aea41dd2",
+    "202c425d-f0c4-4d1a-9abe-0a943d390fb3",
+    "2459eab7-a14d-40ef-a66a-8581cc8a893f",
+    "2517c7be-2796-4421-913d-e510b3fa69c1",
+    "29108851-1b2c-4c95-b54f-2ae8a30192c2",
+    "292cc65a-5f68-424a-8a2a-78ff11152f63",
+    "2be9136c-f2c9-4fbf-a6ef-4d6dc0d12267",
+    "2eae6dd2-32fd-42b1-ae12-a4a6b51df3db",
+    "2fd06729-c2a0-487e-baff-23c6fae9c86e",
+    "32bfacab-db65-471b-b73a-17ec364752d5",
+    "3349b646-fb66-4fef-9eea-f0845fbea601",
+    "335f0f72-2af2-47cb-92f6-e5406125ba7f",
+    "35fa5772-5d8c-4395-a298-2efefb5f371c",
+    "373d28fb-5118-4abd-9069-61f072691da7",
+    "37563f88-ad4c-48ba-8bcc-a17259549db0",
+    "381eb95b-8c8b-4249-a3af-f3b7d92892c5",
+    "42bf4827-d758-4491-a244-ab6a285aba48",
+    "44f14e2a-3ab6-4eba-b04b-c61e901f8998",
+    "46359b85-3176-4b59-859a-3ac466fe6080",
+    "47520250-5687-4863-a2c8-ad49ab0ad707",
+    "498f7d90-3e12-4576-befa-3b9b08414425",
+    "4b5e48e0-2fb0-46b6-bf9f-50a84bf3eeca",
+    "4c6156e8-32e3-4b99-bd7e-70f8d273cc3a",
+    "4e38c247-ed14-44ed-9aac-7a5b488f32fb",
+    "504b6991-9053-4425-9f2c-35abff789abb",
+    "50cc2659-ea46-453b-85b0-752dac7e3392",
+    "5175299a-8a30-4dfa-b960-fe308f1d0d5b",
+    "54616b4b-568f-4ad8-beb7-dab0a0348314",
+    "580ac4bf-dbcc-4bae-ab5d-9bb4ab844d3e",
+    "58a27968-d474-4ab8-b1ab-0aa4b2b743e5",
+    "5a643bb7-3be8-4cc7-bd2d-c36c03253eab",
+    "5a823a11-1197-430f-ac5d-e1daa8d158e8",
+    "5dad2f62-f419-4f1c-a8cc-3563c6f5885e",
+    "5ef19450-55c6-473e-8e00-a68216e37858",
+    "5f24da70-a002-428d-b098-07fe67659203",
+    "6193e2be-f0d0-4d17-953f-796e98dd68b9",
+    "65cfc016-cbd3-4f63-a869-e432da0f188d",
+    "67db833e-ffda-458e-a093-a2c31fe8726b",
+    "6bfd6ab4-57f8-4e5e-83df-15111c8e38f6",
+    "6c9aa854-6faf-4128-a3bc-4b3566d0343f",
+    "7134a5d6-3f18-4155-b1f0-eb75525fceda",
+    "71e99b5c-2ba0-46ad-9f76-cb4745230971",
+    "733032b0-3a1e-4443-89b4-2a7f342dc006",
+    "733ce9aa-2cb5-4f18-94ad-e0845ceaeecf",
+    "7824bb12-7d27-4442-80b0-5d4b066d4d3d",
+    "7933bbcb-77d2-4537-951e-e2e9ac3b30f0",
+    "7e3f6fa3-7127-4894-b145-7660a994396d",
+    "7ea553fc-5f8d-4242-8b1b-02fb6848e416",
+    "7f4ee981-c9ff-4b7d-949d-38546b04010e",
+    "831b279f-c224-4b93-b064-e2180bf632d1",
+    "8bc19805-cc39-4f47-a7a0-050669e84e26",
+    "8beadbea-e396-48d3-addc-e326454ab138",
+    "8f131031-759d-4f0f-8dfe-4ce515128784",
+    "945649b3-c438-413e-bf0f-4476d7c3897c",
+    "9636d7e6-ba56-4261-a7c1-173946583a5d",
+    "972fd14c-572c-4dd4-9db0-560f9ebfece4",
+    "982a4564-cd72-4dc1-8045-91682274274d",
+    "99dd8b68-074e-4226-9097-6b9c7e751aa5",
+    "a0ed18f1-8a86-44ce-b65d-e702113506e4",
+    "a50eb3b2-a925-4389-8294-96ad7b3c4770",
+    "a87173cc-933d-4f76-9508-a6c17f75223c",
+    "a91f0ffb-0b64-4c5c-a760-97f7c5c0eb67",
+    "a97d7c0f-5b57-4264-bdc0-cb13733d02fc",
+    "aa2ebd80-4933-41a6-bb24-3df014c49ae7",
+    "aab826e5-fb27-4525-ac53-ebd389af9194",
+    "aca9ad50-10e7-49e3-87ff-08201d7fd3ff",
+    "aeda4bd9-d43b-4aa5-b6dd-77027d6ebd88",
+    "aef291ba-b560-4346-a90d-0756178dc706",
+    "b048e071-c5ff-4fb3-9047-185ad7cef316",
+    "b7837a41-338b-4249-b61f-e9ac8cfe68ea",
+    "bb59acfe-b8b7-4099-b13b-4e2882f6b5d1",
+    "bc05c1c4-08a9-42e3-98c7-a97f2d7d63b2",
+    "bd9d340b-53ce-48b4-9ac5-c6a15e03c29a",
+    "bf4b2968-61f2-4b5d-ac9a-467a04027ae6",
+    "c12aa65b-eba7-459f-95e6-7aff8e010c27",
+    "c1a10991-275b-4452-99ed-100c293b5a15",
+    "c28469d4-e668-4182-ae67-0e2da350bde8",
+    "c2e6aaa9-ce01-43b1-b1c2-ea8c36ee4b4b",
+    "c493684b-7650-4093-bf7c-c4b8235e30fd",
+    "ca417fe9-5c27-411d-95c1-0d2bb75b1b44",
+    "cb2338d4-7e6d-4cdb-8181-06e5fd108d39",
+    "cb2aa5d6-8101-43d7-ae13-d09cb64f72a6",
+    "cd97c894-cb61-4aee-8804-654ac9aaf43b",
+    "cf669238-b7bb-4acc-91b5-6bba8cd87d2b",
+    "d4379cc0-92d5-46d6-aaa8-b3bf5c15688b",
+    "d787b879-7750-45b3-b9f2-c36bf9f0b72d",
+    "d7b61075-8f99-4f83-acf5-cddfcb7f33d7",
+    "d875c405-5015-4d11-9742-87257ef590b6",
+    "daf8b038-9882-4cc3-b67c-94ee04fc95bb",
+    "de461e94-0b32-4603-9a04-2cd8e881451c",
+    "df05e0c5-cab7-46f7-8dd3-53d4a17f0db6",
+    "e4f2e631-9e36-4e8c-b514-7a57ad59b7da",
+    "ed878e78-ba9e-439a-a9bf-a99ca6c80015",
+    "eed7a84d-0682-4a4b-8909-3782e40c9cac",
+    "f131b5b2-3952-4a9d-844b-e67bd8e0ba2d",
+    "f439464e-f015-4e79-a049-ce9b76ecd10a",
+    "f55a676a-698d-41ec-b9dc-f3e4cee76f3c",
+    "fd015a82-552a-433d-8607-7b9fb444eb25",
+    "fd1ba9f4-f450-4e5a-b937-2bdd30721c70",
+    "fe4532d1-64f6-4057-8692-abfeebe1a51c",
+    "ff1ca83a-9f2e-447a-82f1-f8cd13736f93"
+   ]
+  },
+  ".spec.template.metadata.labels.batch.kubernetes.io/job-name": {
+   "versions": "all",
+   "values": [
+    "kubeseek-cronjob-default-hostfs-kubeseek",
+    "kubeseek-cronjob-default-kubeseek",
+    "kubeseek-cronjob-legacy-service-acco-970e6479-hostfs-kubeseek",
+    "kubeseek-cronjob-legacy-service-account-tok-b5883456-kubeseek",
+    "kubeseek-cronjob-metrics.reader-hostfs-kubeseek",
+    "kubeseek-cronjob-metrics.reader-kubeseek",
+    "kubeseek-job-default",
+    "kubeseek-job-default-hostfs",
+    "kubeseek-job-legacy-service-account-token-cleaner",
+    "kubeseek-job-legacy-service-account-token-cleaner-hostfs",
+    "kubeseek-job-metrics.reader",
+    "kubeseek-job-metrics.reader-hostfs",
+    "nightly-kubeseek"
+   ]
+  },
+  ".spec.template.metadata.labels.controller-uid": {
+   "versions": "all",
+   "values": [
+    "018ce45e-8470-4826-9c28-1b90eabe77d8",
+    "03469211-0846-4b13-a0ca-72e0185aadce",
+    "0461e516-6d41-4d27-aa94-8fc9f94e6de8",
+    "05af6d33-d6a8-44b4-9642-27c380c8df86",
+    "07719b96-0744-484c-a6c8-b7d8bd06ce27",
+    "07c664c4-39bd-4080-9edc-05300d4ac6c2",
+    "0ca50b02-57c1-4456-87a8-58d64defe888",
+    "0df8dcea-095e-45af-bda4-a8bcb3783789",
+    "0f0e2e7b-bd38-4106-b948-acdae9a1df5c",
+    "0fdda5a2-6074-4409-8dc2-c8494a0dac42",
+    "13242108-8001-4819-b3ca-c971130518a0",
+    "14ae7de8-ccba-4138-a808-ca3b43c4b564",
+    "16b33961-b327-4b26-be63-cec282d07fcc",
+    "1ab4af35-7131-411c-bc6d-4b4f3efe4957",
+    "1af693a6-f459-4b3b-8775-c1ca48c7bc8d",
+    "1bc1f6a3-1d4d-4cb8-af86-b5dc1805f27d",
+    "1c02076a-6990-4bf4-850d-d6554832b246",
+    "1cc49b72-c8fa-420d-8d55-44e29c42e30b",
+    "1d6e7663-a8f9-4885-a22c-7425ece48700",
+    "1e9449e1-ed9d-43da-8aa2-98f3aea41dd2",
+    "202c425d-f0c4-4d1a-9abe-0a943d390fb3",
+    "2459eab7-a14d-40ef-a66a-8581cc8a893f",
+    "2517c7be-2796-4421-913d-e510b3fa69c1",
+    "29108851-1b2c-4c95-b54f-2ae8a30192c2",
+    "292cc65a-5f68-424a-8a2a-78ff11152f63",
+    "2be9136c-f2c9-4fbf-a6ef-4d6dc0d12267",
+    "2eae6dd2-32fd-42b1-ae12-a4a6b51df3db",
+    "2fd06729-c2a0-487e-baff-23c6fae9c86e",
+    "32bfacab-db65-471b-b73a-17ec364752d5",
+    "3349b646-fb66-4fef-9eea-f0845fbea601",
+    "335f0f72-2af2-47cb-92f6-e5406125ba7f",
+    "35fa5772-5d8c-4395-a298-2efefb5f371c",
+    "373d28fb-5118-4abd-9069-61f072691da7",
+    "37563f88-ad4c-48ba-8bcc-a17259549db0",
+    "381eb95b-8c8b-4249-a3af-f3b7d92892c5",
+    "42bf4827-d758-4491-a244-ab6a285aba48",
+    "44f14e2a-3ab6-4eba-b04b-c61e901f8998",
+    "46359b85-3176-4b59-859a-3ac466fe6080",
+    "47520250-5687-4863-a2c8-ad49ab0ad707",
+    "498f7d90-3e12-4576-befa-3b9b08414425",
+    "4b5e48e0-2fb0-46b6-bf9f-50a84bf3eeca",
+    "4c6156e8-32e3-4b99-bd7e-70f8d273cc3a",
+    "4e38c247-ed14-44ed-9aac-7a5b488f32fb",
+    "504b6991-9053-4425-9f2c-35abff789abb",
+    "50cc2659-ea46-453b-85b0-752dac7e3392",
+    "5175299a-8a30-4dfa-b960-fe308f1d0d5b",
+    "54616b4b-568f-4ad8-beb7-dab0a0348314",
+    "580ac4bf-dbcc-4bae-ab5d-9bb4ab844d3e",
+    "58a27968-d474-4ab8-b1ab-0aa4b2b743e5",
+    "5a643bb7-3be8-4cc7-bd2d-c36c03253eab",
+    "5a823a11-1197-430f-ac5d-e1daa8d158e8",
+    "5dad2f62-f419-4f1c-a8cc-3563c6f5885e",
+    "5ef19450-55c6-473e-8e00-a68216e37858",
+    "5f24da70-a002-428d-b098-07fe67659203",
+    "6193e2be-f0d0-4d17-953f-796e98dd68b9",
+    "65cfc016-cbd3-4f63-a869-e432da0f188d",
+    "67db833e-ffda-458e-a093-a2c31fe8726b",
+    "6bfd6ab4-57f8-4e5e-83df-15111c8e38f6",
+    "6c9aa854-6faf-4128-a3bc-4b3566d0343f",
+    "7134a5d6-3f18-4155-b1f0-eb75525fceda",
+    "71e99b5c-2ba0-46ad-9f76-cb4745230971",
+    "733032b0-3a1e-4443-89b4-2a7f342dc006",
+    "733ce9aa-2cb5-4f18-94ad-e0845ceaeecf",
+    "7824bb12-7d27-4442-80b0-5d4b066d4d3d",
+    "7933bbcb-77d2-4537-951e-e2e9ac3b30f0",
+    "7e3f6fa3-7127-4894-b145-7660a994396d",
+    "7ea553fc-5f8d-4242-8b1b-02fb6848e416",
+    "7f4ee981-c9ff-4b7d-949d-38546b04010e",
+    "831b279f-c224-4b93-b064-e2180bf632d1",
+    "8bc19805-cc39-4f47-a7a0-050669e84e26",
+    "8beadbea-e396-48d3-addc-e326454ab138",
+    "8f131031-759d-4f0f-8dfe-4ce515128784",
+    "945649b3-c438-413e-bf0f-4476d7c3897c",
+    "9636d7e6-ba56-4261-a7c1-173946583a5d",
+    "972fd14c-572c-4dd4-9db0-560f9ebfece4",
+    "982a4564-cd72-4dc1-8045-91682274274d",
+    "99dd8b68-074e-4226-9097-6b9c7e751aa5",
+    "a0ed18f1-8a86-44ce-b65d-e702113506e4",
+    "a50eb3b2-a925-4389-8294-96ad7b3c4770",
+    "a87173cc-933d-4f76-9508-a6c17f75223c",
+    "a91f0ffb-0b64-4c5c-a760-97f7c5c0eb67",
+    "a97d7c0f-5b57-4264-bdc0-cb13733d02fc",
+    "aa2ebd80-4933-41a6-bb24-3df014c49ae7",
+    "aab826e5-fb27-4525-ac53-ebd389af9194",
+    "aca9ad50-10e7-49e3-87ff-08201d7fd3ff",
+    "aeda4bd9-d43b-4aa5-b6dd-77027d6ebd88",
+    "aef291ba-b560-4346-a90d-0756178dc706",
+    "b048e071-c5ff-4fb3-9047-185ad7cef316",
+    "b7837a41-338b-4249-b61f-e9ac8cfe68ea",
+    "bb59acfe-b8b7-4099-b13b-4e2882f6b5d1",
+    "bc05c1c4-08a9-42e3-98c7-a97f2d7d63b2",
+    "bd9d340b-53ce-48b4-9ac5-c6a15e03c29a",
+    "bf4b2968-61f2-4b5d-ac9a-467a04027ae6",
+    "c12aa65b-eba7-459f-95e6-7aff8e010c27",
+    "c1a10991-275b-4452-99ed-100c293b5a15",
+    "c28469d4-e668-4182-ae67-0e2da350bde8",
+    "c2e6aaa9-ce01-43b1-b1c2-ea8c36ee4b4b",
+    "c493684b-7650-4093-bf7c-c4b8235e30fd",
+    "ca417fe9-5c27-411d-95c1-0d2bb75b1b44",
+    "cb2338d4-7e6d-4cdb-8181-06e5fd108d39",
+    "cb2aa5d6-8101-43d7-ae13-d09cb64f72a6",
+    "cd97c894-cb61-4aee-8804-654ac9aaf43b",
+    "cf669238-b7bb-4acc-91b5-6bba8cd87d2b",
+    "d4379cc0-92d5-46d6-aaa8-b3bf5c15688b",
+    "d787b879-7750-45b3-b9f2-c36bf9f0b72d",
+    "d7b61075-8f99-4f83-acf5-cddfcb7f33d7",
+    "d875c405-5015-4d11-9742-87257ef590b6",
+    "daf8b038-9882-4cc3-b67c-94ee04fc95bb",
+    "de461e94-0b32-4603-9a04-2cd8e881451c",
+    "df05e0c5-cab7-46f7-8dd3-53d4a17f0db6",
+    "e4f2e631-9e36-4e8c-b514-7a57ad59b7da",
+    "ed878e78-ba9e-439a-a9bf-a99ca6c80015",
+    "eed7a84d-0682-4a4b-8909-3782e40c9cac",
+    "f131b5b2-3952-4a9d-844b-e67bd8e0ba2d",
+    "f439464e-f015-4e79-a049-ce9b76ecd10a",
+    "f55a676a-698d-41ec-b9dc-f3e4cee76f3c",
+    "fd015a82-552a-433d-8607-7b9fb444eb25",
+    "fd1ba9f4-f450-4e5a-b937-2bdd30721c70",
+    "fe4532d1-64f6-4057-8692-abfeebe1a51c",
+    "ff1ca83a-9f2e-447a-82f1-f8cd13736f93"
+   ]
+  },
+  ".spec.template.metadata.labels.job-name": {
+   "versions": "all",
+   "values": [
+    "kubeseek-cronjob-default-hostfs-kubeseek",
+    "kubeseek-cronjob-default-kubeseek",
+    "kubeseek-cronjob-legacy-service-acco-970e6479-hostfs-kubeseek",
+    "kubeseek-cronjob-legacy-service-account-tok-b5883456-kubeseek",
+    "kubeseek-cronjob-metrics.reader-hostfs-kubeseek",
+    "kubeseek-cronjob-metrics.reader-kubeseek",
+    "kubeseek-job-default",
+    "kubeseek-job-default-hostfs",
+    "kubeseek-job-legacy-service-account-token-cleaner",
+    "kubeseek-job-legacy-service-account-token-cleaner-hostfs",
+    "kubeseek-job-metrics.reader",
+    "kubeseek-job-metrics.reader-hostfs",
+    "nightly-kubeseek"
+   ]
+  },
+  ".spec.template.spec.containers[].imagePullPolicy": {
+   "versions": "all",
+   "values": [
+    "Always",
+    "IfNotPresent"
+   ]
+  },
+  ".spec.template.spec.containers[].resources{}": {
+   "versions": "all",
+   "values": [
+    "{}"
+   ]
+  },
+  ".spec.template.spec.containers[].terminationMessagePath": {
+   "versions": "all",
+   "values": [
+    "/dev/termination-log"
+   ]
+  },
+  ".spec.template.spec.containers[].terminationMessagePolicy": {
+   "versions": "all",
+   "values": [
+    "File"
+   ]
+  },
+  ".spec.template.spec.dnsPolicy": {
+   "versions": "all",
+   "values": [
+    "ClusterFirst"
+   ]
+  },
+  ".spec.template.spec.schedulerName": {
+   "versions": "all",
+   "values": [
+    "default-scheduler"
+   ]
+  },
+  ".spec.template.spec.securityContext{}": {
+   "versions": "all",
+   "values": [
+    "{}"
+   ]
+  },
+  ".spec.template.spec.serviceAccount": {
+   "versions": "all",
+   "values": [
+    "default",
+    "legacy-service-account-token-cleaner",
+    "metrics.reader",
+    "worker"
+   ]
+  },
+  ".spec.template.spec.terminationGracePeriodSeconds": {
+   "versions": "all",
+   "values": [
+    30
+   ]
+  },
+  ".spec.template.spec.volumes[].hostPath.type": {
+   "versions": "all",
+   "values": [
+    ""
+   ]
+  },
+  ".spec.template.spec.volumes[].projected.defaultMode": {
+   "versions": "all",
+   "values": [
+    420
+   ]
+  },
+  ".spec.template.spec.volumes[].secret.defaultMode": {
+   "versions": "all",
+   "values": [
+    420
+   ]
+  }
+ },
+ "MutatingWebhookConfiguration": {},
+ "Pod": {
+  ".spec.containers[].imagePullPolicy": {
+   "versions": "all",
+   "values": [
+    "Always",
+    "IfNotPresent"
+   ]
+  },
+  ".spec.containers[].resources{}": {
+   "versions": "all",
+   "values": [
+    "{}"
+   ]
+  },
+  ".spec.containers[].terminationMessagePath": {
+   "versions": "all",
+   "values": [
+    "/dev/termination-log"
+   ]
+  },
+  ".spec.containers[].terminationMessagePolicy": {
+   "versions": "all",
+   "values": [
+    "File"
+   ]
+  },
+  ".spec.dnsPolicy": {
+   "versions": "all",
+   "values": [
+    "ClusterFirst"
+   ]
+  },
+  ".spec.enableServiceLinks": {
+   "versions": "all",
+   "values": [
+    true
+   ]
+  },
+  ".spec.restartPolicy": {
+   "versions": "all",
+   "values": [
+    "Always"
+   ]
+  },
+  ".spec.schedulerName": {
+   "versions": "all",
+   "values": [
+    "default-scheduler"
+   ]
+  },
+  ".spec.securityContext{}": {
+   "versions": "all",
+   "values": [
+    "{}"
+   ]
+  },
+  ".spec.serviceAccount": {
+   "versions": "all",
+   "values": [
+    "default",
+    "legacy-service-account-token-cleaner",
+    "metrics.reader",
+    "worker"
+   ]
+  },
+  ".spec.terminationGracePeriodSeconds": {
+   "versions": "all",
+   "values": [
+    30
+   ]
+  },
+  ".spec.volumes[].hostPath.type": {
+   "versions": "all",
+   "values": [
+    ""
+   ]
+  },
+  ".spec.volumes[].projected.defaultMode": {
+   "versions": "all",
+   "values": [
+    420
+   ]
+  },
+  ".spec.volumes[].secret.defaultMode": {
+   "versions": "all",
+   "values": [
+    420
+   ]
+  }
+ },
+ "ReplicaSet": {
+  ".spec.replicas": {
+   "versions": "all",
+   "values": [
+    1
+   ]
+  },
+  ".spec.template.metadata.creationTimestamp": {
+   "versions": "1.33.0",
+   "values": [
+    null
+   ]
+  },
+  ".spec.template.spec.containers[].imagePullPolicy": {
+   "versions": "all",
+   "values": [
+    "Always",
+    "IfNotPresent"
+   ]
+  },
+  ".spec.template.spec.containers[].resources{}": {
+   "versions": "all",
+   "values": [
+    "{}"
+   ]
+  },
+  ".spec.template.spec.containers[].terminationMessagePath": {
+   "versions": "all",
+   "values": [
+    "/dev/termination-log"
+   ]
+  },
+  ".spec.template.spec.containers[].terminationMessagePolicy": {
+   "versions": "all",
+   "values": [
+    "File"
+   ]
+  },
+  ".spec.template.spec.dnsPolicy": {
+   "versions": "all",
+   "values": [
+    "ClusterFirst"
+   ]
+  },
+  ".spec.template.spec.restartPolicy": {
+   "versions": "all",
+   "values": [
+    "Always"
+   ]
+  },
+  ".spec.template.spec.schedulerName": {
+   "versions": "all",
+   "values": [
+    "default-scheduler"
+   ]
+  },
+  ".spec.template.spec.securityContext{}": {
+   "versions": "all",
+   "values": [
+    "{}"
+   ]
+  },
+  ".spec.template.spec.serviceAccount": {
+   "versions": "all",
+   "values": [
+    "default",
+    "legacy-service-account-token-cleaner",
+    "metrics.reader",
+    "worker"
+   ]
+  },
+  ".spec.template.spec.terminationGracePeriodSeconds": {
+   "versions": "all",
+   "values": [
+    30
+   ]
+  },
+  ".spec.template.spec.volumes[].hostPath.type": {
+   "versions": "all",
+   "values": [
+    ""
+   ]
+  },
+  ".spec.template.spec.volumes[].projected.defaultMode": {
+   "versions": "all",
+   "values": [
+    420
+   ]
+  },
+  ".spec.template.spec.volumes[].secret.defaultMode": {
+   "versions": "all",
+   "values": [
+    420
+   ]
+  }
+ },
+ "ReplicationController": {
+  ".spec.replicas": {
+   "versions": "all",
+   "values": [
+    1
+   ]
+  },
+  ".spec.template.metadata.creationTimestamp": {
+   "versions": "1.33.0",
+   "values": [
+    null
+   ]
+  },
+  ".spec.template.spec.containers[].imagePullPolicy": {
+   "versions": "all",
+   "values": [
+    "Always"
+   ]
+  },
+  ".spec.template.spec.containers[].resources{}": {
+   "versions": "all",
+   "values": [
+    "{}"
+   ]
+  },
+  ".spec.template.spec.containers[].terminationMessagePath": {
+   "versions": "all",
+   "values": [
+    "/dev/termination-log"
+   ]
+  },
+  ".spec.template.spec.containers[].terminationMessagePolicy": {
+   "versions": "all",
+   "values": [
+    "File"
+   ]
+  },
+  ".spec.template.spec.dnsPolicy": {
+   "versions": "all",
+   "values": [
+    "ClusterFirst"
+   ]
+  },
+  ".spec.template.spec.restartPolicy": {
+   "versions": "all",
+   "values": [
+    "Always"
+   ]
+  },
+  ".spec.template.spec.schedulerName": {
+   "versions": "all",
+   "values": [
+    "default-scheduler"
+   ]
+  },
+  ".spec.template.spec.securityContext{}": {
+   "versions": "all",
+   "values": [
+    "{}"
+   ]
+  },
+  ".spec.template.spec.serviceAccount": {
+   "versions": "all",
+   "values": [
+    "default",
+    "legacy-service-account-token-cleaner",
+    "metrics.reader"
+   ]
+  },
+  ".spec.template.spec.terminationGracePeriodSeconds": {
+   "versions": "all",
+   "values": [
+    30
+   ]
+  },
+  ".spec.template.spec.volumes[].hostPath.type": {
+   "versions": "all",
+   "values": [
+    ""
+   ]
+  },
+  ".spec.template.spec.volumes[].projected.defaultMode": {
+   "versions": "all",
+   "values": [
+    420
+   ]
+  }
+ },
+ "RoleBinding": {},
+ "ServiceAccount": {},
+ "StatefulSet": {
+  ".spec.persistentVolumeClaimRetentionPolicy.whenDeleted": {
+   "versions": "all",
+   "values": [
+    "Retain"
+   ]
+  },
+  ".spec.persistentVolumeClaimRetentionPolicy.whenScaled": {
+   "versions": "all",
+   "values": [
+    "Retain"
+   ]
+  },
+  ".spec.podManagementPolicy": {
+   "versions": "all",
+   "values": [
+    "OrderedReady"
+   ]
+  },
+  ".spec.replicas": {
+   "versions": "all",
+   "values": [
+    1
+   ]
+  },
+  ".spec.revisionHistoryLimit": {
+   "versions": "all",
+   "values": [
+    10
+   ]
+  },
+  ".spec.template.metadata.creationTimestamp": {
+   "versions": "1.33.0",
+   "values": [
+    null
+   ]
+  },
+  ".spec.template.spec.containers[].imagePullPolicy": {
+   "versions": "all",
+   "values": [
+    "Always"
+   ]
+  },
+  ".spec.template.spec.containers[].resources{}": {
+   "versions": "all",
+   "values": [
+    "{}"
+   ]
+  },
+  ".spec.template.spec.containers[].terminationMessagePath": {
+   "versions": "all",
+   "values": [
+    "/dev/termination-log"
+   ]
+  },
+  ".spec.template.spec.containers[].terminationMessagePolicy": {
+   "versions": "all",
+   "values": [
+    "File"
+   ]
+  },
+  ".spec.template.spec.dnsPolicy": {
+   "versions": "all",
+   "values": [
+    "ClusterFirst"
+   ]
+  },
+  ".spec.template.spec.restartPolicy": {
+   "versions": "all",
+   "values": [
+    "Always"
+   ]
+  },
+  ".spec.template.spec.schedulerName": {
+   "versions": "all",
+   "values": [
+    "default-scheduler"
+   ]
+  },
+  ".spec.template.spec.securityContext{}": {
+   "versions": "all",
+   "values": [
+    "{}"
+   ]
+  },
+  ".spec.template.spec.serviceAccount": {
+   "versions": "all",
+   "values": [
+    "default",
+    "legacy-service-account-token-cleaner",
+    "metrics.reader"
+   ]
+  },
+  ".spec.template.spec.terminationGracePeriodSeconds": {
+   "versions": "all",
+   "values": [
+    30
+   ]
+  },
+  ".spec.template.spec.volumes[].hostPath.type": {
+   "versions": "all",
+   "values": [
+    ""
+   ]
+  },
+  ".spec.template.spec.volumes[].projected.defaultMode": {
+   "versions": "all",
+   "values": [
+    420
+   ]
+  },
+  ".spec.updateStrategy.rollingUpdate.maxUnavailable": {
+   "versions": "1.37.2",
+   "values": [
+    1
+   ]
+  },
+  ".spec.updateStrategy.rollingUpdate.partition": {
+   "versions": "all",
+   "values": [
+    0
+   ]
+  },
+  ".spec.updateStrategy.type": {
+   "versions": "all",
+   "values": [
+    "RollingUpdate"
+   ]
+  }
+ }
+}

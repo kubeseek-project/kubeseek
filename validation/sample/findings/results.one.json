@@ -1,0 +1,305 @@
+{
+  "analysis_sha256": "974dc4ca17e8ead7d9fa4c387e3dc4cd1b6ec50a379fa0ca91ca38f5bacee6e6",
+  "assumptions": {},
+  "context_sha256": "aa7f4b1ec83042e7bb0e76eda9c9e5584ab6fa57d85bdd029086ad853cac454f",
+  "definition_profile": "user",
+  "definition_ref": "user:CUSTOM-900:user",
+  "engine": "kubeseek.go-scenario-engine.rewrite.v1",
+  "execution_verified": false,
+  "format": "kubeseek.scenario-definition-result.v1",
+  "historical_validation": {
+    "status": "NOT_RUN"
+  },
+  "id": "CUSTOM-900",
+  "integrity": {
+    "algorithm": "sha256",
+    "value": "2fba56e1a7961d21d9229679e64d6b7623ab6ab65647a344829a8ae7a8945c1c"
+  },
+  "name": "field-900",
+  "path_evidence": "POTENTIAL",
+  "path_selection_complete": true,
+  "paths": [
+    {
+      "analysis_sha256": "778368304491a52237a3997f89652b7733576af86675eef4a65bef90dff97071",
+      "assumptions": {},
+      "attempts": 1,
+      "candidates": [
+        {
+          "assumption_uses": [],
+          "choices": {},
+          "lineage_id": "922d58cfb8c680dd60638aaaa4b282a6854dce33bddfbfc14449ea1ab82ee7a4",
+          "model_profile": {
+            "id": "none",
+            "kind": "NONE",
+            "model_plan_digest": ""
+          },
+          "relationship_id": "ec2da342328874fa14dce82abcbfcd7b55d7d43ede80d6962a06ba0e9cf0d332",
+          "relationship_key_status": "CONSERVATIVE_ASSIGNMENT",
+          "result": {
+            "details": {
+              "result_node_id": "b4dabf54d2d80845a361372328e1a1610d1e953531c6b4b658df030a0930cab1"
+            },
+            "evidence": [],
+            "reason": "complete_all",
+            "status": "EVALUATED",
+            "value": true
+          },
+          "trace": {
+            "calculations": [
+              {
+                "arguments_sha256": "77518199e353b8d41d26d5eae6aedb472c6713722ca2f6085f9afb18e45505ae",
+                "operation": "field.compare",
+                "result": {
+                  "details": {
+                    "result_node_id": "ad84e71619098c1640251c6fdeb16cb163dbbeb98c0ca9d3df4ee05449737749"
+                  },
+                  "evidence": [],
+                  "reason": "field_compare_eq",
+                  "status": "EVALUATED",
+                  "value": true
+                },
+                "scope": "p001/s01",
+                "state_id": "current:aa7f4b1ec83042e7bb0e76eda9c9e5584ab6fa57d85bdd029086ad853cac454f"
+              }
+            ],
+            "confirmation_result": {
+              "details": {
+                "result_node_id": "9478f67a569f1b35fd3c4dc9dc03bd9bf9bec6e642e9f41b18cb7e893994cd4f"
+              },
+              "evidence": [],
+              "reason": "execution_confirmation_not_requested",
+              "status": "ENGINE_UNSUPPORTED",
+              "value": "UNKNOWN"
+            },
+            "steps": [
+              {
+                "action": "inspect",
+                "checks": {},
+                "request_status": "SELECTED_NOT_MATERIALIZED",
+                "resolved_inputs": {
+                  "state": {
+                    "hypothetical": false,
+                    "input_digest": "aa7f4b1ec83042e7bb0e76eda9c9e5584ab6fa57d85bdd029086ad853cac454f",
+                    "state_id": "current:aa7f4b1ec83042e7bb0e76eda9c9e5584ab6fa57d85bdd029086ad853cac454f"
+                  }
+                },
+                "result": {
+                  "details": {
+                    "result_node_id": "ad84e71619098c1640251c6fdeb16cb163dbbeb98c0ca9d3df4ee05449737749"
+                  },
+                  "evidence": [],
+                  "reason": "field_compare_eq",
+                  "status": "EVALUATED",
+                  "value": true
+                },
+                "step": "s01"
+              }
+            ]
+          },
+          "witness_variant_count": 1
+        }
+      ],
+      "enumeration_complete": true,
+      "id": "p001",
+      "models": [
+        {
+          "attempts": 1,
+          "enumeration_complete": true,
+          "model_profile": {
+            "eligible_defaults": {},
+            "id": "none",
+            "kind": "NONE",
+            "model_plan_digest": ""
+          },
+          "relationship_coverage": {
+            "reasons": [
+              "relationship_equivalence_unproven"
+            ],
+            "status": "PARTIAL",
+            "unresolved_assignments": 1
+          },
+          "result": {
+            "details": {
+              "result_node_id": "7f7007541f58e8bf4ee3fc9bf3d37121bca58a0e28987e0a1c4f0bb5482e81dc"
+            },
+            "evidence": [],
+            "reason": "decisive_any",
+            "status": "EVALUATED",
+            "value": true
+          },
+          "witness_coverage": {
+            "duplicate_variants": 0,
+            "reasons": [],
+            "retained": 1,
+            "retained_emission_members": 0,
+            "status": "COMPLETE"
+          }
+        }
+      ],
+      "node_groups": [],
+      "relationship_coverage": {
+        "reasons": [
+          "relationship_equivalence_unproven"
+        ],
+        "status": "PARTIAL"
+      },
+      "result": {
+        "details": {
+          "result_node_id": "7f7007541f58e8bf4ee3fc9bf3d37121bca58a0e28987e0a1c4f0bb5482e81dc"
+        },
+        "evidence": [],
+        "reason": "decisive_any",
+        "status": "EVALUATED",
+        "value": true
+      },
+      "stopped_on_witness": false,
+      "unresolved_candidates": [],
+      "witness_coverage": {
+        "fix_points": {
+          "basis": "OBSERVED_WITNESSES",
+          "cut_points": 0,
+          "omitted_points": 0,
+          "points": [],
+          "untraced_witnesses": 0,
+          "without_enabler": {
+            "attacker_choices": {},
+            "example_lineage": "922d58cfb8c680dd60638aaaa4b282a6854dce33bddfbfc14449ea1ab82ee7a4",
+            "starts": {
+              "count": 0,
+              "examples": [],
+              "more": false
+            },
+            "witnesses": 1
+          },
+          "witnesses": 1
+        },
+        "reasons": [],
+        "status": "COMPLETE"
+      }
+    }
+  ],
+  "result": {
+    "details": {
+      "result_node_id": "7f7007541f58e8bf4ee3fc9bf3d37121bca58a0e28987e0a1c4f0bb5482e81dc"
+    },
+    "evidence": [],
+    "reason": "decisive_any",
+    "status": "EVALUATED",
+    "value": true
+  },
+  "result_graph": {
+    "format": "kubeseek.result-graph.v1",
+    "nodes": {
+      "7f7007541f58e8bf4ee3fc9bf3d37121bca58a0e28987e0a1c4f0bb5482e81dc": {
+        "details": {},
+        "evidence": [],
+        "reason": "decisive_any",
+        "status": "EVALUATED",
+        "value": true
+      },
+      "9478f67a569f1b35fd3c4dc9dc03bd9bf9bec6e642e9f41b18cb7e893994cd4f": {
+        "details": {},
+        "evidence": [],
+        "reason": "execution_confirmation_not_requested",
+        "status": "ENGINE_UNSUPPORTED",
+        "value": "UNKNOWN"
+      },
+      "ad84e71619098c1640251c6fdeb16cb163dbbeb98c0ca9d3df4ee05449737749": {
+        "details": {
+          "field": "configured",
+          "operator": "eq"
+        },
+        "evidence": [],
+        "reason": "field_compare_eq",
+        "status": "EVALUATED",
+        "value": true
+      },
+      "b4dabf54d2d80845a361372328e1a1610d1e953531c6b4b658df030a0930cab1": {
+        "details": {
+          "operands": [
+            {
+              "details": {
+                "result_node_id": "d2d12cb3f66cc4c6962227c28a1adc10a3fa2470ad1ad2c4ecb06d71a9d9ec95"
+              },
+              "evidence": [],
+              "reason": "entry_inputs_available",
+              "status": "EVALUATED",
+              "value": true
+            },
+            {
+              "details": {
+                "result_node_id": "ad84e71619098c1640251c6fdeb16cb163dbbeb98c0ca9d3df4ee05449737749"
+              },
+              "evidence": [],
+              "reason": "field_compare_eq",
+              "status": "EVALUATED",
+              "value": true
+            }
+          ]
+        },
+        "evidence": [],
+        "reason": "complete_all",
+        "status": "EVALUATED",
+        "value": true
+      },
+      "d2d12cb3f66cc4c6962227c28a1adc10a3fa2470ad1ad2c4ecb06d71a9d9ec95": {
+        "details": {},
+        "evidence": [],
+        "reason": "entry_inputs_available",
+        "status": "EVALUATED",
+        "value": true
+      }
+    }
+  },
+  "scenario_file_sha256": "e251434eb8af0ea5b2d3d5fed8667a4f13eab4d8c45bf1fc866abfbdb541634d",
+  "scenario_no": "CUSTOM-900",
+  "scenario_sha256": "d739666f655726638feac04a9227fb3bc4b8ca8b5df993e8b2a20450f0bc72ac",
+  "scope": "CONFIGURATION_INFERENCE",
+  "selected_path_ids": [
+    "p001"
+  ],
+  "snapshot_sha256": "aa7f4b1ec83042e7bb0e76eda9c9e5584ab6fa57d85bdd029086ad853cac454f",
+  "source_child_analysis_manifest": {
+    "child_analysis_sha256": {
+      "p001": "778368304491a52237a3997f89652b7733576af86675eef4a65bef90dff97071"
+    },
+    "child_analysis_summary": {
+      "p001": {
+        "action_proposal_coverage": {},
+        "assumptions": {},
+        "environment_derivation_failures": [
+          {
+            "output": "assumptions.admission_profile",
+            "reason": "api_version_not_collected",
+            "status": "INPUT_MISSING"
+          }
+        ],
+        "model_condition_ids": [],
+        "proposal_count": 0,
+        "proposal_counts_by_action": {},
+        "proposal_order_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "proposal_truncated": false,
+        "start_pools": [
+          {
+            "complete": true,
+            "count": 1,
+            "items_sha256": "83114618ee99b4cb9d6471a44eb6e92dc6670b105affa5c78c56c382dde75910",
+            "pool_id": "197bb8d722253bd647155f107597d81500065fa2fe18ba6ad233c4f78e5ed12f",
+            "reason": ""
+          }
+        ]
+      }
+    },
+    "definition_ref": "user:CUSTOM-900:user",
+    "format": "kubeseek.configuration-analysis.child-summary-reference.v1",
+    "source_analysis_sha256": "974dc4ca17e8ead7d9fa4c387e3dc4cd1b6ec50a379fa0ca91ca38f5bacee6e6",
+    "verification": "SUMMARY_NOT_CHILD_PROOF"
+  },
+  "source_report_integrity": {
+    "algorithm": "sha256",
+    "value": "bbece0bff96bfb36c92e68780afbbfe0532e1085d56a744cd19fac5bb0be27ea"
+  },
+  "source_report_sha256": "10a6c6c356675daf593ac2ff18938a003794c0e9239ddb9062a5fdfab1fb799c",
+  "supplement_sha256": null,
+  "verdict_scope": "AUTHORED_GOAL"
+}

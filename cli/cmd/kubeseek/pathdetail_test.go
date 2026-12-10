@@ -1,0 +1,169 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// pathDigest is a digest of one path that holds: two starts through one
+// ServiceAccount to a Secret (one seen twice, once assumed), and a start
+// with only the effect; its fix points carry counts both as numbers and as
+// {} (as the digest can write them).
+const pathDigest = `{
+ "cluster_id": "k8s:t", "object_names": true,
+ "names": {"p1": {"Kind": "Pod", "Namespace": "ns", "Name": "web"}, "p2": {"Kind": "Pod", "Namespace": "ns", "Name": "api"},
+   "sa": {"Kind": "ServiceAccount", "Namespace": "ns", "Name": "deployer"}, "s1": {"Kind": "Secret", "Namespace": "ns", "Name": "db"}},
+ "paths": [{
+  "scenario": "KubeSeek-001", "path": "p001", "name": "역할 연결 변경 → Secret 접근", "value": "TRUE", "effect": "SECRET_READ",
+  "definition_ref": "builtin:KubeSeek-001",
+  "connections": [
+   {"effect": "SECRET_READ", "source": {"kind": "Pod", "uid": "p1"}, "via": ["sa"], "target": {"kind": "Secret", "uid": "s1"}},
+   {"effect": "SECRET_READ", "source": {"kind": "Pod", "uid": "p1"}, "via": ["sa"], "target": {"kind": "Secret", "uid": "s1"}},
+   {"effect": "SECRET_READ", "source": {"kind": "Pod", "uid": "p2"}, "via": ["sa"], "target": {"kind": "Secret", "uid": "s1", "assumed": "x"}},
+   {"effect": "SECRET_READ", "source": {"kind": "Pod", "uid": "p2"}}],
+  "fix_points": {"basis": "OBSERVED_WITNESSES", "witnesses": 4, "points": [
+   {"covers": 3, "alternatives": [
+     {"fix": "remove_or_narrow_bindings", "kind": "RBAC_GRANT", "objects": [{"kind": "RoleBinding", "namespace": "ns", "name": "deployer-bind", "uid": "rb"}],
+      "requests": ["get secrets in ns"]},
+     {"fix": "remove_host_access_settings", "kind": "WORKLOAD_SECURITY", "objects": [{"kind": "Deployment", "namespace": "ns", "name": "web", "uid": "d"}],
+      "detail": {"settings": ["hostPID", "privileged", 7, "a", "b", "c", "d"], "assumed": "node setting"}}]},
+   {"covers": {}, "alternatives": [{"fix": "f", "kind": "K", "objects": []}]}]}
+ }, {
+  "scenario": "KubeSeek-001", "path": "p002", "name": "역할 연결 변경 → Secret 접근", "value": "UNKNOWN", "reasons": ["incomplete_any"],
+  "definition_ref": "builtin:KubeSeek-001"
+ }]
+}`
+
+func readPathDigest(t *testing.T) *digestDoc {
+	t.Helper()
+	var d digestDoc
+	if err := json.Unmarshal([]byte(pathDigest), &d); err != nil {
+		t.Fatal(err)
+	}
+	d.raw = []byte(pathDigest)
+	return &d
+}
+
+// TestPathGraph: the connections merge into one graph as the dashboard's
+// pathGraph does (the same object whether or not assumed), and the route
+// runs from the first start along the first edge out of each node.
+func TestPathGraph(t *testing.T) {
+	d := readPathDigest(t)
+	a := &app{lang: "en"}
+	g := a.pathGraph(d, &d.Paths[0])
+	if len(g.nodes) != 5 || len(g.starts) != 2 || len(g.ends) != 2 || g.steps != 2 || g.witnesses != 4 {
+		t.Errorf("nodes %d starts %d ends %d steps %d witnesses %d", len(g.nodes), len(g.starts), len(g.ends), g.steps, g.witnesses)
+	}
+	var route []string
+	for _, s := range g.route() {
+		route = append(route, s.node.label+"+"+string(rune('0'+s.more)))
+	}
+	if got, want := strings.Join(route, " | "), "Pod ns/web+1 | SA ns/deployer+0 | Secret ns/db+1"; got != want {
+		t.Errorf("route %s, want %s", got, want)
+	}
+	u := uniqueConns(d.Paths[0].Connections)
+	if len(u) != 3 || u[0].count != 2 || u[1].count != 1 {
+		t.Errorf("unique connections %+v", u)
+	}
+}
+
+// TestPathDetailText: the detail of a path that holds, in the dashboard's
+// order: what it is, the route, why it holds, the fix points, the
+// recommendation with the risk criterion's bases; of an undetermined one
+// its reasons.
+func TestPathDetailText(t *testing.T) {
+	d := readPathDigest(t)
+	var rd recDoc
+	if err := json.Unmarshal([]byte(riskDoc), &rd); err != nil {
+		t.Fatal(err)
+	}
+	show := func(lang string, i int, rd *recDoc) string {
+		var out bytes.Buffer
+		a := &app{lang: lang}
+		a.writePathDetail(&out, d, &d.Paths[i], rd, pathDetailIn{shown: "DIR"}, func(_, s string) string { return s })
+		return out.String()
+	}
+	ko := show("ko", 0, &rd)
+	for _, want := range []string{
+		"KubeSeek-001/p001  역할 연결 변경 → Secret 접근  성립",
+		"「역할 연결 변경」 단계를 거쳐 「Secret 접근」에 이르는 경로가",
+		"시작  Pod ns/web",
+		"외 1곳",
+		"시작 2곳에서 대상 2곳까지 최대 2단계 · 관측된 연결(증인) 4개",
+		"서로 다른 연결 3개",
+		"증인 2개",
+		"(OBSERVED_WITNESSES, 증인 4개)",
+		"지점 1  증인 3개 차단 · 대안 2개 중 하나",
+		"RoleBinding ns/deployer-bind",
+		"가정: node setting",
+		"외 2개", // settings past four (7 is not a setting)
+		"get secrets in ns",
+		"지점 2\n", // a count written as {} is left out
+		"위험도 우선",
+		"위험한 이유: 토큰 권한",
+		"공식 근거\n",
+		"https://k/rbac#escalate",
+		"정의 builtin:KubeSeek-001",
+	} {
+		if !strings.Contains(ko, want) {
+			t.Errorf("no %q:\n%s", want, ko)
+		}
+	}
+	if en := show("en", 0, &rd); !strings.Contains(en, "A path to “Secret 접근” through “역할 연결 변경” holds") || !strings.Contains(en, "Where it can be cut") {
+		t.Errorf("English:\n%s", en)
+	}
+	if out := show("ko", 0, nil); !strings.Contains(out, "이 결과에는 조치 추천이 없습니다.") {
+		t.Errorf("without a recommendation:\n%s", out)
+	}
+	unknown := show("ko", 1, &rd)
+	if !strings.Contains(unknown, "미확정") || !strings.Contains(unknown, "판단하지 못한 이유") || !strings.Contains(unknown, "incomplete_any") || strings.Contains(unknown, "성립 근거") {
+		t.Errorf("undetermined:\n%s", unknown)
+	}
+}
+
+// TestReportPath: report DIR --path on a scanned result, text and json, and
+// its usage errors.
+func TestReportPath(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "out")
+	if r := runAppRec(t, "", "ok", "scan", collected(t), "-o", out, "--scenario", recScenario); r.code != exitOK {
+		t.Fatalf("scan: exit %d\n%s", r.code, r.stderr)
+	} else if !strings.Contains(r.stdout, "--path "+recScenario+"/p001") {
+		t.Errorf("the next steps do not point to --path:\n%s", r.stdout)
+	}
+	id := recScenario + "/p001"
+	r := runApp(t, "", "report", out, "--path", strings.ToLower(id), "--lang", "en")
+	if r.code != exitOK || !strings.Contains(r.stdout, id) || !strings.Contains(r.stdout, "Why it holds") || !strings.Contains(r.stdout, "Action recommendation") {
+		t.Errorf("--path: exit %d\n%s\n%s", r.code, r.stdout, r.stderr)
+	}
+	r = runApp(t, "", "report", out, "--path", id, "--format", "json")
+	var doc struct {
+		Format string `json:"format"`
+		Path   struct {
+			Scenario, Path string
+		} `json:"path"`
+		Recommendation struct {
+			PathID string `json:"path_id"`
+		} `json:"recommendation"`
+	}
+	if err := json.Unmarshal([]byte(r.stdout), &doc); err != nil || doc.Format != "kubeseek.path-detail.v1" || doc.Path.Path != "p001" || doc.Recommendation.PathID != id {
+		t.Errorf("--path --format json: %v %+v\n%s", err, doc, r.stdout)
+	}
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--path", recScenario}, "SCENARIO/PATH"},
+		{[]string{"--path", recScenario + "/p999"}, recScenario + "/p001"},
+		{[]string{"--path", "KubeSeek-999/p001"}, "kubeseek report " + out},
+		{[]string{"--path", id, "--format", "csv"}, "--path"},
+		{[]string{"--path", id, "--scenario", recScenario}, "--scenario"},
+	} {
+		r := runApp(t, "", append([]string{"report", out, "--lang", "en"}, c.args...)...)
+		if r.code != exitUsage || !strings.Contains(r.stderr, c.want) {
+			t.Errorf("report %v: exit %d, want 2 with %q\n%s", c.args, r.code, c.want, r.stderr)
+		}
+	}
+}

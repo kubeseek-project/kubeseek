@@ -1,0 +1,340 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "format",
+    "schema_version",
+    "snapshot_id",
+    "cluster_id",
+    "collected_at",
+    "sources",
+    "resources",
+    "datasets",
+    "inventory",
+    "integrity",
+    "schema_profile"
+  ],
+  "properties": {
+    "format": {
+      "const": "kubeseek.snapshot.v1"
+    },
+    "schema_version": {
+      "const": "1"
+    },
+    "snapshot_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "cluster_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "collected_at": {
+      "type": "string"
+    },
+    "sources": {
+      "type": "object"
+    },
+    "resources": {
+      "type": "object"
+    },
+    "datasets": {
+      "type": "object"
+    },
+    "inventory": {
+      "type": "object",
+      "required": [
+        "collections",
+        "resources"
+      ],
+      "properties": {
+        "collections": {
+          "type": "object"
+        },
+        "resources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "type",
+              "api_version",
+              "kind",
+              "uid",
+              "name",
+              "namespace",
+              "properties",
+              "source_refs",
+              "snapshot_id",
+              "execution_verified"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^k8s://"
+              },
+              "type": {
+                "enum": [
+                  "K8S::core::Pod",
+                  "K8S::core::PodTemplate",
+                  "K8S::core::Service",
+                  "K8S::core::ServiceAccount",
+                  "K8S::core::ConfigMap",
+                  "K8S::core::Secret",
+                  "K8S::core::Namespace",
+                  "K8S::core::Node",
+                  "K8S::core::PersistentVolume",
+                  "K8S::core::PersistentVolumeClaim",
+                  "K8S::core::ResourceQuota",
+                  "K8S::core::LimitRange",
+                  "K8S::core::ReplicationController",
+                  "K8S::core::Endpoints",
+                  "K8S::core::Event",
+                  "K8S::core::ComponentStatus",
+                  "K8S::apps::Deployment",
+                  "K8S::apps::StatefulSet",
+                  "K8S::apps::DaemonSet",
+                  "K8S::apps::ReplicaSet",
+                  "K8S::apps::ControllerRevision",
+                  "K8S::batch::Job",
+                  "K8S::batch::CronJob",
+                  "K8S::autoscaling::HorizontalPodAutoscaler",
+                  "K8S::networking.k8s.io::Ingress",
+                  "K8S::networking.k8s.io::IngressClass",
+                  "K8S::networking.k8s.io::NetworkPolicy",
+                  "K8S::networking.k8s.io::IPAddress",
+                  "K8S::networking.k8s.io::ServiceCIDR",
+                  "K8S::discovery.k8s.io::EndpointSlice",
+                  "K8S::storage.k8s.io::StorageClass",
+                  "K8S::storage.k8s.io::CSIDriver",
+                  "K8S::storage.k8s.io::CSINode",
+                  "K8S::storage.k8s.io::CSIStorageCapacity",
+                  "K8S::storage.k8s.io::VolumeAttachment",
+                  "K8S::storage.k8s.io::VolumeAttributesClass",
+                  "K8S::rbac.authorization.k8s.io::Role",
+                  "K8S::rbac.authorization.k8s.io::RoleBinding",
+                  "K8S::rbac.authorization.k8s.io::ClusterRole",
+                  "K8S::rbac.authorization.k8s.io::ClusterRoleBinding",
+                  "K8S::policy::PodDisruptionBudget",
+                  "K8S::certificates.k8s.io::CertificateSigningRequest",
+                  "K8S::certificates.k8s.io::ClusterTrustBundle",
+                  "K8S::certificates.k8s.io::PodCertificateRequest",
+                  "K8S::apiextensions.k8s.io::CustomResourceDefinition",
+                  "K8S::apiregistration.k8s.io::APIService",
+                  "K8S::scheduling.k8s.io::PriorityClass",
+                  "K8S::scheduling.k8s.io::PodGroup",
+                  "K8S::scheduling.k8s.io::CompositePodGroup",
+                  "K8S::scheduling.k8s.io::Workload",
+                  "K8S::node.k8s.io::RuntimeClass",
+                  "K8S::coordination.k8s.io::Lease",
+                  "K8S::coordination.k8s.io::LeaseCandidate",
+                  "K8S::events.k8s.io::Event",
+                  "K8S::flowcontrol.apiserver.k8s.io::FlowSchema",
+                  "K8S::flowcontrol.apiserver.k8s.io::PriorityLevelConfiguration",
+                  "K8S::resource.k8s.io::DeviceClass",
+                  "K8S::resource.k8s.io::DeviceTaintRule",
+                  "K8S::resource.k8s.io::ResourceClaim",
+                  "K8S::resource.k8s.io::ResourceClaimTemplate",
+                  "K8S::resource.k8s.io::ResourcePoolStatusRequest",
+                  "K8S::resource.k8s.io::ResourceSlice",
+                  "K8S::internal.apiserver.k8s.io::StorageVersion",
+                  "K8S::storagemigration.k8s.io::StorageVersionMigration",
+                  "K8S::lifecycle.k8s.io::Eviction",
+                  "K8S::lifecycle.k8s.io::EvictionRequest",
+                  "K8S::authentication.k8s.io::TokenReview",
+                  "K8S::authentication.k8s.io::SelfSubjectReview",
+                  "K8S::authorization.k8s.io::SubjectAccessReview",
+                  "K8S::authorization.k8s.io::LocalSubjectAccessReview",
+                  "K8S::authorization.k8s.io::SelfSubjectAccessReview",
+                  "K8S::authorization.k8s.io::SelfSubjectRulesReview",
+                  "K8S::admissionregistration.k8s.io::ValidatingWebhookConfiguration",
+                  "K8S::admissionregistration.k8s.io::MutatingWebhookConfiguration",
+                  "K8S::admissionregistration.k8s.io::ValidatingAdmissionPolicy",
+                  "K8S::admissionregistration.k8s.io::ValidatingAdmissionPolicyBinding",
+                  "K8S::admissionregistration.k8s.io::MutatingAdmissionPolicy",
+                  "K8S::admissionregistration.k8s.io::MutatingAdmissionPolicyBinding",
+                  "K8S::gateway.networking.k8s.io::Gateway",
+                  "K8S::gateway.networking.k8s.io::GatewayClass",
+                  "K8S::networking.istio.io::Gateway",
+                  "K8S::keda.sh::ScaledObject",
+                  "K8S::postgresql.cnpg.io::Cluster",
+                  "K8S::ceph.rook.io::CephCluster",
+                  "K8S::ceph.rook.io::CephObjectStore",
+                  "K8S::policies.kyverno.io::ValidatingPolicy",
+                  "K8S::monitoring.coreos.com::Prometheus"
+                ]
+              },
+              "api_version": {
+                "type": "string",
+                "minLength": 1
+              },
+              "kind": {
+                "type": "string"
+              },
+              "uid": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "namespace": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "properties": {
+                "type": "object"
+              },
+              "source_refs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1
+              },
+              "snapshot_id": {
+                "type": "string"
+              },
+              "execution_verified": {
+                "const": false
+              }
+            },
+            "additionalProperties": true,
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "K8S::gateway.networking.k8s.io::Gateway",
+                        "K8S::gateway.networking.k8s.io::GatewayClass",
+                        "K8S::networking.istio.io::Gateway",
+                        "K8S::keda.sh::ScaledObject",
+                        "K8S::postgresql.cnpg.io::Cluster",
+                        "K8S::ceph.rook.io::CephCluster",
+                        "K8S::ceph.rook.io::CephObjectStore",
+                        "K8S::policies.kyverno.io::ValidatingPolicy",
+                        "K8S::monitoring.coreos.com::Prometheus"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "properties": {
+                      "type": "object",
+                      "required": [
+                        "controller_public",
+                        "projection"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "projection": {
+                          "const": "controller-public-fields-only"
+                        },
+                        "metadata": {
+                          "type": "object"
+                        },
+                        "controller_public": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "format",
+                            "profile",
+                            "apiVersion",
+                            "kind",
+                            "uid",
+                            "resourceVersion",
+                            "state",
+                            "fields"
+                          ],
+                          "properties": {
+                            "format": {
+                              "const": "kubeseek.controller-public-fields.v1"
+                            },
+                            "profile": {
+                              "enum": [
+                                "gateway-public-v1",
+                                "gatewayclass-public-v1",
+                                "externaldns-gateway-public-v1",
+                                "keda-scaledobject-public-v1",
+                                "cnpg-cluster-public-v1",
+                                "rook-cluster-public-v1",
+                                "rook-objectstore-public-v1",
+                                "kyverno-validatingpolicy-public-v1",
+                                "prometheus-public-v1"
+                              ]
+                            },
+                            "apiVersion": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string"
+                            },
+                            "uid": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "resourceVersion": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "state": {
+                              "enum": [
+                                "PRESENT",
+                                "UNSUPPORTED"
+                              ]
+                            },
+                            "fields": {
+                              "type": "object"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "integrity": {
+      "type": "object",
+      "required": [
+        "algorithm",
+        "value"
+      ],
+      "properties": {
+        "algorithm": {
+          "const": "sha256"
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "schema_profile": {
+      "enum": ["controller-public-v1", "component-source-v1"]
+    }
+  },
+  "if": {"properties": {"schema_profile": {"const": "component-source-v1"}}},
+  "then": {
+    "required": ["collection_run", "raw_bundle_sha256"],
+    "properties": {
+      "collection_run": {"type": "string", "minLength": 1},
+      "raw_bundle_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+    }
+  },
+  "additionalProperties": true
+}

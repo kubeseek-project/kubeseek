@@ -1,0 +1,95 @@
+# One scan: collect with the kubeseek service account, evaluate, write the
+# report to the results volume. Needs ../rbac/base and results-pvc.yaml.
+#
+# - image: replace kubeseek:dev with the image you built or pushed.
+# - No --fail-on-paths: a scan that finds paths would exit 1 and the Job
+#   would count as failed.
+# - No --probe-admission: it needs create pods and impersonate, which the
+#   in-cluster install does not grant.
+# - The image carries action-recommendation, so the scan also writes
+#   action-recommendations.json; add --no-recommend to args to skip it.
+# - KubeSeek's own objects are kept and marked in the report; add
+#   --exclude-self to args to leave them out (deploy/README.md).
+# - Memory: the engine caps itself at 2 GB per process and works within a
+#   1.6 GB Go limit; the container limit must stay at 2Gi or above, or a
+#   large cluster ends OOMKilled with no report. GOMEMLIMIT is left unset
+#   so the engine keeps its own limit.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kubeseek-scan
+  namespace: kubeseek
+  labels:
+    app.kubernetes.io/name: kubeseek
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 10800
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kubeseek
+        app.kubernetes.io/component: scan
+    spec:
+      serviceAccountName: kubeseek
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      # prefer a node without the dashboard server (both need about 2 GB)
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: kubeseek
+                    app.kubernetes.io/component: dashboard
+      containers:
+        - name: kubeseek
+          image: kubeseek:dev
+          imagePullPolicy: IfNotPresent
+          args: ["scan", "--html"]
+          # who KubeSeek runs as, so the report can mark (or, with
+          # --exclude-self in args, leave out) its own objects
+          env:
+            - name: KUBESEEK_SELF_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: KUBESEEK_SELF_SERVICE_ACCOUNT
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.serviceAccountName
+          # no -o: the CLI makes a new folder named after the cluster under
+          # ./kubeseek-results (distroless has no shell to compute a name)
+          workingDir: /results
+          resources:
+            requests:
+              cpu: "1"
+              memory: 1536Mi
+            limits:
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: results
+              mountPath: /results
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: results
+          persistentVolumeClaim:
+            claimName: kubeseek-results
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

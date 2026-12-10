@@ -1,0 +1,203 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "KubeSeek structured scenario supplement v1 envelope",
+  "description": "Envelope and field-presence contract from supplement.py. Captured profile payloads retain their own native semantic validators.",
+  "type": "object",
+  "required": ["format", "cluster_id", "raw_bundle_sha256", "integrity"],
+  "properties": {
+    "format": {"enum": ["kubeseek.scenario-supplement.v1", "kubeseek.scenario-supplement.v2", "kubeseek.scenario-supplement.v3"]},
+    "cluster_id": {"type": "string", "minLength": 1},
+    "raw_bundle_sha256": {"type": "string", "minLength": 1},
+    "execution_verified": {"const": false},
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["resource_ref", "resource_version", "fields"],
+        "properties": {
+          "resource_ref": {"$ref": "#/$defs/resourceRef"},
+          "resource_version": {"type": ["string", "null"]},
+          "fields": {
+            "type": "object",
+            "properties": {
+              "scenarioCapturedKCMQuotaEnvironment": {"$ref": "#/$defs/kcmQuotaEnvironment"},
+              "scenarioNodeDeclaredFeaturesPublic": {"$ref": "#/$defs/publicNodeFeatures"}
+            },
+            "additionalProperties": {"$ref": "#/$defs/field"}
+          }
+        }
+      }
+    },
+    "api_metadata": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["cluster_id"],
+        "properties": {"cluster_id": {"type": "string", "minLength": 1}}
+      }
+    },
+    "product_policy_sets": {"type": "array", "items": {"type": "object"}},
+    "product_collections": {"type": "array", "items": {"type": "object"}},
+    "integrity": {
+      "type": "object",
+      "required": ["algorithm", "value"],
+      "properties": {"algorithm": {"const": "sha256"}, "value": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}
+    }
+  },
+  "if": {"properties": {"format": {"enum": ["kubeseek.scenario-supplement.v2", "kubeseek.scenario-supplement.v3"]}}},
+  "then": {
+    "required": ["collection_run"],
+    "properties": {
+      "collection_run": {"type": "string", "minLength": 1},
+      "raw_bundle_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+    }
+  },
+  "else": {
+    "properties": {"items": {"items": {"properties": {
+      "fields": {"not": {"required": ["scenarioCapturedKCMQuotaEnvironment"]}}
+    }}}}
+  },
+  "allOf": [{
+    "if": {"properties": {"format": {"enum": ["kubeseek.scenario-supplement.v1", "kubeseek.scenario-supplement.v2"]}}},
+    "then": {"properties": {"items": {"items": {"properties": {
+      "fields": {"not": {"required": ["scenarioNodeDeclaredFeaturesPublic"]}}
+    }}}}}
+  }],
+  "$defs": {
+    "publicNodeFeatures": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "value"],
+      "properties": {
+        "state": {"const": "PRESENT"},
+        "value": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["profile", "state", "binding", "declaredFeatures"],
+          "properties": {
+            "profile": {"const": "node-declared-features-public/v1"},
+            "state": {"const": "PRESENT"},
+            "binding": {
+              "type": "object", "additionalProperties": false,
+              "required": ["name", "uid", "resourceVersion"],
+              "properties": {
+                "name": {"type": "string", "minLength": 1},
+                "uid": {"type": "string", "minLength": 1},
+                "resourceVersion": {"type": "string", "minLength": 1}
+              }
+            },
+            "declaredFeatures": {
+              "type": "array", "maxItems": 256, "uniqueItems": true,
+              "items": {"type": "string", "maxLength": 253, "pattern": "^[A-Z][A-Za-z0-9]*(/[A-Za-z][A-Za-z0-9]*)*$"}
+            }
+          }
+        }
+      }
+    },
+    "kcmQuotaEnvironment": {
+      "allOf": [{"$ref": "#/$defs/field"}],
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": {"enum": ["PRESENT", "UNSUPPORTED", "NOT_COLLECTED"]},
+        "reason": {"enum": ["kcm_quota_declared_environment_unproved", "kcm_quota_declared_version_mismatch", "kcm_quota_metrics_uncollected", "kcm_quota_environment_supplement_limit"]},
+        "value": {"$ref": "#/$defs/kcmQuotaRaw"}
+      },
+      "if": {"properties": {"state": {"const": "PRESENT"}}, "required": ["state"]},
+      "then": {"not": {"required": ["reason"]}},
+      "else": {"required": ["reason"]}
+    },
+    "kcmQuotaRaw": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["profile", "component", "observed_at", "public_options_sha256", "argv_manifest", "option_states", "options"],
+      "properties": {
+        "profile": {"const": "kcm-quota-argv-environment/v1"},
+        "component": {"const": "kube-controller-manager"},
+        "observed_at": {"type": "string", "minLength": 1, "maxLength": 40},
+        "public_options_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "argv_manifest": {
+          "type": "object",
+          "minProperties": 32,
+          "maxProperties": 32,
+          "required": [
+            "profile", "source", "source_identity_bound", "vector_status", "container_spec_vector_observed", "complete_vector_observed",
+            "argv_sha256", "argv_hash_format", "legacy_argument_vector_literal_semantics", "raw_retained", "defaults_inferred",
+            "runtime_effective_configuration_inferred", "command_token_count", "args_token_count", "command_field_present", "args_field_present",
+            "vector_scope", "runtime_argv_verified", "executable_matches_component", "shell_wrapper_detected", "direct_executable_command",
+            "kubelet_substitution_present", "vector_literal", "sentinel_count", "nonflag_token_count", "invalid_flag_token_count",
+            "bare_flag_token_count", "ambiguous_following_token_count", "duplicate_flag_names", "flag_name_token_counts",
+            "flag_inventory_complete", "flag_inventory_semantics"
+          ],
+          "properties": {
+            "profile": {"const": "component-argv-manifest/kcm-quota-emulation-v1"},
+            "source": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["apiVersion", "kind", "namespace", "name", "uid", "resourceVersion", "container", "containerID"],
+              "properties": {
+                "apiVersion": {"const": "v1"},
+                "kind": {"const": "Pod"},
+                "namespace": {"const": "kube-system"},
+                "name": {"type": "string", "minLength": 1, "maxLength": 253},
+                "uid": {"type": "string", "pattern": "^[A-Za-z0-9._:/-]{1,256}$"},
+                "resourceVersion": {"type": "string", "pattern": "^[A-Za-z0-9._:/-]{1,256}$"},
+                "container": {"type": "string", "minLength": 1, "maxLength": 63},
+                "containerID": {"type": "string", "pattern": "^[A-Za-z0-9._:/-]{1,256}$"}
+              }
+            }
+          }
+        },
+        "option_states": {
+          "type": "object",
+          "required": ["emulated-version", "min-compatibility-version", "feature-gates"],
+          "additionalProperties": false,
+          "properties": {
+            "emulated-version": {"$ref": "#/$defs/kcmQuotaOptionState"},
+            "min-compatibility-version": {"$ref": "#/$defs/kcmQuotaOptionState"},
+            "feature-gates": {"$ref": "#/$defs/kcmQuotaOptionState"}
+          }
+        },
+        "options": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "emulated-version": {"$ref": "#/$defs/kcmQuotaVersion"},
+            "min-compatibility-version": {"$ref": "#/$defs/kcmQuotaVersion"},
+            "feature-gates": {
+              "type": "object",
+              "maxProperties": 512,
+              "propertyNames": {"pattern": "^[A-Za-z][A-Za-z0-9]{0,127}$"},
+              "additionalProperties": {"type": "boolean"}
+            }
+          }
+        }
+      }
+    },
+    "kcmQuotaOptionState": {"enum": ["PRESENT", "ABSENT_IN_API"]},
+    "kcmQuotaVersion": {"type": "string", "pattern": "^1\\.[1-9][0-9]{0,3}$"},
+    "resourceRef": {
+      "type": "object",
+      "required": ["cluster_id", "apiVersion", "kind", "namespace", "name", "uid"],
+      "additionalProperties": false,
+      "properties": {
+        "cluster_id": {"type": "string", "minLength": 1},
+        "apiVersion": {"type": "string", "minLength": 1},
+        "kind": {"type": "string", "minLength": 1},
+        "namespace": {"type": "string"},
+        "name": {"type": "string", "minLength": 1},
+        "uid": {"type": "string", "minLength": 1}
+      }
+    },
+    "field": {
+      "type": "object",
+      "required": ["state"],
+      "properties": {
+        "state": {"enum": ["PRESENT", "ABSENT_IN_API", "UNKNOWN", "FORBIDDEN", "UNSUPPORTED", "NOT_COLLECTED"]}
+      },
+      "if": {"properties": {"state": {"const": "PRESENT"}}, "required": ["state"]},
+      "then": {"required": ["value"]},
+      "else": {"not": {"required": ["value"]}}
+    }
+  }
+}

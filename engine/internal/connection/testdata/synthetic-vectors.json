@@ -1,0 +1,267 @@
+{
+  "scope": "Synthetic canonicalization samples; no captured asset relationships. The null case tests byte representation.",
+  "vectors": [
+    {
+      "canonical_utf8": "{\"effect\":\"EXAMPLE\",\"identity_chain\":[],\"source\":{\"kind\":\"Example\",\"uid\":\"A\"},\"target\":{\"kind\":\"Example\",\"uid\":\"B\"}}",
+      "connection_id": "C0b313c13fe5b3092",
+      "id": "published-minimal",
+      "input": {
+        "effect": "EXAMPLE",
+        "identity_chain": [],
+        "source": {
+          "kind": "Example",
+          "uid": "A"
+        },
+        "target": {
+          "kind": "Example",
+          "uid": "B"
+        }
+      },
+      "sha256": "0b313c13fe5b3092b6641704aa24dccac8e8aba11ef6af65c331479464071f62"
+    },
+    {
+      "canonical_utf8": "{\"effect\":\"EXAMPLE\",\"identity_chain\":[],\"intermediate_assets\":[],\"source\":{\"kind\":\"Example\",\"uid\":\"A\"},\"target\":{\"kind\":\"Example\",\"uid\":\"B\"}}",
+      "connection_id": "C0d356f4b9a03874c",
+      "id": "empty-intermediate-array",
+      "input": {
+        "effect": "EXAMPLE",
+        "identity_chain": [],
+        "intermediate_assets": [],
+        "source": {
+          "kind": "Example",
+          "uid": "A"
+        },
+        "target": {
+          "kind": "Example",
+          "uid": "B"
+        }
+      },
+      "sha256": "0d356f4b9a03874c835d933135828cb47ebf463397642b46813516f026b92bc4"
+    },
+    {
+      "canonical_utf8": "{\"effect\":\"EXAMPLE\",\"identity_chain\":[],\"intermediate_assets\":null,\"source\":{\"kind\":\"Example\",\"uid\":\"A\"},\"target\":{\"kind\":\"Example\",\"uid\":\"B\"}}",
+      "connection_id": "C5f1308b2508771f2",
+      "id": "null-byte-boundary",
+      "input": {
+        "effect": "EXAMPLE",
+        "identity_chain": [],
+        "intermediate_assets": null,
+        "source": {
+          "kind": "Example",
+          "uid": "A"
+        },
+        "target": {
+          "kind": "Example",
+          "uid": "B"
+        }
+      },
+      "sha256": "5f1308b2508771f2b4010ed1822a190f08c128688aa5903ac03ea0f45098f3da"
+    },
+    {
+      "canonical_utf8": "{\"data_asset\":{\"kind\":\"Example\",\"uid\":\"synthetic-asset-a\"},\"effect\":\"EXAMPLE\",\"effect_details\":{\"max_bytes\":12,\"port\":12345,\"read_origin\":{\"kind\":\"Example\",\"observed_uid\":\"synthetic-source-a\",\"planned_ref\":{\"kind\":\"Example\",\"name\":\"출발\",\"namespace\":\"데모\"}},\"transport\":\"EXAMPLE\"},\"generation_roles\":[{\"namespace_uid\":\"synthetic-namespace-a\",\"occurrence\":2,\"role\":\"EXAMPLE_ROLE\"}],\"identity_chain\":[\"example-identity\",{\"observed_uid\":\"synthetic-id-a\",\"planned_ref\":{\"kind\":\"Example\",\"name\":\"신원\",\"namespace\":\"데모\"}}],\"intermediate_assets\":[{\"kind\":\"Example\",\"uid\":\"synthetic-intermediate-01\"},{\"kind\":\"Example\",\"uid\":\"synthetic-intermediate-02\"}],\"source\":{\"kind\":\"Example\",\"observed_uid\":\"synthetic-source-a\",\"planned_ref\":{\"kind\":\"Example\",\"name\":\"예제<&>\",\"namespace\":\"데모\"}},\"target\":{\"kind\":\"Example\",\"uid\":\"synthetic-target-a\"}}",
+      "connection_id": "C6174d9057c4a5a1d",
+      "id": "nested-unicode",
+      "input": {
+        "data_asset": {
+          "kind": "Example",
+          "uid": "synthetic-asset-a"
+        },
+        "effect": "EXAMPLE",
+        "effect_details": {
+          "max_bytes": 12,
+          "port": 12345,
+          "read_origin": {
+            "kind": "Example",
+            "observed_uid": "synthetic-source-a",
+            "planned_ref": {
+              "kind": "Example",
+              "name": "출발",
+              "namespace": "데모"
+            }
+          },
+          "transport": "EXAMPLE"
+        },
+        "generation_roles": [
+          {
+            "namespace_uid": "synthetic-namespace-a",
+            "occurrence": 2,
+            "role": "EXAMPLE_ROLE"
+          }
+        ],
+        "identity_chain": [
+          "example-identity",
+          {
+            "observed_uid": "synthetic-id-a",
+            "planned_ref": {
+              "kind": "Example",
+              "name": "신원",
+              "namespace": "데모"
+            }
+          }
+        ],
+        "intermediate_assets": [
+          {
+            "kind": "Example",
+            "uid": "synthetic-intermediate-01"
+          },
+          {
+            "kind": "Example",
+            "uid": "synthetic-intermediate-02"
+          }
+        ],
+        "source": {
+          "kind": "Example",
+          "observed_uid": "synthetic-source-a",
+          "planned_ref": {
+            "kind": "Example",
+            "name": "예제<&>",
+            "namespace": "데모"
+          }
+        },
+        "target": {
+          "kind": "Example",
+          "uid": "synthetic-target-a"
+        }
+      },
+      "sha256": "6174d9057c4a5a1dcbf82e0e962795d53722346186ae96efdcdee8d2129ada23"
+    },
+    {
+      "canonical_utf8": "{\"data_asset\":{\"kind\":\"Example\",\"uid\":\"synthetic-asset-a\"},\"effect\":\"EXAMPLE\",\"effect_details\":{\"max_bytes\":12,\"port\":12345,\"read_origin\":{\"kind\":\"Example\",\"observed_uid\":\"synthetic-source-a\",\"planned_ref\":{\"kind\":\"Example\",\"name\":\"출발\",\"namespace\":\"데모\"}},\"transport\":\"EXAMPLE\"},\"generation_roles\":[{\"namespace_uid\":\"synthetic-namespace-a\",\"occurrence\":2,\"role\":\"EXAMPLE_ROLE\"}],\"identity_chain\":[\"example-identity\",{\"observed_uid\":\"synthetic-id-a\",\"planned_ref\":{\"kind\":\"Example\",\"name\":\"신원\",\"namespace\":\"데모\"}}],\"intermediate_assets\":[{\"kind\":\"Example\",\"uid\":\"synthetic-intermediate-01\"},{\"kind\":\"Example\",\"uid\":\"synthetic-intermediate-02\"}],\"source\":{\"kind\":\"Example\",\"observed_uid\":\"synthetic-source-a\",\"planned_ref\":{\"kind\":\"Example\",\"name\":\"예제<&>\",\"namespace\":\"데모\"}},\"target\":{\"kind\":\"Example\",\"uid\":\"synthetic-target-a\"}}",
+      "connection_id": "C6174d9057c4a5a1d",
+      "id": "same-meaning-with-extra-fields",
+      "input": {
+        "data_asset": {
+          "kind": "Example",
+          "uid": "synthetic-asset-a"
+        },
+        "effect": "EXAMPLE",
+        "effect_details": {
+          "max_bytes": 12,
+          "port": 12345,
+          "read_origin": {
+            "kind": "Example",
+            "observed_uid": "synthetic-source-a",
+            "planned_ref": {
+              "kind": "Example",
+              "name": "출발",
+              "namespace": "데모"
+            }
+          },
+          "transport": "EXAMPLE"
+        },
+        "generation_roles": [
+          {
+            "namespace_uid": "synthetic-namespace-a",
+            "occurrence": 2,
+            "role": "EXAMPLE_ROLE"
+          }
+        ],
+        "graph_id": "synthetic-graph",
+        "identity_chain": [
+          "example-identity",
+          {
+            "observed_uid": "synthetic-id-a",
+            "planned_ref": {
+              "kind": "Example",
+              "name": "신원",
+              "namespace": "데모"
+            }
+          }
+        ],
+        "intermediate_assets": [
+          {
+            "kind": "Example",
+            "uid": "synthetic-intermediate-01"
+          },
+          {
+            "kind": "Example",
+            "uid": "synthetic-intermediate-02"
+          }
+        ],
+        "path_id": "synthetic-path",
+        "source": {
+          "kind": "Example",
+          "observed_uid": "synthetic-source-a",
+          "planned_ref": {
+            "kind": "Example",
+            "name": "예제<&>",
+            "namespace": "데모"
+          }
+        },
+        "target": {
+          "kind": "Example",
+          "uid": "synthetic-target-a"
+        }
+      },
+      "sha256": "6174d9057c4a5a1dcbf82e0e962795d53722346186ae96efdcdee8d2129ada23"
+    },
+    {
+      "canonical_utf8": "{\"data_asset\":{\"kind\":\"Example\",\"uid\":\"synthetic-asset-a\"},\"effect\":\"EXAMPLE\",\"effect_details\":{\"max_bytes\":12,\"port\":12345,\"read_origin\":{\"kind\":\"Example\",\"observed_uid\":\"synthetic-source-a\",\"planned_ref\":{\"kind\":\"Example\",\"name\":\"출발\",\"namespace\":\"데모\"}},\"transport\":\"EXAMPLE\"},\"generation_roles\":[{\"namespace_uid\":\"synthetic-namespace-a\",\"occurrence\":2,\"role\":\"EXAMPLE_ROLE\"}],\"identity_chain\":[\"example-identity\",{\"observed_uid\":\"synthetic-id-a\",\"planned_ref\":{\"kind\":\"Example\",\"name\":\"신원\",\"namespace\":\"데모\"}}],\"intermediate_assets\":[{\"kind\":\"Example\",\"uid\":\"synthetic-intermediate-02\"},{\"kind\":\"Example\",\"uid\":\"synthetic-intermediate-01\"}],\"source\":{\"kind\":\"Example\",\"observed_uid\":\"synthetic-source-a\",\"planned_ref\":{\"kind\":\"Example\",\"name\":\"예제<&>\",\"namespace\":\"데모\"}},\"target\":{\"kind\":\"Example\",\"uid\":\"synthetic-target-a\"}}",
+      "connection_id": "Cc9ca2e8d7eedfa38",
+      "id": "reversed-intermediate-order",
+      "input": {
+        "data_asset": {
+          "kind": "Example",
+          "uid": "synthetic-asset-a"
+        },
+        "effect": "EXAMPLE",
+        "effect_details": {
+          "max_bytes": 12,
+          "port": 12345,
+          "read_origin": {
+            "kind": "Example",
+            "observed_uid": "synthetic-source-a",
+            "planned_ref": {
+              "kind": "Example",
+              "name": "출발",
+              "namespace": "데모"
+            }
+          },
+          "transport": "EXAMPLE"
+        },
+        "generation_roles": [
+          {
+            "namespace_uid": "synthetic-namespace-a",
+            "occurrence": 2,
+            "role": "EXAMPLE_ROLE"
+          }
+        ],
+        "identity_chain": [
+          "example-identity",
+          {
+            "observed_uid": "synthetic-id-a",
+            "planned_ref": {
+              "kind": "Example",
+              "name": "신원",
+              "namespace": "데모"
+            }
+          }
+        ],
+        "intermediate_assets": [
+          {
+            "kind": "Example",
+            "uid": "synthetic-intermediate-02"
+          },
+          {
+            "kind": "Example",
+            "uid": "synthetic-intermediate-01"
+          }
+        ],
+        "source": {
+          "kind": "Example",
+          "observed_uid": "synthetic-source-a",
+          "planned_ref": {
+            "kind": "Example",
+            "name": "예제<&>",
+            "namespace": "데모"
+          }
+        },
+        "target": {
+          "kind": "Example",
+          "uid": "synthetic-target-a"
+        }
+      },
+      "sha256": "c9ca2e8d7eedfa3884ea79cf301a2c0192233f1fd3836c3203a7f4eca05b4a1f"
+    }
+  ]
+}

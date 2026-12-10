@@ -1,0 +1,2525 @@
+{
+ "corpus_sha256": "d1c0a405c05ff44d8e1552bfaff2c9f5a484ff9e09a56725884bceaff9e5b269",
+ "versions": [
+  "1.33.0",
+  "1.34.13",
+  "1.35.10",
+  "1.36.6",
+  "1.37.2"
+ ],
+ "results": {
+  "change_admission_scope/Namespace/app/patch": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "change_admission_scope/Namespace/app/update": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "change_role_binding/ClusterRole/viewer/ClusterRoleBinding/create/3": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "change_role_binding/ClusterRole/viewer/ClusterRoleBinding/patch/4": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "change_role_binding/ClusterRole/viewer/RoleBinding/create/0": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "change_role_binding/ClusterRole/viewer/RoleBinding/create/1": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "change_role_binding/ClusterRole/viewer/RoleBinding/create/2": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "change_role_binding/Role/reader/RoleBinding/create/0": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "change_role_binding/Role/reader/RoleBinding/patch/1": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "control_webhook/MutatingWebhookConfiguration/inject.policy.example": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "control_webhook/ValidatingWebhookConfiguration/check.policy.example": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/cronjob-controller/Job/1392c70d61": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/cronjob-controller/Job/3666b28bff": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/cronjob-controller/Job/4bde2c5ebc": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/cronjob-controller/Job/58931bf4e8": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/cronjob-controller/Job/5f5005b422": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/cronjob-controller/Job/60f9696964": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/cronjob-controller/Job/630ea24d9e": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/cronjob-controller/Job/63686da3c1": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/cronjob-controller/Job/804fd74f89": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/cronjob-controller/Job/abf1a60910": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/cronjob-controller/Job/c67257c50f": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/cronjob-controller/Job/c90b6469b7": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/daemon-set-controller/Pod/002b823020": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/daemon-set-controller/Pod/05ea67493e": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/daemon-set-controller/Pod/209e2bacd6": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/daemon-set-controller/Pod/34f91c9e31": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/daemon-set-controller/Pod/3cfaa521a9": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/daemon-set-controller/Pod/3eee26110e": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/daemon-set-controller/Pod/64129d4e0c": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/daemon-set-controller/Pod/666aed035b": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/daemon-set-controller/Pod/9441ff00d0": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/daemon-set-controller/Pod/9a8505a743": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/daemon-set-controller/Pod/a851005af1": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/daemon-set-controller/Pod/f02548f53f": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/deployment-controller/ReplicaSet/2d8db50184": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/deployment-controller/ReplicaSet/349008b824": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/deployment-controller/ReplicaSet/47a85beb36": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/deployment-controller/ReplicaSet/989a5ac29c": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/deployment-controller/ReplicaSet/a9c79e4810": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/deployment-controller/ReplicaSet/b282e8a65e": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/deployment-controller/ReplicaSet/bc02ea2272": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/deployment-controller/ReplicaSet/e17199bdd9": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/deployment-controller/ReplicaSet/e8e695feaa": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/deployment-controller/ReplicaSet/f200ad4c47": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/deployment-controller/ReplicaSet/f9f503d06c": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/deployment-controller/ReplicaSet/fa7371b88e": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/job-controller/Pod/078a8306ef": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/job-controller/Pod/0d08131754": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/job-controller/Pod/278c4ad0d4": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/job-controller/Pod/32f9e3ea5b": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/job-controller/Pod/4bf77f7162": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/job-controller/Pod/4f8dc263fe": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/job-controller/Pod/5f58abaf87": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/job-controller/Pod/616fd5d424": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/job-controller/Pod/888974805f": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/job-controller/Pod/8eac1deb2f": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/job-controller/Pod/987052ebfd": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/job-controller/Pod/ad48279168": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/job-controller/Pod/b7e33148b4": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/job-controller/Pod/ba2eea177e": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/job-controller/Pod/bcae4de384": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/job-controller/Pod/c6b5889fb8": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/job-controller/Pod/cb37b92d0e": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/job-controller/Pod/e0cf1403a5": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/job-controller/Pod/ea5fa23731": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/job-controller/Pod/f6435ad9d9": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/job-controller/Pod/f7956d79c7": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replicaset-controller/Pod/06e86b6262": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replicaset-controller/Pod/074c40456b": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replicaset-controller/Pod/0afa95b345": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replicaset-controller/Pod/17fb575b6a": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replicaset-controller/Pod/215d01d84a": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replicaset-controller/Pod/285cd8831c": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replicaset-controller/Pod/4d5737a86b": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replicaset-controller/Pod/4f245ac51b": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replicaset-controller/Pod/50015f79b4": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replicaset-controller/Pod/518c1ac9f3": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replicaset-controller/Pod/5bfe2c1fb3": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replicaset-controller/Pod/5ea79aa7fe": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replicaset-controller/Pod/68f6391c58": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replicaset-controller/Pod/6fcb94aa93": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replicaset-controller/Pod/786d5a149c": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replicaset-controller/Pod/7df446f993": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replicaset-controller/Pod/8bc982e4d5": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replicaset-controller/Pod/be22209688": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replicaset-controller/Pod/c9d113a345": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replicaset-controller/Pod/cb67517b46": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replicaset-controller/Pod/cf95f8e8e7": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replicaset-controller/Pod/e56c68bc8a": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replicaset-controller/Pod/e59d488d8c": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replicaset-controller/Pod/f9fac93f51": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replication-controller/Pod/0a4735bc52": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replication-controller/Pod/0c1149ac3a": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replication-controller/Pod/1f9ad5098f": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replication-controller/Pod/2e9bb7c52e": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replication-controller/Pod/319c49747a": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replication-controller/Pod/6811db7de3": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replication-controller/Pod/6fe324a2f4": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replication-controller/Pod/962cbb8672": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replication-controller/Pod/9da4fc7d3e": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replication-controller/Pod/a8aee7be2d": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replication-controller/Pod/f1e0465d8a": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/replication-controller/Pod/f64eda0d7a": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/statefulset-controller/Pod/28e2688ad6": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/statefulset-controller/Pod/50cb542a0c": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/statefulset-controller/Pod/8502430d41": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/statefulset-controller/Pod/a109ffc5e3": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/statefulset-controller/Pod/b67f550c67": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/statefulset-controller/Pod/c3d7656169": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/statefulset-controller/Pod/c50d300d5d": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/statefulset-controller/Pod/db3c550e6a": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/statefulset-controller/Pod/dd57cde1a4": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/statefulset-controller/Pod/e400d7bd31": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/statefulset-controller/Pod/eefb6379a7": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_child/statefulset-controller/Pod/fdcb36dc92": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_cleanup/ClusterRole/viewer/garbage-collector": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_cleanup/Deployment/web/garbage-collector": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_cleanup/Job/batch/garbage-collector": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_cleanup/Job/batch/ttl-after-finished": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_pod_create/ReplicaSet/cache": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_pod_create/ReplicationController/legacy": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "controller_pod_create/StatefulSet/db": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_admission_webhook": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_controller_with_sa/CronJob/kubeseek-cronjob-default": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_controller_with_sa/CronJob/kubeseek-cronjob-legacy-service-account-tok-b5883456": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_controller_with_sa/CronJob/kubeseek-cronjob-metrics.reader": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_controller_with_sa/DaemonSet/kubeseek-daemonset-default": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_controller_with_sa/DaemonSet/kubeseek-daemonset-legacy-service-account-token-cleaner": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_controller_with_sa/DaemonSet/kubeseek-daemonset-metrics.reader": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_controller_with_sa/Deployment/kubeseek-deployment-default": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_controller_with_sa/Deployment/kubeseek-deployment-legacy-service-account-token-cleaner": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_controller_with_sa/Deployment/kubeseek-deployment-metrics.reader": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_controller_with_sa/Job/kubeseek-job-default": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_controller_with_sa/Job/kubeseek-job-legacy-service-account-token-cleaner": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_controller_with_sa/Job/kubeseek-job-metrics.reader": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_controller_with_sa/ReplicaSet/kubeseek-replicaset-default": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_controller_with_sa/ReplicaSet/kubeseek-replicaset-legacy-service-account-token-cleaner": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_controller_with_sa/ReplicaSet/kubeseek-replicaset-metrics.reader": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_controller_with_sa/ReplicationController/kubeseek-replicationcontroller-default": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_controller_with_sa/ReplicationController/kubeseek-replicationcontroller-legacy-service-account-c53ab949": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_controller_with_sa/ReplicationController/kubeseek-replicationcontroller-metrics.reader": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_controller_with_sa/StatefulSet/kubeseek-statefulset-default": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_controller_with_sa/StatefulSet/kubeseek-statefulset-legacy-service-account-dfa35c0e": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_controller_with_sa/StatefulSet/kubeseek-statefulset-metrics-reader": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_cronjob/CronJob/kubeseek-cronjob-default": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_cronjob/CronJob/kubeseek-cronjob-legacy-service-account-tok-b5883456": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_cronjob/CronJob/kubeseek-cronjob-metrics.reader": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_pod_with_sa/Pod/kubeseek-pod-default": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_pod_with_sa/Pod/kubeseek-pod-legacy-service-account-token-cleaner": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_pod_with_sa/Pod/kubeseek-pod-metrics.reader": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_privileged_workload/CronJob/kubeseek-cronjob-default": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_privileged_workload/CronJob/kubeseek-cronjob-legacy-service-account-tok-b5883456": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_privileged_workload/CronJob/kubeseek-cronjob-metrics.reader": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_privileged_workload/DaemonSet/kubeseek-daemonset-default": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_privileged_workload/DaemonSet/kubeseek-daemonset-legacy-service-account-token-cleaner": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_privileged_workload/DaemonSet/kubeseek-daemonset-metrics.reader": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_privileged_workload/Deployment/kubeseek-deployment-default": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_privileged_workload/Deployment/kubeseek-deployment-legacy-service-account-token-cleaner": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_privileged_workload/Deployment/kubeseek-deployment-metrics.reader": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_privileged_workload/Job/kubeseek-job-default": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_privileged_workload/Job/kubeseek-job-legacy-service-account-token-cleaner": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_privileged_workload/Job/kubeseek-job-metrics.reader": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_privileged_workload/Pod/kubeseek-pod-default": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_privileged_workload/Pod/kubeseek-pod-legacy-service-account-token-cleaner": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_privileged_workload/Pod/kubeseek-pod-metrics.reader": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_privileged_workload/ReplicaSet/kubeseek-replicaset-default": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_privileged_workload/ReplicaSet/kubeseek-replicaset-legacy-service-account-token-cleaner": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_privileged_workload/ReplicaSet/kubeseek-replicaset-metrics.reader": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_privileged_workload/ReplicationController/kubeseek-replicationcontroller-default": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_privileged_workload/ReplicationController/kubeseek-replicationcontroller-legacy-service-account-c53ab949": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_privileged_workload/ReplicationController/kubeseek-replicationcontroller-metrics.reader": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_privileged_workload/StatefulSet/kubeseek-statefulset-default": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_privileged_workload/StatefulSet/kubeseek-statefulset-legacy-service-account-dfa35c0e": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_privileged_workload/StatefulSet/kubeseek-statefulset-metrics-reader": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_serviceaccount/app/kubeseek-sa": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/CronJob/kubeseek-cronjob-default": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/CronJob/kubeseek-cronjob-default-hostfs": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/CronJob/kubeseek-cronjob-legacy-service-acco-970e6479-hostfs": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/CronJob/kubeseek-cronjob-legacy-service-account-tok-b5883456": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/CronJob/kubeseek-cronjob-metrics.reader": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/CronJob/kubeseek-cronjob-metrics.reader-hostfs": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/DaemonSet/kubeseek-daemonset-default": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/DaemonSet/kubeseek-daemonset-default-hostfs": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/DaemonSet/kubeseek-daemonset-legacy-service-account-token-cleaner": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/DaemonSet/kubeseek-daemonset-legacy-service-account-token-cleaner-hostfs": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/DaemonSet/kubeseek-daemonset-metrics.reader": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/DaemonSet/kubeseek-daemonset-metrics.reader-hostfs": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/Deployment/kubeseek-deployment-default": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/Deployment/kubeseek-deployment-default-hostfs": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/Deployment/kubeseek-deployment-legacy-service-account-token-cleaner": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/Deployment/kubeseek-deployment-legacy-service-account-token-cleaner-hostfs": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/Deployment/kubeseek-deployment-metrics.reader": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/Deployment/kubeseek-deployment-metrics.reader-hostfs": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/Job/kubeseek-job-default": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/Job/kubeseek-job-default-hostfs": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/Job/kubeseek-job-legacy-service-account-token-cleaner": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/Job/kubeseek-job-legacy-service-account-token-cleaner-hostfs": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/Job/kubeseek-job-metrics.reader": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/Job/kubeseek-job-metrics.reader-hostfs": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/Pod/kubeseek-pod-default": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/Pod/kubeseek-pod-default-hostfs": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/Pod/kubeseek-pod-legacy-service-account-token-cleaner": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/Pod/kubeseek-pod-legacy-service-account-token-cleaner-hostfs": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/Pod/kubeseek-pod-metrics.reader": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/Pod/kubeseek-pod-metrics.reader-hostfs": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/ReplicaSet/kubeseek-replicaset-default": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/ReplicaSet/kubeseek-replicaset-default-hostfs": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/ReplicaSet/kubeseek-replicaset-legacy-service-account-token-cleaner": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/ReplicaSet/kubeseek-replicaset-legacy-service-account-token-cleaner-hostfs": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/ReplicaSet/kubeseek-replicaset-metrics.reader": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/ReplicaSet/kubeseek-replicaset-metrics.reader-hostfs": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/ReplicationController/kubeseek-replicationcontroller-default": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/ReplicationController/kubeseek-replicationcontroller-default-hostfs": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/ReplicationController/kubeseek-replicationcontroller-legacy-service-a-96134ff9-hostfs": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/ReplicationController/kubeseek-replicationcontroller-legacy-service-account-c53ab949": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/ReplicationController/kubeseek-replicationcontroller-metrics.reader": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/ReplicationController/kubeseek-replicationcontroller-metrics.reader-hostfs": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/StatefulSet/kubeseek-statefulset-default": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/StatefulSet/kubeseek-statefulset-default-hostfs": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/StatefulSet/kubeseek-statefulset-legacy-service-a4ab28a8-hostfs": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/StatefulSet/kubeseek-statefulset-legacy-service-account-dfa35c0e": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/StatefulSet/kubeseek-statefulset-metrics-reader": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "create_workload/StatefulSet/kubeseek-statefulset-metrics-reader-hostfs": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/00": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/01": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/02": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/03": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/04": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/05": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/06": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/07": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/08": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/09": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/10": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/11": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/12": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/13": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/14": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/15": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/16": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/17": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/18": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/19": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/20": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/21": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/22": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/23": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/24": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/25": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/26": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/27": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/28": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/29": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_schedule/30": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"TZ=UTC * * * * *\": cannot use TZ or CRON_TZ in schedule, use timeZone field instead",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"TZ=UTC * * * * *\": cannot use TZ or CRON_TZ in schedule, use timeZone field instead",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"TZ=UTC * * * * *\": cannot use TZ or CRON_TZ in schedule, use timeZone field instead",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"TZ=UTC * * * * *\": cannot use TZ or CRON_TZ in schedule, use timeZone field instead",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"TZ=UTC * * * * *\": cannot use TZ or CRON_TZ in schedule, use timeZone field instead"
+  },
+  "cronjob_schedule/31": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: [spec.schedule: Invalid value: \"TZ=UTC * * * *\": expected exactly 5 fields, found 4: [* * * *], spec.schedule: Invalid value: \"TZ=UTC * * * *\": cannot use TZ or CRON_TZ in schedule, use t...",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: [spec.schedule: Invalid value: \"TZ=UTC * * * *\": expected exactly 5 fields, found 4: [* * * *], spec.schedule: Invalid value: \"TZ=UTC * * * *\": cannot use TZ or CRON_TZ in schedule, use t...",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: [spec.schedule: Invalid value: \"TZ=UTC * * * *\": expected exactly 5 fields, found 4: [* * * *], spec.schedule: Invalid value: \"TZ=UTC * * * *\": cannot use TZ or CRON_TZ in schedule, use t...",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: [spec.schedule: Invalid value: \"TZ=UTC * * * *\": expected exactly 5 fields, found 4: [* * * *], spec.schedule: Invalid value: \"TZ=UTC * * * *\": cannot use TZ or CRON_TZ in schedule, use t...",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: [spec.schedule: Invalid value: \"TZ=UTC * * * *\": expected exactly 5 fields, found 4: [* * * *], spec.schedule: Invalid value: \"TZ=UTC * * * *\": cannot use TZ or CRON_TZ in schedule, use t..."
+  },
+  "cronjob_schedule/32": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"CRON_TZ=Asia/Seoul 0 9 * * *\": cannot use TZ or CRON_TZ in schedule, use timeZone field instead",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"CRON_TZ=Asia/Seoul 0 9 * * *\": cannot use TZ or CRON_TZ in schedule, use timeZone field instead",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"CRON_TZ=Asia/Seoul 0 9 * * *\": cannot use TZ or CRON_TZ in schedule, use timeZone field instead",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"CRON_TZ=Asia/Seoul 0 9 * * *\": cannot use TZ or CRON_TZ in schedule, use timeZone field instead",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"CRON_TZ=Asia/Seoul 0 9 * * *\": cannot use TZ or CRON_TZ in schedule, use timeZone field instead"
+  },
+  "cronjob_schedule/33": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"TZ=UTC @hourly\": cannot use TZ or CRON_TZ in schedule, use timeZone field instead",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"TZ=UTC @hourly\": cannot use TZ or CRON_TZ in schedule, use timeZone field instead",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"TZ=UTC @hourly\": cannot use TZ or CRON_TZ in schedule, use timeZone field instead",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"TZ=UTC @hourly\": cannot use TZ or CRON_TZ in schedule, use timeZone field instead",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"TZ=UTC @hourly\": cannot use TZ or CRON_TZ in schedule, use timeZone field instead"
+  },
+  "cronjob_schedule/34": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * * *\": expected exactly 5 fields, found 4: [* * * *]",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * * *\": expected exactly 5 fields, found 4: [* * * *]",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * * *\": expected exactly 5 fields, found 4: [* * * *]",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * * *\": expected exactly 5 fields, found 4: [* * * *]",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * * *\": expected exactly 5 fields, found 4: [* * * *]"
+  },
+  "cronjob_schedule/35": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * * * * *\": expected exactly 5 fields, found 6: [* * * * * *]",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * * * * *\": expected exactly 5 fields, found 6: [* * * * * *]",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * * * * *\": expected exactly 5 fields, found 6: [* * * * * *]",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * * * * *\": expected exactly 5 fields, found 6: [* * * * * *]",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * * * * *\": expected exactly 5 fields, found 6: [* * * * * *]"
+  },
+  "cronjob_schedule/36": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"60 * * * *\": end of range (60) above maximum (59): 60",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"60 * * * *\": end of range (60) above maximum (59): 60",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"60 * * * *\": end of range (60) above maximum (59): 60",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"60 * * * *\": end of range (60) above maximum (59): 60",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"60 * * * *\": end of range (60) above maximum (59): 60"
+  },
+  "cronjob_schedule/37": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* 24 * * *\": end of range (24) above maximum (23): 24",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* 24 * * *\": end of range (24) above maximum (23): 24",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* 24 * * *\": end of range (24) above maximum (23): 24",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* 24 * * *\": end of range (24) above maximum (23): 24",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* 24 * * *\": end of range (24) above maximum (23): 24"
+  },
+  "cronjob_schedule/38": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * 0 * *\": beginning of range (0) below minimum (1): 0",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * 0 * *\": beginning of range (0) below minimum (1): 0",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * 0 * *\": beginning of range (0) below minimum (1): 0",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * 0 * *\": beginning of range (0) below minimum (1): 0",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * 0 * *\": beginning of range (0) below minimum (1): 0"
+  },
+  "cronjob_schedule/39": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * 32 * *\": end of range (32) above maximum (31): 32",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * 32 * *\": end of range (32) above maximum (31): 32",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * 32 * *\": end of range (32) above maximum (31): 32",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * 32 * *\": end of range (32) above maximum (31): 32",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * 32 * *\": end of range (32) above maximum (31): 32"
+  },
+  "cronjob_schedule/40": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * * 13 *\": end of range (13) above maximum (12): 13",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * * 13 *\": end of range (13) above maximum (12): 13",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * * 13 *\": end of range (13) above maximum (12): 13",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * * 13 *\": end of range (13) above maximum (12): 13",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * * 13 *\": end of range (13) above maximum (12): 13"
+  },
+  "cronjob_schedule/41": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * * * 7\": end of range (7) above maximum (6): 7",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * * * 7\": end of range (7) above maximum (6): 7",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * * * 7\": end of range (7) above maximum (6): 7",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * * * 7\": end of range (7) above maximum (6): 7",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * * * 7\": end of range (7) above maximum (6): 7"
+  },
+  "cronjob_schedule/42": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"*/0 * * * *\": step of range should be a positive number: */0",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"*/0 * * * *\": step of range should be a positive number: */0",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"*/0 * * * *\": step of range should be a positive number: */0",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"*/0 * * * *\": step of range should be a positive number: */0",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"*/0 * * * *\": step of range should be a positive number: */0"
+  },
+  "cronjob_schedule/43": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"5-1 * * * *\": beginning of range (5) beyond end of range (1): 5-1",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"5-1 * * * *\": beginning of range (5) beyond end of range (1): 5-1",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"5-1 * * * *\": beginning of range (5) beyond end of range (1): 5-1",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"5-1 * * * *\": beginning of range (5) beyond end of range (1): 5-1",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"5-1 * * * *\": beginning of range (5) beyond end of range (1): 5-1"
+  },
+  "cronjob_schedule/44": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"1-2-3 * * * *\": too many hyphens: 1-2-3",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"1-2-3 * * * *\": too many hyphens: 1-2-3",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"1-2-3 * * * *\": too many hyphens: 1-2-3",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"1-2-3 * * * *\": too many hyphens: 1-2-3",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"1-2-3 * * * *\": too many hyphens: 1-2-3"
+  },
+  "cronjob_schedule/45": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"*/2/3 * * * *\": too many slashes: */2/3",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"*/2/3 * * * *\": too many slashes: */2/3",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"*/2/3 * * * *\": too many slashes: */2/3",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"*/2/3 * * * *\": too many slashes: */2/3",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"*/2/3 * * * *\": too many slashes: */2/3"
+  },
+  "cronjob_schedule/46": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"-1 * * * *\": failed to parse int from : strconv.Atoi: parsing \"\": invalid syntax",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"-1 * * * *\": failed to parse int from : strconv.Atoi: parsing \"\": invalid syntax",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"-1 * * * *\": failed to parse int from : strconv.Atoi: parsing \"\": invalid syntax",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"-1 * * * *\": failed to parse int from : strconv.Atoi: parsing \"\": invalid syntax",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"-1 * * * *\": failed to parse int from : strconv.Atoi: parsing \"\": invalid syntax"
+  },
+  "cronjob_schedule/47": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"a * * * *\": failed to parse int from a: strconv.Atoi: parsing \"a\": invalid syntax",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"a * * * *\": failed to parse int from a: strconv.Atoi: parsing \"a\": invalid syntax",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"a * * * *\": failed to parse int from a: strconv.Atoi: parsing \"a\": invalid syntax",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"a * * * *\": failed to parse int from a: strconv.Atoi: parsing \"a\": invalid syntax",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"a * * * *\": failed to parse int from a: strconv.Atoi: parsing \"a\": invalid syntax"
+  },
+  "cronjob_schedule/48": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * * foo *\": failed to parse int from foo: strconv.Atoi: parsing \"foo\": invalid syntax",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * * foo *\": failed to parse int from foo: strconv.Atoi: parsing \"foo\": invalid syntax",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * * foo *\": failed to parse int from foo: strconv.Atoi: parsing \"foo\": invalid syntax",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * * foo *\": failed to parse int from foo: strconv.Atoi: parsing \"foo\": invalid syntax",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"* * * foo *\": failed to parse int from foo: strconv.Atoi: parsing \"foo\": invalid syntax"
+  },
+  "cronjob_schedule/49": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"0 0 L * *\": failed to parse int from L: strconv.Atoi: parsing \"L\": invalid syntax",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"0 0 L * *\": failed to parse int from L: strconv.Atoi: parsing \"L\": invalid syntax",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"0 0 L * *\": failed to parse int from L: strconv.Atoi: parsing \"L\": invalid syntax",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"0 0 L * *\": failed to parse int from L: strconv.Atoi: parsing \"L\": invalid syntax",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"0 0 L * *\": failed to parse int from L: strconv.Atoi: parsing \"L\": invalid syntax"
+  },
+  "cronjob_schedule/50": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"0 0 * * 1#2\": failed to parse int from 1#2: strconv.Atoi: parsing \"1#2\": invalid syntax",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"0 0 * * 1#2\": failed to parse int from 1#2: strconv.Atoi: parsing \"1#2\": invalid syntax",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"0 0 * * 1#2\": failed to parse int from 1#2: strconv.Atoi: parsing \"1#2\": invalid syntax",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"0 0 * * 1#2\": failed to parse int from 1#2: strconv.Atoi: parsing \"1#2\": invalid syntax",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"0 0 * * 1#2\": failed to parse int from 1#2: strconv.Atoi: parsing \"1#2\": invalid syntax"
+  },
+  "cronjob_schedule/51": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"@reboot\": unrecognized descriptor: @reboot",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"@reboot\": unrecognized descriptor: @reboot",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"@reboot\": unrecognized descriptor: @reboot",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"@reboot\": unrecognized descriptor: @reboot",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"@reboot\": unrecognized descriptor: @reboot"
+  },
+  "cronjob_schedule/52": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"@every\": unrecognized descriptor: @every",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"@every\": unrecognized descriptor: @every",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"@every\": unrecognized descriptor: @every",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"@every\": unrecognized descriptor: @every",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"@every\": unrecognized descriptor: @every"
+  },
+  "cronjob_schedule/53": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"@every 1x\": failed to parse duration @every 1x: time: unknown unit \"x\" in duration \"1x\"",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"@every 1x\": failed to parse duration @every 1x: time: unknown unit \"x\" in duration \"1x\"",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"@every 1x\": failed to parse duration @every 1x: time: unknown unit \"x\" in duration \"1x\"",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"@every 1x\": failed to parse duration @every 1x: time: unknown unit \"x\" in duration \"1x\"",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"@every 1x\": failed to parse duration @every 1x: time: unknown unit \"x\" in duration \"1x\""
+  },
+  "cronjob_schedule/54": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"@daily \": unrecognized descriptor: @daily ",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"@daily \": unrecognized descriptor: @daily ",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"@daily \": unrecognized descriptor: @daily ",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"@daily \": unrecognized descriptor: @daily ",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"@daily \": unrecognized descriptor: @daily "
+  },
+  "cronjob_schedule/55": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: [spec.schedule: Invalid value: \"TZ=Bad/Zone * * * *\": provided bad location Bad/Zone: unknown time zone Bad/Zone, spec.schedule: Invalid value: \"TZ=Bad/Zone * * * *\": cannot use TZ or CRO...",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: [spec.schedule: Invalid value: \"TZ=Bad/Zone * * * *\": provided bad location Bad/Zone: unknown time zone Bad/Zone, spec.schedule: Invalid value: \"TZ=Bad/Zone * * * *\": cannot use TZ or CRO...",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: [spec.schedule: Invalid value: \"TZ=Bad/Zone * * * *\": provided bad location Bad/Zone: unknown time zone Bad/Zone, spec.schedule: Invalid value: \"TZ=Bad/Zone * * * *\": cannot use TZ or CRO...",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: [spec.schedule: Invalid value: \"TZ=Bad/Zone * * * *\": provided bad location Bad/Zone: unknown time zone Bad/Zone, spec.schedule: Invalid value: \"TZ=Bad/Zone * * * *\": cannot use TZ or CRO...",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: [spec.schedule: Invalid value: \"TZ=Bad/Zone * * * *\": provided bad location Bad/Zone: unknown time zone Bad/Zone, spec.schedule: Invalid value: \"TZ=Bad/Zone * * * *\": cannot use TZ or CRO..."
+  },
+  "cronjob_schedule/56": {
+   "1.33.0": "rejected: panic: runtime error: slice bounds out of range [:-1]",
+   "1.34.13": "rejected: panic: runtime error: slice bounds out of range [:-1]",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: [spec.schedule: Invalid value: \"TZ=UTC\": invalid schedule format: runtime error: slice bounds out of range [:-1], spec.schedule: Invalid value: \"TZ=UTC\": cannot use TZ or CRON_TZ in sched...",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: [spec.schedule: Invalid value: \"TZ=UTC\": invalid schedule format: runtime error: slice bounds out of range [:-1], spec.schedule: Invalid value: \"TZ=UTC\": cannot use TZ or CRON_TZ in sched...",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: [spec.schedule: Invalid value: \"TZ=UTC\": invalid schedule format: runtime error: slice bounds out of range [:-1], spec.schedule: Invalid value: \"TZ=UTC\": cannot use TZ or CRON_TZ in sched..."
+  },
+  "cronjob_time_zone/00": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_time_zone/01": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_time_zone/02": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_time_zone/03": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "cronjob_time_zone/04": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.timeZone: Invalid value: \"Local\": timeZone must be an explicit time zone as defined in https://www.iana.org/time-zones",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.timeZone: Invalid value: \"Local\": timeZone must be an explicit time zone as defined in https://www.iana.org/time-zones",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.timeZone: Invalid value: \"Local\": timeZone must be an explicit time zone as defined in https://www.iana.org/time-zones",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.timeZone: Invalid value: \"Local\": timeZone must be an explicit time zone as defined in https://www.iana.org/time-zones",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.timeZone: Invalid value: \"Local\": timeZone must be an explicit time zone as defined in https://www.iana.org/time-zones"
+  },
+  "cronjob_time_zone/05": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: [spec.timeZone: Invalid value: \"local\": timeZone must be an explicit time zone as defined in https://www.iana.org/time-zones, spec.timeZone: Invalid value: \"local\": unknown time zone loca...",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: [spec.timeZone: Invalid value: \"local\": timeZone must be an explicit time zone as defined in https://www.iana.org/time-zones, spec.timeZone: Invalid value: \"local\": unknown time zone loca...",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: [spec.timeZone: Invalid value: \"local\": timeZone must be an explicit time zone as defined in https://www.iana.org/time-zones, spec.timeZone: Invalid value: \"local\": unknown time zone loca...",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: [spec.timeZone: Invalid value: \"local\": timeZone must be an explicit time zone as defined in https://www.iana.org/time-zones, spec.timeZone: Invalid value: \"local\": unknown time zone loca...",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: [spec.timeZone: Invalid value: \"local\": timeZone must be an explicit time zone as defined in https://www.iana.org/time-zones, spec.timeZone: Invalid value: \"local\": unknown time zone loca..."
+  },
+  "cronjob_time_zone/06": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.timeZone: Invalid value: \"\": timeZone must be nil or non-empty string",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.timeZone: Invalid value: \"\": timeZone must be nil or non-empty string",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.timeZone: Invalid value: \"\": timeZone must be nil or non-empty string",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.timeZone: Invalid value: \"\": timeZone must be nil or non-empty string",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.timeZone: Invalid value: \"\": timeZone must be nil or non-empty string"
+  },
+  "cronjob_time_zone/07": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.timeZone: Invalid value: \"Bad/Zone\": unknown time zone Bad/Zone",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.timeZone: Invalid value: \"Bad/Zone\": unknown time zone Bad/Zone",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.timeZone: Invalid value: \"Bad/Zone\": unknown time zone Bad/Zone",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.timeZone: Invalid value: \"Bad/Zone\": unknown time zone Bad/Zone",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.timeZone: Invalid value: \"Bad/Zone\": unknown time zone Bad/Zone"
+  },
+  "cronjob_time_zone/08": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.timeZone: Invalid value: \"../etc/passwd\": unknown time zone ../etc/passwd",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.timeZone: Invalid value: \"../etc/passwd\": unknown time zone ../etc/passwd",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.timeZone: Invalid value: \"../etc/passwd\": unknown time zone ../etc/passwd",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.timeZone: Invalid value: \"../etc/passwd\": unknown time zone ../etc/passwd",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.timeZone: Invalid value: \"../etc/passwd\": unknown time zone ../etc/passwd"
+  },
+  "cronjob_time_zone/09": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.timeZone: Invalid value: \"Asia/-Seoul\": unknown time zone Asia/-Seoul",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.timeZone: Invalid value: \"Asia/-Seoul\": unknown time zone Asia/-Seoul",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.timeZone: Invalid value: \"Asia/-Seoul\": unknown time zone Asia/-Seoul",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.timeZone: Invalid value: \"Asia/-Seoul\": unknown time zone Asia/-Seoul",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.timeZone: Invalid value: \"Asia/-Seoul\": unknown time zone Asia/-Seoul"
+  },
+  "deploy_daemonset/DaemonSet/kubeseek-daemonset-default": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "deploy_daemonset/DaemonSet/kubeseek-daemonset-legacy-service-account-token-cleaner": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "deploy_daemonset/DaemonSet/kubeseek-daemonset-metrics.reader": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "issue_client_certificate/Group/ops-team/approval": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "issue_client_certificate/Group/ops-team/create": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "issue_client_certificate/User/alice/approval": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "issue_client_certificate/User/alice/create": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "issue_sa_token/app/worker": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_bound_role/ClusterRole/viewer/patch": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_bound_role/ClusterRole/viewer/update": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_bound_role/Role/reader/patch": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_bound_role/Role/reader/update": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/CronJob/nightly/own/patch/0": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/CronJob/nightly/own/update/1": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/CronJob/nightly/sa-default/patch/4": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/CronJob/nightly/sa-default/update/5": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/CronJob/nightly/secret-worker-token/patch/2": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/CronJob/nightly/secret-worker-token/update/3": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/DaemonSet/agent/own/patch/0": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/DaemonSet/agent/own/update/1": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/DaemonSet/agent/sa-worker/patch/4": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/DaemonSet/agent/sa-worker/update/5": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/DaemonSet/agent/secret-worker-token/patch/2": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/DaemonSet/agent/secret-worker-token/update/3": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/Deployment/web/own/patch/0": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/Deployment/web/own/update/1": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/Deployment/web/sa-default/patch/4": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/Deployment/web/sa-default/update/5": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/Deployment/web/secret-worker-token/patch/2": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/Deployment/web/secret-worker-token/update/3": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/Job/batch/own/patch/0": {
+   "1.33.0": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: core.PodTemplateSpec{ObjectMeta:v1.ObjectMeta{Name:\"\", GenerateName:\"\", Namespace:\"\", SelfLink:\"\", UID:\"\", ResourceVersion:\"\", Generation:0, CreationTimestamp:time.Date(1, time.Jan...",
+   "1.34.13": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: {\"labels\":{\"app\":\"batch\",\"batch.kubernetes.io/controller-uid\":\"uid-job-app-batch\",\"batch.kubernetes.io/job-name\":\"batch\",\"controller-uid\":\"uid-job-app-batch\",\"job-name\":\"batch\"},\"S...",
+   "1.35.10": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: {\"labels\":{\"app\":\"batch\",\"batch.kubernetes.io/controller-uid\":\"uid-job-app-batch\",\"batch.kubernetes.io/job-name\":\"batch\",\"controller-uid\":\"uid-job-app-batch\",\"job-name\":\"batch\"},\"S...",
+   "1.36.6": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: {\"labels\":{\"app\":\"batch\",\"batch.kubernetes.io/controller-uid\":\"uid-job-app-batch\",\"batch.kubernetes.io/job-name\":\"batch\",\"controller-uid\":\"uid-job-app-batch\",\"job-name\":\"batch\"},\"S...",
+   "1.37.2": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: {\"labels\":{\"app\":\"batch\",\"batch.kubernetes.io/controller-uid\":\"uid-job-app-batch\",\"batch.kubernetes.io/job-name\":\"batch\",\"controller-uid\":\"uid-job-app-batch\",\"job-name\":\"batch\"},\"S..."
+  },
+  "modify_workload_template/Job/batch/own/update/1": {
+   "1.33.0": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: core.PodTemplateSpec{ObjectMeta:v1.ObjectMeta{Name:\"\", GenerateName:\"\", Namespace:\"\", SelfLink:\"\", UID:\"\", ResourceVersion:\"\", Generation:0, CreationTimestamp:time.Date(1, time.Jan...",
+   "1.34.13": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: {\"labels\":{\"app\":\"batch\",\"batch.kubernetes.io/controller-uid\":\"uid-job-app-batch\",\"batch.kubernetes.io/job-name\":\"batch\",\"controller-uid\":\"uid-job-app-batch\",\"job-name\":\"batch\"},\"S...",
+   "1.35.10": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: {\"labels\":{\"app\":\"batch\",\"batch.kubernetes.io/controller-uid\":\"uid-job-app-batch\",\"batch.kubernetes.io/job-name\":\"batch\",\"controller-uid\":\"uid-job-app-batch\",\"job-name\":\"batch\"},\"S...",
+   "1.36.6": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: {\"labels\":{\"app\":\"batch\",\"batch.kubernetes.io/controller-uid\":\"uid-job-app-batch\",\"batch.kubernetes.io/job-name\":\"batch\",\"controller-uid\":\"uid-job-app-batch\",\"job-name\":\"batch\"},\"S...",
+   "1.37.2": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: {\"labels\":{\"app\":\"batch\",\"batch.kubernetes.io/controller-uid\":\"uid-job-app-batch\",\"batch.kubernetes.io/job-name\":\"batch\",\"controller-uid\":\"uid-job-app-batch\",\"job-name\":\"batch\"},\"S..."
+  },
+  "modify_workload_template/Job/batch/sa-worker/patch/4": {
+   "1.33.0": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: core.PodTemplateSpec{ObjectMeta:v1.ObjectMeta{Name:\"\", GenerateName:\"\", Namespace:\"\", SelfLink:\"\", UID:\"\", ResourceVersion:\"\", Generation:0, CreationTimestamp:time.Date(1, time.Jan...",
+   "1.34.13": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: {\"labels\":{\"app\":\"batch\",\"batch.kubernetes.io/controller-uid\":\"uid-job-app-batch\",\"batch.kubernetes.io/job-name\":\"batch\",\"controller-uid\":\"uid-job-app-batch\",\"job-name\":\"batch\"},\"S...",
+   "1.35.10": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: {\"labels\":{\"app\":\"batch\",\"batch.kubernetes.io/controller-uid\":\"uid-job-app-batch\",\"batch.kubernetes.io/job-name\":\"batch\",\"controller-uid\":\"uid-job-app-batch\",\"job-name\":\"batch\"},\"S...",
+   "1.36.6": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: {\"labels\":{\"app\":\"batch\",\"batch.kubernetes.io/controller-uid\":\"uid-job-app-batch\",\"batch.kubernetes.io/job-name\":\"batch\",\"controller-uid\":\"uid-job-app-batch\",\"job-name\":\"batch\"},\"S...",
+   "1.37.2": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: {\"labels\":{\"app\":\"batch\",\"batch.kubernetes.io/controller-uid\":\"uid-job-app-batch\",\"batch.kubernetes.io/job-name\":\"batch\",\"controller-uid\":\"uid-job-app-batch\",\"job-name\":\"batch\"},\"S..."
+  },
+  "modify_workload_template/Job/batch/sa-worker/update/5": {
+   "1.33.0": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: core.PodTemplateSpec{ObjectMeta:v1.ObjectMeta{Name:\"\", GenerateName:\"\", Namespace:\"\", SelfLink:\"\", UID:\"\", ResourceVersion:\"\", Generation:0, CreationTimestamp:time.Date(1, time.Jan...",
+   "1.34.13": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: {\"labels\":{\"app\":\"batch\",\"batch.kubernetes.io/controller-uid\":\"uid-job-app-batch\",\"batch.kubernetes.io/job-name\":\"batch\",\"controller-uid\":\"uid-job-app-batch\",\"job-name\":\"batch\"},\"S...",
+   "1.35.10": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: {\"labels\":{\"app\":\"batch\",\"batch.kubernetes.io/controller-uid\":\"uid-job-app-batch\",\"batch.kubernetes.io/job-name\":\"batch\",\"controller-uid\":\"uid-job-app-batch\",\"job-name\":\"batch\"},\"S...",
+   "1.36.6": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: {\"labels\":{\"app\":\"batch\",\"batch.kubernetes.io/controller-uid\":\"uid-job-app-batch\",\"batch.kubernetes.io/job-name\":\"batch\",\"controller-uid\":\"uid-job-app-batch\",\"job-name\":\"batch\"},\"S...",
+   "1.37.2": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: {\"labels\":{\"app\":\"batch\",\"batch.kubernetes.io/controller-uid\":\"uid-job-app-batch\",\"batch.kubernetes.io/job-name\":\"batch\",\"controller-uid\":\"uid-job-app-batch\",\"job-name\":\"batch\"},\"S..."
+  },
+  "modify_workload_template/Job/batch/secret-worker-token/patch/2": {
+   "1.33.0": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: core.PodTemplateSpec{ObjectMeta:v1.ObjectMeta{Name:\"\", GenerateName:\"\", Namespace:\"\", SelfLink:\"\", UID:\"\", ResourceVersion:\"\", Generation:0, CreationTimestamp:time.Date(1, time.Jan...",
+   "1.34.13": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: {\"labels\":{\"app\":\"batch\",\"batch.kubernetes.io/controller-uid\":\"uid-job-app-batch\",\"batch.kubernetes.io/job-name\":\"batch\",\"controller-uid\":\"uid-job-app-batch\",\"job-name\":\"batch\"},\"S...",
+   "1.35.10": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: {\"labels\":{\"app\":\"batch\",\"batch.kubernetes.io/controller-uid\":\"uid-job-app-batch\",\"batch.kubernetes.io/job-name\":\"batch\",\"controller-uid\":\"uid-job-app-batch\",\"job-name\":\"batch\"},\"S...",
+   "1.36.6": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: {\"labels\":{\"app\":\"batch\",\"batch.kubernetes.io/controller-uid\":\"uid-job-app-batch\",\"batch.kubernetes.io/job-name\":\"batch\",\"controller-uid\":\"uid-job-app-batch\",\"job-name\":\"batch\"},\"S...",
+   "1.37.2": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: {\"labels\":{\"app\":\"batch\",\"batch.kubernetes.io/controller-uid\":\"uid-job-app-batch\",\"batch.kubernetes.io/job-name\":\"batch\",\"controller-uid\":\"uid-job-app-batch\",\"job-name\":\"batch\"},\"S..."
+  },
+  "modify_workload_template/Job/batch/secret-worker-token/update/3": {
+   "1.33.0": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: core.PodTemplateSpec{ObjectMeta:v1.ObjectMeta{Name:\"\", GenerateName:\"\", Namespace:\"\", SelfLink:\"\", UID:\"\", ResourceVersion:\"\", Generation:0, CreationTimestamp:time.Date(1, time.Jan...",
+   "1.34.13": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: {\"labels\":{\"app\":\"batch\",\"batch.kubernetes.io/controller-uid\":\"uid-job-app-batch\",\"batch.kubernetes.io/job-name\":\"batch\",\"controller-uid\":\"uid-job-app-batch\",\"job-name\":\"batch\"},\"S...",
+   "1.35.10": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: {\"labels\":{\"app\":\"batch\",\"batch.kubernetes.io/controller-uid\":\"uid-job-app-batch\",\"batch.kubernetes.io/job-name\":\"batch\",\"controller-uid\":\"uid-job-app-batch\",\"job-name\":\"batch\"},\"S...",
+   "1.36.6": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: {\"labels\":{\"app\":\"batch\",\"batch.kubernetes.io/controller-uid\":\"uid-job-app-batch\",\"batch.kubernetes.io/job-name\":\"batch\",\"controller-uid\":\"uid-job-app-batch\",\"job-name\":\"batch\"},\"S...",
+   "1.37.2": "rejected: Job.batch \"batch\" is invalid: spec.template: Invalid value: {\"labels\":{\"app\":\"batch\",\"batch.kubernetes.io/controller-uid\":\"uid-job-app-batch\",\"batch.kubernetes.io/job-name\":\"batch\",\"controller-uid\":\"uid-job-app-batch\",\"job-name\":\"batch\"},\"S..."
+  },
+  "modify_workload_template/ReplicaSet/cache/own/patch/0": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/ReplicaSet/cache/own/update/1": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/ReplicaSet/cache/sa-worker/patch/4": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/ReplicaSet/cache/sa-worker/update/5": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/ReplicaSet/cache/secret-worker-token/patch/2": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/ReplicaSet/cache/secret-worker-token/update/3": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/ReplicationController/legacy/own/patch/0": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/ReplicationController/legacy/own/update/1": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/ReplicationController/legacy/sa-worker/patch/4": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/ReplicationController/legacy/sa-worker/update/5": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/ReplicationController/legacy/secret-worker-token/patch/2": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/ReplicationController/legacy/secret-worker-token/update/3": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/StatefulSet/db/own/patch/0": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/StatefulSet/db/own/update/1": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/StatefulSet/db/sa-worker/patch/4": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/StatefulSet/db/sa-worker/update/5": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/StatefulSet/db/secret-worker-token/patch/2": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "modify_workload_template/StatefulSet/db/secret-worker-token/update/3": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "reduce_service_availability/Deployment/web/patch": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "reduce_service_availability/Deployment/web/update": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "reduce_service_availability/StatefulSet/db/patch": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "reduce_service_availability/StatefulSet/db/update": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  },
+  "reject/cronjob-invalid-schedule": {
+   "1.33.0": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"61 * * * *\": end of range (61) above maximum (59): 61",
+   "1.34.13": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"61 * * * *\": end of range (61) above maximum (59): 61",
+   "1.35.10": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"61 * * * *\": end of range (61) above maximum (59): 61",
+   "1.36.6": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"61 * * * *\": end of range (61) above maximum (59): 61",
+   "1.37.2": "rejected: CronJob.batch \"kubeseek-cronjob-default\" is invalid: spec.schedule: Invalid value: \"61 * * * *\": end of range (61) above maximum (59): 61"
+  },
+  "reject/deployment-selector-change": {
+   "1.33.0": "rejected: Deployment.apps \"web\" is invalid: [spec.template.metadata.labels: Invalid value: map[string]string{\"app\":\"web\"}: `selector` does not match template `labels`, spec.selector: Invalid value: v1.LabelSelector{MatchLabels:map[string]string{\"app\"...",
+   "1.34.13": "rejected: Deployment.apps \"web\" is invalid: [spec.template.metadata.labels: Invalid value: {\"app\":\"web\"}: `selector` does not match template `labels`, spec.selector: Invalid value: {\"matchLabels\":{\"app\":\"other\"}}: field is immutable]",
+   "1.35.10": "rejected: Deployment.apps \"web\" is invalid: [spec.template.metadata.labels: Invalid value: {\"app\":\"web\"}: `selector` does not match template `labels`, spec.selector: Invalid value: {\"matchLabels\":{\"app\":\"other\"}}: field is immutable]",
+   "1.36.6": "rejected: Deployment.apps \"web\" is invalid: [spec.template.metadata.labels: Invalid value: {\"app\":\"web\"}: `selector` does not match template `labels`, spec.selector: Invalid value: {\"matchLabels\":{\"app\":\"other\"}}: field is immutable]",
+   "1.37.2": "rejected: Deployment.apps \"web\" is invalid: [spec.template.metadata.labels: Invalid value: {\"app\":\"web\"}: `selector` does not match template `labels`, spec.selector: Invalid value: {\"matchLabels\":{\"app\":\"other\"}}: field is immutable]"
+  },
+  "reject/missing-container-image": {
+   "1.33.0": "rejected: Deployment.apps \"kubeseek-deployment-default\" is invalid: spec.template.spec.containers[0].image: Required value",
+   "1.34.13": "rejected: Deployment.apps \"kubeseek-deployment-default\" is invalid: spec.template.spec.containers[0].image: Required value",
+   "1.35.10": "rejected: Deployment.apps \"kubeseek-deployment-default\" is invalid: spec.template.spec.containers[0].image: Required value",
+   "1.36.6": "rejected: Deployment.apps \"kubeseek-deployment-default\" is invalid: spec.template.spec.containers[0].image: Required value",
+   "1.37.2": "rejected: Deployment.apps \"kubeseek-deployment-default\" is invalid: spec.template.spec.containers[0].image: Required value"
+  },
+  "reject/missing-rolebinding-roleref": {
+   "1.33.0": "rejected: RoleBinding.rbac.authorization.k8s.io \"kubeseek-reader\" is invalid: [roleRef.kind: Unsupported value: \"\": supported values: \"Role\", \"ClusterRole\", roleRef.name: Required value]",
+   "1.34.13": "rejected: RoleBinding.rbac.authorization.k8s.io \"kubeseek-reader\" is invalid: [roleRef.kind: Unsupported value: \"\": supported values: \"Role\", \"ClusterRole\", roleRef.name: Required value]",
+   "1.35.10": "rejected: RoleBinding.rbac.authorization.k8s.io \"kubeseek-reader\" is invalid: [roleRef.kind: Unsupported value: \"\": supported values: \"Role\", \"ClusterRole\", roleRef.name: Required value]",
+   "1.36.6": "rejected: RoleBinding.rbac.authorization.k8s.io \"kubeseek-reader\" is invalid: [roleRef.kind: Unsupported value: \"\": supported values: \"Role\", \"ClusterRole\", roleRef.name: Required value]",
+   "1.37.2": "rejected: RoleBinding.rbac.authorization.k8s.io \"kubeseek-reader\" is invalid: [roleRef.kind: Unsupported value: \"\": supported values: \"Role\", \"ClusterRole\", roleRef.name: Required value]"
+  },
+  "reject/privileged-without-allow-privileged": {
+   "1.33.0": "rejected: Pod \"kubeseek-pod-default\" is invalid: spec.containers[0].securityContext.privileged: Forbidden: disallowed by cluster policy",
+   "1.34.13": "rejected: Pod \"kubeseek-pod-default\" is invalid: spec.containers[0].securityContext.privileged: Forbidden: disallowed by cluster policy",
+   "1.35.10": "rejected: Pod \"kubeseek-pod-default\" is invalid: spec.containers[0].securityContext.privileged: Forbidden: disallowed by cluster policy",
+   "1.36.6": "rejected: Pod \"kubeseek-pod-default\" is invalid: spec.containers[0].securityContext.privileged: Forbidden: disallowed by cluster policy",
+   "1.37.2": "rejected: Pod \"kubeseek-pod-default\" is invalid: spec.containers[0].securityContext.privileged: Forbidden: disallowed by cluster policy"
+  },
+  "reject/rolebinding-roleref-change": {
+   "1.33.0": "rejected: RoleBinding.rbac.authorization.k8s.io \"reader-worker\" is invalid: roleRef: Invalid value: rbac.RoleRef{APIGroup:\"rbac.authorization.k8s.io\", Kind:\"ClusterRole\", Name:\"viewer\"}: cannot change roleRef",
+   "1.34.13": "rejected: RoleBinding.rbac.authorization.k8s.io \"reader-worker\" is invalid: roleRef: Invalid value: {\"APIGroup\":\"rbac.authorization.k8s.io\",\"Kind\":\"ClusterRole\",\"Name\":\"viewer\"}: cannot change roleRef",
+   "1.35.10": "rejected: RoleBinding.rbac.authorization.k8s.io \"reader-worker\" is invalid: roleRef: Invalid value: {\"APIGroup\":\"rbac.authorization.k8s.io\",\"Kind\":\"ClusterRole\",\"Name\":\"viewer\"}: cannot change roleRef",
+   "1.36.6": "rejected: RoleBinding.rbac.authorization.k8s.io \"reader-worker\" is invalid: roleRef: Invalid value: {\"APIGroup\":\"rbac.authorization.k8s.io\",\"Kind\":\"ClusterRole\",\"Name\":\"viewer\"}: cannot change roleRef",
+   "1.37.2": "rejected: RoleBinding.rbac.authorization.k8s.io \"reader-worker\" is invalid: roleRef: Invalid value: {\"APIGroup\":\"rbac.authorization.k8s.io\",\"Kind\":\"ClusterRole\",\"Name\":\"viewer\"}: field is immutable"
+  },
+  "reject/statefulset-pod-revision-label-over-limit": {
+   "1.33.0": "rejected: Pod \"kubeseek-pod-default\" is invalid: metadata.labels: Invalid value: \"kubeseek-statefulset-xxxxxxxxxxxxxxxxxxxxxx-44529adax-6d4b9c8f7d\": must be no more than 63 characters",
+   "1.34.13": "rejected: Pod \"kubeseek-pod-default\" is invalid: metadata.labels: Invalid value: \"kubeseek-statefulset-xxxxxxxxxxxxxxxxxxxxxx-44529adax-6d4b9c8f7d\": must be no more than 63 characters",
+   "1.35.10": "rejected: Pod \"kubeseek-pod-default\" is invalid: metadata.labels: Invalid value: \"kubeseek-statefulset-xxxxxxxxxxxxxxxxxxxxxx-44529adax-6d4b9c8f7d\": must be no more than 63 bytes",
+   "1.36.6": "rejected: Pod \"kubeseek-pod-default\" is invalid: metadata.labels: Invalid value: \"kubeseek-statefulset-xxxxxxxxxxxxxxxxxxxxxx-44529adax-6d4b9c8f7d\": must be no more than 63 bytes",
+   "1.37.2": "rejected: Pod \"kubeseek-pod-default\" is invalid: metadata.labels: Invalid value: \"kubeseek-statefulset-xxxxxxxxxxxxxxxxxxxxxx-44529adax-6d4b9c8f7d\": must be no more than 63 bytes"
+  },
+  "reject/statefulset-servicename-change": {
+   "1.33.0": "rejected: StatefulSet.apps \"db\" is invalid: spec: Forbidden: updates to statefulset spec for fields other than 'replicas', 'ordinals', 'template', 'updateStrategy', 'revisionHistoryLimit', 'persistentVolumeClaimRetentionPolicy' and 'minReadySeconds' ...",
+   "1.34.13": "rejected: StatefulSet.apps \"db\" is invalid: spec: Forbidden: updates to statefulset spec for fields other than 'replicas', 'ordinals', 'template', 'updateStrategy', 'revisionHistoryLimit', 'persistentVolumeClaimRetentionPolicy' and 'minReadySeconds' ...",
+   "1.35.10": "rejected: StatefulSet.apps \"db\" is invalid: spec: Forbidden: updates to statefulset spec for fields other than 'replicas', 'ordinals', 'template', 'updateStrategy', 'revisionHistoryLimit', 'persistentVolumeClaimRetentionPolicy' and 'minReadySeconds' ...",
+   "1.36.6": "rejected: StatefulSet.apps \"db\" is invalid: spec: Forbidden: updates to statefulset spec for fields other than 'replicas', 'ordinals', 'template', 'updateStrategy', 'revisionHistoryLimit', 'persistentVolumeClaimRetentionPolicy' and 'minReadySeconds' ...",
+   "1.37.2": "rejected: StatefulSet.apps \"db\" is invalid: spec.serviceName: Invalid value: \"other\": field is immutable"
+  },
+  "reject/webhook-without-sideeffects": {
+   "1.33.0": "rejected: MutatingWebhookConfiguration.admissionregistration.k8s.io \"kubeseek-webhook\" is invalid: webhooks[0].sideEffects: Required value: must specify one of None, NoneOnDryRun",
+   "1.34.13": "rejected: MutatingWebhookConfiguration.admissionregistration.k8s.io \"kubeseek-webhook\" is invalid: webhooks[0].sideEffects: Required value: must specify one of None, NoneOnDryRun",
+   "1.35.10": "rejected: MutatingWebhookConfiguration.admissionregistration.k8s.io \"kubeseek-webhook\" is invalid: webhooks[0].sideEffects: Required value: must specify one of None, NoneOnDryRun",
+   "1.36.6": "rejected: MutatingWebhookConfiguration.admissionregistration.k8s.io \"kubeseek-webhook\" is invalid: webhooks[0].sideEffects: Required value: must specify one of None, NoneOnDryRun",
+   "1.37.2": "rejected: MutatingWebhookConfiguration.admissionregistration.k8s.io \"kubeseek-webhook\" is invalid: webhooks[0].sideEffects: Required value: must specify one of None, NoneOnDryRun"
+  },
+  "statefulset-pod-revision-label-at-limit": {
+   "1.33.0": "accepted",
+   "1.34.13": "accepted",
+   "1.35.10": "accepted",
+   "1.36.6": "accepted",
+   "1.37.2": "accepted"
+  }
+ }
+}

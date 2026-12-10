@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<meta name="referrer" content="no-referrer">
+<title>KubeSeek 공격 경로 보고서</title>
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --ink:#1b1f24; --muted:#5d6672; --faint:#8a929c; --line:#e3e6ea; --line2:#d3d8de;
+  --accent:#d9480f; --accent-soft:#fff1ea; --edge:#aab2bd;
+  --identity:#2f63c9; --identity-bg:#edf2fc;
+  --workload:#11806a; --workload-bg:#e9f6f2;
+  --data:#b26a00; --data-bg:#fbf3e4;
+  --network:#6d45c2; --network-bg:#f2edfb;
+  --external:#c03535; --external-bg:#fcecec;
+  --scope:#56606c; --scope-bg:#eff1f3;
+  --mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#111418; --panel:#191d22; --ink:#e7eaee; --muted:#a3abb5; --faint:#7b848f; --line:#2a3038; --line2:#353c46;
+    --accent:#ff7a3d; --accent-soft:#3a2216; --edge:#55606d;
+    --identity:#7aa6ff; --identity-bg:#1b2638;
+    --workload:#4fc7a8; --workload-bg:#16302a;
+    --data:#e6a43a; --data-bg:#33281a;
+    --network:#b293ff; --network-bg:#2a2340;
+    --external:#ff7b7b; --external-bg:#3a1f22;
+    --scope:#a7b0bb; --scope-bg:#252a31;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+.wrap{max-width:1440px;margin:0 auto;padding:28px 28px 64px}
+header h1{font-size:22px;margin:0 0 4px;letter-spacing:-.01em}
+.meta{color:var(--muted);font-size:12.5px;display:flex;flex-wrap:wrap;gap:4px 18px}
+.meta code{font-family:var(--mono);font-size:12px}
+.notice{margin:14px 0 0;padding:9px 12px;border-left:3px solid var(--accent);background:var(--accent-soft);border-radius:4px;font-size:13px}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,2.2fr);gap:12px;margin:22px 0}
+.tile,.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.tile{padding:14px 16px}
+.tile .v{font-size:28px;font-weight:650;letter-spacing:-.02em;line-height:1.1}
+.tile .k{color:var(--muted);font-size:12.5px;margin-top:4px}
+.effects{padding:12px 16px}
+.effects h3{margin:0 0 8px;font-size:12.5px;color:var(--muted);font-weight:600}
+.eff-row{display:grid;grid-template-columns:170px 1fr 34px;align-items:center;gap:8px;font-size:12.5px;margin:3px 0;cursor:pointer;border-radius:4px}
+.eff-row:hover .eff-name{color:var(--accent)}
+.eff-bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}
+.eff-bar i{display:block;height:100%;background:var(--muted);border-radius:4px}
+.eff-row.on .eff-bar i{background:var(--accent)}
+.eff-n{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+h2{font-size:16px;margin:30px 0 10px;display:flex;align-items:baseline;gap:10px}
+h2 small{font-weight:400;color:var(--muted);font-size:12.5px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--muted);margin:0 0 10px}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--c)}
+.graph-panel{position:relative}
+.graph-scroll{overflow:auto;max-height:74vh;padding:4px}
+.selbar{display:none;position:sticky;top:0;z-index:2;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--panel);border-radius:10px 10px 0 0;font-size:13px}
+.selbar.show{display:flex}
+.selbar b{font-weight:600}
+button{font:inherit;font-size:12.5px;padding:4px 10px;border-radius:6px;border:1px solid var(--line2);background:var(--panel);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--accent);color:var(--accent)}
+/* graph */
+.gbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.gbar label{font-size:12.5px;color:var(--muted)}
+.gbar select{font:inherit;font-size:13px;padding:5px 8px;border:1px solid var(--line2);border-radius:7px;background:var(--panel);color:var(--ink);max-width:min(560px,100%)}
+.gbar .sp{flex:1}
+.gcap{margin:0;padding:8px 14px 0;color:var(--muted);font-size:12.5px}
+.gview{display:none} .gview.show{display:block}
+.gviews.fit .graph{max-width:100%;height:auto}
+.graph{display:block}
+.graph .colhead{font-size:12px;font-weight:600;fill:var(--muted)}
+.graph .e{fill:none;stroke:var(--edge);marker-end:url(#arr);opacity:.75;transition:opacity .15s}
+.arrow{fill:var(--edge)} .arrow-on{fill:var(--accent)}
+.graph .n{cursor:pointer;transition:opacity .15s}
+.graph .n rect{fill:var(--panel);stroke:var(--line2)}
+.graph .n rect.bar{stroke:none}
+.graph .n .nl{font-size:12.5px;font-weight:600;fill:var(--ink)}
+.graph .n .nm{font-size:11px;fill:var(--muted)}
+.graph .n .nc{font-size:11px;fill:var(--faint);font-variant-numeric:tabular-nums}
+.graph .n:hover rect:first-of-type,.graph .n:focus rect:first-of-type{stroke:var(--ink)}
+.graph .n:focus{outline:none}
+.g-identity{--c:var(--identity);--cb:var(--identity-bg)} .g-workload{--c:var(--workload);--cb:var(--workload-bg)}
+.g-data{--c:var(--data);--cb:var(--data-bg)} .g-network{--c:var(--network);--cb:var(--network-bg)}
+.g-external{--c:var(--external);--cb:var(--external-bg)} .g-scope{--c:var(--scope);--cb:var(--scope-bg)}
+.graph .n rect:first-of-type{fill:var(--cb)}
+.graph .n rect.bar{fill:var(--c)}
+.graph.dim .n{opacity:.16} .graph.dim .e{opacity:.06}
+.graph.dim .n.on{opacity:1} .graph.dim .e.on{opacity:1;stroke:var(--accent);marker-end:url(#arr-on)}
+.graph .n.pick rect:first-of-type{stroke:var(--accent);stroke-width:2}
+.scn .hd{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 0}
+.scn .hd .ov{flex-basis:100%}
+.scn .hd button{margin-left:auto;align-self:center}
+/* filters */
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}
+.filters input,.filters select{font:inherit;font-size:13px;padding:6px 10px;border:1px solid var(--line2);border-radius:7px;background:var(--panel);color:var(--ink)}
+.filters input{width:300px}
+.filters .count{color:var(--muted);font-size:12.5px;margin-left:auto}
+/* detail list */
+.scn{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin:0 0 12px;overflow:hidden}
+.scn > .hd{padding:12px 16px;border-bottom:1px solid var(--line)}
+.scn .id{font-family:var(--mono);font-size:12px;color:var(--muted);margin-right:8px}
+.scn .nm{font-weight:650;font-size:14.5px}
+.scn .ov{color:var(--muted);font-size:12.5px;margin-top:2px}
+.path{padding:10px 16px 12px;border-top:1px dashed var(--line)}
+.path:first-of-type{border-top:0}
+.path .ph{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:12.5px;margin-bottom:8px}
+.path .pid{font-family:var(--mono);font-weight:600}
+.step{padding:1px 8px;border-radius:10px;background:var(--scope-bg);color:var(--ink);font-size:12px}
+.step{position:relative}
+.step + .step{margin-left:12px}
+.step + .step::before{content:"→";position:absolute;left:-15px;color:var(--faint)}
+.ph .wit{color:var(--muted);margin-left:auto}
+.warn{color:var(--data);font-size:12px}
+.conn{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:8px 10px;border-radius:8px;border:1px solid transparent;cursor:pointer}
+.conn:hover{background:var(--bg)}
+.conn.cur{border-color:var(--accent);background:var(--accent-soft)}
+.chain{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0}
+.chip{display:inline-flex;flex-direction:column;padding:4px 9px 5px;border-radius:7px;background:var(--cb);border-left:3px solid var(--c);line-height:1.25;max-width:300px}
+.chip .k{font-size:10.5px;color:var(--muted)}
+.chip .l{font-size:12.5px;font-weight:600;word-break:break-all}
+.chip .s{font-size:11px;color:var(--muted);word-break:break-all}
+.arrowtxt{color:var(--faint);padding:0 6px;font-size:13px}
+.side{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.eff{font-size:12px;font-weight:600;color:var(--accent);white-space:nowrap}
+.mdl{display:flex;gap:4px}
+.mdl span{font-size:10.5px;padding:0 6px;border-radius:8px;border:1px solid var(--line2);color:var(--muted)}
+.notes{grid-column:1 / -1;font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;gap:2px 14px}
+.notes span::before{content:"· "}
+.cid{font-family:var(--mono);font-size:10.5px;color:var(--faint)}
+.hidden{display:none !important}
+footer{margin-top:36px;color:var(--faint);font-size:12px;line-height:1.7}
+footer code{font-family:var(--mono)}
+@media (max-width:1000px){.tiles{grid-template-columns:repeat(2,1fr)}.effects{grid-column:1 / -1}.filters input{width:100%}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>KubeSeek 공격 경로 보고서</h1>
+  <div class="meta">
+    <span>클러스터 <code>{{.ClusterID}}</code></span>
+    <span>수집 {{.CollectedAt}}</span>
+    <span>보고서 생성 {{.Generated}}</span>
+  </div>
+  <p class="notice">구성 평가 결과입니다. 수집한 설정으로 성립하는 공격 경로를 계산한 것이며, 실제 공격 실행이나 API 호출을 뜻하지 않습니다.</p>
+  {{if .SelfNote}}<p class="notice">{{.SelfNote}}</p>{{end}}
+</header>
+
+<section class="tiles">
+  <div class="tile"><div class="v">{{.NPaths}}</div><div class="k">성립한 경로 ({{.NScenarios}}개 시나리오)</div></div>
+  <div class="tile"><div class="v">{{.NConns}}</div><div class="k">구체적 연결 (출발 → 대상)</div></div>
+  <div class="tile"><div class="v">{{.NSources}}</div><div class="k">공격 출발점</div></div>
+  <div class="tile"><div class="v">{{.NTargets}}</div><div class="k">도달 대상</div></div>
+  <div class="tile effects">
+    <h3>최종 효과별 연결 수 <span style="font-weight:400">(누르면 필터)</span></h3>
+    {{range .Effects}}<div class="eff-row" data-f="{{.Key}}"><span class="eff-name">{{.Label}}</span><span class="eff-bar"><i style="width:{{.Pct}}%"></i></span><span class="eff-n">{{.Count}}</span></div>{{end}}
+  </div>
+</section>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="arrow"/></marker>
+  <marker id="arr-on" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="arrow-on"/></marker>
+</defs></svg>
+
+<h2>연결 그래프 <small>노드를 누르면 그 노드를 지나는 연결만 남습니다. 노드의 숫자는 그 그래프에서 지나는 연결 수입니다.</small></h2>
+<div class="legend">{{range .Legend}}<span class="g-{{.Group}}">{{.Label}}</span>{{end}}</div>
+<div class="panel graph-panel" id="gpanel">
+  <div class="gbar">
+    <label for="scope">범위</label>
+    <select id="scope">{{range .Graphs}}<option value="{{.ID}}">{{.Label}} (연결 {{.NConns}})</option>{{end}}</select>
+    <span class="sp"></span>
+    <button type="button" id="fit">원래 크기로</button>
+  </div>
+  <div class="selbar" id="selbar"><span id="seltext"></span><button type="button" id="clear">선택 해제 (Esc)</button></div>
+  <div class="gviews fit" id="gviews">
+  {{range .Graphs}}<div class="gview" data-g="{{.ID}}">{{if .Caption}}<p class="gcap">{{.Caption}}</p>{{end}}<div class="graph-scroll">{{.SVG}}</div></div>
+  {{end}}</div>
+</div>
+
+<h2>경로별 상세 <small>연결을 누르면 그래프에서 강조합니다.</small></h2>
+<div class="filters">
+  <input id="q" type="search" placeholder="이름 검색 (namespace, Pod, Secret, 시나리오…)" autocomplete="off">
+  <select id="fe"><option value="">모든 효과</option>{{range .Effects}}<option value="{{.Key}}">{{.Label}}</option>{{end}}</select>
+  <select id="fm"><option value="">모든 모델</option><option value="general-v1">general</option><option value="vulnerable-v1">vulnerable</option></select>
+  <span class="count" id="count"></span>
+</div>
+
+<div id="list">
+{{range .Scenarios}}
+<section class="scn" data-s="{{.ID}}">
+  <div class="hd"><span class="id">{{.ID}}</span><span class="nm">{{.Name}}</span><button type="button" data-s="{{.ID}}">이 시나리오 그래프</button>{{if .Overview}}<div class="ov">{{.Overview}}</div>{{end}}</div>
+  {{range .Paths}}
+  <div class="path">
+    <div class="ph">
+      <span class="pid">{{.ID}}</span>
+      {{range .Steps}}<span class="step">{{.}}</span>{{end}}
+      <span class="wit">{{.Witness}}</span>
+    </div>
+    {{if .Coverage}}<div class="warn">⚠ {{.Coverage}}</div>{{end}}
+    {{range .Unverifiable}}<div class="warn">⚠ 검증 불가 연결: {{.}}</div>{{end}}
+    {{range .Conns}}
+    <div class="conn" data-c="{{.Idx}}" tabindex="0">
+      <div class="chain">
+        {{range $i, $n := .Nodes}}{{if $i}}<span class="arrowtxt">→</span>{{end}}<span class="chip g-{{$n.Group}}"><span class="k">{{$n.KindLabel}}</span><span class="l">{{$n.Label}}</span>{{if $n.Sub}}<span class="s">{{$n.Sub}}</span>{{end}}</span>{{end}}
+      </div>
+      <div class="side">
+        <span class="eff">{{.EffectLabel}}</span>
+        <span class="mdl">{{range .Models}}<span>{{.}}</span>{{end}}</span>
+        <span class="cid">{{.ID}}</span>
+      </div>
+      {{if .Notes}}<div class="notes">{{range .Notes}}<span>{{.}}</span>{{end}}</div>{{end}}
+    </div>
+    {{end}}
+  </div>
+  {{end}}
+</section>
+{{end}}
+</div>
+
+<footer>
+  스냅샷 SHA-256 <code>{{.SnapshotSHA}}</code><br>
+  원본 보고서 SHA-256 <code>{{.ReportSHA}}</code><br>
+  이 파일은 외부 리소스를 불러오지 않으며 네트워크 요청을 하지 않습니다. 클러스터 구조가 담겨 있으니 공유 범위에 주의하세요.
+</footer>
+</div>
+
+<script id="kd" type="application/json">{{.Data}}</script>
+<script>
+(function(){
+  "use strict";
+  var D = JSON.parse(document.getElementById("kd").textContent);
+  var views = {};
+  document.querySelectorAll(".gview").forEach(function(v){
+    var o = {el: v, svg: v.querySelector("svg"), sc: v.querySelector(".graph-scroll"), nodes: {}, edges: {}};
+    o.svg.querySelectorAll("[data-n]").forEach(function(el){ o.nodes[el.getAttribute("data-n")] = el; });
+    o.svg.querySelectorAll("[data-e]").forEach(function(el){ o.edges[el.getAttribute("data-e")] = el; });
+    views[v.getAttribute("data-g")] = o;
+  });
+  var rows = Array.prototype.slice.call(document.querySelectorAll(".conn"));
+  var q = document.getElementById("q"), fe = document.getElementById("fe"), fm = document.getElementById("fm");
+  var scopeSel = document.getElementById("scope"), gviews = document.getElementById("gviews"), fitBtn = document.getElementById("fit");
+  var selbar = document.getElementById("selbar"), seltext = document.getElementById("seltext");
+  var countEl = document.getElementById("count");
+  var scope = "all", selNode = null, selConn = null;
+
+  function inScope(c){ return scope === "all" || c.s === scope; }
+
+  function apply(){
+    var text = q.value.trim().toLowerCase(), f = fe.value, m = fm.value;
+    var shown = 0, active = [], viaNode = 0;
+    D.c.forEach(function(c, i){
+      var base = inScope(c) && (!f || c.f === f) && (!m || c.m.indexOf(m) >= 0) && (!text || c.t.indexOf(text) >= 0);
+      active[i] = base && (selNode === null || c.n.indexOf(selNode) >= 0);
+      if (active[i] && selNode !== null) viaNode++;
+    });
+    rows.forEach(function(r){
+      var i = +r.getAttribute("data-c");
+      r.classList.toggle("hidden", !active[i]);
+      r.classList.toggle("cur", i === selConn);
+      if (active[i]) shown++;
+    });
+    document.querySelectorAll(".path").forEach(function(p){
+      p.classList.toggle("hidden", !p.querySelector(".conn:not(.hidden)"));
+    });
+    document.querySelectorAll(".scn").forEach(function(s){
+      s.classList.toggle("hidden", !s.querySelector(".path:not(.hidden)"));
+    });
+
+    var v = views[scope];
+    Object.keys(views).forEach(function(k){ views[k].el.classList.toggle("show", k === scope); });
+    var filtering = !!(text || f || m) || selNode !== null || selConn !== null;
+    v.svg.classList.toggle("dim", filtering);
+    Object.keys(v.nodes).forEach(function(k){ v.nodes[k].classList.remove("on", "pick"); });
+    Object.keys(v.edges).forEach(function(k){ v.edges[k].classList.remove("on"); });
+    D.c.forEach(function(c, i){
+      if (selConn !== null ? i !== selConn : !active[i]) return;
+      c.n.forEach(function(n, j){
+        if (v.nodes[n]) v.nodes[n].classList.add("on");
+        if (j > 0 && v.edges[c.n[j-1] + "-" + n]) v.edges[c.n[j-1] + "-" + n].classList.add("on");
+      });
+    });
+    if (selNode !== null && v.nodes[selNode]) v.nodes[selNode].classList.add("pick");
+
+    document.querySelectorAll(".eff-row").forEach(function(r){ r.classList.toggle("on", r.getAttribute("data-f") === f); });
+    var total = D.c.filter(inScope).length;
+    countEl.textContent = "연결 " + shown + " / " + total + "개 표시" + (scope === "all" ? "" : " · 범위 " + scope);
+    if (selNode !== null) {
+      seltext.textContent = "";
+      var b = document.createElement("b"); b.textContent = D.n[selNode].l;
+      seltext.appendChild(document.createTextNode("선택: ")); seltext.appendChild(b);
+      seltext.appendChild(document.createTextNode(" — 이 노드를 지나는 연결 " + viaNode + "개"));
+      selbar.classList.add("show");
+    } else if (selConn !== null) {
+      seltext.textContent = "선택한 연결 1개를 강조하고 있습니다.";
+      selbar.classList.add("show");
+    } else {
+      selbar.classList.remove("show");
+    }
+  }
+
+  function setScope(s){
+    if (!views[s] || s === scope) return;
+    scope = s; scopeSel.value = s;
+    if (selNode !== null && !views[s].nodes[selNode]) selNode = null;
+    if (selConn !== null && !inScope(D.c[selConn])) selConn = null;
+    views[s].sc.scrollTo(0, 0);
+    apply();
+  }
+  function showGraph(){ document.getElementById("gpanel").scrollIntoView({behavior: "smooth", block: "start"}); }
+
+  function pickNode(i){ selNode = (selNode === i) ? null : i; selConn = null; apply(); }
+  Object.keys(views).forEach(function(k){
+    var svg = views[k].svg;
+    svg.addEventListener("click", function(ev){
+      var g = ev.target.closest("[data-n]"); if (g) pickNode(+g.getAttribute("data-n"));
+    });
+    svg.addEventListener("keydown", function(ev){
+      if (ev.key !== "Enter" && ev.key !== " ") return;
+      var g = ev.target.closest("[data-n]"); if (g) { ev.preventDefault(); pickNode(+g.getAttribute("data-n")); }
+    });
+  });
+  function pickConn(r){
+    var i = +r.getAttribute("data-c");
+    selConn = (selConn === i) ? null : i;
+    if (selConn !== null && !inScope(D.c[i])) setScope(D.c[i].s);
+    apply();
+    if (selConn === null) return;
+    var v = views[scope], first = v.nodes[D.c[i].n[0]];
+    showGraph();
+    if (!first) return;
+    var nr = first.getBoundingClientRect(), sr = v.sc.getBoundingClientRect();
+    v.sc.scrollTo({left: Math.max(0, v.sc.scrollLeft + nr.left - sr.left - 40),
+                   top: Math.max(0, v.sc.scrollTop + nr.top - sr.top - v.sc.clientHeight / 3), behavior: "smooth"});
+  }
+  rows.forEach(function(r){
+    r.addEventListener("click", function(){ pickConn(r); });
+    r.addEventListener("keydown", function(ev){ if (ev.key === "Enter") pickConn(r); });
+  });
+  document.querySelectorAll(".scn .hd button[data-s]").forEach(function(btn){
+    btn.addEventListener("click", function(ev){ ev.stopPropagation(); setScope(btn.getAttribute("data-s")); showGraph(); });
+  });
+  document.querySelectorAll(".eff-row").forEach(function(r){
+    r.addEventListener("click", function(){ var f = r.getAttribute("data-f"); fe.value = (fe.value === f) ? "" : f; apply(); });
+  });
+  scopeSel.addEventListener("change", function(){ setScope(scopeSel.value); });
+  fitBtn.addEventListener("click", function(){
+    var fit = gviews.classList.toggle("fit");
+    fitBtn.textContent = fit ? "원래 크기로" : "화면에 맞추기";
+  });
+  document.getElementById("clear").addEventListener("click", function(){ selNode = null; selConn = null; apply(); });
+  document.addEventListener("keydown", function(ev){ if (ev.key === "Escape") { selNode = null; selConn = null; apply(); } });
+  [q, fe, fm].forEach(function(el){ el.addEventListener("input", apply); });
+  scopeSel.value = scope;
+  apply();
+})();
+</script>
+</body>
+</html>

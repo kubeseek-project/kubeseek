@@ -1,0 +1,72 @@
+# rule 94930cfd-8c37-51bc-9b44-27b3f24fe225
+title: Kubernetes Secret Read on KubeSeek Attack Path (KubeSeek-022/p001)
+id: 94930cfd-8c37-51bc-9b44-27b3f24fe225
+status: experimental
+description: >-
+  Observes step s03 (read_secret) of KubeSeek scenario KubeSeek-022 path p001 (Secret Access to Secret
+  Exfiltration). The scenario engine found this path reachable from cluster configuration; this rule
+  watches for the runtime behaviour and does not confirm a compromise.
+references:
+  - kubeseek://scenarios/KubeSeek-022/paths/p001
+author: KubeSeek sigma generator dev
+date: 2026-11-30
+tags:
+  - attack.credential-access
+  - attack.t1552.007
+logsource:
+  category: application
+  product: kubernetes
+  service: audit
+detection:
+  sel_s03_read_secret:
+    verb:
+      - get
+      - list
+      - watch
+    objectRef.resource: secrets
+    objectRef.subresource|exists: false
+  sel_s03_read_secret_ok:
+    responseStatus.code:
+      - 101
+      - 200
+      - 201
+      - 202
+  condition: sel_s03_read_secret and sel_s03_read_secret_ok
+fields:
+  - user.username
+  - sourceIPs
+  - verb
+  - objectRef.resource
+  - objectRef.namespace
+  - objectRef.name
+  - userAgent
+falsepositives:
+  - Controllers that watch Secrets (cert-manager, external-secrets)
+  - Backup and secret rotation workloads
+level: medium
+kubeseek:
+  definition_ref: KubeSeek-022.yaml
+  scenario_id: KubeSeek-022
+  path_id: p001
+  signal_ids:
+    - sig-s03-read_secret
+  evaluation_status: NONE
+  execution_verified: false
+  generator_version: dev
+  grouping: per_signal
+  scoped: false
+  include_denied: false
+  mapping_source: catalog
+# splunk/spl
+index=kube_audit sourcetype="kube:apiserver:audit" ((verb IN ("get","list","watch") objectRef.resource="secrets" NOT objectRef.subresource=*) responseStatus.code IN (101,200,201,202))
+| table _time user.username sourceIPs{} verb objectRef.resource objectRef.namespace objectRef.name userAgent
+# elastic/esql
+FROM logs-kubernetes.audit_logs-*
+| WHERE ((kubernetes.audit.verb IN ("get", "list", "watch") AND kubernetes.audit.objectRef.resource == "secrets" AND kubernetes.audit.objectRef.subresource IS NULL) AND kubernetes.audit.responseStatus.code IN (101, 200, 201, 202))
+| KEEP @timestamp, kubernetes.audit.user.username, kubernetes.audit.sourceIPs, kubernetes.audit.verb, kubernetes.audit.objectRef.resource, kubernetes.audit.objectRef.namespace, kubernetes.audit.objectRef.name, kubernetes.audit.userAgent
+# elastic/lucene
+((kubernetes.audit.verb:(get OR list OR watch) AND kubernetes.audit.objectRef.resource:secrets AND NOT _exists_:kubernetes.audit.objectRef.subresource) AND kubernetes.audit.responseStatus.code:(101 OR 200 OR 201 OR 202))
+# sentinel/kql
+AKSAudit
+| where ((Verb in ("get", "list", "watch") and tostring(ObjectRef.resource) == "secrets" and isempty(tostring(ObjectRef.subresource))) and toint(ResponseStatus.code) in (101, 200, 201, 202))
+| project TimeGenerated, UserUsername = tostring(User.username), SourceIPs = SourceIps, Verb = Verb, ObjectRefResource = tostring(ObjectRef.resource), ObjectRefNamespace = tostring(ObjectRef.namespace), ObjectRefName = tostring(ObjectRef.name), UserAgent = UserAgent

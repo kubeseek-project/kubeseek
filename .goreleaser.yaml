@@ -1,0 +1,95 @@
+# Release archives, built by .github/workflows/release.yml when a v* tag is pushed.
+#   kubeseek_<version>_<os>_<arch>      the kubeseek CLI with scenario-engine,
+#                                       kubeseek-collector and action-recommendation
+#                                       (the CLI runs them from its own folder)
+#   kubeseek-mcp_<version>_<os>_<arch>  the MCP server and SIEM rule generator
+# The API server and the dashboard are built from the Dockerfile instead.
+version: 2
+
+project_name: kubeseek
+
+builds:
+  - id: kubeseek
+    dir: cli
+    main: ./cmd/kubeseek
+    binary: kubeseek
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version=v{{ .Version }}"]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+  - id: scenario-engine
+    dir: engine
+    main: ./cmd/scenario-engine
+    binary: scenario-engine
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w"]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+  - id: kubeseek-collector
+    dir: collector
+    main: ./cmd/kubeseek-collector
+    binary: kubeseek-collector
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w"]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+  - id: action-recommendation
+    dir: recommend
+    main: ./cmd/action-recommendation
+    binary: action-recommendation
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w"]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+  - id: kubeseek-mcp
+    dir: mcp
+    main: ./cmd/kubeseek-mcp
+    binary: kubeseek-mcp
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X github.com/kubeseek-project/kubeseek/mcp/internal/version.Generator=v{{ .Version }}"]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: kubeseek
+    ids: [kubeseek, scenario-engine, kubeseek-collector, action-recommendation]
+    name_template: "kubeseek_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    wrap_in_directory: true
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files: [LICENSE, NOTICE, README.md]
+  - id: kubeseek-mcp
+    ids: [kubeseek-mcp]
+    name_template: "kubeseek-mcp_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    wrap_in_directory: true
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - LICENSE
+      - NOTICE
+      - src: mcp/README.md
+        strip_parent: true
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  use: github-native
+
+release:
+  name_template: "KubeSeek {{ .Tag }}"
+  prerelease: auto

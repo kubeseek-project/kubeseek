@@ -1,0 +1,726 @@
+schema_version: '2.4'
+type: scenario
+id: KubeSeek-013
+scenario_no: KubeSeek-013
+engine_contract: kubeseek-scenario-engine/2.4
+info:
+  name: Native mutation policy 작성 → 대상 workload 변조
+  name_en: Native Mutation Policy Control to Workload Modification
+  overview: MutatingAdmissionPolicy와 Binding 통제 → 일치하는 요청의 허용 필드 변조 → 변조된 workload
+  start: MutatingAdmissionPolicy와 Binding 통제
+  final_effect: NATIVE_ADMISSION_MUTATION
+input:
+  preprocessing:
+  - resources
+  - identity
+  - rbac
+  - workloads
+  - admission
+  - storage
+  - network
+  - evidence
+  missing_input: UNKNOWN
+  unsupported_engine_operation: ENGINE_UNSUPPORTED
+  common_operations:
+  - admission.mutated_workload_allowed
+  - admission.mutation_binding_match
+  - admission.native_mutation_supported
+  - observation.matches_action
+  - rbac.request_chain_allowed
+  - api.reachable
+entry:
+  scope: SELECTED_PATH_ONLY
+  acquisition: OUTSIDE_SCENARIO
+  description: MutatingAdmissionPolicy와 Binding 통제
+  binding: NAMED_INPUTS_FOR_SELECTED_PATH
+  inputs:
+    operator:
+      from: context.entry.operator
+      type: Identity
+    source:
+      from: context.entry.source
+      type: NetworkPosition
+  assumptions:
+  - 선택 경로의 시작 능력만 명시. 요청에 쓰이는 다른 신원과 실행 위치는 같은 후보의 통제/발급/위임 근거로 연결
+bindings: {}
+states:
+  current:
+    source: snapshot
+conditions:
+- id: oss_c01
+  description: 대상 버전에서 해당 API/feature와 admission 기능이 사용 가능
+  purpose: 설정 기반 경로의 필수 조건
+  apply_to:
+    actions:
+    - create_mutating_policy_binding
+    - modify_active_mutating_policy
+  requires:
+    by_action:
+      create_mutating_policy_binding:
+        result: g01
+      modify_active_mutating_policy:
+        result: g01
+- id: oss_c02
+  description: 새 정책/Binding 생성 또는 이미 활성 Binding이 참조하는 정책 변경 등 실제 통제 조합을 구분
+  purpose: 설정 기반 경로의 필수 조건
+  apply_to:
+    actions:
+    - create_mutating_policy_binding
+    - modify_active_mutating_policy
+  requires:
+    by_action:
+      create_mutating_policy_binding:
+        result: g02
+      modify_active_mutating_policy:
+        result: g02
+- id: oss_c03
+  description: match/selector/parameter/조건이 목표 요청과 일치하고 허용된 CEL mutation으로 목표 변경을 표현 가능
+  purpose: 설정 기반 경로의 필수 조건
+  apply_to:
+    actions:
+    - create_mutating_policy_binding
+    - modify_active_mutating_policy
+  requires:
+    by_action:
+      create_mutating_policy_binding:
+        result: g03
+      modify_active_mutating_policy:
+        result: g03
+- id: oss_c04
+  description: 변경 후 validation/PSA/다른 정책과 workload 실행 조건을 통과
+  purpose: 설정 기반 경로의 필수 조건
+  apply_to:
+    actions:
+    - create_mutating_policy_binding
+    - modify_active_mutating_policy
+  requires:
+    by_action:
+      create_mutating_policy_binding:
+        result: g04
+      modify_active_mutating_policy:
+        result: g04
+actions:
+  create_mutating_policy_binding:
+    source_relation: REL-083
+    name: 정책과 Binding 작성
+    inputs:
+      state:
+        type: State
+      operator:
+        type: Identity
+      source:
+        type: NetworkPosition
+    bindings:
+      proposal:
+        from: facts.method_request_candidates
+        state: before
+        select: EACH
+        where:
+        - field: group_id
+          eq: mutating_policy
+        - field: variant
+          eq: new_binding
+        - field: operator_ref
+          eq: $inputs.operator.resource_ref
+        - field: source_ref
+          eq: $inputs.source.resource_ref
+      target:
+        from: facts.method_bound_targets
+        state: before
+        select: EACH
+        where:
+        - field: resource_ref
+          eq: $bindings.proposal.target_ref
+        - field: candidate_lineage
+          eq: $bindings.proposal.candidate_lineage
+      result:
+        from: facts.method_hypothetical_results
+        state: after
+        select: EACH
+        where:
+        - field: parent_candidate_ref
+          eq: $bindings.proposal.candidate_ref
+        - field: request_chain_fingerprint
+          eq: $bindings.proposal.request_chain_fingerprint
+        - field: candidate_lineage
+          eq: $bindings.proposal.candidate_lineage
+    requests:
+      request_a:
+        transport: KUBERNETES_API
+        api_group: admissionregistration.k8s.io
+        resource: mutatingadmissionpolicies
+        subresource: ''
+        verb: create
+        subject: $inputs.operator
+        target: $bindings.proposal.targets.mutation_policy
+        namespace: $bindings.proposal.targets.mutation_policy.namespace
+        name: $bindings.proposal.targets.mutation_policy.name
+        candidate_lineage: $bindings.proposal.candidate_lineage
+      request_b:
+        transport: KUBERNETES_API
+        api_group: admissionregistration.k8s.io
+        resource: mutatingadmissionpolicybindings
+        subresource: ''
+        verb: create
+        subject: $inputs.operator
+        target: $bindings.proposal.targets.mutation_binding
+        namespace: $bindings.proposal.targets.mutation_binding.namespace
+        name: $bindings.proposal.targets.mutation_binding.name
+        candidate_lineage: $bindings.proposal.candidate_lineage
+      request_c:
+        transport: KUBERNETES_API
+        api_group: ''
+        resource: pods
+        subresource: ''
+        verb: create
+        subject: $bindings.proposal.subjects.requesting_identity
+        target: $bindings.proposal.targets.matched_pod
+        namespace: $bindings.proposal.targets.matched_pod.namespace
+        name: $bindings.proposal.targets.matched_pod.name
+        candidate_lineage: $bindings.proposal.candidate_lineage
+      selected:
+        transport: KUBERNETES_API
+        api_group: admissionregistration.k8s.io
+        resource: mutatingadmissionpolicies
+        subresource: ''
+        verb: create
+        subject: $inputs.operator
+        target: $bindings.proposal.targets.mutation_policy
+        namespace: $bindings.proposal.targets.mutation_policy.namespace
+        name: $bindings.proposal.targets.mutation_policy.name
+        candidate_lineage: $bindings.proposal.candidate_lineage
+    states:
+      before:
+        from: $inputs.state
+      after:
+        base: before
+        apply_requests:
+        - $requests.request_a
+        - $requests.request_b
+        - $requests.request_c
+        mode: HYPOTHETICAL_READ_ONLY
+        request_chain_order: DECLARED_LIST
+        derive_results: SAME_CANDIDATE_LINEAGE_ONLY
+    checks:
+      g01:
+        check: admission.native_mutation_supported
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.request_a
+          - $requests.request_b
+          - $requests.request_c
+          before_state: $states.before
+          after_state: $states.after
+      g02:
+        check: rbac.request_chain_allowed
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.request_a
+          - $requests.request_b
+          - $requests.request_c
+          before_state: $states.before
+          after_state: $states.after
+      g03:
+        check: admission.mutation_binding_match
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.request_a
+          - $requests.request_b
+          - $requests.request_c
+          before_state: $states.before
+          after_state: $states.after
+      g04:
+        check: admission.mutated_workload_allowed
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.request_a
+          - $requests.request_b
+          - $requests.request_c
+          before_state: $states.before
+          after_state: $states.after
+      observed:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            effect_target: $bindings.result.effect_target
+            candidate_lineage: $bindings.proposal.candidate_lineage
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+            ordered_request_fingerprints:
+            - $requests.request_a.fingerprint
+            - $requests.request_b.fingerprint
+            - $requests.request_c.fingerprint
+      request_a_reachable:
+        check: api.reachable
+        with:
+          source: $inputs.source
+          target: $context.kubernetes_api_endpoint
+          request: $requests.request_a
+          state: $states.before
+      request_b_reachable:
+        check: api.reachable
+        with:
+          source: $inputs.source
+          target: $context.kubernetes_api_endpoint
+          request: $requests.request_b
+          state: $states.before
+    outputs:
+      state: $states.after
+      effect_target: $bindings.result.effect_target
+      candidate_lineage: $bindings.proposal.candidate_lineage
+    requires:
+      all:
+      - result: g01
+      - result: g02
+      - result: g03
+      - result: g04
+      - result: request_a_reachable
+      - result: request_b_reachable
+    confirmation_correlation:
+      result: observed
+    confirmation_requires:
+      all:
+      - result: g01
+      - result: g02
+      - result: g03
+      - result: g04
+      - result: request_a_reachable
+      - result: request_b_reachable
+  modify_active_mutating_policy:
+    source_relation: REL-083
+    name: 기존 활성 정책 변경
+    inputs:
+      state:
+        type: State
+      operator:
+        type: Identity
+      source:
+        type: NetworkPosition
+    bindings:
+      proposal:
+        from: facts.method_request_candidates
+        state: before
+        select: EACH
+        where:
+        - field: group_id
+          eq: mutating_policy
+        - field: variant
+          eq: active_policy
+        - field: operator_ref
+          eq: $inputs.operator.resource_ref
+        - field: source_ref
+          eq: $inputs.source.resource_ref
+      target:
+        from: facts.method_bound_targets
+        state: before
+        select: EACH
+        where:
+        - field: resource_ref
+          eq: $bindings.proposal.target_ref
+        - field: candidate_lineage
+          eq: $bindings.proposal.candidate_lineage
+      result:
+        from: facts.method_hypothetical_results
+        state: after
+        select: EACH
+        where:
+        - field: parent_candidate_ref
+          eq: $bindings.proposal.candidate_ref
+        - field: request_chain_fingerprint
+          eq: $bindings.proposal.request_chain_fingerprint
+        - field: candidate_lineage
+          eq: $bindings.proposal.candidate_lineage
+    requests:
+      request_a:
+        transport: KUBERNETES_API
+        api_group: admissionregistration.k8s.io
+        resource: mutatingadmissionpolicies
+        subresource: ''
+        verb: $bindings.proposal.policy_verb
+        subject: $inputs.operator
+        target: $bindings.proposal.targets.mutation_policy
+        namespace: $bindings.proposal.targets.mutation_policy.namespace
+        name: $bindings.proposal.targets.mutation_policy.name
+        candidate_lineage: $bindings.proposal.candidate_lineage
+      request_b:
+        transport: KUBERNETES_API
+        api_group: ''
+        resource: pods
+        subresource: ''
+        verb: create
+        subject: $bindings.proposal.subjects.requesting_identity
+        target: $bindings.proposal.targets.matched_pod
+        namespace: $bindings.proposal.targets.matched_pod.namespace
+        name: $bindings.proposal.targets.matched_pod.name
+        candidate_lineage: $bindings.proposal.candidate_lineage
+      selected:
+        transport: KUBERNETES_API
+        api_group: admissionregistration.k8s.io
+        resource: mutatingadmissionpolicies
+        subresource: ''
+        verb: $bindings.proposal.policy_verb
+        subject: $inputs.operator
+        target: $bindings.proposal.targets.mutation_policy
+        namespace: $bindings.proposal.targets.mutation_policy.namespace
+        name: $bindings.proposal.targets.mutation_policy.name
+        candidate_lineage: $bindings.proposal.candidate_lineage
+    states:
+      before:
+        from: $inputs.state
+      after:
+        base: before
+        apply_requests:
+        - $requests.request_a
+        - $requests.request_b
+        mode: HYPOTHETICAL_READ_ONLY
+        request_chain_order: DECLARED_LIST
+        derive_results: SAME_CANDIDATE_LINEAGE_ONLY
+    checks:
+      g01:
+        check: admission.native_mutation_supported
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.request_a
+          - $requests.request_b
+          before_state: $states.before
+          after_state: $states.after
+      g02:
+        check: rbac.request_chain_allowed
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.request_a
+          - $requests.request_b
+          before_state: $states.before
+          after_state: $states.after
+      g03:
+        check: admission.mutation_binding_match
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.request_a
+          - $requests.request_b
+          before_state: $states.before
+          after_state: $states.after
+      g04:
+        check: admission.mutated_workload_allowed
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.request_a
+          - $requests.request_b
+          before_state: $states.before
+          after_state: $states.after
+      observed:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            effect_target: $bindings.result.effect_target
+            candidate_lineage: $bindings.proposal.candidate_lineage
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+            ordered_request_fingerprints:
+            - $requests.request_a.fingerprint
+            - $requests.request_b.fingerprint
+      request_a_reachable:
+        check: api.reachable
+        with:
+          source: $inputs.source
+          target: $context.kubernetes_api_endpoint
+          request: $requests.request_a
+          state: $states.before
+    outputs:
+      state: $states.after
+      effect_target: $bindings.result.effect_target
+      candidate_lineage: $bindings.proposal.candidate_lineage
+    requires:
+      all:
+      - result: g01
+      - result: g02
+      - result: g03
+      - result: g04
+      - result: request_a_reachable
+    confirmation_correlation:
+      result: observed
+    confirmation_requires:
+      all:
+      - result: g01
+      - result: g02
+      - result: g03
+      - result: g04
+      - result: request_a_reachable
+paths:
+  combine: ANY
+  step_combine: ALL
+  on_predecessor_unknown: PROPAGATE_UNKNOWN
+  alternatives:
+  - id: p001
+    sequence:
+    - REL-083
+    steps:
+    - id: s01
+      use: create_mutating_policy_binding
+      with:
+        state: $states.current
+        operator: $entry.operator
+        source: $entry.source
+    links: []
+    entry_inputs:
+    - operator
+    - source
+    entry_requirements:
+    - $entry.operator
+    - $entry.source
+    requires:
+      all:
+      - input_available:
+        - $entry.operator
+        - $entry.source
+      - declared_links: []
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        evidence: $observations.path_results
+        required_links: []
+        same_candidate_lineage: true
+        temporal_order: true
+  - id: p002
+    sequence:
+    - REL-083
+    steps:
+    - id: s01
+      use: modify_active_mutating_policy
+      with:
+        state: $states.current
+        operator: $entry.operator
+        source: $entry.source
+    links: []
+    entry_inputs:
+    - operator
+    - source
+    entry_requirements:
+    - $entry.operator
+    - $entry.source
+    requires:
+      all:
+      - input_available:
+        - $entry.operator
+        - $entry.source
+      - declared_links: []
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        evidence: $observations.path_results
+        required_links: []
+        same_candidate_lineage: true
+        temporal_order: true
+flow:
+  action_definitions: THIS_YAML_ONLY
+  common_calculations: ENGINE_CONTRACT
+  hypothetical_execution: READ_ONLY_MODEL
+  result_scope: BOUND_REQUEST_CHAIN
+goal:
+  effect: NATIVE_ADMISSION_MUTATION
+  effect_key: NATIVE_ADMISSION_MUTATION
+  potential:
+    expression:
+      any:
+      - path_result: p001
+        mode: POTENTIAL
+      - path_result: p002
+        mode: POTENTIAL
+    path_evidence: POTENTIAL
+  confirmed:
+    expression:
+      any:
+      - path_result: p001
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+      - path_result: p002
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+    requires: CORRELATED_CURRENT_CHAIN_EVIDENCE
+  claim_limits:
+  - 정책 쓰기만으로 모든 요청을 변조한다고 세지 않는다
+  - 최종 효과는 해당 요청 변경 또는 그로 인한 실행 위치. 임의 API 관리자 신원 획득으로 확대하지 않는다
+evaluation:
+  values:
+  - true
+  - false
+  - UNKNOWN
+  operation_statuses:
+  - OK
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  execution_statuses:
+  - EVALUATED
+  - NOT_APPLICABLE
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  result_model:
+    truth_value_field: value
+    execution_status_field: status
+    unevaluated_value: null
+  unsupported_operation_policy:
+    operand_truth: UNKNOWN
+    retain_operation_status: true
+    parent_status: ENGINE_UNSUPPORTED_IF_BLOCKS_DECISION
+    decisive_supported_result: PRESERVE
+  on_missing_binding_or_fact: UNKNOWN
+  on_complete_empty_primary_targets: NOT_APPLICABLE
+  on_partial_candidate_enumeration: PRESERVE_UNKNOWN_COVERAGE
+  local_binding_evaluation: DEMAND_DRIVEN
+  output_evaluation: DEMAND_DRIVEN
+  unknown_output_fields: PROPAGATE_UNKNOWN_TO_CONSUMERS
+  optional_checks: LAZY_ONLY_WHEN_REQUESTED
+  confirmed_checks: LAZY_ONLY_WHEN_REQUESTED
+  evidence_rules:
+    missing_observation: UNKNOWN
+    absence_of_record_proves_false: false
+    hypothetical_state_is_observation: false
+    cross_candidate_evidence_join: FORBIDDEN
+    temporal_compatibility: REQUIRED
+    evidence_scope_compatibility: REQUIRED
+    causal_correlation: REQUIRED
+  reporting:
+    execution_verified: false
+references:
+  oss_sources:
+  - - file: internal/analyzer/privesc/graph.go
+      line: 1095
+      end_line: 1124
+      url: https://github.com/0hardik1/kubesplaining/blob/56e77149797ca161fb780a287bc0adadcf8914fa/internal/analyzer/privesc/graph.go#L1095-L1124
+      source_sha256: 52e9de252a702adc41cca58c833375b002d16c4e48483cf0a5c8dc89a25fe9fe
+    - file: internal/analyzer/privesc/graph.go
+      line: 1626
+      end_line: 1626
+      url: https://github.com/0hardik1/kubesplaining/blob/56e77149797ca161fb780a287bc0adadcf8914fa/internal/analyzer/privesc/graph.go#L1626-L1626
+      source_sha256: 52e9de252a702adc41cca58c833375b002d16c4e48483cf0a5c8dc89a25fe9fe
+  official_sources:
+  - - Kubernetes mutation policy와 Binding
+    - https://kubernetes.io/docs/reference/access-authn-authz/mutating-admission-policy/
+  mitre_mappings:
+  - id: T1610
+    status: CONDITIONAL
+    applies_when: 변조 결과가 공격자 컨테이너 배포로 이어지는 경우에 한정한다.
+    source: https://attack.mitre.org/techniques/T1610/
+  conditional_mitre_mappings:
+  - id: T1610
+    status: CONDITIONAL
+    applies_when: 변조 결과가 공격자 컨테이너 배포로 이어지는 경우에 한정한다.
+    source: https://attack.mitre.org/techniques/T1610/
+method_branches:
+- method_id: KubeSeek-013-new_binding
+  path_id: p001
+  name: Native mutation policy 작성 → 대상 workload 변조
+  guards:
+  - 대상 버전에서 해당 API/feature와 admission 기능이 사용 가능
+  - 새 정책/Binding 생성 또는 이미 활성 Binding이 참조하는 정책 변경 등 실제 통제 조합을 구분
+  - match/selector/parameter/조건이 목표 요청과 일치하고 허용된 CEL mutation으로 목표 변경을 표현 가능
+  - 변경 후 validation/PSA/다른 정책과 workload 실행 조건을 통과
+  - 시작 주체의 출발 위치에서 Kubernetes API에 연결 가능
+  - 별도 요청자의 조건부 정상 Pod 생성 요청에 대한 인가와 admission 허용
+  effect_limits:
+  - 정책 쓰기만으로 모든 요청을 변조한다고 세지 않는다
+  - 최종 효과는 해당 요청 변경 또는 그로 인한 실행 위치. 임의 API 관리자 신원 획득으로 확대하지 않는다
+  information_scope:
+    category: A
+    reason: 기존 A 기준이 공개 CEL/PSA/지원 정책 계산을 이미 포함한다. 이를 구현하지 않았다는 사실은 B 사유가 아니다. 활성 policy 수정 분기에 새 Binding 생성 권한을 추가하지 않는다.
+    basis: CONFIGURATION_POTENTIAL
+    all_alternatives_worst_required_information: true
+    implementation_support_is_separate: true
+    execution_success_is_separate: true
+    secret_values_required_for_collection: false
+    required_information: []
+    api_facts:
+    - 지원 API/버전과 policy/Binding/parameter의 공개 CEL
+    - 신규 Binding 생성 또는 기존 활성 Binding의 policyName/scope
+    - 변경 요청의 RBAC와 match/selector 및 후속 PSA/공개 validation
+    basic_semantics:
+    - native CEL 평가와 정책/Binding 결합 및 요청 변조
+    - 기본 Kubernetes admission과 Pod 구성 처리
+    missing_information_result: UNKNOWN
+- method_id: KubeSeek-013-active_policy
+  path_id: p002
+  name: Native mutation policy 작성 → 대상 workload 변조
+  guards:
+  - 대상 버전에서 해당 API/feature와 admission 기능이 사용 가능
+  - 새 정책/Binding 생성 또는 이미 활성 Binding이 참조하는 정책 변경 등 실제 통제 조합을 구분
+  - match/selector/parameter/조건이 목표 요청과 일치하고 허용된 CEL mutation으로 목표 변경을 표현 가능
+  - 변경 후 validation/PSA/다른 정책과 workload 실행 조건을 통과
+  - 시작 주체의 출발 위치에서 Kubernetes API에 연결 가능
+  - 별도 요청자의 조건부 정상 Pod 생성 요청에 대한 인가와 admission 허용
+  effect_limits:
+  - 정책 쓰기만으로 모든 요청을 변조한다고 세지 않는다
+  - 최종 효과는 해당 요청 변경 또는 그로 인한 실행 위치. 임의 API 관리자 신원 획득으로 확대하지 않는다
+  information_scope:
+    category: A
+    reason: 기존 A 기준이 공개 CEL/PSA/지원 정책 계산을 이미 포함한다. 이를 구현하지 않았다는 사실은 B 사유가 아니다. 활성 policy 수정 분기에 새 Binding 생성 권한을 추가하지 않는다.
+    basis: CONFIGURATION_POTENTIAL
+    all_alternatives_worst_required_information: true
+    implementation_support_is_separate: true
+    execution_success_is_separate: true
+    secret_values_required_for_collection: false
+    required_information: []
+    api_facts:
+    - 지원 API/버전과 policy/Binding/parameter의 공개 CEL
+    - 신규 Binding 생성 또는 기존 활성 Binding의 policyName/scope
+    - 변경 요청의 RBAC와 match/selector 및 후속 PSA/공개 validation
+    basic_semantics:
+    - native CEL 평가와 정책/Binding 결합 및 요청 변조
+    - 기본 Kubernetes admission과 Pod 구성 처리
+    missing_information_result: UNKNOWN
+information_scope:
+  category: A
+  reason: 평가 경로별로 요구되는 정보 범위의 최댓값을 적용한다.

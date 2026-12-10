@@ -1,0 +1,168 @@
+package candidate
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/kubeseek-project/kubeseek/recommend/adapter"
+	"github.com/kubeseek-project/kubeseek/recommend/cluster"
+)
+
+// ---- workload.security (WORKLOAD_SECURITY) ----
+
+// UnsupportedWorkloadKind: the engine named an object whose Pod template
+// this module does not know how to change.
+const UnsupportedWorkloadKind = "workload_kind_not_supported"
+
+// planWorkloadSettings removes the container's host access settings from
+// the object that carries its Pod spec (the engine folds a Pod into its top
+// workload controller). How the change is applied depends on that object:
+//   - Deployment, DaemonSet, StatefulSet: edit the Pod template; the
+//     controller replaces the Pods (rollout).
+//   - ReplicaSet, ReplicationController: edit the template; existing Pods
+//     keep the old spec until they are replaced.
+//   - CronJob: edit the job template; the next runs use it.
+//   - Job, bare Pod: the Pod spec is immutable: delete and recreate.
+//   - mirror Pod: edit the static Pod manifest file on its node; the
+//     kubelet recreates the Pod.
+func (c *Candidate) planWorkloadSettings(ix *cluster.Index) {
+	for _, o := range c.Alternative {
+		c.Targets = append(c.Targets, o)
+		ch := Change{Object: o, Container: c.container, Settings: append([]string{}, c.settings...)}
+		res, ok := ix.Lookup(o)
+		ch.Observed = ok
+		switch o.Kind {
+		case "Pod":
+			node := c.staticPodOfNode
+			if node == "" && ok {
+				node, _ = cluster.MirrorNode(res)
+			}
+			if node != "" {
+				ch.Mode, ch.Node = "edit_static_manifest", node
+				ch.Limitations = append(ch.Limitations, LimitStaticManifest)
+			} else {
+				ch.Mode = "recreate_workload"
+				ch.Limitations = append(ch.Limitations, LimitImmutableTemplate)
+			}
+			if ok && cluster.ControlPlane(res) {
+				ch.Limitations = append(ch.Limitations, LimitControlPlane)
+			}
+		default:
+			templateChange(&ch)
+		}
+		if ok {
+			if kind := cluster.WorkloadNodeInfrastructure(res); kind != "" {
+				c.Infrastructure = kind
+				if kind == cluster.InfraDaemonSet {
+					ch.Limitations = append(ch.Limitations, LimitNodeInfrastructure)
+				}
+			}
+		}
+		ch.Limitations = uniqSorted(ch.Limitations)
+		c.Changes = append(c.Changes, ch)
+	}
+}
+
+// templateChange sets how a Pod template owner is changed: the controller
+// replaces its Pods (Deployment, DaemonSet, StatefulSet), keeps the old ones
+// (ReplicaSet, ReplicationController), uses it for the next runs (CronJob),
+// or cannot change it (Job: delete and recreate).
+func templateChange(ch *Change) {
+	switch ch.Object.Kind {
+	case "Deployment", "DaemonSet", "StatefulSet":
+		ch.Mode = "edit_pod_template"
+	case "ReplicaSet", "ReplicationController":
+		ch.Mode = "edit_pod_template"
+		ch.Limitations = append(ch.Limitations, LimitPodsNotReplaced)
+	case "CronJob":
+		ch.Mode = "edit_pod_template"
+		ch.Limitations = append(ch.Limitations, LimitNextRunsOnly)
+	case "Job":
+		ch.Mode = "recreate_workload"
+		ch.Limitations = append(ch.Limitations, LimitImmutableTemplate)
+	default:
+		ch.Mode = "edit_pod_template"
+		ch.Unsupported = UnsupportedWorkloadKind
+		ch.Limitations = append(ch.Limitations, UnsupportedWorkloadKind)
+	}
+}
+
+// ---- serviceaccount.automount (TOKEN_EXPOSURE) ----
+
+// AutomountSetting is the field the change writes.
+const AutomountSetting = "automountServiceAccountToken: false"
+
+// planAutomount turns off the token automount where the engine says it is
+// decided: on the Pod template owner (the Pod field wins over the
+// ServiceAccount's), or on the ServiceAccount. The admission plugin mounts
+// the token when the Pod is made, so a Pod keeps its token until it is made
+// again: a template change on a controller replaces the Pods (rollout), a
+// ServiceAccount change needs the Pods that run as it made again.
+func (c *Candidate) planAutomount(ix *cluster.Index) {
+	for _, o := range c.Alternative {
+		c.Targets = append(c.Targets, o)
+		ch := Change{Object: o, Settings: []string{AutomountSetting}}
+		res, ok := ix.Lookup(o)
+		ch.Observed = ok
+		switch o.Kind {
+		case "ServiceAccount":
+			ch.Mode = "edit_service_account"
+			ch.Limitations = append(ch.Limitations, LimitExistingPodsKeepToken)
+		case "Pod":
+			// a Pod without owner (the engine makes no point for a mirror Pod)
+			ch.Mode = "recreate_workload"
+			ch.Limitations = append(ch.Limitations, LimitImmutableTemplate)
+			if ok && cluster.ControlPlane(res) {
+				ch.Limitations = append(ch.Limitations, LimitControlPlane)
+			}
+		default:
+			templateChange(&ch)
+		}
+		ch.Limitations = uniqSorted(ch.Limitations)
+		c.Changes = append(c.Changes, ch)
+	}
+}
+
+// TokenSA is the ServiceAccount whose token the candidate takes away.
+func (c *Candidate) TokenSA() *adapter.Ref { return c.tokenSA }
+
+// Grants are the (binding, role, rule) grants the engine reported for the
+// candidate's requests (RBAC families).
+func (c *Candidate) Grants() []adapter.Grant { return c.grants }
+
+// ---- node.setting (NODE_SETTING) ----
+
+// planNodeSetting changes the node's kubelet configuration (today only
+// staticPodPath, emptied so the kubelet runs no static Pod). The change is
+// a file on the node and a kubelet restart, outside the API. The static
+// Pods the kubelet runs from that directory stop with it.
+func (c *Candidate) planNodeSetting(ix *cluster.Index) {
+	if c.Assumed != "" {
+		c.addLimit(LimitSettingAssumed)
+	}
+	for _, o := range c.Alternative {
+		c.Targets = append(c.Targets, o)
+		ch := Change{Object: o, Mode: "kubelet_config", Settings: append([]string{}, c.settings...), Node: o.Name,
+			Limitations: []string{LimitNodeFile}}
+		_, ch.Observed = ix.Lookup(o)
+		if mirrors := ix.MirrorPodsOfNode(o.Name); len(mirrors) > 0 {
+			ch.Limitations = append(ch.Limitations, LimitStaticPodsStop)
+			for _, p := range mirrors {
+				if cluster.ControlPlane(p) {
+					ch.Limitations = append(ch.Limitations, LimitControlPlane)
+					break
+				}
+			}
+		}
+		ch.Limitations = uniqSorted(ch.Limitations)
+		c.Changes = append(c.Changes, ch)
+	}
+}
+
+// describeSettings lists at most three settings.
+func describeSettings(s []string) string {
+	if len(s) <= 3 {
+		return strings.Join(s, ", ")
+	}
+	return fmt.Sprintf("%s 외 %d개", strings.Join(s[:3], ", "), len(s)-3)
+}

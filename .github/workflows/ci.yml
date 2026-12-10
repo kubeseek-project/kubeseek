@@ -1,0 +1,79 @@
+# Build, vet and test every Go module, check the allowed imports between them,
+# build the CLI as the README quick start does, and test and build the dashboard.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GO_VERSION: "1.27.4"
+
+jobs:
+  importcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: "**/go.sum"
+      - run: bash tools/importcheck.sh
+
+  go:
+    name: go (${{ matrix.module }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [scenarios, contracts, engine, collector, recommend, cli, server, mcp]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: "**/go.sum"
+      - name: build
+        run: go -C ${{ matrix.module }} build ./...
+      - name: vet
+        run: go -C ${{ matrix.module }} vet ./...
+      - name: test
+        # The engine runs whole-catalog tests that take several minutes.
+        run: go -C ${{ matrix.module }} test -timeout 45m ./...
+
+  quickstart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: "**/go.sum"
+      - run: make build
+      - run: bin/kubeseek version
+      - run: bin/kubeseek scenarios
+
+  dashboard:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard/frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: dashboard/frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      # Unit tests, and src/api/schema.d.ts must match contracts/api/openapi.yaml.
+      - run: npm test
+      - run: npm run build

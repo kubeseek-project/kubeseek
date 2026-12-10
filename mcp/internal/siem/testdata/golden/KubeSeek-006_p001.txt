@@ -1,0 +1,130 @@
+# rule 0b3d9ed0-fd7e-53ca-b612-d2793eda79c0
+title: Kubernetes Request Using Impersonation on KubeSeek Attack Path (KubeSeek-006/p001)
+id: 0b3d9ed0-fd7e-53ca-b612-d2793eda79c0
+status: experimental
+description: >-
+  Observes step s01 (impersonate_api_subject) of KubeSeek scenario KubeSeek-006 path p001
+  (Impersonation to Remote Pod Execution). The scenario engine found this path reachable from cluster
+  configuration; this rule watches for the runtime behaviour and does not confirm a compromise.
+references:
+  - kubeseek://scenarios/KubeSeek-006/paths/p001
+author: KubeSeek sigma generator dev
+date: 2026-11-30
+tags:
+  - attack.privilege-escalation
+  - attack.t1078
+logsource:
+  category: application
+  product: kubernetes
+  service: audit
+detection:
+  sel_s01_impersonate_api_subject:
+    impersonatedUser.username|exists: true
+  condition: sel_s01_impersonate_api_subject
+fields:
+  - user.username
+  - sourceIPs
+  - verb
+  - objectRef.resource
+  - objectRef.namespace
+  - objectRef.name
+  - userAgent
+falsepositives:
+  - Admin tooling and API gateways that impersonate end users
+level: medium
+kubeseek:
+  definition_ref: KubeSeek-006.yaml
+  scenario_id: KubeSeek-006
+  path_id: p001
+  signal_ids:
+    - sig-s01-impersonate_api_subject
+  evaluation_status: NONE
+  execution_verified: false
+  generator_version: dev
+  grouping: per_signal
+  scoped: false
+  include_denied: false
+  mapping_source: catalog
+# splunk/spl
+index=kube_audit sourcetype="kube:apiserver:audit" impersonatedUser.username=*
+| table _time user.username sourceIPs{} verb objectRef.resource objectRef.namespace objectRef.name userAgent
+# elastic/esql
+FROM logs-kubernetes.audit_logs-*
+| WHERE kubernetes.audit.impersonatedUser.username IS NOT NULL
+| KEEP @timestamp, kubernetes.audit.user.username, kubernetes.audit.sourceIPs, kubernetes.audit.verb, kubernetes.audit.objectRef.resource, kubernetes.audit.objectRef.namespace, kubernetes.audit.objectRef.name, kubernetes.audit.userAgent
+# elastic/lucene
+_exists_:kubernetes.audit.impersonatedUser.username
+# sentinel/kql
+AKSAudit
+| where isnotempty(tostring(ImpersonatedUser.username))
+| project TimeGenerated, UserUsername = tostring(User.username), SourceIPs = SourceIps, Verb = Verb, ObjectRefResource = tostring(ObjectRef.resource), ObjectRefNamespace = tostring(ObjectRef.namespace), ObjectRefName = tostring(ObjectRef.name), UserAgent = UserAgent
+# rule bf17f7c1-524b-53ec-8b49-cd433418a179
+title: Kubernetes Pod Exec on KubeSeek Attack Path (KubeSeek-006/p001)
+id: bf17f7c1-524b-53ec-8b49-cd433418a179
+status: experimental
+description: >-
+  Observes step s02 (exec_in_pod) of KubeSeek scenario KubeSeek-006 path p001 (Impersonation to Remote
+  Pod Execution). The scenario engine found this path reachable from cluster configuration; this rule
+  watches for the runtime behaviour and does not confirm a compromise.
+references:
+  - kubeseek://scenarios/KubeSeek-006/paths/p001
+author: KubeSeek sigma generator dev
+date: 2026-11-30
+tags:
+  - attack.execution
+  - attack.t1609
+logsource:
+  category: application
+  product: kubernetes
+  service: audit
+detection:
+  sel_s02_exec_in_pod:
+    verb:
+      - create
+      - get
+    objectRef.resource: pods
+    objectRef.subresource: exec
+  sel_s02_exec_in_pod_ok:
+    responseStatus.code:
+      - 101
+      - 200
+      - 201
+      - 202
+  condition: sel_s02_exec_in_pod and sel_s02_exec_in_pod_ok
+fields:
+  - user.username
+  - sourceIPs
+  - verb
+  - objectRef.resource
+  - objectRef.namespace
+  - objectRef.name
+  - userAgent
+falsepositives:
+  - Operators debugging workloads with kubectl exec
+level: medium
+kubeseek:
+  definition_ref: KubeSeek-006.yaml
+  scenario_id: KubeSeek-006
+  path_id: p001
+  signal_ids:
+    - sig-s02-exec_in_pod
+  evaluation_status: NONE
+  execution_verified: false
+  generator_version: dev
+  grouping: per_signal
+  scoped: false
+  include_denied: false
+  mapping_source: catalog
+# splunk/spl
+index=kube_audit sourcetype="kube:apiserver:audit" ((verb IN ("create","get") objectRef.resource="pods" objectRef.subresource="exec") responseStatus.code IN (101,200,201,202))
+| table _time user.username sourceIPs{} verb objectRef.resource objectRef.namespace objectRef.name userAgent
+# elastic/esql
+FROM logs-kubernetes.audit_logs-*
+| WHERE ((kubernetes.audit.verb IN ("create", "get") AND kubernetes.audit.objectRef.resource == "pods" AND kubernetes.audit.objectRef.subresource == "exec") AND kubernetes.audit.responseStatus.code IN (101, 200, 201, 202))
+| KEEP @timestamp, kubernetes.audit.user.username, kubernetes.audit.sourceIPs, kubernetes.audit.verb, kubernetes.audit.objectRef.resource, kubernetes.audit.objectRef.namespace, kubernetes.audit.objectRef.name, kubernetes.audit.userAgent
+# elastic/lucene
+((kubernetes.audit.verb:(create OR get) AND kubernetes.audit.objectRef.resource:pods AND kubernetes.audit.objectRef.subresource:exec) AND kubernetes.audit.responseStatus.code:(101 OR 200 OR 201 OR 202))
+# sentinel/kql
+AKSAudit
+| where ((Verb in ("create", "get") and tostring(ObjectRef.resource) == "pods" and tostring(ObjectRef.subresource) == "exec") and toint(ResponseStatus.code) in (101, 200, 201, 202))
+| project TimeGenerated, UserUsername = tostring(User.username), SourceIPs = SourceIps, Verb = Verb, ObjectRefResource = tostring(ObjectRef.resource), ObjectRefNamespace = tostring(ObjectRef.namespace), ObjectRefName = tostring(ObjectRef.name), UserAgent = UserAgent

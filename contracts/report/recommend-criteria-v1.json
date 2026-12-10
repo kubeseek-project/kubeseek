@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "KubeSeek recommendation criteria v1",
+  "description": "User-declared ranking criteria, given to recommend/cmd/action-recommendation with --criteria. The port through which users add criteria without code. A lexicographic criterion ranks by catalog metrics in order; a weighted criterion averages the rank tiers of other criteria and a family preference score. Rules a schema cannot state are checked by recommend/custom: metric names must be in the metric catalog (action-recommendations metric_catalog), weights may name only built-in criteria, lexicographic criteria of the same file and PREFERENCE, ids are unique.",
+  "type": "object",
+  "required": ["format", "criteria"],
+  "additionalProperties": false,
+  "properties": {
+    "format": {"const": "kubeseek.recommend.criteria.v1"},
+    "criteria": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/criterion"}}
+  },
+  "$defs": {
+    "percent": {"type": "integer", "minimum": 0, "maximum": 100},
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"},
+    "family": {"enum": ["rbac.binding.remove", "rbac.rule.narrow", "workload.security", "node.setting", "admission.psa", "serviceaccount.automount", "networkpolicy.create"]},
+    "metadata": {
+      "description": "fields the server stores with a record; accepted and ignored",
+      "properties": {
+        "created_by": true, "created_at": true, "updated_by": true, "updated_at": true
+      }
+    },
+    "criterion": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id", "not": {"enum": ["RISK", "SERVICE_IMPACT", "BLOCKING_EFFECT", "EASE", "PREFERENCE"]}},
+        "deleted": {"type": "boolean"}
+      },
+      "if": {"properties": {"deleted": {"const": true}}, "required": ["deleted"]},
+      "then": {"description": "a deleted record is skipped whatever else it holds", "additionalProperties": true},
+      "else": {
+        "required": ["name", "kind"],
+        "allOf": [{"$ref": "#/$defs/metadata"}],
+        "properties": {
+          "name": {"type": "string", "minLength": 1, "maxLength": 40, "pattern": "\\S"},
+          "description": {"type": ["string", "null"], "maxLength": 300},
+          "kind": {"enum": ["lexicographic", "weighted"]},
+          "excluded": {"type": "array", "items": {"$ref": "#/$defs/family"}, "uniqueItems": true, "maxItems": 6}
+        },
+        "oneOf": [
+          {"properties": {"kind": {"const": "lexicographic"}, "metrics": {
+            "type": "array", "minItems": 1, "maxItems": 8,
+            "items": {
+              "type": "object",
+              "required": ["metric"],
+              "additionalProperties": false,
+              "properties": {
+                "metric": {"type": "string", "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$", "description": "a metric_catalog name, e.g. ease.steps"},
+                "direction": {"enum": ["higher", "lower"], "description": "default: the catalog's direction"}
+              }
+            }}}, "required": ["metrics"]},
+          {"properties": {"kind": {"const": "weighted"},
+            "weights": {
+              "type": "object", "minProperties": 1,
+              "propertyNames": {"$ref": "#/$defs/id"},
+              "additionalProperties": {"$ref": "#/$defs/percent"},
+              "not": {"additionalProperties": {"const": 0}},
+              "description": "criterion id (built-in or lexicographic of this file) or PREFERENCE -> 0..100; missing ones are 0"
+            },
+            "action_scores": {
+              "type": "object",
+              "propertyNames": {"$ref": "#/$defs/family"},
+              "additionalProperties": {"$ref": "#/$defs/percent"},
+              "description": "family preference score; missing families are 50"
+            }}, "required": ["weights"]}
+        ]
+      },
+      "unevaluatedProperties": false
+    }
+  }
+}

@@ -1,0 +1,143 @@
+# Trimmed copy of the engine's KubeSeek-022 definition for tests: only the keys the
+# SIEM adapter reads (id, info, actions[].inputs types, actions[].requests, paths,
+# references) are kept. The full file is scenarios/definitions/KubeSeek-022.yaml.
+schema_version: '2.2'
+type: scenario
+id: KubeSeek-022
+scenario_no: KubeSeek-022
+engine_contract: kubeseek-scenario-engine/2.2-explicit-actions
+info:
+  name: Secret 값 외부 반출
+  name_en: Secret Access to Secret Exfiltration
+  final_effect: SECRET_EXFILTRATION
+actions:
+  read_provided_token:
+    source_relation: REL-002
+    name: 실행 위치에 제공된 SA 토큰 획득
+    requests:
+      selected:
+        subject: $inputs.execution
+        operation: read
+        target: $bindings.target.location
+  use_token_for_api:
+    source_relation: REL-003
+    name: SA 토큰으로 API 신원 사용
+    requests:
+      selected:
+        subject: $inputs.source
+        operation: authenticate
+        target: $bindings.target.resource_ref
+        credential: $inputs.credential
+  read_secret:
+    source_relation: REL-007
+    name: SA 권한으로 Secret 조회
+    inputs:
+      operator:
+        type: Identity
+    requests:
+      selected:
+        subject: $inputs.operator
+        target: $bindings.target.resource_ref
+        api_group: ''
+        resource: secrets
+        subresource: ''
+        verb: get
+        namespace: $bindings.target.resource_ref.namespace
+        name: $bindings.target.resource_ref.name
+  export_read_data:
+    source_relation: REL-024
+    name: 획득한 값을 외부로 반출
+    requests:
+      selected:
+        operation: EXPORT_DATA
+  create_pod_with_sa:
+    source_relation: REL-004
+    name: 지정한 서비스 계정으로 Pod 생성
+    requests:
+      selected:
+        api_group: ''
+        resource: pods
+        subresource: ''
+        verb: create
+  create_workload:
+    source_relation: REL-027
+    name: 워크로드 생성으로 코드 실행
+    inputs:
+      operator:
+        type: Identity
+    requests:
+      selected:
+        api_group: $bindings.proposal.api_group
+        resource: $bindings.proposal.resource
+        subresource: ''
+        verb: create
+        namespace: $bindings.target.resource_ref.name
+        name: $bindings.proposal.name
+      normal_namespace: {}
+paths:
+  combine: ANY
+  step_combine: ALL
+  alternatives:
+  - id: p001
+    sequence:
+    - REL-002
+    - REL-003
+    - REL-007
+    - REL-024
+    steps:
+    - id: s01
+      use: read_provided_token
+    - id: s02
+      use: use_token_for_api
+      after: s01
+    - id: s03
+      use: read_secret
+      after: s02
+    - id: s04
+      use: export_read_data
+      after: s03
+  - id: p002
+    sequence:
+    - REL-004
+    - REL-002
+    - REL-003
+    - REL-007
+    - REL-024
+    steps:
+    - id: s01
+      use: create_pod_with_sa
+    - id: s02
+      use: read_provided_token
+      after: s01
+    - id: s03
+      use: use_token_for_api
+      after: s02
+    - id: s04
+      use: read_secret
+      after: s03
+    - id: s05
+      use: export_read_data
+      after: s04
+  - id: p005
+    steps:
+    - id: s01
+      use: create_workload
+    - id: s02
+      use: read_provided_token
+      after: s01
+    - id: s03
+      use: use_token_for_api
+      after: s02
+    - id: s04
+      use: read_secret
+      after: s03
+references:
+  mitre_mappings:
+  - id: T1552.007
+    status: DIRECT
+    applies_when: null
+  - id: T1567
+    status: DIRECT
+    applies_when: null
+  conditional_mitre_mappings: []
+  incident_references: []

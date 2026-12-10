@@ -1,0 +1,30 @@
+KubeSeek 성립 공격 경로
+성립 1개. 선택 경로 3개 중 미확정 1개, 후보 열거 미완료 1개.
+구성 평가 결과입니다. 실제 API 호출이나 배포 실행을 뜻하지 않습니다.
+
+user:CUSTOM-900:user / p001: 성립
+후보 열거 완료: true, 시도: 1
+증인 보존: COMPLETE / 사유 []
+고칠 지점: 0곳 (관찰된 증인 1개 기준 추정, 고친 뒤 경로가 끊기는지는 재평가하지 않음)
+  조치 근거가 기록되지 않은 증인: 1개
+     시작: 0곳
+표시된 관계 식별자: 1개 / 모델별 증인: 1개 / 관계 또는 증인 범위 미확정
+성공 후보 / 모델 none
+관계: ec2da342328874fa14dce82abcbfcd7b55d7d43ede80d6962a06ba0e9cf0d332 / 식별 CONSERVATIVE_ASSIGNMENT / 같은 모델 사례 1
+단계 s01: inspect
+  선택 요청은 평가 중 구체화되지 않았습니다.
+구성 평가: p001/s01 / field.compare / 결과 true
+검토 지점: 위 단계의 주체, 대상과 권한을 상세 근거와 함께 검토
+컨트롤 플레인: 판별 불가
+수집 공백: kube-apiserver authorizer chain (--authorization-mode / --authorization-config) — 수집되지 않음 (컨트롤 플레인 형태 판별 불가)
+수집 공백: PodSecurity admission configuration (default level, exemptions) — 수집되지 않음 (컨트롤 플레인 형태 판별 불가)
+수집 공백: kube-controller-manager options (--use-service-account-credentials, --controllers) — 수집되지 않음 (컨트롤 플레인 형태 판별 불가)
+권장: PSA 면제 판정이 모델 가정에 의존합니다. probe-admission으로 dry-run 탐침을 수집해 run --admission-probes로 넣으면 관측값으로 판정합니다.
+
+상세 근거: 연결된 JSON 보고서
+JSON 저장 파일 SHA-256: 516526168c9db5ac931c32a123961447764af7969871c1b18de940ec1638f910
+보고서 무결성 SHA-256 (canonical 본문): bbece0bff96bfb36c92e68780afbbfe0532e1085d56a744cd19fac5bb0be27ea
+스냅샷 SHA-256: aa7f4b1ec83042e7bb0e76eda9c9e5584ab6fa57d85bdd029086ad853cac454f
+보고서 분석 요약 SHA-256: 974dc4ca17e8ead7d9fa4c387e3dc4cd1b6ec50a379fa0ca91ca38f5bacee6e6
+모델 계획 SHA-256: 
+native helper SHA-256: 

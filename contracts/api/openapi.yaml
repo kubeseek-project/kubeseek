@@ -1,0 +1,1047 @@
+openapi: 3.1.0
+info:
+  title: kubeseek-server API
+  version: 0.3.0
+  description: |
+    API of kubeseek-server: evaluations,
+    results, the snapshot's objects, comparisons, projects, exceptions,
+    remediation progress, OCSF/ASFF export, settings and audit. Observation
+    endpoints (relist, change records) come with the collector's watch
+    mode, which is not there yet.
+
+    Errors are `{"error": {"code", "message"}}` with an HTTP status.
+    State-changing requests from another origin are refused (403
+    cross_origin). There is no login: reach the server through
+    `kubectl port-forward`.
+servers:
+  - url: http://127.0.0.1:8080
+tags:
+  - name: public
+    description: /api/v1, for the dashboard
+  - name: internal
+    description: /internal/v1, for the runner and the collector
+
+paths:
+  /api/v1/status:
+    get:
+      tags: [public]
+      summary: Server state
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Status"}
+
+  /api/v1/scenarios:
+    get:
+      tags: [public]
+      summary: Scenario catalog (`scenario-engine catalog`, passed through)
+      responses:
+        "200":
+          description: The catalog document of scenario-engine
+          content:
+            application/json:
+              schema: {type: object}
+        "500": {$ref: "#/components/responses/Error"}
+
+  /api/v1/scenarios/{id}:
+    get:
+      tags: [public]
+      summary: One scenario (`scenario-engine show --id`, passed through)
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}, description: Scenario id or definition ref}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {type: object}
+        "404": {$ref: "#/components/responses/Error"}
+
+  /api/v1/evaluations:
+    post:
+      tags: [public]
+      summary: Evaluate now
+      description: Seals the current input and starts the runner. One evaluation runs at a time.
+      responses:
+        "202":
+          description: Started
+          headers:
+            Location: {schema: {type: string}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Evaluation"}
+        "403": {$ref: "#/components/responses/Error"}
+        "409":
+          description: Another evaluation is running (code evaluation_running)
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+    get:
+      tags: [public]
+      summary: Evaluations, newest first
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 500, default: 50}}
+        - {name: before, in: query, schema: {$ref: "#/components/schemas/EvaluationID"}, description: Only evaluations older than this one}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [evaluations]
+                properties:
+                  evaluations:
+                    type: array
+                    items: {$ref: "#/components/schemas/Evaluation"}
+        "400": {$ref: "#/components/responses/Error"}
+
+  /api/v1/evaluations/{id}:
+    parameters:
+      - $ref: "#/components/parameters/EvaluationID"
+    get:
+      tags: [public]
+      summary: One evaluation
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Evaluation"}
+        "404": {$ref: "#/components/responses/Error"}
+    delete:
+      tags: [public]
+      summary: Delete a finished evaluation and its files
+      responses:
+        "204": {description: Deleted}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+
+  /api/v1/evaluations/{id}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/EvaluationID"
+    post:
+      tags: [public]
+      summary: Cancel an unfinished evaluation
+      responses:
+        "202": {description: Canceling; the evaluation becomes CANCELED}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+
+  /api/v1/evaluations/{id}/paths:
+    parameters:
+      - $ref: "#/components/parameters/EvaluationID"
+    get:
+      tags: [public]
+      summary: Path results of a succeeded evaluation
+      description: |
+        The paths of `scenario-engine digest`, filtered, with the names of
+        the objects they mention, resolved from the evaluation's own
+        snapshot.
+      parameters:
+        - {name: value, in: query, schema: {type: string, enum: ["TRUE", "FALSE", "UNKNOWN"]}, description: Case is ignored}
+        - {name: scenario, in: query, schema: {type: string}, description: Scenario id, case ignored}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PathList"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409":
+          description: The evaluation has no result (code no_result)
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+
+  /api/v1/evaluations/{id}/paths/{scenario}/{path}:
+    parameters:
+      - $ref: "#/components/parameters/EvaluationID"
+      - {name: scenario, in: path, required: true, schema: {type: string}, description: Scenario id, case ignored}
+      - {name: path, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [public]
+      summary: One path of a succeeded evaluation
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [evaluation, path, names]
+                properties:
+                  evaluation: {$ref: "#/components/schemas/EvaluationID"}
+                  path: {$ref: "#/components/schemas/DigestPath"}
+                  names: {$ref: "#/components/schemas/Names"}
+                  acceptance: {$ref: "#/components/schemas/PathAcceptance"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+
+  /api/v1/evaluations/{id}/recommendations:
+    parameters:
+      - $ref: "#/components/parameters/EvaluationID"
+    get:
+      tags: [public]
+      summary: Action recommendation of a succeeded evaluation
+      description: The action-recommendations.json document (contracts/report/action-recommendations-v1.json).
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {type: object}
+        "404":
+          description: No such evaluation, or no recommendation (code no_recommendations; see the evaluation's warnings)
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+
+  /api/v1/evaluations/{id}/files/{name}:
+    parameters:
+      - $ref: "#/components/parameters/EvaluationID"
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [report.json, report.json.summary.txt, report.json.progress.jsonl, report.html, digest.json,
+                 connections.json, action-recommendations.json, runner.json, snapshot.json, supplement.json]
+    get:
+      tags: [public]
+      summary: A file of the evaluation
+      description: |
+        snapshot.json and supplement.json only when the server allows it
+        (--allow-snapshot-download, off by default). report.html is served
+        with a sandboxing Content-Security-Policy; the other files as
+        attachments.
+      responses:
+        "200": {description: The file}
+        "403":
+          description: Snapshot download is off (code download_disabled)
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+
+  /api/v1/settings:
+    get:
+      tags: [public]
+      summary: Settings of automatic evaluation
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Settings"}
+    put:
+      tags: [public]
+      summary: Change the settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Settings"}
+      responses:
+        "200":
+          description: Stored
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Settings"}
+        "400": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+
+  /api/v1/audit:
+    get:
+      tags: [public]
+      summary: Audit records, newest first (what, when, from where)
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 1000, default: 100}}
+        - {name: before, in: query, schema: {type: integer}, description: Only records older than this seq}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [records]
+                properties:
+                  records:
+                    type: array
+                    items: {$ref: "#/components/schemas/AuditRecord"}
+
+  /api/v1/evaluations/{id}/assets:
+    parameters:
+      - $ref: "#/components/parameters/EvaluationID"
+    get:
+      tags: [public]
+      summary: Objects of the evaluation's sealed snapshot
+      description: |
+        Identities, labels, owners and placement of every object (Events
+        left out) and the completeness of every kind. Not the objects'
+        settings: those are the snapshot's content, see
+        /assets/{uid}.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AssetList"}
+        "404": {$ref: "#/components/responses/Error"}
+
+  /api/v1/evaluations/{id}/assets/{uid}:
+    parameters:
+      - $ref: "#/components/parameters/EvaluationID"
+      - {name: uid, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [public]
+      summary: One object of the snapshot
+      description: Its projected settings (`properties`) only when snapshot download is allowed.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [evaluation, asset, settings_available]
+                properties:
+                  evaluation: {$ref: "#/components/schemas/EvaluationID"}
+                  asset: {$ref: "#/components/schemas/Asset"}
+                  settings_available: {type: boolean}
+                  properties: {type: object, description: As the collector projected it}
+        "404": {$ref: "#/components/responses/Error"}
+
+  /api/v1/evaluations/{id}/export/{format}:
+    parameters:
+      - $ref: "#/components/parameters/EvaluationID"
+      - {name: format, in: path, required: true, schema: {type: string, enum: [ocsf, asff]}}
+      - {name: aws_account_id, in: query, schema: {type: string, pattern: "^[0-9]{12}$"}, description: "asff only, required there"}
+      - {name: region, in: query, schema: {type: string}, description: "asff only, required there"}
+      - {name: product_arn, in: query, schema: {type: string}, description: "asff only, required there: arn:aws:securityhub:REGION:ACCOUNT:product/…"}
+    get:
+      tags: [public]
+      summary: Established paths as standard findings
+      description: |
+        One TRUE path = one finding (OCSF 1.3 Detection Finding, or ASFF
+        2018-10-08 in `Findings`). FALSE and UNKNOWN paths are left out and
+        counted in `excluded`. A path the approved, unexpired exceptions
+        accept (PathAcceptance accepted) is exported suppressed. The first RISK recommendation of the path is
+        the remediation.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Export"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+
+  /api/v1/comparisons:
+    get:
+      tags: [public]
+      summary: Compare two succeeded evaluations of the same cluster
+      parameters:
+        - {name: base, in: query, required: true, schema: {$ref: "#/components/schemas/EvaluationID"}}
+        - {name: head, in: query, required: true, schema: {$ref: "#/components/schemas/EvaluationID"}}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Comparison"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+
+  /api/v1/projects:
+    get:
+      tags: [public]
+      summary: Projects (namespaces and labels the dashboard filters by; they grant nothing)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [projects]
+                properties:
+                  projects:
+                    type: array
+                    items: {$ref: "#/components/schemas/Project"}
+    post:
+      tags: [public]
+      summary: Add a project
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: {type: string, maxLength: 100}
+                namespaces: {type: array, items: {type: string}, maxItems: 500}
+                labels: {type: object, additionalProperties: {type: string}, description: All must match}
+      responses:
+        "201":
+          description: Added
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Project"}
+        "400": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+
+  /api/v1/projects/{pid}:
+    parameters:
+      - {name: pid, in: path, required: true, schema: {$ref: "#/components/schemas/ManageID"}}
+    delete:
+      tags: [public]
+      summary: Delete a project
+      responses:
+        "204": {description: Deleted}
+        "404": {$ref: "#/components/responses/Error"}
+
+  /api/v1/exceptions:
+    get:
+      tags: [public]
+      summary: Exceptions (risk acceptance of a path until it expires)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [exceptions]
+                properties:
+                  exceptions:
+                    type: array
+                    items: {$ref: "#/components/schemas/Exception"}
+    post:
+      tags: [public]
+      summary: Request an exception; it is PENDING until approved
+      description: |
+        Without match the exception accepts the whole path. With match it
+        covers only the connections whose source, a via ServiceAccount and
+        target meet every given condition; the path is accepted only when
+        every connection is covered and all witnesses were kept.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [path_key, reason, expires_at]
+              properties:
+                path_key: {type: string, description: "SCENARIO/PATH: scenario ID and path ID"}
+                match: {$ref: "#/components/schemas/ExceptionMatch"}
+                label: {type: string, maxLength: 300}
+                reason: {type: string, maxLength: 2000}
+                expires_at: {type: string, format: date-time, description: In the future}
+      responses:
+        "201":
+          description: Requested
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Exception"}
+        "400": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+
+  /api/v1/exceptions/{xid}:
+    parameters:
+      - {name: xid, in: path, required: true, schema: {$ref: "#/components/schemas/ManageID"}}
+    patch:
+      tags: [public]
+      summary: Approve a pending exception or revoke one
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [operation]
+              properties:
+                operation: {type: string, enum: [approve, revoke]}
+      responses:
+        "200":
+          description: Changed
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Exception"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409":
+          description: Not allowed in its state (code exception_state)
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+
+  /api/v1/remediations:
+    get:
+      tags: [public]
+      summary: Progress of recommended fixes
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [remediations]
+                properties:
+                  remediations:
+                    type: array
+                    items: {$ref: "#/components/schemas/Remediation"}
+    put:
+      tags: [public]
+      summary: Set the progress of one fix (replaces the earlier state)
+      description: Reporting a fix done is not a verdict; the next evaluation shows whether paths were resolved.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key, status]
+              properties:
+                key: {type: string, description: Candidate key of the action recommendation}
+                label: {type: string, maxLength: 300}
+                status: {type: string, enum: [OPEN, IN_PROGRESS, REPORTED_DONE]}
+                note: {type: string, maxLength: 2000}
+      responses:
+        "200":
+          description: Stored
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Remediation"}
+        "400": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+  /internal/v1/evaluations/{id}/input/{name}:
+    parameters:
+      - $ref: "#/components/parameters/EvaluationID"
+      - {name: name, in: path, required: true, schema: {type: string, enum: [snapshot, supplement]}}
+    get:
+      tags: [internal]
+      summary: The sealed input of the running evaluation
+      security: [{runnerToken: []}]
+      responses:
+        "200":
+          description: The file
+          content:
+            application/json:
+              schema: {type: object}
+        "401": {$ref: "#/components/responses/Error"}
+        "404": {description: The evaluation has no supplement}
+
+  /internal/v1/evaluations/{id}/events:
+    parameters:
+      - $ref: "#/components/parameters/EvaluationID"
+    post:
+      tags: [internal]
+      summary: The runner's phase or error
+      security: [{runnerToken: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                phase: {type: string, enum: [input, engine, digest, recommend, upload]}
+                error: {type: string, maxLength: 4096}
+                progress: {$ref: "#/components/schemas/EngineProgress"}
+      responses:
+        "204": {description: Recorded}
+        "401": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+
+  /internal/v1/evaluations/{id}/result:
+    parameters:
+      - $ref: "#/components/parameters/EvaluationID"
+    put:
+      tags: [internal]
+      summary: The runner's result
+      description: |
+        One multipart/form-data part per file, named by the file. Required:
+        report.json, digest.json, connections.json, runner.json. Optional:
+        report.json.summary.txt, report.json.progress.jsonl, report.html,
+        action-recommendations.json. The server refuses (422 invalid_result)
+        unknown or repeated parts, files over the size limits, a report or
+        recommendation whose snapshot_sha256 / supplement_sha256 is not the
+        sealed input's, a recommendation whose report_sha256 is not the
+        uploaded report file's SHA-256, and a digest whose object names do
+        not come from the sealed snapshot.
+      security: [{runnerToken: []}]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data: {}
+      responses:
+        "204": {description: Accepted; the evaluation is SUCCEEDED}
+        "401": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+
+  /internal/v1/observation/notify:
+    post:
+      tags: [internal]
+      summary: Changes the collector observed
+      description: Plans an automatic evaluation (settings). Off unless the server has a collector token.
+      security: [{collectorToken: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [changes]
+              properties:
+                changes: {type: integer, minimum: 0}
+      responses:
+        "204": {description: Recorded}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+
+components:
+  securitySchemes:
+    runnerToken:
+      type: http
+      scheme: bearer
+      description: The one-time token of the running evaluation, given to its runner only (environment KUBESEEK_RUNNER_TOKEN).
+    collectorToken:
+      type: http
+      scheme: bearer
+      description: The collector's token (kubeseek-server --collector-token-file).
+
+  parameters:
+    EvaluationID:
+      name: id
+      in: path
+      required: true
+      schema: {$ref: "#/components/schemas/EvaluationID"}
+
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              examples: [not_found, bad_request, evaluation_running, evaluation_finished, no_result, no_recommendations,
+                         invalid_result, cross_origin, unauthorized, download_disabled, no_snapshot, exception_state, internal]
+            message: {type: string}
+
+    EvaluationID:
+      type: string
+      pattern: "^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{6}$"
+      description: Creation time (UTC) and a random suffix; sorts by time
+
+    EngineProgress:
+      type: object
+      required: [completed_paths, total_paths]
+      description: The engine's own count from report.json.progress.jsonl, as the runner last read it
+      properties:
+        completed_paths: {type: integer, minimum: 0}
+        total_paths: {type: integer, minimum: 0}
+
+    Evaluation:
+      type: object
+      required: [id, state, trigger, created_at]
+      properties:
+        id: {$ref: "#/components/schemas/EvaluationID"}
+        state: {type: string, enum: [QUEUED, RUNNING, SUCCEEDED, FAILED, CANCELED]}
+        trigger:
+          type: string
+          enum: [MANUAL, AUTO, IMPORT]
+          description: IMPORT is `kubeseek-server import` - an existing report stored without running the engine
+        phase: {type: string, description: Last phase the runner reported while running}
+        progress:
+          $ref: "#/components/schemas/EngineProgress"
+          description: While the engine runs, how many of its paths are done (not kept once the evaluation finishes)
+        created_at: {type: string, format: date-time}
+        started_at: {type: string, format: date-time}
+        finished_at: {type: string, format: date-time}
+        error: {type: string}
+        cluster_id: {type: string}
+        collected_at: {type: string, description: collected_at of the sealed snapshot}
+        snapshot_sha256: {type: string}
+        supplement_sha256: {type: string, description: Absent when the input has no supplement}
+        report_sha256: {type: string, description: SHA-256 of report.json}
+        summary: {$ref: "#/components/schemas/Summary"}
+        warnings:
+          type: array
+          items: {type: string}
+          description: Failures that did not stop the evaluation, for example no action recommendation
+
+    Summary:
+      type: object
+      required: [paths, scenarios, recommendations]
+      properties:
+        paths:
+          type: object
+          required: ["TRUE", "FALSE", "UNKNOWN"]
+          properties:
+            "TRUE": {type: integer}
+            "FALSE": {type: integer}
+            UNKNOWN: {type: integer}
+        scenarios: {type: integer}
+        recommendations: {type: boolean}
+        assets: {type: integer, description: "Objects in the snapshot, Events left out; absent for evaluations stored before it was counted"}
+
+    Settings:
+      type: object
+      description: |
+        A PUT replaces all three values; a request without one of them is
+        refused (400). The server starts with auto true, 60 and 900.
+      additionalProperties: false
+      required: [auto, quiet_period_seconds, min_interval_seconds]
+      properties:
+        auto: {type: boolean, description: Evaluate on its own after changes}
+        quiet_period_seconds: {type: integer, minimum: 0, maximum: 86400}
+        min_interval_seconds: {type: integer, minimum: 0, maximum: 604800}
+
+    Status:
+      type: object
+      required: [version, source, running, pending_changes, next_automatic, settings]
+      properties:
+        version: {type: string}
+        source: {type: string, description: "Input source: files, collect (development) or watch (resident collector, not there yet)"}
+        running: {oneOf: [{$ref: "#/components/schemas/EvaluationID"}, {type: "null"}]}
+        pending_changes: {type: integer, description: Changes no evaluation has seen}
+        next_automatic: {oneOf: [{type: string, format: date-time}, {type: "null"}]}
+        settings: {$ref: "#/components/schemas/Settings"}
+        last_finished: {$ref: "#/components/schemas/Evaluation"}
+        cluster_id: {type: string}
+
+    DigestPath:
+      type: object
+      description: One path of `scenario-engine digest` (format kubeseek.report-digest.v1)
+      required: [scenario, definition_ref, name, path, value]
+      properties:
+        scenario: {type: string}
+        definition_ref: {type: string}
+        name: {type: string}
+        path: {type: string}
+        value: {type: string, enum: ["TRUE", "FALSE", "UNKNOWN"]}
+        assumptions:
+          type: array
+          description: >-
+            Approved assumptions a decided (TRUE or FALSE) path's value rests on, sorted by name; for a TRUE
+            path those of the model that decided it. Absent when there are none and on UNKNOWN paths.
+          items:
+            type: object
+            required: [name, category]
+            properties:
+              name: {type: string}
+              category:
+                type: string
+                description: >-
+                  GENERAL, VULNERABLE, GUARD or ENTRY as the model plan declares the core default or scope
+                  gate; ATTACKER for what the attacker brings (ATTACKER_CONTROLLED_EXTERNAL_RECEIVER);
+                  UNCLASSIFIED for an assumption neither the plan nor the engine declares
+        effect: {type: string}
+        connections:
+          type: array
+          items:
+            type: object
+            properties:
+              effect: {type: string}
+              source: {$ref: "#/components/schemas/DigestEnd"}
+              via: {type: array, items: {type: string}}
+              target: {$ref: "#/components/schemas/DigestEnd"}
+              assumptions:
+                type: array
+                description: Assumptions the connection's witnesses used (union over witnesses), sorted; absent when none
+                items: {type: string}
+        reasons: {type: array, items: {type: string}}
+        fix_points: {type: object, additionalProperties: true}
+        witness_retention:
+          type: object
+          description: Whether the connections stand for every witness (TRUE paths; risk acceptance)
+          properties:
+            status: {type: string}
+            enumeration_complete: {type: boolean}
+            stopped_on_witness: {type: boolean}
+            untraced_witnesses: {type: integer}
+            unprojected_witnesses: {type: integer}
+
+    DigestEnd:
+      type: object
+      description: A connection end as the projection gives it (kind plus uid or the end's own fields)
+      additionalProperties: true
+      properties:
+        kind: {type: string}
+        uid: {type: string}
+        assumed:
+          type: string
+          description: >-
+            The assumption that supplies the end's existence, when the connection used it: HOST_FILE_EXISTS
+            on a HostFile, ATTACKER_CONTROLLED_EXTERNAL_RECEIVER on the attacker's Receiver. Absent on an
+            observed end
+
+    Names:
+      type: object
+      description: Object names by the uids the paths mention, from the evaluation's snapshot
+      additionalProperties:
+        type: object
+        properties:
+          kind: {type: string}
+          name: {type: string}
+          namespace: {type: string}
+
+    PathList:
+      type: object
+      required: [evaluation, paths, names]
+      properties:
+        evaluation: {$ref: "#/components/schemas/EvaluationID"}
+        cluster_id: {type: [string, "null"]}
+        collected_at: {type: [string, "null"]}
+        paths:
+          type: array
+          items: {$ref: "#/components/schemas/DigestPath"}
+        names: {$ref: "#/components/schemas/Names"}
+        acceptance:
+          type: object
+          description: By SCENARIO/PATH, the returned paths an approved exception touches
+          additionalProperties: {$ref: "#/components/schemas/PathAcceptance"}
+
+    AuditRecord:
+      type: object
+      required: [seq, at, action]
+      properties:
+        seq: {type: integer}
+        at: {type: string, format: date-time}
+        action:
+          type: string
+          enum: [evaluation.start, evaluation.import, evaluation.cancel, evaluation.delete, settings.update, project.create, project.delete,
+                 exception.request, exception.approve, exception.revoke, remediation.update, export.ocsf, export.asff]
+        target: {type: string}
+        source: {type: string, description: Client address}
+        detail: {type: string}
+
+    ManageID:
+      type: string
+      pattern: "^[0-9a-f]{12}$"
+
+    Asset:
+      type: object
+      required: [uid, type, kind, api_version, name, labels, owners]
+      properties:
+        uid: {type: string}
+        type: {type: string, description: "K8S::group::Kind"}
+        kind: {type: string}
+        api_version: {type: string}
+        namespace: {type: string, description: Absent for cluster-scoped objects}
+        name: {type: string}
+        labels: {type: object, additionalProperties: {type: string}}
+        owners:
+          type: array
+          items:
+            type: object
+            required: [kind, name, uid]
+            properties:
+              api_version: {type: string}
+              kind: {type: string}
+              name: {type: string}
+              uid: {type: string}
+              controller: {type: boolean}
+        selector: {type: object, additionalProperties: {type: string}, description: Service spec.selector}
+        node: {type: string, description: Pod spec.nodeName}
+        service_account: {type: string, description: Pod spec.serviceAccountName}
+        version: {type: string, description: Node kubelet version}
+
+    AssetKind:
+      type: object
+      required: [type, kind, namespaced, count, status, listed]
+      properties:
+        type: {type: string}
+        kind: {type: string}
+        api_version: {type: string}
+        namespaced: {type: boolean}
+        count: {type: integer}
+        status: {type: string, description: "Completeness of the kind, as the collector recorded it (COMPLETE, PARTIAL, FAILED, UNKNOWN …)"}
+        reason: {type: string, description: "The collector's reason for a kind it did not read whole (api_not_served, kind_not_served, forbidden, …), as it wrote it"}
+        listed: {type: boolean, description: false for kinds whose objects are not in assets (Events)}
+
+    AssetList:
+      type: object
+      required: [evaluation, cluster_id, collected_at, settings_available, kinds, assets]
+      properties:
+        evaluation: {$ref: "#/components/schemas/EvaluationID"}
+        cluster_id: {type: string}
+        collected_at: {type: string}
+        settings_available: {type: boolean, description: "Whether /assets/{uid} gives settings (only when snapshot download is allowed)"}
+        kinds:
+          type: array
+          items: {$ref: "#/components/schemas/AssetKind"}
+        assets:
+          type: array
+          items: {$ref: "#/components/schemas/Asset"}
+        external_endpoints:
+          description: The collector's network.external_endpoints dataset as it is, or null
+          oneOf: [{type: object}, {type: "null"}]
+
+    Export:
+      type: object
+      required: [format, evaluation, cluster_id, scope, exported, suppressed, excluded]
+      properties:
+        format: {type: string, enum: [kubeseek.ocsf-export.v1, kubeseek.asff-export.v1]}
+        evaluation: {$ref: "#/components/schemas/EvaluationID"}
+        cluster_id: {type: string}
+        scope: {type: string}
+        exported: {type: integer}
+        suppressed: {type: integer}
+        exceptions_sha256: {type: string, description: Hash of the approved exceptions the export applied}
+        excluded:
+          type: object
+          properties:
+            "FALSE": {type: integer}
+            UNKNOWN: {type: integer}
+        ocsf_version: {type: string}
+        findings: {type: array, items: {type: object}, description: OCSF Detection Findings (ocsf)}
+        Findings: {type: array, items: {type: object}, description: ASFF findings for BatchImportFindings (asff)}
+
+    AssetChange:
+      type: object
+      required: [change, kind, name, uid]
+      properties:
+        change: {type: string, enum: [ADDED, REMOVED, CHANGED, RECREATED]}
+        kind: {type: string}
+        namespace: {type: string}
+        name: {type: string}
+        uid: {type: string}
+        base_uid: {type: string, description: RECREATED only}
+        fields: {type: array, items: {type: string}, description: "CHANGED only: labels, owners, spec.containers …; status is left out"}
+
+    Comparison:
+      type: object
+      required: [base, head, counts, paths, assets, warnings]
+      properties:
+        base: {type: object, properties: {id: {type: string}, collected_at: {type: string}, finished_at: {type: string}}}
+        head: {type: object, properties: {id: {type: string}, collected_at: {type: string}, finished_at: {type: string}}}
+        counts:
+          type: object
+          description: Number of paths by change
+          additionalProperties: {type: integer}
+        paths:
+          type: array
+          description: Every path whose result is not UNCHANGED
+          items:
+            type: object
+            required: [key, scenario, path, base, head, change]
+            properties:
+              key: {type: string}
+              scenario: {type: string}
+              path: {type: string}
+              name: {type: string}
+              base: {type: [string, "null"]}
+              head: {type: [string, "null"]}
+              change: {type: string, enum: [RESOLVED, NEW, KEPT, DECIDED, BECAME_UNKNOWN, OUT_OF_SCOPE]}
+              connections_changed: {type: boolean}
+              changed_objects:
+                type: array
+                description: Objects of the path's connections that changed between the snapshots (shown with the change, not as its cause)
+                items: {$ref: "#/components/schemas/AssetChange"}
+        assets:
+          type: object
+          required: [counts, changes]
+          properties:
+            counts: {type: object, additionalProperties: {type: integer}}
+            changes:
+              type: array
+              items: {$ref: "#/components/schemas/AssetChange"}
+        warnings: {type: array, items: {type: string}}
+
+    Project:
+      type: object
+      required: [id, name, namespaces, labels, created_at]
+      properties:
+        id: {$ref: "#/components/schemas/ManageID"}
+        name: {type: string}
+        namespaces: {type: array, items: {type: string}}
+        labels: {type: object, additionalProperties: {type: string}}
+        created_at: {type: string, format: date-time}
+
+    Exception:
+      type: object
+      required: [id, path_key, reason, expires_at, status, effective_status, created_at]
+      properties:
+        id: {$ref: "#/components/schemas/ManageID"}
+        path_key: {type: string}
+        match: {$ref: "#/components/schemas/ExceptionMatch"}
+        label: {type: string}
+        reason: {type: string}
+        expires_at: {type: string, format: date-time}
+        status: {type: string, enum: [PENDING, APPROVED, REVOKED]}
+        effective_status: {type: string, enum: [PENDING, APPROVED, REVOKED, EXPIRED]}
+        created_at: {type: string, format: date-time}
+        decided_at: {type: string, format: date-time}
+
+    ExceptionMatch:
+      type: object
+      description: Connection conditions (contracts/report/exceptions-v1.json match); omitted is the whole path
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        source: {$ref: "#/components/schemas/ExceptionRef"}
+        via: {$ref: "#/components/schemas/ExceptionRef"}
+        target: {$ref: "#/components/schemas/ExceptionRef"}
+
+    ExceptionRef:
+      type: object
+      description: Every given field must equal the object's name in the snapshot
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        kind: {type: string, minLength: 1, maxLength: 253}
+        namespace: {type: string, minLength: 1, maxLength: 253}
+        name: {type: string, minLength: 1, maxLength: 253}
+
+    PathAcceptance:
+      type: object
+      description: |
+        A TRUE path some approved exception touches. accepted: an exception
+        covers the whole path, or every connection with all witnesses kept.
+        partially_accepted (why connections_unmatched or witnesses_incomplete)
+        counts as open. open: conditions that match no connection.
+      required: [state, exceptions, connections, matched]
+      properties:
+        state: {type: string, enum: [accepted, partially_accepted, open]}
+        exceptions: {type: array, items: {$ref: "#/components/schemas/ManageID"}}
+        connections: {type: integer}
+        matched: {type: integer}
+        why: {type: string, enum: [connections_unmatched, witnesses_incomplete]}
+
+    Remediation:
+      type: object
+      required: [key, status, updated_at]
+      properties:
+        key: {type: string}
+        label: {type: string}
+        status: {type: string, enum: [OPEN, IN_PROGRESS, REPORTED_DONE]}
+        note: {type: string}
+        updated_at: {type: string, format: date-time}

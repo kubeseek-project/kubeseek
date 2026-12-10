@@ -1,0 +1,168 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "KubeSeek fix points v1",
+  "description": "paths[].witness_coverage.fix_points of a scenario-engine report: the observed settings whose change cuts a path's observed witnesses, grouped into points. Every point is listed: the greedy cut first (cut_order 1, 2, ...), then the points the cut did not pick (cut_order null) by covers_total. The kind and fix lists are closed: an engine that adds a kind or a fix verb changes this file first. The engine contract tests validate every report against it; the action recommendation reads fix_points through it.",
+  "type": "object",
+  "required": ["basis", "witnesses", "untraced_witnesses", "points", "cut_points", "omitted_points", "without_enabler"],
+  "additionalProperties": false,
+  "properties": {
+    "basis": {"description": "OBSERVED_WITNESSES: an estimate over the witnesses the search found, not re-evaluated", "enum": ["OBSERVED_WITNESSES"]},
+    "witnesses": {"description": "distinct witnesses with a trace", "$ref": "#/$defs/count"},
+    "untraced_witnesses": {"description": "true lineages counted without a trace (a lineage count, not one of witnesses); they are in no point", "$ref": "#/$defs/count"},
+    "cut_points": {"description": "points of the greedy cut, shown or not", "$ref": "#/$defs/count"},
+    "omitted_points": {"description": "points not listed (past 64)", "$ref": "#/$defs/count"},
+    "points": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/point"}},
+    "without_enabler": {
+      "description": "the witnesses no recorded setting is necessary for; null when there are none",
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "required": ["witnesses", "starts", "attacker_choices", "example_lineage"],
+          "additionalProperties": false,
+          "properties": {
+            "witnesses": {"$ref": "#/$defs/count"},
+            "starts": {"$ref": "#/$defs/dim"},
+            "attacker_choices": {"$ref": "#/$defs/dims"},
+            "example_lineage": {"$ref": "#/$defs/lineage"}
+          }
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "count": {"type": "integer", "minimum": 0},
+    "lineage": {"description": "lineage_id of a witness retained in the report, or null", "type": ["string", "null"]},
+    "dim": {
+      "description": "distinct values of one dimension: how many, up to three examples, and whether values past the bound were not counted",
+      "type": "object",
+      "required": ["count", "examples", "more"],
+      "additionalProperties": false,
+      "properties": {
+        "count": {"$ref": "#/$defs/count"},
+        "examples": {"type": "array", "maxItems": 3, "items": {"type": "string"}},
+        "more": {"type": "boolean"}
+      }
+    },
+    "dims": {"type": "object", "additionalProperties": {"$ref": "#/$defs/dim"}},
+    "point": {
+      "description": "one setting, or several that cut exactly the same witnesses (alternatives: changing any one of them cuts them)",
+      "type": "object",
+      "required": ["covers", "covers_total", "cut_order", "alternatives", "starts", "attacker_choices", "example_lineage"],
+      "additionalProperties": false,
+      "properties": {
+        "covers": {"description": "witnesses this point cuts first in the greedy order; 0 when the cut did not pick it", "$ref": "#/$defs/count"},
+        "covers_total": {"description": "witnesses resting on this point, whatever else is changed", "$ref": "#/$defs/count"},
+        "cut_order": {"description": "place in the greedy cut from 1; null when the cut did not pick the point", "oneOf": [{"type": "null"}, {"type": "integer", "minimum": 1}]},
+        "alternatives": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/alternative"}},
+        "starts": {"description": "where the counted witnesses start", "$ref": "#/$defs/dim"},
+        "attacker_choices": {"description": "the attacker's other choices among the counted witnesses, per choice key", "$ref": "#/$defs/dims"},
+        "example_lineage": {"$ref": "#/$defs/lineage"}
+      },
+      "if": {"properties": {"cut_order": {"type": "null"}}},
+      "then": {"properties": {"covers": {"const": 0}}}
+    },
+    "ref": {
+      "description": "an object to change, as the snapshot names it",
+      "type": "object",
+      "required": ["kind", "name"],
+      "properties": {
+        "kind": {"type": "string", "minLength": 1},
+        "name": {"type": "string", "minLength": 1},
+        "namespace": {"type": "string"},
+        "uid": {"type": "string"},
+        "apiVersion": {"type": "string"}
+      }
+    },
+    "alternative": {
+      "description": "one setting: all of objects (and every listed setting) must change. key identifies it across paths.",
+      "type": "object",
+      "required": ["kind", "key", "objects", "detail", "requests", "fix"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"enum": ["RBAC_GRANT", "WORKLOAD_SECURITY", "NODE_SETTING", "TOKEN_EXPOSURE"]},
+        "key": {"type": "string", "minLength": 1},
+        "objects": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/ref"}},
+        "detail": {"type": "object"},
+        "requests": {"description": "the requests (RBAC_GRANT) or decisions the setting granted for the counted witnesses", "type": "array", "items": {"type": "string"}},
+        "fix": {"enum": ["remove_or_narrow_bindings", "remove_host_access_settings", "disable_static_pod_path", "disable_automount"]}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"kind": {"const": "RBAC_GRANT"}}},
+          "then": {"properties": {"key": {"pattern": "^RBAC_GRANT\\|"}, "fix": {"const": "remove_or_narrow_bindings"}, "detail": {"$ref": "#/$defs/rbacDetail"}}}
+        },
+        {
+          "if": {"properties": {"kind": {"const": "WORKLOAD_SECURITY"}}},
+          "then": {"properties": {"key": {"pattern": "^WORKLOAD_SECURITY\\|"}, "fix": {"const": "remove_host_access_settings"}, "objects": {"maxItems": 1}, "detail": {"$ref": "#/$defs/workloadDetail"}}}
+        },
+        {
+          "if": {"properties": {"kind": {"const": "NODE_SETTING"}}},
+          "then": {"properties": {"key": {"pattern": "^NODE_SETTING\\|"}, "fix": {"const": "disable_static_pod_path"}, "objects": {"maxItems": 1, "items": {"properties": {"kind": {"const": "Node"}}}}, "detail": {"$ref": "#/$defs/nodeDetail"}}}
+        },
+        {
+          "if": {"properties": {"kind": {"const": "TOKEN_EXPOSURE"}}},
+          "then": {"properties": {"key": {"pattern": "^TOKEN_EXPOSURE\\|[^/|]+/[^/|]*/[^/|]+$"}, "fix": {"const": "disable_automount"}, "objects": {"maxItems": 1}, "detail": {"$ref": "#/$defs/tokenDetail"}}}
+        }
+      ]
+    },
+    "tokenDetail": {
+      "description": "an identity that starts from the ServiceAccount token the admission plugin mounted into a Pod. The object is the Pod template owner (spec.template.spec.automountServiceAccountToken: false; the Pod itself when it has no owner) or the ServiceAccount (automountServiceAccountToken: false; offered only while the Pod spec leaves the field unset). Pods made before the change keep their token until they are made again. pod and volume are those of the first counted witness; requests lists the token of every counted Pod.",
+      "type": "object",
+      "required": ["pod", "service_account", "volume", "governed_by", "pod_spec_value", "service_account_value"],
+      "additionalProperties": false,
+      "properties": {
+        "pod": {"$ref": "#/$defs/ref"},
+        "service_account": {"$ref": "#/$defs/ref"},
+        "volume": {"description": "the token volume the admission plugin added (kube-api-access-...)", "type": "string", "minLength": 1},
+        "governed_by": {"description": "where automount is decided now", "enum": ["pod_spec", "service_account", "default"]},
+        "pod_spec_value": {"type": ["boolean", "null"]},
+        "service_account_value": {"type": ["boolean", "null"]}
+      }
+    },
+    "rbacDetail": {
+      "description": "every binding that allows the requests (removing one leaves the others): all must be removed or narrowed",
+      "type": "object",
+      "required": ["grants", "subject"],
+      "additionalProperties": false,
+      "properties": {
+        "subject": {"description": "the user the requests are authorized as", "type": "string"},
+        "grants": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["binding", "role", "rule"],
+            "additionalProperties": false,
+            "properties": {
+              "binding": {"$ref": "#/$defs/ref"},
+              "role": {"$ref": "#/$defs/ref"},
+              "rule": {"description": "the rule of the role that allows the request, as observed", "type": "object"}
+            }
+          }
+        }
+      }
+    },
+    "workloadDetail": {
+      "description": "settings of one observed container; all must change. A mirror Pod is fixed in its node's manifest file.",
+      "type": "object",
+      "required": ["container", "settings"],
+      "additionalProperties": false,
+      "properties": {
+        "container": {"type": "string", "minLength": 1},
+        "settings": {"description": "human-readable settings (for example privileged, hostPath /etc (volume etc))", "type": "array", "minItems": 1, "items": {"type": "string"}},
+        "static_pod_of_node": {"type": "string", "minLength": 1}
+      }
+    },
+    "nodeDetail": {
+      "description": "a node setting; assumed names the model plan assumption that stood for an unobserved setting",
+      "type": "object",
+      "required": ["settings"],
+      "additionalProperties": false,
+      "properties": {
+        "settings": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "assumed": {"type": "string", "minLength": 1}
+      }
+    }
+  }
+}

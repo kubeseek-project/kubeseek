@@ -1,0 +1,209 @@
+/* Loaded after the existing console styles; dark mode keeps its original palette. */
+/* Surfaces are kept off pure white: a gray page and gray-white cards, so a
+   full screen of panels does not glare. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --ks-surface: #e1e6ea;
+  --ks-strip: #d8dee3;
+  /* pointing at a row, card or button: a step darker, never lighter */
+  --ks-hover: #d3dee0;
+  /* the lines around the app frame (menu rail, top bar), darker than --border */
+  --ks-divider: #a5b2be;
+  --background: #d1d8de;
+  --foreground: #1f3040;
+  --card: var(--ks-surface);
+  --card-foreground: #1f3040;
+  --popover: var(--ks-surface);
+  --popover-foreground: #1f3040;
+  --primary: #106754;
+  --primary-foreground: #fff;
+  --secondary: #d6dde2;
+  --secondary-foreground: #31485a;
+  --muted: #d6dde2;
+  --muted-foreground: #4b5d71;
+  --accent: #cde3da;
+  --accent-foreground: #0f6450;
+  --destructive: #b2304a;
+  --border: #bdc8d1;
+  --input: #adbcc8;
+  --ring: #167d62;
+  --sidebar: var(--ks-surface);
+  --sidebar-foreground: #4a5f70;
+  --sidebar-primary: #106754;
+  --sidebar-primary-foreground: #fff;
+  --sidebar-accent: #cde3da;
+  --sidebar-accent-foreground: #0f6450;
+  --sidebar-border: #bdc8d1;
+  --sidebar-ring: #167d62;
+  --ksc-ink: #1f3040;
+  --ksc-muted: #4b5d71;
+  --ksc-line: #bdc8d1;
+  --ksc-soft: var(--ks-strip);
+  --graph-text: #223647;
+  --graph-bg: #dae0e5;
+  --graph-muted: #4f6277;
+  --graph-line: #8a9faf;
+  --graph-grid: #c8d1d9;
+  --graph-node-border: #8fa8ba;
+  --graph-selected: #397fe0;
+  --graph-control-bg: var(--ks-surface);
+  --graph-control-text: #3a5569;
+  --graph-control-border: #a9bac7;
+  --graph-card: var(--ks-surface);
+  --graph-card-selected: #d0dcea;
+  --graph-card-focus: #d5e0e9;
+  --graph-warning-text: #825214;
+}
+
+/* Focus rings: the dark theme's mint ring is too faint on gray surfaces (needs 3:1). */
+:root[data-theme="light"] :is(button, a, select, input, textarea, [tabindex]):focus-visible { outline-color: var(--ring); }
+
+/* Application shell and navigation. */
+:root[data-theme="light"] :is(body, .ks-main) { background: var(--background) !important; color: var(--foreground); }
+:root[data-theme="light"] :is(.ksc-topnav) { background: var(--ks-surface); border-color: var(--ks-divider); color: var(--foreground); box-shadow: none; }
+:root[data-theme="light"] :is(.ksc-logo, .workspace-user b) { color: var(--foreground); }
+:root[data-theme="light"] :is(.ksc-logo span, .ksc-logo i) { color: var(--primary); }
+:root[data-theme="light"] :is(.ksc-topnav-actions > button) { color: var(--k-ink-3) !important; }
+:root[data-theme="light"] .ksc-theme-toggle:hover { background: var(--accent); }
+
+:root[data-theme="light"] :is(.ksc-connection, .workspace-user small) { color: var(--muted-foreground); }
+
+:root[data-theme="light"] .ksc-connection.connected svg { color: var(--primary); }
+:root[data-theme="light"] :is(.workspace-user) { border-color: var(--border); }
+
+:root[data-theme="light"] :is(.brand-symbol, .avatar) { background: var(--accent); border-color: var(--k-line-strong); color: var(--primary); }
+:root[data-theme="light"] .nav-button { color: var(--k-ink-3); }
+:root[data-theme="light"] .nav-button:hover { background: var(--ks-hover) !important; color: var(--foreground) !important; }
+:root[data-theme="light"] .nav-button[data-active="true"] { background: var(--accent) !important; color: var(--primary) !important; box-shadow: inset 2px 0 var(--primary); }
+:root[data-theme="light"] .nav-counter { background: var(--k-crit-soft); color: var(--k-crit); border-color: color-mix(in srgb, var(--k-crit) 40%, transparent); }
+:root[data-theme="light"] :is(.collection-warning) { background: var(--k-warn-soft); border-color: color-mix(in srgb, var(--k-med) 40%, transparent); color: var(--k-med); }
+
+/* Cards, dashboard metrics and shared tables. */
+:root[data-theme="light"] :is(.panel, .stat-grid, .stat-card, .stat-card:last-child, .summary-card, .scan-empty-stats, .workflow-stats > div) { background: var(--ks-surface); border-color: var(--border); color: var(--foreground); box-shadow: none; }
+:root[data-theme="light"] :is(.stat-card:hover, .summary-card:hover) { background: var(--ks-hover); border-color: var(--k-line-strong); }
+:root[data-theme="light"] :is(.panel-heading, .risk-breakdown, .table-toolbar, .pagination-bar, .panel-footnote, .settings-actions) { background: var(--ks-strip); border-color: var(--border); color: var(--muted-foreground); }
+:root[data-theme="light"] :is(.panel h2, .page-intro h1, .stat-value, .summary-card strong, .donut-center strong, .chart-legend b, .risk-breakdown b, .change-feed b, .inventory-total strong, .settings-grid strong, .privacy-row b, .workflow-stats b, .scan-empty-stats strong) { color: var(--foreground); }
+:root[data-theme="light"] :is(.page-intro p, .stat-top, .stat-top svg, .stat-value > span, .stat-bottom, .stat-bottom > svg, .summary-card > div, .summary-card > div svg, .summary-card strong small, .summary-card p, .scan-time, .scan-time strong, .eyebrow, .inventory-rack-label, .donut-center span, .chart-legend, .legend-inline, .change-numbers span, .change-feed small, .panel-note, .subtle, .muted, .inventory-total, .settings-grid span, .privacy-row p, .data-note, .scan-empty-stats span, .scan-empty-stats small, .severity-stat > span:last-child) { color: var(--muted-foreground); }
+:root[data-theme="light"] :is(.stat-bottom, .summary-card p, .change-numbers > div, .change-feed > button, .risk-breakdown > button, .settings-actions, .privacy-row, .export-history > div, .scan-empty-stats > div, .filter-actions) { border-color: var(--border); }
+:root[data-theme="light"] :is(.export-history > div, .main-footer, .main-footer span:first-child, .main-footer span:last-child) { color: var(--muted-foreground); border-color: var(--border); }
+:root[data-theme="light"] :is(.critical-summary strong, .critical-summary > div svg, .findings-summary strong) { color: var(--k-crit); }
+:root[data-theme="light"] :is(.path-summary strong, .path-summary > div svg) { color: var(--k-high); }
+:root[data-theme="light"] .report-summary strong { color: var(--k-accent-ink); }
+:root[data-theme="light"] :is(.green, .text-button, .table-link, .table-link:hover) { color: var(--primary); }
+:root[data-theme="light"] .blue { color: var(--k-accent-ink); }
+:root[data-theme="light"] :is(.change-plus, .added-label) { background: color-mix(in srgb, var(--k-ok) 14%, var(--k-surface)); color: var(--k-ok); border-color: color-mix(in srgb, var(--k-ok) 40%, transparent); }
+:root[data-theme="light"] :is(.filterbar) { border-color: var(--border); }
+:root[data-theme="light"] .filterbar { background: var(--ks-surface); }
+:root[data-theme="light"] th { background: var(--ks-strip) !important; color: var(--k-ink-3) !important; border-bottom-color: var(--border) !important; }
+:root[data-theme="light"] td { color: var(--k-ink-3); border-color: var(--border); }
+:root[data-theme="light"] tr:hover td { background: var(--ks-hover); }
+:root[data-theme="light"] :is(td small, .table-link:disabled, .pagination-bar) { color: var(--muted-foreground); }
+:root[data-theme="light"] :is(.resource-icon, .version-badge, .kind-badge, .metric-placeholder span) { background: var(--ks-strip); border-color: var(--k-line); color: var(--k-ink-3); }
+:root[data-theme="light"] .mono { color: var(--k-ink-3); }
+:root[data-theme="light"] :is(.status.complete, .workflow-badge.accepted) { background: color-mix(in srgb, var(--k-ok) 14%, var(--k-surface)); color: var(--k-ok); border-color: color-mix(in srgb, var(--k-ok) 40%, transparent); }
+:root[data-theme="light"] :is(.status.partial) { background: var(--k-warn-soft); color: var(--k-med); border-color: color-mix(in srgb, var(--k-med) 40%, transparent); }
+:root[data-theme="light"] :is(.empty-state, .scan-start-empty) { background: var(--ks-surface); }
+:root[data-theme="light"] :is(.empty-state [data-slot="empty-title"], .scan-start-empty [data-slot="empty-title"]) { color: var(--k-ink-3); }
+:root[data-theme="light"] :is(.empty-state [data-slot="empty-description"], .scan-start-empty [data-slot="empty-description"]) { color: var(--muted-foreground); }
+:root[data-theme="light"] :is(.empty-state [data-slot="empty-media"], .scan-start-empty [data-slot="empty-media"]) { background: var(--ks-strip); color: var(--k-ink-3); border-color: var(--border); }
+
+/* Form controls, tabs and overlays. */
+:root[data-theme="light"] :is(.picker, .filterbar .filter-actions button, .pagination-bar button, .scan-empty-actions button:not(.primary-button), .settings-actions button:not(.primary-button), .report-card button, .ex-button, .workflow-page button, .structure-heading .ex-button, .structure-footer button, .attack-list-footer button) { background: var(--ks-surface); border-color: var(--k-line-strong); color: var(--k-ink-3); }
+:root[data-theme="light"] :is(.picker:hover, .filterbar .filter-actions button:hover, .report-card button:hover, .ex-button:hover, .workflow-page button:hover) { background: var(--ks-hover); border-color: var(--k-line-strong); color: var(--k-accent-ink); }
+:root[data-theme="light"] :is(.search-input input, .explorer-scope select, .explorer-search, .workflow-page select, .workflow-page input, .workflow-page textarea, .attack-filters select, .asset-kind-trigger[data-slot="select-trigger"], .attack-scenario-trigger[data-slot="select-trigger"], .field-select[data-slot="select-trigger"]) { background: var(--ks-surface); border-color: var(--k-line-strong); color: var(--foreground); }
+:root[data-theme="light"] :is(.explorer-search input) { color: var(--foreground); background: transparent; }
+:root[data-theme="light"] :is(input::placeholder, textarea::placeholder, .search-input input::placeholder) { color: var(--k-ink-3); }
+:root[data-theme="light"] :is(.primary-button, .filterbar .primary-button, .workflow-form > button) { background: var(--primary) !important; border-color: var(--primary) !important; color: var(--k-on-accent) !important; }
+:root[data-theme="light"] :is(.primary-button:hover, .filterbar .primary-button:hover, .workflow-form > button:hover) { background: var(--k-accent-hover) !important; border-color: var(--k-accent) !important; color: var(--k-on-accent) !important; }
+:root[data-theme="light"] :is(.main-tabs [data-slot="tabs-list"], .asset-detail-subtabs, .attack-detail-tabs) { border-color: var(--border); }
+:root[data-theme="light"] :is(.main-tabs [data-slot="tabs-trigger"], .asset-detail-subtabs button, .attack-detail-tabs button) { color: var(--muted-foreground); }
+:root[data-theme="light"] :is(.main-tabs [data-slot="tabs-trigger"][data-state="active"], .asset-detail-subtabs button.active, .attack-detail-tabs button[aria-selected="true"]) { color: var(--primary); border-bottom-color: var(--primary); background: transparent; }
+
+:root[data-theme="light"] :is(.asset-sheet-header, .attack-detail-header, .detail-sheet [data-slot="sheet-header"]) { background: var(--ks-strip); border-color: var(--border); }
+:root[data-theme="light"] :is(.asset-sheet-header [data-slot="sheet-title"], .attack-detail-header [data-slot="sheet-title"]) { color: var(--foreground); }
+
+:root[data-theme="light"] :is(.path-evidence pre, .asset-detail-content pre, .workflow-page pre, .attack-path-detail pre) { background: var(--ks-strip); border-color: var(--border); color: var(--k-ink-3); }
+
+/* Workflow forms and evidence details. */
+:root[data-theme="light"] :is(.workflow-form label, .inventory-details > summary) { color: var(--foreground); }
+
+:root[data-theme="light"] :is(.workflow-note) { background: var(--ks-strip); color: var(--k-ink-3); }
+:root[data-theme="light"] :is(.workflow-stats span, .workflow-tabs > span, .workflow-table small, .workflow-table details p, .workflow-pad p, .workflow-form small, .workflow-form legend, .project-row code, .project-row small, .exception-row small, .saved-report small, .explorer-scope label, .explorer-hint, .asset-kind-picker, .attack-filters label) { color: var(--muted-foreground); }
+:root[data-theme="light"] :is(.workflow-tabs button, .workflow-badge) { background: var(--ks-strip); border-color: var(--k-line); color: var(--k-ink-3); }
+:root[data-theme="light"] .workflow-tabs button b { background: var(--k-accent-soft); color: var(--k-accent-ink); }
+:root[data-theme="light"] .workflow-tabs button[aria-pressed="true"] { background: var(--accent); border-color: var(--k-line-strong); color: var(--primary); }
+:root[data-theme="light"] :is(.workflow-table tr.selected, .workflow-table tr.selected td) { background: var(--k-accent-soft); }
+:root[data-theme="light"] .workflow-table a { color: var(--k-accent-ink); }
+:root[data-theme="light"] :is(.workflow-form fieldset, .project-row, .exception-row, .saved-report, .inventory-details) { border-color: var(--border); }
+:root[data-theme="light"] .workflow-form .workflow-check input { accent-color: var(--primary); }
+:root[data-theme="light"] :is(.workflow-error) { background: var(--k-crit-soft); border-color: color-mix(in srgb, var(--k-crit) 40%, transparent); color: var(--k-crit); }
+
+/* Graph workspaces, asset details and attack path drawers. */
+:root[data-theme="light"] .action-recommendations{background:var(--card);border-color:var(--border);color:var(--foreground)}
+:root[data-theme="light"] .action-recommendations h2,:root[data-theme="light"] .action-recommendations h3{color:var(--card-foreground)}
+:root[data-theme="light"] .action-recommendations .eyebrow{color:var(--primary)}
+
+:root[data-theme="light"] :is(.structure-canvas, .asset-context-card, .attack-canvas, .attack-path-list) { background: var(--ks-strip); border-color: var(--border); color: var(--foreground); }
+:root[data-theme="light"] .attack-canvas { background-color: var(--graph-bg) !important; background-image: radial-gradient(var(--graph-grid) 1px, transparent 1px) !important; }
+:root[data-theme="light"] .attack-node[aria-pressed="true"] > circle:last-of-type { stroke: var(--graph-selected); }
+:root[data-theme="light"] .path-graph { background-color: var(--ks-strip); background-image: radial-gradient(var(--k-line) 1px, transparent 1px); border-color: var(--border); }
+:root[data-theme="light"] :is(.structure-heading, .structure-footer, .asset-context-heading, .review-graph-panel > .panel-heading) { background: var(--ks-strip); border-color: var(--border); color: var(--k-ink-3); }
+:root[data-theme="light"] :is(.explorer-detail, .asset-detail-sheet[data-slot="sheet-content"], .attack-detail-sheet[data-slot="sheet-content"], .attack-detail-sheet .attack-path-detail, .attack-related-assets article) { background: var(--ks-surface); border-color: var(--k-line-strong); color: var(--foreground); box-shadow: none; }
+:root[data-theme="light"] :is(.structure-heading span, .structure-options, .structure-footer, .path-evidence p, .asset-detail-meta span, .asset-detail-content p, .asset-relation-button small, .asset-relation-button span, .asset-sheet-header > span, .asset-sheet-header [data-slot="sheet-description"], .asset-context-heading span, .asset-context-note, .attack-legend, .attack-empty, .attack-path-detail p, .attack-path-detail dt, .attack-limitations, .attack-path-table small, .attack-list-empty, .attack-list-footer, .attack-scenario-picker, .attack-scenario-menu-note, .asset-kind-menu-note, .attack-detail-header > span, .attack-detail-header [data-slot="sheet-description"], .attack-detail-meta, .attack-related-assets p, .attack-related-assets small) { color: var(--muted-foreground); }
+:root[data-theme="light"] :is(.structure-controls button, .attack-controls button) { background: var(--ks-surface); border-color: var(--k-line-strong); color: var(--k-ink-3); box-shadow: 0 2px 8px #30465a12; }
+:root[data-theme="light"] :is(.structure-controls button:hover, .attack-controls button:hover) { background: var(--k-accent-soft); color: var(--primary); }
+
+:root[data-theme="light"] :is(.asset-kind-count, .attack-scenario-count, .review-kind-filters button b) { background: var(--k-hover); border-color: var(--k-line-strong); color: var(--k-ink-3); }
+:root[data-theme="light"] :is(.path-evidence details, .asset-detail-meta > div, .asset-relation-button, .asset-context-note, .attack-legend, .attack-path-detail, .attack-path-detail details, .attack-path-detail dl > div, .asset-kind-menu-heading, .asset-kind-menu-note, .attack-scenario-menu-heading, .attack-scenario-menu-note, .asset-detail-body .related-asset) { border-color: var(--border); }
+:root[data-theme="light"] .path-evidence summary span { background: var(--k-accent-soft); color: var(--k-accent-ink); }
+:root[data-theme="light"] :is(.asset-kind-menu[data-slot="select-content"], .attack-scenario-menu[data-slot="select-content"]) { background: var(--ks-surface); border-color: var(--k-line-strong); color: var(--foreground); }
+:root[data-theme="light"] :is(.attack-result-count, .attack-empty span) { background: var(--ks-strip); border-color: var(--k-line-strong); color: var(--k-ink-3); }
+:root[data-theme="light"] :is(.attack-result-count b, .attack-empty h3, .attack-list-empty h3, .attack-related-assets h3) { color: var(--foreground); }
+:root[data-theme="light"] .attack-path-table tbody tr:nth-child(even) { background: var(--ks-strip); }
+:root[data-theme="light"] .attack-path-table tbody tr.selected { background: var(--k-hover); box-shadow: inset 3px 0 #397fe0; }
+:root[data-theme="light"] .attack-path-table tbody tr:nth-child(even) { background: var(--ks-strip); }
+:root[data-theme="light"] .attack-path-table tbody tr.selected td { background: transparent; box-shadow: none; }
+:root[data-theme="light"] :is(.attack-path-detail button) { background: var(--k-accent-soft); border-color: var(--k-line-strong); color: var(--k-accent-ink); }
+:root[data-theme="light"] .attack-demo-jump:hover { background: var(--k-crit-soft); border-color: color-mix(in srgb, var(--k-crit) 40%, transparent); color: var(--k-crit); }
+
+:root[data-theme="light"] .report-icon { background: var(--k-accent-soft); border-color: var(--k-line-strong); color: var(--primary); }
+:root[data-theme="light"] .report-card p { color: var(--muted-foreground); }
+
+/* Review filters and matched scenario summaries. */
+
+/* Policy board and detail panel. */
+
+/* Keep risk levels distinct on pale surfaces. */
+:root[data-theme="light"] .severity.critical { background: var(--k-crit-soft); color: var(--k-crit); border-color: color-mix(in srgb, var(--k-crit) 40%, transparent); }
+:root[data-theme="light"] .severity.high { background: var(--k-warn-soft); color: var(--k-high); border-color: color-mix(in srgb, var(--k-high) 40%, transparent); }
+:root[data-theme="light"] .severity.medium { background: var(--k-warn-soft); color: var(--k-med); border-color: color-mix(in srgb, var(--k-med) 40%, transparent); }
+:root[data-theme="light"] .severity.low { background: var(--k-hover); color: var(--k-low); border-color: var(--k-line); }
+
+:root[data-theme="light"] .severity.unrated { background: var(--k-line); color: var(--k-ink-3); }
+
+/* Color surfaces use a separate light palette; SVG fallbacks preserve dark mode. */
+:root[data-theme="light"] {
+  --graph-blue: #c7e4ff;
+  --graph-purple: #e1d7ff;
+  --graph-green: #c3eedc;
+  --graph-cyan: #bfeaf5;
+  --graph-slate: #d5e3f0;
+  --graph-amber: #ffe2ad;
+  --graph-red: #ffd1d9;
+  --graph-icon: #315975;
+  --graph-danger: #c73d58;
+  --graph-danger-border: #db8d9e;
+  --graph-risk-bg: #ffe9ee;
+  --graph-node-border: #a5c5df;
+  --graph-line: #8aaec9;
+  --graph-grid: #e2ebf2;
+  --chart-grid: #e1e9f0;
+  --chart-cyan: #32a9c2;
+  --chart-purple: #8b7ce0;
+  --chart-amber: #e3b451;
+  --chart-slate: #8caac2;
+}
+:root[data-theme="light"] :is(.structure-canvas, .asset-context-card) { background: var(--graph-bg); border-color: var(--border); color: var(--foreground); }
+:root[data-theme="light"] :is(.structure-icon, .attack-node-icon) { color: var(--graph-icon); }
+:root[data-theme="light"] .attack-choke-ring { stroke: var(--graph-danger); }
+

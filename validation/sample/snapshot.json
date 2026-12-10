@@ -1,0 +1,1 @@
+{"cluster_id":"fixture:offline","collected_at":"2026-01-01T00:00:00Z","datasets":{},"format":"kubeseek.snapshot.v1","integrity":{"algorithm":"sha256","value":"03d1971f56393a6cf28bd1ca542aff3879cbbbe73db9c6c6a51659553887b48c"},"inventory":{"collections":{},"resources":[]},"resources":{},"schema_version":"1","snapshot_id":"rewrite-io-v1","sources":{}}

@@ -1,0 +1,1214 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "KubeSeek component metric observation supplement v4",
+  "description": "Closed component observation v2/v3 facts in the existing supplement v4 boundary.",
+  "type": "object",
+  "required": [
+    "format",
+    "cluster_id",
+    "raw_bundle_sha256",
+    "integrity",
+    "collection_run",
+    "items"
+  ],
+  "properties": {
+    "format": {
+      "const": "kubeseek.scenario-supplement.v4"
+    },
+    "cluster_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "raw_bundle_sha256": {
+      "type": "string",
+      "minLength": 1
+    },
+    "execution_verified": {
+      "const": false
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "resource_ref",
+          "resource_version",
+          "fields"
+        ],
+        "properties": {
+          "resource_ref": {
+            "$ref": "#/$defs/resourceRef"
+          },
+          "resource_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/$defs/field"
+            },
+            "properties": {
+              "scenarioCapturedComponentMetricObservation": {
+                "$ref": "#/$defs/componentMetricObservation"
+              },
+              "scenarioNodeDeclaredFeaturesPublic": {
+                "$ref": "#/$defs/field"
+              }
+            }
+          }
+        }
+      },
+      "contains": {
+        "type": "object",
+        "required": [
+          "fields"
+        ],
+        "properties": {
+          "fields": {
+            "type": "object",
+            "required": [
+              "scenarioCapturedComponentMetricObservation"
+            ]
+          }
+        }
+      }
+    },
+    "api_metadata": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "cluster_id"
+        ],
+        "properties": {
+          "cluster_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "product_policy_sets": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "product_collections": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "integrity": {
+      "type": "object",
+      "required": [
+        "algorithm",
+        "value"
+      ],
+      "properties": {
+        "algorithm": {
+          "const": "sha256"
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "format": {
+        "const": "kubeseek.scenario-supplement.v4"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "collection_run"
+    ],
+    "properties": {
+      "collection_run": {
+        "type": "string",
+        "minLength": 1
+      },
+      "raw_bundle_sha256": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      }
+    }
+  },
+  "$defs": {
+    "resourceRef": {
+      "type": "object",
+      "required": [
+        "cluster_id",
+        "apiVersion",
+        "kind",
+        "namespace",
+        "name",
+        "uid"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "cluster_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "apiVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "namespace": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "field": {
+      "type": "object",
+      "required": [
+        "state"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "PRESENT",
+            "ABSENT_IN_API",
+            "UNKNOWN",
+            "FORBIDDEN",
+            "UNSUPPORTED",
+            "NOT_COLLECTED"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "state": {
+            "const": "PRESENT"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "required": [
+          "value"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "value"
+          ]
+        }
+      }
+    },
+    "componentMetricObservation": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/componentMetricObservationV2"
+        },
+        {
+          "$ref": "#/$defs/componentMetricObservationV3"
+        }
+      ]
+    },
+    "componentMetricObservationV2": {
+      "type": "object",
+      "required": [
+        "state",
+        "value"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "const": "PRESENT"
+        },
+        "value": {
+          "type": "object",
+          "required": [
+            "profile",
+            "component",
+            "binding",
+            "endpoint",
+            "post_pod",
+            "observed_at",
+            "cluster_id",
+            "collection_run",
+            "raw_bundle_sha256",
+            "metrics"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "profile": {
+              "const": "component-feature-observation/v2"
+            },
+            "component": {
+              "enum": [
+                "kube-scheduler",
+                "kube-controller-manager"
+              ]
+            },
+            "binding": {
+              "type": "object",
+              "required": [
+                "namespace",
+                "name",
+                "uid",
+                "resourceVersion",
+                "container",
+                "containerID"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "namespace": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "uid": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "resourceVersion": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "container": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "containerID": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "endpoint": {
+              "type": "object",
+              "required": [
+                "scheme",
+                "host",
+                "port",
+                "pod_uid"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "scheme": {
+                  "const": "https"
+                },
+                "host": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "port": {
+                  "enum": [
+                    10257,
+                    10259
+                  ]
+                },
+                "pod_uid": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "post_pod": {
+              "type": "object",
+              "required": [
+                "binding",
+                "phase",
+                "podIP"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "binding": {
+                  "type": "object",
+                  "required": [
+                    "namespace",
+                    "name",
+                    "uid",
+                    "resourceVersion",
+                    "container",
+                    "containerID"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "namespace": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "uid": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "resourceVersion": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "container": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "containerID": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "phase": {
+                  "const": "Running"
+                },
+                "podIP": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "observed_at": {
+              "type": "string",
+              "minLength": 1
+            },
+            "cluster_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "collection_run": {
+              "type": "string",
+              "minLength": 1
+            },
+            "raw_bundle_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "metrics": {
+              "type": "object",
+              "required": [
+                "source_path",
+                "raw_sha256",
+                "projection_sha256",
+                "build",
+                "compatibility",
+                "features"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "source_path": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "raw_sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "projection_sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "build": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "state",
+                        "value"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "state": {
+                          "const": "PRESENT"
+                        },
+                        "value": {
+                          "type": "object",
+                          "required": [
+                            "git_version",
+                            "major",
+                            "minor",
+                            "git_commit",
+                            "git_tree_state"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "git_version": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "major": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "minor": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "git_commit": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "git_tree_state": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "platform": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "state",
+                        "reason"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "state": {
+                          "enum": [
+                            "ABSENT_IN_METRICS",
+                            "INVALID_IN_METRICS"
+                          ]
+                        },
+                        "reason": {
+                          "enum": [
+                            "component_metric_build_absent",
+                            "component_metric_build_invalid"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                "compatibility": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "state",
+                        "value"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "state": {
+                          "const": "PRESENT"
+                        },
+                        "value": {
+                          "type": "object",
+                          "required": [
+                            "binary",
+                            "emulation",
+                            "min_compat"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "binary": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "emulation": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "min_compat": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "state",
+                        "reason"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "state": {
+                          "enum": [
+                            "ABSENT_IN_METRICS",
+                            "INVALID_IN_METRICS"
+                          ]
+                        },
+                        "reason": {
+                          "enum": [
+                            "component_metric_compatibility_absent",
+                            "component_metric_compatibility_invalid"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                "features": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "state",
+                        "value",
+                        "feature_rows_sha256"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "state": {
+                          "const": "PRESENT"
+                        },
+                        "value": {
+                          "type": "object",
+                          "minProperties": 1,
+                          "maxProperties": 512,
+                          "propertyNames": {
+                            "pattern": "^[A-Za-z][A-Za-z0-9]{0,127}$"
+                          },
+                          "additionalProperties": {
+                            "type": "object",
+                            "required": [
+                              "stage",
+                              "enabled"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "stage": {
+                                "enum": [
+                                  "",
+                                  "ALPHA",
+                                  "BETA",
+                                  "GA",
+                                  "DEPRECATED"
+                                ]
+                              },
+                              "enabled": {
+                                "type": "boolean"
+                              }
+                            }
+                          }
+                        },
+                        "feature_rows_sha256": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{64}$"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "state",
+                        "reason"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "state": {
+                          "enum": [
+                            "ABSENT_IN_METRICS",
+                            "INVALID_IN_METRICS"
+                          ]
+                        },
+                        "reason": {
+                          "enum": [
+                            "component_metric_features_absent",
+                            "component_metric_features_invalid"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "componentObservationEndpoint": {
+      "type": "object",
+      "required": [
+        "scheme",
+        "host",
+        "port",
+        "pod_uid"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "scheme": {
+          "const": "https"
+        },
+        "host": {
+          "type": "string",
+          "minLength": 1
+        },
+        "port": {
+          "enum": [
+            10257,
+            10259
+          ]
+        },
+        "pod_uid": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "componentObservationMetricBody": {
+      "type": "object",
+      "required": [
+        "build",
+        "compatibility",
+        "features"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "build": {
+          "$ref": "#/$defs/componentMetricObservationV2/properties/value/properties/metrics/properties/build"
+        },
+        "compatibility": {
+          "$ref": "#/$defs/componentMetricObservationV2/properties/value/properties/metrics/properties/compatibility"
+        },
+        "features": {
+          "$ref": "#/$defs/componentMetricObservationV2/properties/value/properties/metrics/properties/features"
+        }
+      }
+    },
+    "componentObservationFailure": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "state",
+            "reason",
+            "endpoint",
+            "source_url"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "state": {
+              "const": "FORBIDDEN"
+            },
+            "reason": {
+              "enum": [
+                "component_runtime_request_forbidden"
+              ]
+            },
+            "endpoint": {
+              "$ref": "#/$defs/componentObservationEndpoint"
+            },
+            "source_url": {
+              "type": "string",
+              "minLength": 1
+            },
+            "raw_body_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "state",
+            "reason",
+            "endpoint",
+            "source_url"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "state": {
+              "const": "NOT_COLLECTED"
+            },
+            "reason": {
+              "enum": [
+                "component_runtime_not_found",
+                "component_runtime_method_not_allowed",
+                "component_runtime_not_acceptable",
+                "component_runtime_timeout",
+                "component_runtime_request_failed",
+                "component_runtime_canceled",
+                "component_runtime_observer_missing",
+                "component_runtime_api_version_unbound"
+              ]
+            },
+            "endpoint": {
+              "$ref": "#/$defs/componentObservationEndpoint"
+            },
+            "source_url": {
+              "type": "string",
+              "minLength": 1
+            },
+            "raw_body_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "state",
+            "reason",
+            "endpoint",
+            "source_url"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "state": {
+              "const": "UNSUPPORTED"
+            },
+            "reason": {
+              "enum": [
+                "component_runtime_response_invalid"
+              ]
+            },
+            "endpoint": {
+              "$ref": "#/$defs/componentObservationEndpoint"
+            },
+            "source_url": {
+              "type": "string",
+              "minLength": 1
+            },
+            "raw_body_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        }
+      ]
+    },
+    "componentObservationMetricResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "state",
+            "response_success",
+            "endpoint",
+            "source_url",
+            "body_projected",
+            "body",
+            "body_sha256",
+            "raw_body_sha256"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "state": {
+              "const": "PRESENT"
+            },
+            "response_success": {
+              "const": true
+            },
+            "endpoint": {
+              "$ref": "#/$defs/componentObservationEndpoint"
+            },
+            "source_url": {
+              "type": "string",
+              "minLength": 1
+            },
+            "body_projected": {
+              "const": true
+            },
+            "body": {
+              "$ref": "#/$defs/componentObservationMetricBody"
+            },
+            "body_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "raw_body_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/componentObservationFailure"
+        }
+      ]
+    },
+    "componentObservationConfigResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "state",
+            "response_success",
+            "endpoint",
+            "source_url",
+            "body_projected",
+            "body",
+            "body_sha256",
+            "raw_body_sha256"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "state": {
+              "const": "PRESENT"
+            },
+            "response_success": {
+              "const": true
+            },
+            "endpoint": {
+              "$ref": "#/$defs/componentObservationEndpoint"
+            },
+            "source_url": {
+              "type": "string",
+              "minLength": 1
+            },
+            "body_projected": {
+              "const": true
+            },
+            "body": {
+              "type": "object",
+              "required": [
+                "componentconfig"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "componentconfig": {
+                  "type": "object",
+                  "required": [
+                    "Profiles",
+                    "Extenders"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "Profiles": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 1,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "SchedulerName",
+                          "Plugins",
+                          "PluginConfig"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "SchedulerName": {
+                            "const": "default-scheduler"
+                          },
+                          "Plugins": {
+                            "type": "object"
+                          },
+                          "PluginConfig": {
+                            "type": "array"
+                          }
+                        }
+                      }
+                    },
+                    "Extenders": {
+                      "oneOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "array",
+                          "maxItems": 0
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "body_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "raw_body_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/componentObservationFailure"
+        }
+      ]
+    },
+    "componentObservationFlagResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "state",
+            "response_success",
+            "endpoint",
+            "source_url",
+            "body_projected",
+            "body",
+            "body_sha256",
+            "raw_body_sha256"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "state": {
+              "const": "PRESENT"
+            },
+            "response_success": {
+              "const": true
+            },
+            "endpoint": {
+              "$ref": "#/$defs/componentObservationEndpoint"
+            },
+            "source_url": {
+              "type": "string",
+              "minLength": 1
+            },
+            "body_projected": {
+              "const": true
+            },
+            "body": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "body_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "raw_body_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/componentObservationFailure"
+        }
+      ]
+    },
+    "componentObservationSchedulerResponses": {
+      "type": "object",
+      "required": [
+        "configz",
+        "metrics",
+        "flagz"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "configz": {
+          "$ref": "#/$defs/componentObservationConfigResponse"
+        },
+        "metrics": {
+          "$ref": "#/$defs/componentObservationMetricResponse"
+        },
+        "flagz": {
+          "$ref": "#/$defs/componentObservationFlagResponse"
+        }
+      }
+    },
+    "componentObservationManagerResponses": {
+      "type": "object",
+      "required": [
+        "metrics"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "metrics": {
+          "$ref": "#/$defs/componentObservationMetricResponse"
+        }
+      }
+    },
+    "componentMetricObservationV3": {
+      "type": "object",
+      "required": [
+        "state",
+        "value"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "const": "PRESENT"
+        },
+        "value": {
+          "type": "object",
+          "required": [
+            "profile",
+            "component",
+            "binding",
+            "post_pod",
+            "observed_at",
+            "cluster_id",
+            "collection_run",
+            "raw_bundle_sha256",
+            "responses"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "profile": {
+              "const": "component-feature-observation/v3"
+            },
+            "component": {
+              "enum": [
+                "kube-scheduler",
+                "kube-controller-manager"
+              ]
+            },
+            "binding": {
+              "type": "object",
+              "required": [
+                "namespace",
+                "name",
+                "uid",
+                "resourceVersion",
+                "container",
+                "containerID"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "namespace": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "uid": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "resourceVersion": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "container": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "containerID": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "post_pod": {
+              "type": "object",
+              "required": [
+                "binding",
+                "phase",
+                "podIP"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "binding": {
+                  "type": "object",
+                  "required": [
+                    "namespace",
+                    "name",
+                    "uid",
+                    "resourceVersion",
+                    "container",
+                    "containerID"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "namespace": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "uid": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "resourceVersion": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "container": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "containerID": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "phase": {
+                  "const": "Running"
+                },
+                "podIP": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "observed_at": {
+              "type": "string",
+              "minLength": 1
+            },
+            "cluster_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "collection_run": {
+              "type": "string",
+              "minLength": 1
+            },
+            "raw_bundle_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "responses": {
+              "type": "object"
+            }
+          },
+          "oneOf": [
+            {
+              "properties": {
+                "component": {
+                  "const": "kube-scheduler"
+                },
+                "responses": {
+                  "$ref": "#/$defs/componentObservationSchedulerResponses"
+                }
+              }
+            },
+            {
+              "properties": {
+                "component": {
+                  "const": "kube-controller-manager"
+                },
+                "responses": {
+                  "$ref": "#/$defs/componentObservationManagerResponses"
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

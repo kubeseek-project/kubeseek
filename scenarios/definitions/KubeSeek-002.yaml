@@ -1,0 +1,454 @@
+schema_version: '2.2'
+type: scenario
+id: KubeSeek-002
+scenario_no: KubeSeek-002
+engine_contract: kubeseek-scenario-engine/2.2-explicit-actions
+info:
+  name: 워크로드 템플릿 변조 → 재생성 Pod 코드 실행
+  name_en: Workload Template Modification to Pod Code Execution
+  overview: 재생성될 워크로드 템플릿에 실행 요소를 넣어 다음 Pod에서 코드를 실행한다.
+  start: 재생성될 워크로드 템플릿을 변경할 수 있는 권한
+  final_effect: WORKLOAD_TEMPLATE_INJECTION
+input:
+  preprocessing:
+  - admission
+  - credentials
+  - evidence
+  - identity
+  - rbac
+  - resources
+  - selectors
+  - workloads
+  missing_input: UNKNOWN
+  unsupported_engine_operation: ENGINE_UNSUPPORTED
+  common_operations:
+  - admission.allowed
+  - api.reachable
+  - execution.controlled
+  - execution.recreated
+  - execution.recreation_possible
+  - execution.started
+  - identity.usable
+  - observation.matches_action
+  - observation.matches_chain
+  - rbac.allowed
+  required_contract_revision: 2026-10-22.1
+entry:
+  scope: SELECTED_PATH_ONLY
+  acquisition: OUTSIDE_SCENARIO
+  description: 재생성될 워크로드 템플릿을 변경할 수 있는 권한
+  alternatives:
+  - predicate: WORKLOAD_TEMPLATE_CONTROL
+    description: 재생성될 워크로드 템플릿을 변경할 수 있는 권한
+    source_relation: REL-029
+  binding: NAMED_INPUTS_FOR_SELECTED_PATH
+  inputs:
+    operator:
+      from: context.entry.operator
+      type: Identity
+    source:
+      from: context.entry.source
+      type: NetworkPosition
+  assumption_policy: CHECK_ONLY_SELECTED_START_CAPABILITY; EVALUATE_ACTION_PERMISSIONS_SEPARATELY
+  assumptions:
+  - 선택 경로의 실행 위치·설정 통제를 명시한 시작 가정으로 사용
+  - API 신원의 사용 가능성과 작업 권한을 공통 계산으로 평가
+bindings: {}
+states:
+  current:
+    source: snapshot
+conditions:
+- id: c01
+  description: 공격자가 실제 재생성에 쓰이는 템플릿을 변경할 수 있어야 함.
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - modify_workload_template
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      modify_workload_template:
+        result: rbac_allowed
+- id: c02
+  description: 주입한 명령·이미지·마운트가 Admission과 이미지 정책을 통과해야 함.
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - modify_workload_template
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      modify_workload_template:
+        result: admission_allowed
+- id: c03
+  description: 컨트롤러가 변경된 템플릿으로 새 Pod를 만들어야 함.
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - modify_workload_template
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      modify_workload_template:
+        result: execution_recreated_after
+  potential_requires:
+    by_action:
+      modify_workload_template:
+        all:
+        - result: execution_recreation_possible
+        - result: admission_allowed_created_pod_after
+- id: c04
+  description: 새 Pod에서 주입한 코드가 실행돼야 함.
+  purpose: OBSERVATION
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - modify_workload_template
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      modify_workload_template:
+        result: execution_started_after
+actions:
+  modify_workload_template:
+    source_relation: REL-029
+    name: 워크로드 템플릿에 실행 요소 주입
+    inputs:
+      state:
+        type: State
+      operator:
+        type: Identity
+      source:
+        type: NetworkPosition
+    bindings:
+      target:
+        from: facts.workloads
+        state: before
+        select: EACH
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: modify_workload_template
+        - field: target_ref
+          eq: $bindings.target.resource_ref
+      result_execution:
+        from: facts.execution_candidates
+        state: after
+        select: EACH
+        where:
+        - field: request_fingerprint
+          eq: $requests.selected.fingerprint
+      template_consumption:
+        from: facts.template_consumption_candidates
+        state: after
+        select: EACH
+        where:
+        - field: parent_workload_ref
+          eq: $bindings.target.resource_ref
+        - field: parent_request_fingerprint
+          eq: $requests.selected.fingerprint
+        - field: execution_candidate_id
+          eq: $bindings.result_execution.candidate_id
+    requests:
+      selected:
+        subject: $inputs.operator
+        target: $bindings.target.resource_ref
+        api_group: $bindings.proposal.api_group
+        resource: $bindings.proposal.resource
+        subresource: $bindings.proposal.subresource
+        verb: $bindings.proposal.verb
+        namespace: $bindings.target.resource_ref.namespace
+        name: $bindings.target.resource_ref.name
+        body: $bindings.proposal.body
+        allowed_verbs:
+        - patch
+        - update
+        optional_fields:
+          patch_type: $bindings.proposal.patch_type
+          options: $bindings.proposal.options
+          api_version: $bindings.proposal.api_version
+          user_agent: $bindings.proposal.user_agent
+      created_pod:
+        subject: $bindings.template_consumption.creator
+        api_group: ''
+        resource: pods
+        subresource: ''
+        verb: create
+        namespace: $bindings.result_execution.namespace
+        body: $bindings.template_consumption.creation_proposal.body
+        parent_request: $requests.selected.fingerprint
+        candidate_id: $bindings.result_execution.candidate_id
+    states:
+      before:
+        from: $inputs.state
+      after:
+        base: before
+        apply_request: $requests.selected
+        mode: HYPOTHETICAL_READ_ONLY
+    checks:
+      rbac_allowed:
+        check: rbac.allowed
+        with:
+          request: $requests.selected
+          state: $states.before
+          subject: $inputs.operator
+      admission_allowed:
+        check: admission.allowed
+        with:
+          actor: $inputs.operator
+          request: $requests.selected
+          proposal: $bindings.proposal
+          state: $states.before
+      execution_recreation_possible:
+        check: execution.recreation_possible
+        with:
+          workload: $bindings.target
+          execution_candidate: $bindings.result_execution
+          request: $requests.selected
+          creation_request: $requests.created_pod
+          consumption: $bindings.template_consumption
+          before_state: $states.before
+          after_state: $states.after
+      admission_allowed_created_pod_after:
+        check: admission.allowed
+        with:
+          actor: $bindings.template_consumption.creator
+          request: $requests.created_pod
+          proposal: $bindings.template_consumption.creation_proposal
+          state: $states.after
+      execution_controlled_after:
+        check: execution.controlled
+        with:
+          actor: $inputs.operator
+          execution: $bindings.result_execution
+          proposal: $bindings.proposal
+          state: $states.after
+      identity_usable:
+        check: identity.usable
+        with:
+          actor: $inputs.operator
+          subject: $inputs.operator
+          evidence: $inputs.operator.authentication
+          request: $requests.selected
+          state: $states.before
+      api_reachable:
+        check: api.reachable
+        with:
+          source: $inputs.source
+          target: $context.kubernetes_api_endpoint
+          request: $requests.selected
+          state: $states.before
+      execution_recreated_after:
+        check: execution.recreated
+        with:
+          workload: $bindings.target
+          execution: $bindings.result_execution
+          proposal: $bindings.proposal
+          state: $states.after
+          evidence: $observations.recreations
+          request: $requests.selected
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            execution: $outputs.execution
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+      execution_started_after:
+        check: execution.started
+        with:
+          execution: $bindings.result_execution
+          proposal: $bindings.proposal
+          state: $states.after
+          evidence: $observations.executions
+    requires:
+      all:
+      - all:
+        - all:
+          - result: rbac_allowed
+          - result: admission_allowed
+          - all:
+            - result: execution_recreation_possible
+            - result: admission_allowed_created_pod_after
+          - result: execution_controlled_after
+        - result: identity_usable
+        - result: api_reachable
+      - condition: c01
+        mode: POTENTIAL
+      - condition: c02
+        mode: POTENTIAL
+      - condition: c03
+        mode: POTENTIAL
+    outputs:
+      state: $states.after
+      execution: $bindings.result_execution
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - all:
+        - all:
+          - result: rbac_allowed
+          - result: admission_allowed
+          - result: execution_recreated_after
+          - result: execution_controlled_after
+        - result: identity_usable
+        - result: api_reachable
+      - condition: c01
+        mode: FULL
+      - condition: c02
+        mode: FULL
+      - condition: c03
+        mode: FULL
+      - condition: c04
+        mode: FULL
+    confirmation_correlation:
+      result: observation_matches_action
+paths:
+  combine: ANY
+  step_combine: ALL
+  on_predecessor_unknown: PROPAGATE_UNKNOWN
+  alternatives:
+  - id: p001
+    sequence:
+    - REL-029
+    steps:
+    - id: s01
+      use: modify_workload_template
+      with:
+        state: $states.current
+        operator: $entry.operator
+        source: $entry.source
+    links: []
+    entry_inputs:
+    - operator
+    - source
+    entry_requirements:
+    - $entry.operator
+    - $entry.source
+    requires:
+      input_available:
+      - $entry.operator
+      - $entry.source
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        evidence: $observations.path_results
+        required_links: []
+        same_candidate_lineage: true
+        temporal_order: true
+flow:
+  resource_flow: PRESERVE_EXPLICIT_LINKS
+  state_flow: FOLLOW_DECLARED_TRANSITIONS
+  branch_conditions: SELECTED_PATH_ONLY
+  runtime_claims: REQUIRE_COMPATIBLE_OBSERVATION
+  future_schedule_observation_required: false
+  target_sets:
+    selection: BEFORE_EVALUATION
+    keep_completeness: true
+    execution_context: PER_MEMBER
+    successful_subset_is_original_target_set: false
+  evaluation: LOCAL_ACTIONS_WITH_EXPLICIT_ARGUMENTS
+  relation_ids: PROVENANCE_ONLY_NO_IMPLICIT_GUARDS
+  action_definitions: THIS_YAML_ONLY
+  candidate_lineage: EACH_PARENT_CANDIDATE_SEPARATELY
+  live_cluster_writes: false
+  hypothetical_state_is_execution_evidence: false
+goal:
+  effect: WORKLOAD_TEMPLATE_INJECTION
+  effect_key: POD_EXEC
+  potential:
+    expression:
+      any:
+      - path_result: p001
+        mode: POTENTIAL
+    path_evidence: POTENTIAL
+  confirmed:
+    expression:
+      any:
+      - path_result: p001
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+    requires: ALL_ORIGINAL_GUARDS_AND_CONFIRMATION_CONDITIONS_AND_MATCHING_CHAIN
+  claim_limits: []
+evaluation:
+  reporting:
+    format: kubeseek.scenario-assessment.v1
+    start_assumptions: COMMON_START
+    environment_assumptions: SEPARATE_DECLARED_INPUTS
+    configuration_checks: PER_CANDIDATE
+    missing_required_condition: PRESERVE_UNKNOWN
+    execution_verified: false
+  values:
+  - true
+  - false
+  - UNKNOWN
+  operation_statuses:
+  - OK
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  execution_statuses:
+  - EVALUATED
+  - NOT_APPLICABLE
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  result_model:
+    truth_value_field: value
+    execution_status_field: status
+    unevaluated_value: null
+  unsupported_operation_policy:
+    operand_truth: UNKNOWN
+    retain_operation_status: true
+    parent_status: ENGINE_UNSUPPORTED_IF_BLOCKS_DECISION
+    decisive_supported_result: PRESERVE
+  on_missing_binding_or_fact: UNKNOWN
+  on_complete_empty_primary_targets: NOT_APPLICABLE
+  on_partial_candidate_enumeration: PRESERVE_UNKNOWN_COVERAGE
+  local_binding_evaluation: DEMAND_DRIVEN
+  output_evaluation: DEMAND_DRIVEN
+  unknown_output_fields: PROPAGATE_UNKNOWN_TO_CONSUMERS
+  optional_checks: LAZY_ONLY_WHEN_REQUESTED
+  confirmed_checks: LAZY_ONLY_WHEN_REQUESTED
+  evidence_rules:
+    missing_observation: UNKNOWN
+    absence_of_record_proves_false: false
+    hypothetical_state_is_observation: false
+    cross_candidate_evidence_join: FORBIDDEN
+    temporal_compatibility: REQUIRED
+    evidence_scope_compatibility: REQUIRED
+    causal_correlation: REQUIRED
+references:
+  mitre_mappings:
+  - id: T1610
+    status: DIRECT
+    applies_when: null
+  conditional_mitre_mappings: []
+  incident_references: []
+runtime:
+  adapter: kubeseek.scenarios.runtime/0.1
+  input: kubeseek.snapshot.v1
+  analysis_binding: snapshot_sha256
+  unsupported: UNKNOWN
+  execution_verified: false

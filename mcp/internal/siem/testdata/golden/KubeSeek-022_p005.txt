@@ -1,0 +1,157 @@
+# rule 14211c52-415a-57c9-ad60-907be79c6b3d
+title: Kubernetes Workload Created on KubeSeek Attack Path (KubeSeek-022/p005)
+id: 14211c52-415a-57c9-ad60-907be79c6b3d
+status: experimental
+description: >-
+  Observes step s01 (create_workload) of KubeSeek scenario KubeSeek-022 path p005 (Secret Access to
+  Secret Exfiltration). The scenario engine found this path reachable from cluster configuration; this
+  rule watches for the runtime behaviour and does not confirm a compromise.
+references:
+  - kubeseek://scenarios/KubeSeek-022/paths/p005
+author: KubeSeek sigma generator dev
+date: 2026-11-30
+tags:
+  - attack.execution
+  - attack.t1610
+logsource:
+  category: application
+  product: kubernetes
+  service: audit
+detection:
+  sel_s01_create_workload:
+    verb: create
+    objectRef.resource:
+      - pods
+      - deployments
+      - daemonsets
+      - statefulsets
+      - replicasets
+      - jobs
+      - cronjobs
+    objectRef.subresource|exists: false
+  sel_s01_create_workload_apply:
+    verb: patch
+    objectRef.resource:
+      - pods
+      - deployments
+      - daemonsets
+      - statefulsets
+      - replicasets
+      - jobs
+      - cronjobs
+    objectRef.subresource|exists: false
+    responseStatus.code: 201
+  sel_s01_create_workload_ok:
+    responseStatus.code:
+      - 101
+      - 200
+      - 201
+      - 202
+  condition: (sel_s01_create_workload or sel_s01_create_workload_apply) and sel_s01_create_workload_ok
+fields:
+  - user.username
+  - sourceIPs
+  - verb
+  - objectRef.resource
+  - objectRef.namespace
+  - objectRef.name
+  - userAgent
+level: medium
+kubeseek:
+  definition_ref: KubeSeek-022.yaml
+  scenario_id: KubeSeek-022
+  path_id: p005
+  signal_ids:
+    - sig-s01-create_workload
+  evaluation_status: NONE
+  execution_verified: false
+  generator_version: dev
+  grouping: per_signal
+  scoped: false
+  include_denied: false
+  mapping_source: catalog
+# splunk/spl
+index=kube_audit sourcetype="kube:apiserver:audit" (((verb="create" objectRef.resource IN ("pods","deployments","daemonsets","statefulsets","replicasets","jobs","cronjobs") NOT objectRef.subresource=*) OR (verb="patch" objectRef.resource IN ("pods","deployments","daemonsets","statefulsets","replicasets","jobs","cronjobs") NOT objectRef.subresource=* responseStatus.code=201)) responseStatus.code IN (101,200,201,202))
+| table _time user.username sourceIPs{} verb objectRef.resource objectRef.namespace objectRef.name userAgent
+# elastic/esql
+FROM logs-kubernetes.audit_logs-*
+| WHERE (((kubernetes.audit.verb == "create" AND kubernetes.audit.objectRef.resource IN ("pods", "deployments", "daemonsets", "statefulsets", "replicasets", "jobs", "cronjobs") AND kubernetes.audit.objectRef.subresource IS NULL) OR (kubernetes.audit.verb == "patch" AND kubernetes.audit.objectRef.resource IN ("pods", "deployments", "daemonsets", "statefulsets", "replicasets", "jobs", "cronjobs") AND kubernetes.audit.objectRef.subresource IS NULL AND kubernetes.audit.responseStatus.code == 201)) AND kubernetes.audit.responseStatus.code IN (101, 200, 201, 202))
+| KEEP @timestamp, kubernetes.audit.user.username, kubernetes.audit.sourceIPs, kubernetes.audit.verb, kubernetes.audit.objectRef.resource, kubernetes.audit.objectRef.namespace, kubernetes.audit.objectRef.name, kubernetes.audit.userAgent
+# elastic/lucene
+(((kubernetes.audit.verb:create AND kubernetes.audit.objectRef.resource:(pods OR deployments OR daemonsets OR statefulsets OR replicasets OR jobs OR cronjobs) AND NOT _exists_:kubernetes.audit.objectRef.subresource) OR (kubernetes.audit.verb:patch AND kubernetes.audit.objectRef.resource:(pods OR deployments OR daemonsets OR statefulsets OR replicasets OR jobs OR cronjobs) AND NOT _exists_:kubernetes.audit.objectRef.subresource AND kubernetes.audit.responseStatus.code:201)) AND kubernetes.audit.responseStatus.code:(101 OR 200 OR 201 OR 202))
+# sentinel/kql
+AKSAudit
+| where (((Verb == "create" and tostring(ObjectRef.resource) in ("pods", "deployments", "daemonsets", "statefulsets", "replicasets", "jobs", "cronjobs") and isempty(tostring(ObjectRef.subresource))) or (Verb == "patch" and tostring(ObjectRef.resource) in ("pods", "deployments", "daemonsets", "statefulsets", "replicasets", "jobs", "cronjobs") and isempty(tostring(ObjectRef.subresource)) and toint(ResponseStatus.code) == 201)) and toint(ResponseStatus.code) in (101, 200, 201, 202))
+| project TimeGenerated, UserUsername = tostring(User.username), SourceIPs = SourceIps, Verb = Verb, ObjectRefResource = tostring(ObjectRef.resource), ObjectRefNamespace = tostring(ObjectRef.namespace), ObjectRefName = tostring(ObjectRef.name), UserAgent = UserAgent
+# rule d3c36bb6-10e0-5771-b626-721ccd074c35
+title: Kubernetes Secret Read on KubeSeek Attack Path (KubeSeek-022/p005)
+id: d3c36bb6-10e0-5771-b626-721ccd074c35
+status: experimental
+description: >-
+  Observes step s04 (read_secret) of KubeSeek scenario KubeSeek-022 path p005 (Secret Access to Secret
+  Exfiltration). The scenario engine found this path reachable from cluster configuration; this rule
+  watches for the runtime behaviour and does not confirm a compromise.
+references:
+  - kubeseek://scenarios/KubeSeek-022/paths/p005
+author: KubeSeek sigma generator dev
+date: 2026-11-30
+tags:
+  - attack.credential-access
+  - attack.t1552.007
+logsource:
+  category: application
+  product: kubernetes
+  service: audit
+detection:
+  sel_s04_read_secret:
+    verb:
+      - get
+      - list
+      - watch
+    objectRef.resource: secrets
+    objectRef.subresource|exists: false
+  sel_s04_read_secret_ok:
+    responseStatus.code:
+      - 101
+      - 200
+      - 201
+      - 202
+  condition: sel_s04_read_secret and sel_s04_read_secret_ok
+fields:
+  - user.username
+  - sourceIPs
+  - verb
+  - objectRef.resource
+  - objectRef.namespace
+  - objectRef.name
+  - userAgent
+falsepositives:
+  - Controllers that watch Secrets (cert-manager, external-secrets)
+  - Backup and secret rotation workloads
+level: medium
+kubeseek:
+  definition_ref: KubeSeek-022.yaml
+  scenario_id: KubeSeek-022
+  path_id: p005
+  signal_ids:
+    - sig-s04-read_secret
+  evaluation_status: NONE
+  execution_verified: false
+  generator_version: dev
+  grouping: per_signal
+  scoped: false
+  include_denied: false
+  mapping_source: catalog
+# splunk/spl
+index=kube_audit sourcetype="kube:apiserver:audit" ((verb IN ("get","list","watch") objectRef.resource="secrets" NOT objectRef.subresource=*) responseStatus.code IN (101,200,201,202))
+| table _time user.username sourceIPs{} verb objectRef.resource objectRef.namespace objectRef.name userAgent
+# elastic/esql
+FROM logs-kubernetes.audit_logs-*
+| WHERE ((kubernetes.audit.verb IN ("get", "list", "watch") AND kubernetes.audit.objectRef.resource == "secrets" AND kubernetes.audit.objectRef.subresource IS NULL) AND kubernetes.audit.responseStatus.code IN (101, 200, 201, 202))
+| KEEP @timestamp, kubernetes.audit.user.username, kubernetes.audit.sourceIPs, kubernetes.audit.verb, kubernetes.audit.objectRef.resource, kubernetes.audit.objectRef.namespace, kubernetes.audit.objectRef.name, kubernetes.audit.userAgent
+# elastic/lucene
+((kubernetes.audit.verb:(get OR list OR watch) AND kubernetes.audit.objectRef.resource:secrets AND NOT _exists_:kubernetes.audit.objectRef.subresource) AND kubernetes.audit.responseStatus.code:(101 OR 200 OR 201 OR 202))
+# sentinel/kql
+AKSAudit
+| where ((Verb in ("get", "list", "watch") and tostring(ObjectRef.resource) == "secrets" and isempty(tostring(ObjectRef.subresource))) and toint(ResponseStatus.code) in (101, 200, 201, 202))
+| project TimeGenerated, UserUsername = tostring(User.username), SourceIPs = SourceIps, Verb = Verb, ObjectRefResource = tostring(ObjectRef.resource), ObjectRefNamespace = tostring(ObjectRef.namespace), ObjectRefName = tostring(ObjectRef.name), UserAgent = UserAgent

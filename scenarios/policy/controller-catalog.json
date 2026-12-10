@@ -1,0 +1,134 @@
+{
+  "format": "kubeseek.controller-behavior-catalog.v1",
+  "entries": [
+    {
+      "id": "hostzero-keycloak-operator-ghsa-4rxw-9v2m-88g5",
+      "behavior": "DEFECT",
+      "controller": {
+        "image_repository": "ghcr.io/hostzero-gmbh/keycloak-operator",
+        "versions": [{"min_inclusive": "0.10.0", "max_exclusive": "0.13.1"}]
+      },
+      "custom_resource": {"group": "keycloak.hostzero.com", "kind": "KeycloakInstance", "versions": ["v1beta1"]},
+      "references": [
+        {"field": "spec.auth.passwordGrant.secretRef", "name_field": "name", "namespace_field": "namespace",
+         "target": {"group": "", "kind": "Secret"}, "namespace_boundary_checked": false, "controller_verbs": ["get"]},
+        {"field": "spec.auth.clientCredentials.secretRef", "name_field": "name", "namespace_field": "namespace",
+         "target": {"group": "", "kind": "Secret"}, "namespace_boundary_checked": false, "controller_verbs": ["get"]}
+      ],
+      "delivery": [{"branch": "SEND_TO_ADDRESS", "address_field": "spec.baseUrl", "data": "REFERENCED_VALUE"}],
+      "source": {"kind": "ADVISORY", "reference": "GHSA-4rxw-9v2m-88g5",
+                 "url": "https://github.com/Hostzero-GmbH/keycloak-operator/security/advisories/GHSA-4rxw-9v2m-88g5",
+                 "reviewed_at": "2026-12-04"}
+    },
+    {
+      "id": "hostzero-keycloak-operator-ghsa-4rxw-9v2m-88g5-fixed",
+      "behavior": "DEFECT",
+      "controller": {
+        "image_repository": "ghcr.io/hostzero-gmbh/keycloak-operator",
+        "versions": [{"min_inclusive": "0.13.1"}]
+      },
+      "custom_resource": {"group": "keycloak.hostzero.com", "kind": "KeycloakInstance", "versions": ["v1beta1"]},
+      "references": [
+        {"field": "spec.auth.passwordGrant.secretRef", "name_field": "name", "namespace_field": "namespace",
+         "target": {"group": "", "kind": "Secret"}, "namespace_boundary_checked": true, "controller_verbs": ["get"]},
+        {"field": "spec.auth.clientCredentials.secretRef", "name_field": "name", "namespace_field": "namespace",
+         "target": {"group": "", "kind": "Secret"}, "namespace_boundary_checked": true, "controller_verbs": ["get"]}
+      ],
+      "delivery": [{"branch": "SEND_TO_ADDRESS", "address_field": "spec.baseUrl", "data": "REFERENCED_VALUE"}],
+      "source": {"kind": "ADVISORY", "reference": "GHSA-4rxw-9v2m-88g5",
+                 "url": "https://github.com/Hostzero-GmbH/keycloak-operator/security/advisories/GHSA-4rxw-9v2m-88g5",
+                 "reviewed_at": "2026-12-04"}
+    },
+    {
+      "id": "hostzero-keycloak-operator-cluster-keycloak-instance",
+      "behavior": "BY_DESIGN",
+      "controller": {
+        "image_repository": "ghcr.io/hostzero-gmbh/keycloak-operator",
+        "versions": [{"min_inclusive": "0.0.0"}]
+      },
+      "custom_resource": {"group": "keycloak.hostzero.com", "kind": "ClusterKeycloakInstance", "versions": ["v1beta1"]},
+      "references": [
+        {"field": "spec.auth.passwordGrant.secretRef", "name_field": "name", "namespace_field": "namespace",
+         "target": {"group": "", "kind": "Secret"}, "namespace_boundary_checked": false, "controller_verbs": ["get"]},
+        {"field": "spec.auth.clientCredentials.secretRef", "name_field": "name", "namespace_field": "namespace",
+         "target": {"group": "", "kind": "Secret"}, "namespace_boundary_checked": false, "controller_verbs": ["get"]}
+      ],
+      "delivery": [{"branch": "SEND_TO_ADDRESS", "address_field": "spec.baseUrl", "data": "REFERENCED_VALUE"}],
+      "source": {"kind": "ADVISORY", "reference": "GHSA-4rxw-9v2m-88g5 (security model: cluster-scoped kinds read any namespace by design)",
+                 "url": "https://github.com/Hostzero-GmbH/keycloak-operator/security/advisories/GHSA-4rxw-9v2m-88g5",
+                 "reviewed_at": "2026-12-04"}
+    },
+    {
+      "id": "aiven-operator-clickhouseuser-ghsa-99j8-wv67-4c72",
+      "behavior": "DEFECT",
+      "controller": {
+        "image_repository": "aivenoy/aiven-operator",
+        "versions": [{"min_inclusive": "0.31.0", "max_exclusive": "0.37.0"}]
+      },
+      "custom_resource": {"group": "aiven.io", "kind": "ClickhouseUser", "versions": ["v1alpha1"]},
+      "references": [
+        {"field": "spec.connInfoSecretSource", "name_field": "name", "namespace_field": "namespace",
+         "target": {"group": "", "kind": "Secret"}, "namespace_boundary_checked": false, "controller_verbs": ["get"]}
+      ],
+      "delivery": [{"branch": "WRITE_BACK", "location": "SECRET", "name_field": "spec.connInfoSecretTarget.name", "data": "REFERENCED_VALUE",
+                    "external_preconditions": ["AIVEN_API_TOKEN_AVAILABLE", "AIVEN_CLICKHOUSE_SERVICE_RUNNING", "AIVEN_API_REACHABLE_FROM_OPERATOR"]}],
+      "source": {"kind": "ADVISORY", "reference": "GHSA-99j8-wv67-4c72 / CVE-2026-39961",
+                 "url": "https://github.com/aiven/aiven-operator/security/advisories/GHSA-99j8-wv67-4c72",
+                 "reviewed_at": "2026-12-04"}
+    },
+    {
+      "id": "aiven-operator-clickhouseuser-ghsa-99j8-wv67-4c72-fixed",
+      "behavior": "DEFECT",
+      "controller": {
+        "image_repository": "aivenoy/aiven-operator",
+        "versions": [{"min_inclusive": "0.37.0"}]
+      },
+      "custom_resource": {"group": "aiven.io", "kind": "ClickhouseUser", "versions": ["v1alpha1"]},
+      "references": [
+        {"field": "spec.connInfoSecretSource", "name_field": "name", "namespace_field": "namespace",
+         "target": {"group": "", "kind": "Secret"}, "namespace_boundary_checked": true, "controller_verbs": ["get"]}
+      ],
+      "delivery": [{"branch": "WRITE_BACK", "location": "SECRET", "name_field": "spec.connInfoSecretTarget.name", "data": "REFERENCED_VALUE",
+                    "external_preconditions": ["AIVEN_API_TOKEN_AVAILABLE", "AIVEN_CLICKHOUSE_SERVICE_RUNNING", "AIVEN_API_REACHABLE_FROM_OPERATOR"]}],
+      "source": {"kind": "ADVISORY", "reference": "GHSA-99j8-wv67-4c72 / CVE-2026-39961",
+                 "url": "https://github.com/aiven/aiven-operator/security/advisories/GHSA-99j8-wv67-4c72",
+                 "reviewed_at": "2026-12-04"}
+    },
+    {
+      "id": "aiven-operator-serviceuser-cross-namespace-secret-source",
+      "behavior": "DEFECT",
+      "controller": {
+        "image_repository": "aivenoy/aiven-operator",
+        "versions": [{"min_inclusive": "0.31.0", "max_exclusive": "0.37.0"}]
+      },
+      "custom_resource": {"group": "aiven.io", "kind": "ServiceUser", "versions": ["v1alpha1"]},
+      "references": [
+        {"field": "spec.connInfoSecretSource", "name_field": "name", "namespace_field": "namespace",
+         "target": {"group": "", "kind": "Secret"}, "namespace_boundary_checked": false, "controller_verbs": ["get"]}
+      ],
+      "delivery": [{"branch": "WRITE_BACK", "location": "SECRET", "name_field": "spec.connInfoSecretTarget.name", "data": "REFERENCED_VALUE",
+                    "external_preconditions": ["AIVEN_API_TOKEN_AVAILABLE", "AIVEN_SERVICE_RUNNING", "AIVEN_API_REACHABLE_FROM_OPERATOR"]}],
+      "source": {"kind": "VENDOR_DOC", "reference": "aiven-operator commit 4e41e38 fix(ClickhouseUser/ServiceUser)! remove cross-namespace secret exfiltration; CHANGELOG v0.37.0 BREAKING (same defect as GHSA-99j8-wv67-4c72)",
+                 "url": "https://github.com/aiven/aiven-operator/commit/4e41e38",
+                 "reviewed_at": "2026-12-04"}
+    },
+    {
+      "id": "aiven-operator-serviceuser-cross-namespace-secret-source-fixed",
+      "behavior": "DEFECT",
+      "controller": {
+        "image_repository": "aivenoy/aiven-operator",
+        "versions": [{"min_inclusive": "0.37.0"}]
+      },
+      "custom_resource": {"group": "aiven.io", "kind": "ServiceUser", "versions": ["v1alpha1"]},
+      "references": [
+        {"field": "spec.connInfoSecretSource", "name_field": "name", "namespace_field": "namespace",
+         "target": {"group": "", "kind": "Secret"}, "namespace_boundary_checked": true, "controller_verbs": ["get"]}
+      ],
+      "delivery": [{"branch": "WRITE_BACK", "location": "SECRET", "name_field": "spec.connInfoSecretTarget.name", "data": "REFERENCED_VALUE",
+                    "external_preconditions": ["AIVEN_API_TOKEN_AVAILABLE", "AIVEN_SERVICE_RUNNING", "AIVEN_API_REACHABLE_FROM_OPERATOR"]}],
+      "source": {"kind": "VENDOR_DOC", "reference": "aiven-operator commit 4e41e38 fix(ClickhouseUser/ServiceUser)! remove cross-namespace secret exfiltration; CHANGELOG v0.37.0 BREAKING (same defect as GHSA-99j8-wv67-4c72)",
+                 "url": "https://github.com/aiven/aiven-operator/commit/4e41e38",
+                 "reviewed_at": "2026-12-04"}
+    }
+  ]
+}

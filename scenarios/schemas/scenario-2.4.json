@@ -1,0 +1,513 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "expression": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "result"
+          ],
+          "properties": {
+            "result": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "condition"
+          ],
+          "properties": {
+            "condition": {
+              "type": "string",
+              "minLength": 1
+            },
+            "mode": {
+              "enum": [
+                "POTENTIAL",
+                "FULL"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "check",
+            "with"
+          ],
+          "properties": {
+            "check": {
+              "type": "string",
+              "minLength": 1
+            },
+            "with": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "all"
+          ],
+          "properties": {
+            "all": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/expression"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "any"
+          ],
+          "properties": {
+            "any": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/expression"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "not"
+          ],
+          "properties": {
+            "not": {
+              "$ref": "#/$defs/expression"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "by_action"
+          ],
+          "properties": {
+            "by_action": {
+              "type": "object",
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/expression"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "declared_links"
+          ],
+          "properties": {
+            "declared_links": {
+              "type": [
+                "array",
+                "string"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "input_available"
+          ],
+          "properties": {
+            "input_available": {
+              "type": [
+                "array",
+                "string"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "type": "object",
+  "required": [
+    "info",
+    "input",
+    "entry",
+    "bindings",
+    "states",
+    "flow",
+    "goal",
+    "evaluation",
+    "references",
+    "schema_version",
+    "type",
+    "id",
+    "scenario_no",
+    "engine_contract",
+    "conditions",
+    "actions",
+    "paths",
+    "method_branches",
+    "information_scope"
+  ],
+  "properties": {
+    "info": {
+      "type": "object"
+    },
+    "input": {
+      "type": "object"
+    },
+    "entry": {
+      "type": "object"
+    },
+    "bindings": {
+      "type": "object"
+    },
+    "states": {
+      "type": "object"
+    },
+    "flow": {
+      "type": "object"
+    },
+    "goal": {
+      "type": "object"
+    },
+    "evaluation": {
+      "type": "object"
+    },
+    "validation": {
+      "type": "object"
+    },
+    "revision_validation": {
+      "type": "object"
+    },
+    "references": {
+      "type": "object"
+    },
+    "provenance": {
+      "type": "object"
+    },
+    "schema_version": {
+      "const": "2.4"
+    },
+    "type": {
+      "const": "scenario"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9]*-[0-9]{3,}$"
+    },
+    "scenario_no": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9]*-[0-9]{3,}$"
+    },
+    "engine_contract": {
+      "const": "kubeseek-scenario-engine/2.4"
+    },
+    "conditions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "description",
+          "purpose",
+          "apply_to"
+        ]
+      }
+    },
+    "actions": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "source_relation",
+          "name",
+          "inputs",
+          "bindings",
+          "requests",
+          "states",
+          "checks",
+          "requires",
+          "outputs",
+          "confirmation_requires",
+          "confirmation_correlation"
+        ],
+        "properties": {
+          "source_relation": {
+            "type": "string",
+            "pattern": "^REL-[0-9]{3}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "inputs": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "bindings": {
+            "type": "object"
+          },
+          "requests": {
+            "type": "object",
+            "required": [
+              "selected"
+            ]
+          },
+          "states": {
+            "type": "object",
+            "required": [
+              "before",
+              "after"
+            ]
+          },
+          "checks": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "required": [
+                "check",
+                "with"
+              ],
+              "properties": {
+                "check": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "with": {
+                  "type": "object"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "requires": {
+            "$ref": "#/$defs/expression"
+          },
+          "outputs": {
+            "type": "object",
+            "required": [
+              "state",
+              "effect_target"
+            ]
+          },
+          "confirmation_requires": {
+            "$ref": "#/$defs/expression"
+          },
+          "confirmation_correlation": {
+            "$ref": "#/$defs/expression"
+          },
+          "emit": {
+            "type": "object"
+          },
+          "entry_permission_requirement": {
+            "$ref": "#/$defs/expression"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "paths": {
+      "type": "object",
+      "required": [
+        "combine",
+        "step_combine",
+        "on_predecessor_unknown",
+        "alternatives"
+      ],
+      "properties": {
+        "combine": {
+          "const": "ANY"
+        },
+        "step_combine": {
+          "const": "ALL"
+        },
+        "on_predecessor_unknown": {
+          "const": "PROPAGATE_UNKNOWN"
+        },
+        "alternatives": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "sequence",
+              "steps",
+              "links",
+              "entry_inputs",
+              "entry_requirements",
+              "requires",
+              "confirmation"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^p[0-9]{3,}$"
+              },
+              "sequence": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "steps": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "use",
+                    "with"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^s[0-9]{2,}$"
+                    },
+                    "use": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "after": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "with": {
+                      "type": "object"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "links": {
+                "type": "array"
+              },
+              "entry_inputs": {
+                "type": "array"
+              },
+              "entry_requirements": {
+                "type": "array"
+              },
+              "requires": {
+                "$ref": "#/$defs/expression"
+              },
+              "confirmation": {
+                "$ref": "#/$defs/expression"
+              },
+              "conditions": {
+                "type": "array"
+              },
+              "combined_effects": {
+                "type": "object"
+              },
+              "target_set_goal": {
+                "type": "object"
+              },
+              "new_access_claim": {
+                "type": "object"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "method_branches": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "method_id",
+          "path_id",
+          "guards"
+        ],
+        "properties": {
+          "method_id": {
+            "type": "string"
+          },
+          "path_id": {
+            "type": "string"
+          },
+          "guards": {
+            "type": "array",
+            "minItems": 1
+          },
+          "validation": {
+            "type": "object",
+            "required": [
+              "state",
+              "path_evidence",
+              "detection_status"
+            ]
+          }
+        }
+      }
+    },
+    "information_scope": {
+      "type": "object",
+      "required": [
+        "category",
+        "reason"
+      ],
+      "properties": {
+        "category": {
+          "enum": [
+            "A",
+            "B",
+            "C"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}

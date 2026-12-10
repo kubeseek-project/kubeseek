@@ -1,0 +1,21 @@
+# Only the modules the image builds and the dashboard's sources (see
+# Dockerfile). Everything else, validation data and collected snapshots
+# above all, stays out of the build context.
+*
+!contracts/
+!scenarios/
+!engine/
+!collector/
+!recommend/
+!server/
+!cli/
+!dashboard/frontend/
+**/*_test.go
+**/testdata/
+engine/docs/
+recommend/docs/
+recommend/examples/
+server/docs/
+dashboard/frontend/node_modules/
+dashboard/frontend/dist/
+dashboard/frontend/**/*.test.ts

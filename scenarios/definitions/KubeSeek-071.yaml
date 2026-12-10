@@ -1,0 +1,544 @@
+schema_version: '2.4'
+type: scenario
+id: KubeSeek-071
+scenario_no: KubeSeek-071
+engine_contract: kubeseek-scenario-engine/2.4
+info:
+  name: CR 작성 → 컨트롤러 대행 조회 → 작성자가 읽는 곳에 기록
+  name_en: Custom Resource Delegated Secret Read Written Back to the Author
+  overview: 다른 네임스페이스의 Secret을 가리키는 CR을 만들고, 그 CR을 처리하는 컨트롤러가 자기 신원으로 Secret을 읽어 작성자가 읽을 수 있는 곳(CR status, 작성 네임스페이스의 Secret·ConfigMap)에 기록하게 한다.
+  start: CR을 만들 수 있는 보유 API 신원
+  final_effect: SECRET_READ
+input:
+  preprocessing:
+  - credentials
+  - evidence
+  - identity
+  - network
+  - resources
+  - selectors
+  - workloads
+  missing_input: UNKNOWN
+  unsupported_engine_operation: ENGINE_UNSUPPORTED
+  common_operations:
+  - admission.allowed
+  - api.reachable
+  - authn.accepted
+  - controller.delegated_read
+  - controller.delivers_reference
+  - crd.cross_namespace_reference
+  - identity.usable
+  - observation.matches_action
+  - observation.matches_chain
+  - rbac.allowed
+entry:
+  scope: SELECTED_PATH_ONLY
+  acquisition: OUTSIDE_SCENARIO
+  description: CR을 만들 수 있는 보유 API 신원
+  alternatives:
+  - predicate: API_IDENTITY
+    description: 보유한 API 신원으로 요청을 보낼 수 있음
+    source_relation: REL-027
+  binding: NAMED_INPUTS_FOR_SELECTED_PATH
+  inputs:
+    operator:
+      from: context.entry.operator
+      type: Identity
+    source:
+      from: context.entry.source
+      type: NetworkPosition
+  assumption_policy: CHECK_ONLY_SELECTED_START_CAPABILITY; EVALUATE_ACTION_PERMISSIONS_SEPARATELY
+  assumptions:
+  - API 신원의 사용 가능성과 작업 권한을 공통 계산으로 평가
+  - 컨트롤러의 동작은 가정하지 않는다. 동작 카탈로그 항목이 있을 때만 확정한다
+bindings: {}
+states:
+  current:
+    source: snapshot
+conditions:
+- id: c01
+  description: 작성자가 다른 네임스페이스를 가리킬 수 있는 참조 필드를 가진 CR을 만들 수 있어야 함
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - create_custom_resource
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      create_custom_resource:
+        result: cross_namespace_reference
+- id: c02
+  description: 컨트롤러가 자기 신원으로 대상 Secret을 읽고 작성자는 직접 읽지 못해야 함
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - controller_reads_reference
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      controller_reads_reference:
+        result: delegated_read
+- id: c03
+  description: 컨트롤러가 읽은 값을 작성자가 읽을 수 있는 곳에 기록해야 함
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - controller_writes_back
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      controller_writes_back:
+        result: writes_back
+actions:
+  create_custom_resource:
+    source_relation: REL-027
+    name: 다른 네임스페이스의 Secret을 가리키는 CR 생성
+    inputs:
+      state:
+        type: State
+      operator:
+        type: Identity
+      source:
+        type: NetworkPosition
+    bindings:
+      target:
+        from: resources.Namespace
+        state: before
+        select: EACH
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: create_custom_resource
+        - field: target_ref
+          eq: $bindings.target.resource_ref
+    requests:
+      selected:
+        subject: $inputs.operator
+        target: $bindings.target.resource_ref
+        api_group: $bindings.proposal.api_group
+        resource: $bindings.proposal.resource
+        subresource: ''
+        verb: create
+        namespace: $bindings.proposal.namespace
+        name: $bindings.proposal.name
+        body: $bindings.proposal.body
+    states:
+      before:
+        from: $inputs.state
+      after:
+        same_as: before
+    checks:
+      rbac_allowed:
+        check: rbac.allowed
+        with:
+          request: $requests.selected
+          state: $states.before
+          subject: $inputs.operator
+      api_reachable:
+        check: api.reachable
+        with:
+          source: $inputs.source
+          target: $context.kubernetes_api_endpoint
+          request: $requests.selected
+          state: $states.before
+      authn_accepted:
+        check: authn.accepted
+        with:
+          subject: $inputs.operator
+          credential: $inputs.operator.authentication
+          target: $context.kubernetes_api_endpoint
+          state: $states.before
+      identity_usable:
+        check: identity.usable
+        with:
+          actor: $inputs.operator
+          subject: $inputs.operator
+          evidence: $inputs.operator.authentication
+          request: $requests.selected
+          state: $states.before
+      admission_allowed:
+        check: admission.allowed
+        with:
+          actor: $inputs.operator
+          request: $requests.selected
+          proposal: $bindings.proposal
+          state: $states.before
+      cross_namespace_reference:
+        check: crd.cross_namespace_reference
+        with:
+          proposal: $bindings.proposal
+          state: $states.before
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            custom_resource: $outputs.custom_resource
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+    requires:
+      all:
+      - all:
+        - result: cross_namespace_reference
+        - result: rbac_allowed
+        - result: api_reachable
+        - result: authn_accepted
+        - result: identity_usable
+        - result: admission_allowed
+      - condition: c01
+        mode: POTENTIAL
+    outputs:
+      state: $states.after
+      custom_resource:
+        proposal: $bindings.proposal
+        request: $requests.selected
+        author: $inputs.operator
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - all:
+        - result: cross_namespace_reference
+        - result: rbac_allowed
+        - result: api_reachable
+        - result: authn_accepted
+        - result: identity_usable
+        - result: admission_allowed
+      - condition: c01
+        mode: FULL
+    confirmation_correlation:
+      result: observation_matches_action
+  controller_reads_reference:
+    source_relation: REL-007
+    name: 컨트롤러가 자기 신원으로 참조된 Secret 조회
+    inputs:
+      state:
+        type: State
+      custom_resource:
+        type: CustomResource
+    bindings:
+      target:
+        from: resources.Secret
+        state: before
+        select: EACH
+    requests:
+      selected:
+        subject: controller
+        target: $bindings.target.resource_ref
+        api_group: ''
+        resource: secrets
+        subresource: ''
+        verb: get
+        namespace: $bindings.target.resource_ref.namespace
+        name: $bindings.target.resource_ref.name
+    states:
+      before:
+        from: $inputs.state
+      after:
+        same_as: before
+    checks:
+      delegated_read:
+        check: controller.delegated_read
+        with:
+          proposal: $inputs.custom_resource.proposal
+          author: $inputs.custom_resource.author
+          target: $bindings.target
+          state: $states.before
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            delegated_read: $outputs.delegated_read
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+    requires:
+      all:
+      - result: delegated_read
+      - condition: c02
+        mode: POTENTIAL
+    outputs:
+      state: $states.after
+      delegated_read:
+        proposal: $inputs.custom_resource.proposal
+        author: $inputs.custom_resource.author
+        target: $bindings.target
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - result: delegated_read
+      - condition: c02
+        mode: FULL
+    confirmation_correlation:
+      result: observation_matches_action
+  controller_writes_back:
+    source_relation: REL-007
+    name: 컨트롤러가 작성자가 읽을 수 있는 곳에 기록
+    inputs:
+      state:
+        type: State
+      delegated_read:
+        type: DelegatedRead
+    bindings: {}
+    requests:
+      selected:
+        subject: controller
+        target: $inputs.delegated_read.target.resource_ref
+        operation: WRITE_BACK
+        data: $inputs.delegated_read.target
+    states:
+      before:
+        from: $inputs.state
+      after:
+        same_as: before
+    checks:
+      writes_back:
+        check: controller.delivers_reference
+        with:
+          branch: WRITE_BACK
+          proposal: $inputs.delegated_read.proposal
+          author: $inputs.delegated_read.author
+          state: $states.before
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $inputs.delegated_read.target
+          expected_outputs:
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+    requires:
+      all:
+      - result: writes_back
+      - condition: c03
+        mode: POTENTIAL
+    outputs:
+      state: $states.after
+      effect_target: $inputs.delegated_read.target
+    confirmation_requires:
+      all:
+      - result: writes_back
+      - condition: c03
+        mode: FULL
+    confirmation_correlation:
+      result: observation_matches_action
+paths:
+  combine: ANY
+  step_combine: ALL
+  on_predecessor_unknown: PROPAGATE_UNKNOWN
+  alternatives:
+  - id: p001
+    sequence:
+    - REL-027
+    - REL-007
+    - REL-007
+    steps:
+    - id: s01
+      use: create_custom_resource
+      with:
+        state: $states.current
+        operator: $entry.operator
+        source: $entry.source
+    - id: s02
+      use: controller_reads_reference
+      after: s01
+      with:
+        state: $s01.outputs.state
+        custom_resource: $s01.outputs.custom_resource
+    - id: s03
+      use: controller_writes_back
+      after: s02
+      with:
+        state: $s02.outputs.state
+        delegated_read: $s02.outputs.delegated_read
+    links:
+    - from: $s01.outputs.state
+      to: s02.inputs.state
+    - from: $s01.outputs.custom_resource
+      to: s02.inputs.custom_resource
+    - from: $s02.outputs.state
+      to: s03.inputs.state
+    - from: $s02.outputs.delegated_read
+      to: s03.inputs.delegated_read
+    entry_inputs:
+    - operator
+    - source
+    entry_requirements:
+    - $entry.operator
+    - $entry.source
+    requires:
+      all:
+      - input_available:
+        - $entry.operator
+        - $entry.source
+      - declared_links:
+        - from: $s01.outputs.state
+          to: s02.inputs.state
+        - from: $s01.outputs.custom_resource
+          to: s02.inputs.custom_resource
+        - from: $s02.outputs.state
+          to: s03.inputs.state
+        - from: $s02.outputs.delegated_read
+          to: s03.inputs.delegated_read
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        - $s02.requests.selected
+        - $s03.requests.selected
+        evidence: $observations.path_results
+        required_links:
+        - from: $s01.outputs.custom_resource
+          to: s02.inputs.custom_resource
+        - from: $s02.outputs.delegated_read
+          to: s03.inputs.delegated_read
+        same_candidate_lineage: true
+        temporal_order: true
+flow:
+  resource_flow: PRESERVE_EXPLICIT_LINKS
+  state_flow: FOLLOW_DECLARED_TRANSITIONS
+  branch_conditions: SELECTED_PATH_ONLY
+  runtime_claims: REQUIRE_COMPATIBLE_OBSERVATION
+  future_schedule_observation_required: false
+  target_sets:
+    selection: BEFORE_EVALUATION
+    keep_completeness: true
+    execution_context: PER_MEMBER
+    successful_subset_is_original_target_set: false
+  evaluation: LOCAL_ACTIONS_WITH_EXPLICIT_ARGUMENTS
+  relation_ids: PROVENANCE_ONLY_NO_IMPLICIT_GUARDS
+  action_definitions: THIS_YAML_ONLY
+  candidate_lineage: EACH_PARENT_CANDIDATE_SEPARATELY
+  live_cluster_writes: false
+  hypothetical_state_is_execution_evidence: false
+goal:
+  effect: SECRET_READ
+  effect_key: SECRET_READ
+  potential:
+    expression:
+      any:
+      - path_result: p001
+        mode: POTENTIAL
+    path_evidence: POTENTIAL
+  confirmed:
+    expression:
+      any:
+      - path_result: p001
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+    requires: ALL_ORIGINAL_GUARDS_AND_CONFIRMATION_CONDITIONS_AND_MATCHING_CHAIN
+  claim_limits: []
+evaluation:
+  values:
+  - true
+  - false
+  - UNKNOWN
+  operation_statuses:
+  - OK
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  execution_statuses:
+  - EVALUATED
+  - NOT_APPLICABLE
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  result_model:
+    truth_value_field: value
+    execution_status_field: status
+    unevaluated_value: null
+  unsupported_operation_policy:
+    operand_truth: UNKNOWN
+    retain_operation_status: true
+    parent_status: ENGINE_UNSUPPORTED_IF_BLOCKS_DECISION
+    decisive_supported_result: PRESERVE
+  on_missing_binding_or_fact: UNKNOWN
+  on_complete_empty_primary_targets: NOT_APPLICABLE
+  on_partial_candidate_enumeration: PRESERVE_UNKNOWN_COVERAGE
+  local_binding_evaluation: DEMAND_DRIVEN
+  output_evaluation: DEMAND_DRIVEN
+  unknown_output_fields: PROPAGATE_UNKNOWN_TO_CONSUMERS
+  optional_checks: LAZY_ONLY_WHEN_REQUESTED
+  confirmed_checks: LAZY_ONLY_WHEN_REQUESTED
+  evidence_rules:
+    missing_observation: UNKNOWN
+    absence_of_record_proves_false: false
+    hypothetical_state_is_observation: false
+    cross_candidate_evidence_join: FORBIDDEN
+    temporal_compatibility: REQUIRED
+    evidence_scope_compatibility: REQUIRED
+    causal_correlation: REQUIRED
+  reporting:
+    format: kubeseek.scenario-assessment.v1
+    start_assumptions: COMMON_START
+    environment_assumptions: SEPARATE_DECLARED_INPUTS
+    configuration_checks: PER_CANDIDATE
+    missing_required_condition: PRESERVE_UNKNOWN
+    execution_verified: false
+  request_body_source_by_path:
+    p001: DECLARED_REQUEST
+method_branches:
+- method_id: KubeSeek-071-controller_delegation_write_back
+  path_id: p001
+  name: CR 참조로 컨트롤러가 다른 네임스페이스의 Secret을 읽어 작성자가 읽는 곳에 기록
+  guards:
+  - 작성자가 CR create를 RBAC·admission으로 허용받아야 한다
+  - CRD 스키마의 spec에 다른 네임스페이스를 가리킬 수 있는 참조 필드가 있어야 한다(카탈로그 항목이 있으면 그 항목이 정한다)
+  - 컨트롤러는 자기 신원으로 대상 Secret을 읽을 수 있고, 작성자는 직접 읽지 못해야 한다
+  - 컨트롤러가 작성자가 읽을 수 있는 곳(CR status, 작성 네임스페이스의 Secret·ConfigMap)에 기록해야 한다. 카탈로그 항목이 없으면 정하지 않는다(U)
+  effect_limits:
+  - 컨트롤러 동작은 동작 카탈로그 항목으로만 확정한다
+  - 자격증명으로 다른 곳에서 행동하는 경우(갈래 c)는 다루지 않는다
+  information_scope:
+    category: B
+    reason: CRD 스키마·RBAC·Pod 이미지와 동작 카탈로그로 판정한다.
+    basis: CONFIGURATION_POTENTIAL
+    all_alternatives_worst_required_information: true
+    implementation_support_is_separate: true
+    execution_success_is_separate: true
+    secret_values_required_for_collection: false
+references:
+  mitre_mappings:
+  - id: T1552
+    status: CONDITIONAL
+    applies_when: 컨트롤러가 참조된 Secret 값을 작성자가 읽는 곳에 기록할 때
+  conditional_mitre_mappings: []
+  incident_references: []
+information_scope:
+  category: B
+  reason: 경로별로 요구하는 정보 범위의 최댓값을 적용한다.

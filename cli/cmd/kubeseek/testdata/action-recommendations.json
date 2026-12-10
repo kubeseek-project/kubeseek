@@ -1,0 +1,57 @@
+{
+ "format": "kubeseek.action-recommendations.v1",
+ "criteria": [
+  {"criterion": "RISK", "label": "위험도 우선", "source": "builtin", "kind": "builtin"},
+  {"criterion": "SERVICE_IMPACT", "label": "서비스 영향 최소", "source": "builtin", "kind": "builtin"},
+  {"criterion": "BLOCKING_EFFECT", "label": "차단 효과 최대", "source": "builtin", "kind": "builtin"},
+  {"criterion": "EASE", "label": "조치 용이성 우선", "source": "builtin", "kind": "builtin"},
+  {"criterion": "least-change", "label": "Least change", "source": "user", "kind": "lexicographic"}
+ ],
+ "selected_criterion": null,
+ "metric_catalog": [
+  {"name": "ease.grade", "criterion": "EASE", "direction": "lower", "description": "절차 등급"}
+ ],
+ "candidates": [
+  {"key": "b1", "family": "rbac.binding.remove", "targets": [{"kind": "RoleBinding", "namespace": "shop", "name": "edit-binding"}]},
+  {"key": "b2", "family": "rbac.binding.remove", "targets": [{"kind": "RoleBinding", "namespace": "shop", "name": "view-binding"}]},
+  {"key": "r1", "family": "rbac.rule.narrow", "targets": [{"kind": "Role", "namespace": "shop", "name": "edit"}]},
+  {"key": "n1", "family": "node.setting", "targets": [{"kind": "Node", "name": "n1"}], "assumed": "STATIC_POD_CONFIG"}
+ ],
+ "path_results": [
+  {
+   "path_id": "KubeSeek-014/p001", "scenario_id": "KubeSeek-014", "scenario_name": "Host file access",
+   "impact": {"score": 5, "severity": "MEDIUM", "class": "limited_read", "label": "제한된 Secret·파일·트래픽 읽기"},
+   "risk": {"score": 35, "basis": "IMPACT_X_LIKELIHOOD", "impact": 5, "likelihood": 7},
+   "candidate_keys": ["b1", "b2", "r1"],
+   "criteria": [
+    {"criterion": "RISK", "label": "위험도 우선", "source": "builtin", "ranked": [["b1", "b2"], ["r1"]], "top_candidates": ["b1", "b2"], "selection_reason": {"status": "TIED_TOP"}},
+    {"criterion": "SERVICE_IMPACT", "label": "서비스 영향 최소", "source": "builtin", "ranked": [], "top_candidates": [], "selection_reason": {"status": "UNKNOWN"}},
+    {"criterion": "BLOCKING_EFFECT", "label": "차단 효과 최대", "source": "builtin", "ranked": [["b1"], ["b2", "r1"]], "top_candidates": ["b1"], "selection_reason": {"status": "UNIQUE_TOP", "deciding_metric": "cuts_this_path"}},
+    {"criterion": "EASE", "label": "조치 용이성 우선", "source": "builtin", "ranked": [["r1"], ["b1", "b2"]], "top_candidates": ["r1"], "selection_reason": {"status": "UNIQUE_TOP", "deciding_metric": "grade"}},
+    {"criterion": "least-change", "label": "Least change", "source": "user", "ranked": [["r1"]], "top_candidates": ["r1"], "selection_reason": {"status": "UNIQUE_TOP"}}
+   ]
+  },
+  {
+   "path_id": "KubeSeek-043/p001", "scenario_id": "KubeSeek-043", "scenario_name": "Static Pod manifest",
+   "impact": {"score": 9, "severity": "CRITICAL", "class": "node_control", "label": "노드 운영체제 제어"},
+   "risk": {"score": 72, "basis": "IMPACT_X_LIKELIHOOD", "impact": 9, "likelihood": 8},
+   "candidate_keys": ["n1"],
+   "criteria": [
+    {"criterion": "RISK", "label": "위험도 우선", "source": "builtin", "ranked": [["n1"]], "top_candidates": ["n1"], "selection_reason": {"status": "ONLY_RANKED"}},
+    {"criterion": "SERVICE_IMPACT", "label": "서비스 영향 최소", "source": "builtin", "ranked": [["n1"]], "top_candidates": ["n1"], "selection_reason": {"status": "ONLY_RANKED"}},
+    {"criterion": "BLOCKING_EFFECT", "label": "차단 효과 최대", "source": "builtin", "ranked": [["n1"]], "top_candidates": ["n1"], "selection_reason": {"status": "ONLY_RANKED"}},
+    {"criterion": "EASE", "label": "조치 용이성 우선", "source": "builtin", "ranked": [["n1"]], "top_candidates": ["n1"], "selection_reason": {"status": "ONLY_RANKED"}},
+    {"criterion": "least-change", "label": "Least change", "source": "user", "ranked": [["n1"]], "top_candidates": ["n1"], "selection_reason": {"status": "ONLY_RANKED"}}
+   ]
+  },
+  {
+   "path_id": "KubeSeek-015/p001", "scenario_id": "KubeSeek-015", "scenario_name": "Secret read",
+   "impact": {"score": null, "reason": "scenario_not_in_impact_table"},
+   "risk": {"score": null, "basis": "IMPACT_X_LIKELIHOOD", "impact": null, "likelihood": 6, "reason": "scenario_not_in_impact_table"},
+   "candidate_keys": [],
+   "criteria": []
+  }
+ ],
+ "criteria_labels": {"RISK": "위험도 우선", "SERVICE_IMPACT": "서비스 영향 최소", "BLOCKING_EFFECT": "차단 효과 최대", "EASE": "조치 용이성 우선", "least-change": "Least change"},
+ "family_labels": {"rbac.binding.remove": "RBAC 바인딩 제거", "rbac.rule.narrow": "RBAC 규칙 축소", "node.setting": "노드 kubelet 설정 변경"}
+}

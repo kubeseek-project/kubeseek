@@ -1,0 +1,184 @@
+import {useEffect, useRef, type ReactNode, type RefObject} from "react";
+import {Database, type LucideIcon} from "lucide-react";
+import {ErrorNotice} from "@/components/notices";
+import {Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle} from "@/components/ui/empty";
+import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from "@/components/ui/select";
+import type {Evaluation, Summary, Value} from "@/api/client";
+import {PHASE_LABEL, phaseText, SHOWN_VALUES, STATE_LABEL, VALUE_LABEL} from "@/lib/format";
+
+export function PageIntro({title, children, actions}: {title: string; children?: ReactNode; actions?: ReactNode}) {
+  return (
+    <div className="page-intro">
+      <div>
+        <h1>{title}</h1>
+        {children && <p>{children}</p>}
+      </div>
+      {actions && <div className="ks-actions">{actions}</div>}
+    </div>
+  );
+}
+
+export function Panel({title, extra, children, className = ""}: {title: string; extra?: ReactNode; children: ReactNode; className?: string}) {
+  return (
+    <section className={`panel ${className}`}>
+      <div className="panel-heading"><h2>{title}</h2>{extra}</div>
+      {children}
+    </section>
+  );
+}
+
+export function ValueBadge({value}: {value: Value}) {
+  return <span className={`ks-value ${value.toLowerCase()}`}>{VALUE_LABEL[value]}</span>;
+}
+
+/** Phases that come after the engine has evaluated every path. */
+const AFTER_ENGINE = new Set(["digest", "recommend", "upload"]);
+
+/**
+ * A running evaluation's progress as a bar: it fills with the engine's path count, stays
+ * full for the phases after it, and slides while the input is read (no count yet). A
+ * succeeded evaluation shows the full bar as 완료 with every path counted.
+ */
+export function RunProgress({evaluation: e, label}: {evaluation: Pick<Evaluation, "state" | "phase" | "progress" | "summary">; label?: string}) {
+  const done = e.state === "SUCCEEDED";
+  const total = e.summary ? e.summary.paths.TRUE + e.summary.paths.FALSE + e.summary.paths.UNKNOWN : 0;
+  const p = done ? (total ? {completed_paths: total, total_paths: total} : undefined)
+    : e.phase === "engine" && e.progress && e.progress.total_paths > 0 ? e.progress : undefined;
+  const pct = done ? 100 : p ? Math.min(100, Math.floor((p.completed_paths / p.total_paths) * 100)) : e.phase && AFTER_ENGINE.has(e.phase) ? 100 : null;
+  const phase = done ? STATE_LABEL.SUCCEEDED : e.phase ? PHASE_LABEL[e.phase] ?? e.phase : STATE_LABEL[e.state];
+  return (
+    <div className={done ? "ks-run done" : "ks-run"}>
+      <div className="ks-run-label">
+        <span>{label ? `${label} · ` : ""}{phase}</span>
+        {p && <span className="ks-run-count">{p.completed_paths}/{p.total_paths} · {pct}%</span>}
+      </div>
+      <div className="ks-run-track" role="progressbar" aria-label="평가 진행" aria-valuemin={0} aria-valuemax={100}
+        aria-valuenow={pct ?? undefined} aria-valuetext={done ? phase : phaseText(e) || phase} data-indeterminate={pct === null || undefined}>
+        <span className="ks-run-fill" style={pct === null ? undefined : {width: `${pct}%`}} />
+      </div>
+    </div>
+  );
+}
+
+export function StateBadge({evaluation}: {evaluation: Pick<Evaluation, "state" | "phase" | "progress">}) {
+  const phase = evaluation.state === "RUNNING" && evaluation.phase ? ` · ${phaseText(evaluation)}` : "";
+  return <span className={`ks-state ${evaluation.state.toLowerCase()}`}>{STATE_LABEL[evaluation.state]}{phase}</span>;
+}
+
+export function SummaryBar({summary}: {summary: Summary}) {
+  const total = SHOWN_VALUES.reduce((n, v) => n + summary.paths[v], 0);
+  return (
+    <div className="ks-summary">
+      <div className="ks-bar" role="img" aria-label={SHOWN_VALUES.map(v => `${VALUE_LABEL[v]} ${summary.paths[v]}`).join(", ")}>
+        {total > 0 && SHOWN_VALUES.map(v => summary.paths[v] > 0 && <i key={v} className={v.toLowerCase()} style={{width: `${(summary.paths[v] / total) * 100}%`, minWidth: 3}} />)}
+      </div>
+      <div className="ks-summary-counts">
+        {SHOWN_VALUES.map(v => <span key={v}><ValueBadge value={v} /> <b>{summary.paths[v]}</b></span>)}
+        <span className="ks-muted">시나리오 {summary.scenarios}개</span>
+      </div>
+    </div>
+  );
+}
+
+export function Counts({summary}: {summary?: Summary}) {
+  if (!summary) return <span className="ks-muted">—</span>;
+  return (
+    <span className="ks-counts">
+      {SHOWN_VALUES.map(v => <span key={v} title={VALUE_LABEL[v]} className={`ks-value ${v.toLowerCase()}`}>{summary.paths[v]}</span>)}
+    </span>
+  );
+}
+
+/**
+ * When a list shows another page: back to its first row. The list's own scroll
+ * box goes to the top, and if the list's top has scrolled out of view the page
+ * brings it back. Not on the first render.
+ */
+export function useTopOnPage(box: RefObject<HTMLElement | null>, page: unknown) {
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    const el = box.current;
+    if (!el) return;
+    el.scrollTop = 0;
+    if (el.getBoundingClientRect().top < 0) {
+      const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({block: "start", behavior: smooth ? "smooth" : "auto"});
+    }
+  }, [box, page]);
+}
+
+export function NoData({title, children, icon: Icon = Database}: {title: string; children?: ReactNode; icon?: LucideIcon}) {
+  return (
+    <Empty className="empty-state">
+      <EmptyHeader>
+        <EmptyMedia variant="icon"><Icon /></EmptyMedia>
+        <EmptyTitle>{title}</EmptyTitle>
+        {children && <EmptyDescription>{children}</EmptyDescription>}
+      </EmptyHeader>
+    </Empty>
+  );
+}
+
+/** A failed read floats in the notice corner (ErrorNotice), as every warning does. */
+export function ErrorNote({error, children}: {error: Error | undefined; children?: string}) {
+  if (!error) return null;
+  return <ErrorNotice text={`${children ? children + " " : ""}${error.message}`} />;
+}
+
+/** A form or filter field's drop-down: the shared menu (it shows at most 8 options and scrolls the rest),
+ *  in place of a native select, which cannot cap its list. An empty value shows the placeholder. */
+export function FieldSelect({label, value, onChange, options, placeholder, className, title, disabled}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  options: {value: string; label: ReactNode}[];
+  placeholder?: string;
+  className?: string;
+  title?: string;
+  disabled?: boolean;
+}) {
+  return (
+    <Select value={value} onValueChange={onChange} disabled={disabled}>
+      <SelectTrigger aria-label={label} title={title} className={className ? `field-select ${className}` : "field-select"}><SelectValue placeholder={placeholder} /></SelectTrigger>
+      <SelectContent className="field-select-menu" align="start" sideOffset={4}>
+        {options.map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+      </SelectContent>
+    </Select>
+  );
+}
+
+export function Picker({value, onChange, items, label}: {value: string; onChange: (v: string) => void; items: {value: string; label: string}[]; label: string}) {
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger aria-label={label} className="picker"><SelectValue /></SelectTrigger>
+      <SelectContent>{items.map(i => <SelectItem key={i.value} value={i.value}>{i.label}</SelectItem>)}</SelectContent>
+    </Select>
+  );
+}
+
+const SIDE_LABEL: Record<string, string> = {base: "기준(이전) 평가", head: "비교(최근) 평가"};
+
+/** Comparison warnings, compact: "incomplete kinds" lists collapse to a count with the kinds on demand. */
+export function CompareWarnings({warnings}: {warnings: string[]}) {
+  if (!warnings.length) return null;
+  return (
+    <div className="ks-compare-warnings">
+      {warnings.map((w, i) => {
+        const m = /^(base|head) snapshot has incomplete kinds: (.*)$/.exec(w);
+        if (!m) return <p key={i} className="panel-note">{w}</p>;
+        const kinds = m[2].split(", ").map(k => k.replace(/=[A-Z_]+$/, "").split("::").pop() ?? k);
+        return (
+          <details key={i} className="panel-note">
+            <summary>{SIDE_LABEL[m[1]]} 스냅샷에 수집을 끝내지 못한 자산 유형 {kinds.length}개 — 이 유형의 변경은 비교에 빠질 수 있습니다</summary>
+            <p className="mono">{kinds.join(", ")}</p>
+          </details>
+        );
+      })}
+    </div>
+  );
+}
+
+export function Loading() {
+  return <p className="ks-muted ks-loading">불러오는 중…</p>;
+}

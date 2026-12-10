@@ -1,0 +1,56 @@
+# Path likelihood table.
+# Path risk = scenario impact score (impact.yaml) x path likelihood.
+# Structure: NIST SP 800-30 (risk from likelihood and impact) and the OWASP
+# Risk Rating Methodology (likelihood factors x impact). The factors stand
+# for CVSS exploitability (attack vector / privileges required = entry,
+# attack complexity = steps) plus the engine's unverified model assumptions.
+# The levels and bands below are this project's own policy values, not an
+# external published score; they are reviewed like the impact table.
+format: kubeseek.recommend.likelihood.v1
+policy_version: kubeseek-likelihood/1.0
+status: APPROVED
+combine: IMPACT_TIMES_LIKELIHOOD
+
+# Each witness scores entry + steps + assumptions (3..9); a path takes its
+# easiest witness (the attacker picks the easiest way).
+entry:
+  - class: external_unauthenticated
+    level: 3
+    label: 클러스터 밖에서 인증 없이 시작
+  - class: exposed_pod
+    level: 3
+    label: 외부에 노출된 Pod(NodePort·LoadBalancer·externalIPs Service 또는 Ingress 뒤)에서 시작
+  - class: cluster_pod
+    level: 2
+    label: 클러스터 안 Pod(그 안의 실행 또는 그 Pod의 토큰)에서 시작
+  - class: control_plane_pod
+    level: 1
+    label: 컨트롤 플레인 구성요소 Pod에서 시작
+  - class: node_credential
+    level: 1
+    label: 노드 자격증명으로 시작
+  - class: unresolved_credential
+    level: 1
+    label: 수집에서 보지 못한 자격증명으로 시작
+
+# bands: the first band whose max is at least the count; the last has no max.
+steps:
+  - {max: 2, level: 3}
+  - {max: 5, level: 2}
+  - {level: 1}
+assumptions:
+  - {max: 1, level: 3}
+  - {max: 3, level: 2}
+  - {level: 1}
+
+# likelihood score (3..9) -> level
+levels:
+  - {max: 4, level: LOW}
+  - {max: 6, level: MEDIUM}
+  - {level: HIGH}
+
+# 기준:
+# - 합치는 방식은 영향 x 가능성이다.
+# - 시작 위치 1점은 컨트롤 플레인 static Pod, 노드 자격증명, UNRESOLVED 자격증명뿐이다. 시스템 네임스페이스 Pod는 넣지 않는다.
+# - 가정 수는 증인의 assumption_uses 전부다(UNCOLLECTED_POLICY_EXTENSION_NO_DENY 포함).
+# - 구간: 단계 1-2/3-5/6+, 가정 0-1/2-3/4+, 수준 3-4 LOW / 5-6 MEDIUM / 7-9 HIGH.

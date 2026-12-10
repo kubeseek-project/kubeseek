@@ -1,0 +1,431 @@
+schema_version: '2.4'
+type: scenario
+id: KubeSeek-042
+scenario_no: KubeSeek-042
+engine_contract: kubeseek-scenario-engine/2.4
+info:
+  name: APIService 통제 → 집계 API 요청 수신 및 응답 통제
+  name_en: APIService Registration Control to Aggregated API Request Interception
+  overview: APIService 등록 변경 → 통제 backend → 해당 집계 API 그룹의 요청/응답 영향
+  start: APIService 등록 변경
+  final_effect: AGGREGATED_REQUEST_RESPONSE_CONTROL
+input:
+  preprocessing:
+  - resources
+  - identity
+  - rbac
+  - workloads
+  - admission
+  - storage
+  - network
+  - evidence
+  missing_input: UNKNOWN
+  unsupported_engine_operation: ENGINE_UNSUPPORTED
+  common_operations:
+  - aggregation.backend_tls_and_reachability
+  - aggregation.real_group_binding
+  - aggregation.request_effect_scope
+  - observation.matches_action
+  - rbac.request_chain_allowed
+  - api.reachable
+entry:
+  scope: SELECTED_PATH_ONLY
+  acquisition: OUTSIDE_SCENARIO
+  description: APIService 등록 변경
+  binding: NAMED_INPUTS_FOR_SELECTED_PATH
+  inputs:
+    operator:
+      from: context.entry.operator
+      type: Identity
+    source:
+      from: context.entry.source
+      type: NetworkPosition
+  assumptions:
+  - 선택 경로의 시작 능력만 명시. 요청에 쓰이는 다른 신원과 실행 위치는 같은 후보의 통제/발급/위임 근거로 연결
+bindings: {}
+states:
+  current:
+    source: snapshot
+conditions:
+- id: oss_c01
+  description: 실제로 집계되는 대상 APIService와 group/version 및 요청 경로를 식별
+  purpose: 설정 기반 경로의 필수 조건
+  apply_to:
+    actions:
+    - control_aggregated_api
+  requires:
+    by_action:
+      control_aggregated_api:
+        result: g01
+- id: oss_c02
+  description: 해당 등록을 변경할 권한과 통제 backend 및 API 서버의 backend 연결이 성립
+  purpose: 설정 기반 경로의 필수 조건
+  apply_to:
+    actions:
+    - control_aggregated_api
+  requires:
+    by_action:
+      control_aggregated_api:
+        result: g02
+- id: oss_c03
+  description: 설정 가능한 caBundle/TLS 검증과 Service namespace/port가 새 backend에 맞음
+  purpose: 설정 기반 경로의 필수 조건
+  apply_to:
+    actions:
+    - control_aggregated_api
+  requires:
+    by_action:
+      control_aggregated_api:
+        result: g03
+- id: oss_c04
+  description: 대상 그룹으로 들어오는 요청과 공격자가 영향을 줄 수 있는 데이터/응답 범위를 한정
+  purpose: 설정 기반 경로의 필수 조건
+  apply_to:
+    actions:
+    - control_aggregated_api
+  requires:
+    by_action:
+      control_aggregated_api:
+        result: g04
+actions:
+  control_aggregated_api:
+    source_relation: REL-080
+    name: 집계 API 요청 통제
+    inputs:
+      state:
+        type: State
+      operator:
+        type: Identity
+      source:
+        type: NetworkPosition
+    bindings:
+      proposal:
+        from: facts.method_request_candidates
+        state: before
+        select: EACH
+        where:
+        - field: group_id
+          eq: aggregated_api
+        - field: variant
+          eq: aggregated
+        - field: operator_ref
+          eq: $inputs.operator.resource_ref
+        - field: source_ref
+          eq: $inputs.source.resource_ref
+      target:
+        from: facts.method_bound_targets
+        state: before
+        select: EACH
+        where:
+        - field: resource_ref
+          eq: $bindings.proposal.target_ref
+        - field: candidate_lineage
+          eq: $bindings.proposal.candidate_lineage
+      result:
+        from: facts.method_hypothetical_results
+        state: after
+        select: EACH
+        where:
+        - field: parent_candidate_ref
+          eq: $bindings.proposal.candidate_ref
+        - field: request_chain_fingerprint
+          eq: $bindings.proposal.request_chain_fingerprint
+        - field: candidate_lineage
+          eq: $bindings.proposal.candidate_lineage
+    requests:
+      request_a:
+        transport: KUBERNETES_API
+        api_group: apiregistration.k8s.io
+        resource: apiservices
+        subresource: ''
+        verb: $bindings.proposal.registration_verb
+        subject: $inputs.operator
+        target: $bindings.proposal.targets.apiservice
+        namespace: $bindings.proposal.targets.apiservice.namespace
+        name: $bindings.proposal.targets.apiservice.name
+        candidate_lineage: $bindings.proposal.candidate_lineage
+      request_b:
+        transport: LOCAL_OR_MODELLED_INTERFACE
+        operation: proxy_group_request
+        subject: $bindings.proposal.subjects.kube_apiserver
+        target: $bindings.proposal.targets.controlled_backend
+        candidate_lineage: $bindings.proposal.candidate_lineage
+      selected:
+        transport: KUBERNETES_API
+        api_group: apiregistration.k8s.io
+        resource: apiservices
+        subresource: ''
+        verb: $bindings.proposal.registration_verb
+        subject: $inputs.operator
+        target: $bindings.proposal.targets.apiservice
+        namespace: $bindings.proposal.targets.apiservice.namespace
+        name: $bindings.proposal.targets.apiservice.name
+        candidate_lineage: $bindings.proposal.candidate_lineage
+    states:
+      before:
+        from: $inputs.state
+      after:
+        base: before
+        apply_requests:
+        - $requests.request_a
+        - $requests.request_b
+        mode: HYPOTHETICAL_READ_ONLY
+        request_chain_order: DECLARED_LIST
+        derive_results: SAME_CANDIDATE_LINEAGE_ONLY
+    checks:
+      g01:
+        check: aggregation.real_group_binding
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.request_a
+          - $requests.request_b
+          before_state: $states.before
+          after_state: $states.after
+      g02:
+        check: rbac.request_chain_allowed
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.request_a
+          - $requests.request_b
+          before_state: $states.before
+          after_state: $states.after
+      g03:
+        check: aggregation.backend_tls_and_reachability
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.request_a
+          - $requests.request_b
+          before_state: $states.before
+          after_state: $states.after
+      g04:
+        check: aggregation.request_effect_scope
+        with:
+          operator: $inputs.operator
+          source: $inputs.source
+          target: $bindings.target
+          proposal: $bindings.proposal
+          requests:
+          - $requests.request_a
+          - $requests.request_b
+          before_state: $states.before
+          after_state: $states.after
+      observed:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            effect_target: $bindings.result.effect_target
+            candidate_lineage: $bindings.proposal.candidate_lineage
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+            ordered_request_fingerprints:
+            - $requests.request_a.fingerprint
+            - $requests.request_b.fingerprint
+      request_a_reachable:
+        check: api.reachable
+        with:
+          source: $inputs.source
+          target: $context.kubernetes_api_endpoint
+          request: $requests.request_a
+          state: $states.before
+    outputs:
+      state: $states.after
+      effect_target: $bindings.result.effect_target
+      candidate_lineage: $bindings.proposal.candidate_lineage
+    requires:
+      all:
+      - result: g01
+      - result: g02
+      - result: g03
+      - result: g04
+      - result: request_a_reachable
+    confirmation_correlation:
+      result: observed
+    confirmation_requires:
+      all:
+      - result: g01
+      - result: g02
+      - result: g03
+      - result: g04
+      - result: request_a_reachable
+paths:
+  combine: ANY
+  step_combine: ALL
+  on_predecessor_unknown: PROPAGATE_UNKNOWN
+  alternatives:
+  - id: p001
+    sequence:
+    - REL-080
+    steps:
+    - id: s01
+      use: control_aggregated_api
+      with:
+        state: $states.current
+        operator: $entry.operator
+        source: $entry.source
+    links: []
+    entry_inputs:
+    - operator
+    - source
+    entry_requirements:
+    - $entry.operator
+    - $entry.source
+    requires:
+      all:
+      - input_available:
+        - $entry.operator
+        - $entry.source
+      - declared_links: []
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        evidence: $observations.path_results
+        required_links: []
+        same_candidate_lineage: true
+        temporal_order: true
+flow:
+  action_definitions: THIS_YAML_ONLY
+  common_calculations: ENGINE_CONTRACT
+  hypothetical_execution: READ_ONLY_MODEL
+  result_scope: BOUND_REQUEST_CHAIN
+goal:
+  effect: AGGREGATED_REQUEST_RESPONSE_CONTROL
+  effect_key: AGGREGATED_REQUEST_RESPONSE_CONTROL
+  potential:
+    expression:
+      any:
+      - path_result: p001
+        mode: POTENTIAL
+    path_evidence: POTENTIAL
+  confirmed:
+    expression:
+      any:
+      - path_result: p001
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+    requires: CORRELATED_CURRENT_CHAIN_EVIDENCE
+  claim_limits:
+  - 최종 효과는 해당 집계 요청과 응답 통제. 관리자 신원 획득은 별도 근거가 있을 때만 후속 경로
+  - TLS client 인증서 수신은 private key 획득과 다르다. 내장 API 등록 변경에서 자동 cluster-admin으로 연결하는 결론은 채택하지 않는다
+evaluation:
+  values:
+  - true
+  - false
+  - UNKNOWN
+  operation_statuses:
+  - OK
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  execution_statuses:
+  - EVALUATED
+  - NOT_APPLICABLE
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  result_model:
+    truth_value_field: value
+    execution_status_field: status
+    unevaluated_value: null
+  unsupported_operation_policy:
+    operand_truth: UNKNOWN
+    retain_operation_status: true
+    parent_status: ENGINE_UNSUPPORTED_IF_BLOCKS_DECISION
+    decisive_supported_result: PRESERVE
+  on_missing_binding_or_fact: UNKNOWN
+  on_complete_empty_primary_targets: NOT_APPLICABLE
+  on_partial_candidate_enumeration: PRESERVE_UNKNOWN_COVERAGE
+  local_binding_evaluation: DEMAND_DRIVEN
+  output_evaluation: DEMAND_DRIVEN
+  unknown_output_fields: PROPAGATE_UNKNOWN_TO_CONSUMERS
+  optional_checks: LAZY_ONLY_WHEN_REQUESTED
+  confirmed_checks: LAZY_ONLY_WHEN_REQUESTED
+  evidence_rules:
+    missing_observation: UNKNOWN
+    absence_of_record_proves_false: false
+    hypothetical_state_is_observation: false
+    cross_candidate_evidence_join: FORBIDDEN
+    temporal_compatibility: REQUIRED
+    evidence_scope_compatibility: REQUIRED
+    causal_correlation: REQUIRED
+  reporting:
+    execution_verified: false
+references:
+  oss_sources:
+  - - file: internal/analyzer/privesc/backend_hijack.go
+      line: 233
+      end_line: 282
+      url: https://github.com/0hardik1/kubesplaining/blob/56e77149797ca161fb780a287bc0adadcf8914fa/internal/analyzer/privesc/backend_hijack.go#L233-L282
+      source_sha256: f53f695165756531fc48310a59fba4d775ff18db1da75943bbdf3f137f49ccbc
+    - file: internal/analyzer/privesc/graph.go
+      line: 1602
+      end_line: 1602
+      url: https://github.com/0hardik1/kubesplaining/blob/56e77149797ca161fb780a287bc0adadcf8914fa/internal/analyzer/privesc/graph.go#L1602-L1602
+      source_sha256: 52e9de252a702adc41cca58c833375b002d16c4e48483cf0a5c8dc89a25fe9fe
+    - file: internal/analyzer/privesc/backend_hijack.go
+      line: 287
+      end_line: 374
+      url: https://github.com/0hardik1/kubesplaining/blob/56e77149797ca161fb780a287bc0adadcf8914fa/internal/analyzer/privesc/backend_hijack.go#L287-L374
+      source_sha256: f53f695165756531fc48310a59fba4d775ff18db1da75943bbdf3f137f49ccbc
+    - file: internal/analyzer/privesc/graph.go
+      line: 1619
+      end_line: 1619
+      url: https://github.com/0hardik1/kubesplaining/blob/56e77149797ca161fb780a287bc0adadcf8914fa/internal/analyzer/privesc/graph.go#L1619-L1619
+      source_sha256: 52e9de252a702adc41cca58c833375b002d16c4e48483cf0a5c8dc89a25fe9fe
+  official_sources:
+  - - Kubernetes aggregation 신뢰와 인증
+    - https://kubernetes.io/docs/tasks/extend-kubernetes/configure-aggregation-layer/
+method_branches:
+- method_id: KubeSeek-042-aggregated
+  path_id: p001
+  name: APIService 통제 → 집계 API 요청 수신 및 응답 통제
+  guards:
+  - 실제로 집계되는 대상 APIService와 group/version 및 요청 경로를 식별
+  - 해당 등록을 변경할 권한과 통제 backend 및 API 서버의 backend 연결이 성립
+  - 설정 가능한 caBundle/TLS 검증과 Service namespace/port가 새 backend에 맞음
+  - 대상 그룹으로 들어오는 요청과 공격자가 영향을 줄 수 있는 데이터/응답 범위를 한정
+  - 시작 주체의 출발 위치에서 Kubernetes API에 연결 가능
+  effect_limits:
+  - 최종 효과는 해당 집계 요청과 응답 통제. 관리자 신원 획득은 별도 근거가 있을 때만 후속 경로
+  - TLS client 인증서 수신은 private key 획득과 다르다. 내장 API 등록 변경에서 자동 cluster-admin으로 연결하는 결론은 채택하지 않는다
+  information_scope:
+    category: B
+    reason: backend 통제와 TLS 및 연결 조건을 기존 시작 능력과 API 자료/기본 모델로 모두 계산할 수 있는 경우 A 검토. 외부 backend 통제나 CNI/datapath 모델이 필요하면 B 유지한다.
+    basis: CONFIGURATION_POTENTIAL
+    all_alternatives_worst_required_information: true
+    implementation_support_is_separate: true
+    execution_success_is_separate: true
+    secret_values_required_for_collection: false
+    required_information:
+    - 원래 시작 조건에 포함되지 않은 backend 통제 능력을 새로 부여하지 않을 것
+    - 선택 backend의 TLS와 API server→backend 도달성
+    api_facts:
+    - APIService group/version/service/port/caBundle/insecureSkipTLSVerify와 변경 RBAC
+    - backend Pod/Service/EndpointSlice의 실제 연결 및 통제 권한
+    basic_semantics:
+    - 등록된 extension API 경로를 해당 backend로 proxy하는 aggregation 의미
+    missing_information_result: UNKNOWN
+information_scope:
+  category: B
+  reason: 평가 경로별로 요구되는 정보 범위의 최댓값을 적용한다.

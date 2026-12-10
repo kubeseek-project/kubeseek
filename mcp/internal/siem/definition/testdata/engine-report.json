@@ -1,0 +1,2001 @@
+{
+ "execution_verified": false,
+ "format": "kubeseek.scenario-report.v1",
+ "results": [
+  {
+   "analysis_sha256": "44b424de25944294883672036b59580478feeaf667b15ffc83db95209307d6a8",
+   "assumptions": {},
+   "context_sha256": "a640260411ba3d9abcec0a8aa3e5cf753f99d88478504319b78e526e3bbb0ac6",
+   "definition_profile": "builtin",
+   "definition_ref": "builtin:KubeSeek-001",
+   "engine": "kubeseek.go-scenario-engine.rewrite.v1",
+   "execution_verified": false,
+   "historical_validation": {
+    "status": "NOT_RUN"
+   },
+   "id": "KubeSeek-001",
+   "name": "역할 연결 변경 → 고권한 API 작업",
+   "path_evidence": null,
+   "path_selection_complete": true,
+   "paths": [
+    {
+     "analysis_sha256": "9388b7e91eab7cfc4bd27ac1c5df278c3e457a265d5826bec79051659434c84f",
+     "assumptions": {},
+     "attempts": 52,
+     "candidates": [],
+     "enumeration_complete": false,
+     "id": "p001",
+     "models": [
+      {
+       "attempts": 26,
+       "diagnostic_sample": {
+        "action": "change_role_binding",
+        "candidate_value": "UNKNOWN",
+        "choices_sha256": "e76bdd70a3efecf4c7c73d10a953f12c900d55aaf01d07f9ab7493b345b907e2",
+        "context_sha256": "a640260411ba3d9abcec0a8aa3e5cf753f99d88478504319b78e526e3bbb0ac6",
+        "deciding_leaf": {
+         "details": {
+          "argument": "$bindings.s01.proposal"
+         },
+         "reason": "binding_source_incomplete:action_proposal_range_unbounded",
+         "status": "INPUT_MISSING",
+         "value": "UNKNOWN"
+        },
+        "kind": "FIRST_OBSERVED_CANDIDATE_SAMPLE",
+        "observed_reason": "incomplete_all",
+        "observed_status": "INPUT_MISSING",
+        "operand_note": "AGGREGATE",
+        "step": "s01",
+        "step_result": {
+         "reason": "incomplete_all",
+         "status": "INPUT_MISSING",
+         "value": "UNKNOWN"
+        },
+        "unresolved_causes": {
+         "causes": [
+          {
+           "check": "rbac.binding_edit_legal",
+           "lineages": 1,
+           "reason": "binding_source_incomplete:action_proposal_range_unbounded",
+           "status": "INPUT_MISSING",
+           "step": "s01"
+          }
+         ],
+         "decided_by": "INPUT",
+         "lineages_of_other_causes": 0
+        }
+       },
+       "enumeration_complete": false,
+       "model_profile": {
+        "eligible_defaults": {},
+        "id": "general-v1",
+        "kind": "GENERAL",
+        "model_plan_digest": "be23bce815b3e30afbeafb08fa86bfd2437a7265083aa231d92f607e431cce76"
+       },
+       "relationship_coverage": {
+        "reasons": [
+         "candidate_unresolved"
+        ],
+        "status": "PARTIAL",
+        "unresolved_assignments": 0
+       },
+       "result": {
+        "details": {
+         "result_node_id": "ae205008319962e342cd480fad8668a41128c0974068e6b00633886af631bc6c"
+        },
+        "evidence": [],
+        "reason": "incomplete_any",
+        "status": "INPUT_MISSING",
+        "value": "UNKNOWN"
+       },
+       "witness_coverage": {
+        "duplicate_variants": 0,
+        "reasons": [
+         "candidate_unresolved"
+        ],
+        "retained": 0,
+        "retained_emission_members": 0,
+        "status": "PARTIAL"
+       }
+      },
+      {
+       "attempts": 26,
+       "diagnostic_sample": {
+        "action": "change_role_binding",
+        "candidate_value": "UNKNOWN",
+        "choices_sha256": "e76bdd70a3efecf4c7c73d10a953f12c900d55aaf01d07f9ab7493b345b907e2",
+        "context_sha256": "a640260411ba3d9abcec0a8aa3e5cf753f99d88478504319b78e526e3bbb0ac6",
+        "deciding_leaf": {
+         "details": {
+          "argument": "$bindings.s01.proposal"
+         },
+         "reason": "binding_source_incomplete:action_proposal_range_unbounded",
+         "status": "INPUT_MISSING",
+         "value": "UNKNOWN"
+        },
+        "kind": "FIRST_OBSERVED_CANDIDATE_SAMPLE",
+        "observed_reason": "incomplete_all",
+        "observed_status": "INPUT_MISSING",
+        "operand_note": "AGGREGATE",
+        "step": "s01",
+        "step_result": {
+         "reason": "incomplete_all",
+         "status": "INPUT_MISSING",
+         "value": "UNKNOWN"
+        },
+        "unresolved_causes": {
+         "causes": [
+          {
+           "check": "rbac.binding_edit_legal",
+           "lineages": 1,
+           "reason": "binding_source_incomplete:action_proposal_range_unbounded",
+           "status": "INPUT_MISSING",
+           "step": "s01"
+          }
+         ],
+         "decided_by": "INPUT",
+         "lineages_of_other_causes": 0
+        }
+       },
+       "enumeration_complete": false,
+       "model_profile": {
+        "eligible_defaults": {},
+        "id": "vulnerable-v1",
+        "kind": "VULNERABLE",
+        "model_plan_digest": "be23bce815b3e30afbeafb08fa86bfd2437a7265083aa231d92f607e431cce76"
+       },
+       "relationship_coverage": {
+        "reasons": [
+         "candidate_unresolved"
+        ],
+        "status": "PARTIAL",
+        "unresolved_assignments": 0
+       },
+       "result": {
+        "details": {
+         "result_node_id": "ae205008319962e342cd480fad8668a41128c0974068e6b00633886af631bc6c"
+        },
+        "evidence": [],
+        "reason": "incomplete_any",
+        "status": "INPUT_MISSING",
+        "value": "UNKNOWN"
+       },
+       "witness_coverage": {
+        "duplicate_variants": 0,
+        "reasons": [
+         "candidate_unresolved"
+        ],
+        "retained": 0,
+        "retained_emission_members": 0,
+        "status": "PARTIAL"
+       }
+      }
+     ],
+     "node_groups": [],
+     "relationship_coverage": {
+      "reasons": [
+       "candidate_unresolved"
+      ],
+      "status": "PARTIAL"
+     },
+     "result": {
+      "details": {
+       "result_node_id": "ae205008319962e342cd480fad8668a41128c0974068e6b00633886af631bc6c"
+      },
+      "evidence": [],
+      "reason": "incomplete_any",
+      "status": "INPUT_MISSING",
+      "value": "UNKNOWN"
+     },
+     "stopped_on_witness": false,
+     "unresolved_candidates": [
+      {
+       "basis": "FINISHED_LINEAGE",
+       "kind": "UNRESOLVED_START_GOAL",
+       "lineages": 1,
+       "model_ids": [
+        "general-v1",
+        "vulnerable-v1"
+       ],
+       "reason": "rbac_collection_incomplete:collection_incomplete:ClusterRoleBinding:api_not_served",
+       "source": {
+        "kind": "ServiceAccount",
+        "uid": "sa-1"
+       },
+       "status": "INPUT_MISSING",
+       "steps_evaluated": 1,
+       "target": null,
+       "value": "UNKNOWN"
+      }
+     ],
+     "witness_coverage": {
+      "reasons": [
+       "candidate_unresolved"
+      ],
+      "status": "PARTIAL"
+     }
+    }
+   ],
+   "result": {
+    "details": {
+     "result_node_id": "ae205008319962e342cd480fad8668a41128c0974068e6b00633886af631bc6c"
+    },
+    "evidence": [],
+    "reason": "incomplete_any",
+    "status": "INPUT_MISSING",
+    "value": "UNKNOWN"
+   },
+   "scenario_file_sha256": "a0dcd3332846c2584d6b412b2ece7a87eccb331fccd03d90957a21e3c3aae4a1",
+   "scenario_no": "KubeSeek-001",
+   "scenario_sha256": "f3965e0008239799cb8675a199e2ae90da96483a3cda117dc51e21862c118d97",
+   "scope": "CONFIGURATION_INFERENCE",
+   "selected_path_ids": [
+    "p001"
+   ],
+   "snapshot_sha256": "ffca75138f48d49aa7494220e63c8f9b23d22c17abd4e77610fca1853c3a266d",
+   "supplement_sha256": "9f617a6f6ecd41fe7113c8dcbf83fa5e2c2cdab461db686fc2a585ceb891a090",
+   "verdict_scope": "AUTHORED_GOAL"
+  },
+  {
+   "analysis_sha256": "44b424de25944294883672036b59580478feeaf667b15ffc83db95209307d6a8",
+   "assumptions": {},
+   "context_sha256": "a640260411ba3d9abcec0a8aa3e5cf753f99d88478504319b78e526e3bbb0ac6",
+   "definition_profile": "builtin",
+   "definition_ref": "builtin:KubeSeek-019",
+   "engine": "kubeseek.go-scenario-engine.rewrite.v1",
+   "execution_verified": false,
+   "historical_validation": {
+    "status": "NOT_RUN"
+   },
+   "id": "KubeSeek-019",
+   "name": "특권 워크로드 생성 → 노드 root 확보",
+   "path_evidence": null,
+   "path_selection_complete": false,
+   "paths": [
+    {
+     "analysis_sha256": "f13fc8120db35757ee2194cdd6783d10b4ef71ff84a950b91318dfe6418141d2",
+     "assumptions": {},
+     "attempts": 196,
+     "candidates": [],
+     "enumeration_complete": true,
+     "id": "p001",
+     "models": [
+      {
+       "attempts": 96,
+       "diagnostic_sample": {
+        "action": "create_privileged_workload",
+        "candidate_value": false,
+        "choices_sha256": "7e8bff8797884cc6ab20bcdb2e71d668d49b20728a9ae44dbe456f1e4f747806",
+        "context_sha256": "a640260411ba3d9abcec0a8aa3e5cf753f99d88478504319b78e526e3bbb0ac6",
+        "deciding_leaf": {
+         "details": {
+          "basis": "flag_default_false",
+          "option": "allow-privileged"
+         },
+         "reason": "apiserver_disallows_privileged",
+         "status": "EVALUATED",
+         "value": false
+        },
+        "kind": "FIRST_OBSERVED_CANDIDATE_SAMPLE",
+        "observed_reason": "decisive_all",
+        "observed_status": "EVALUATED",
+        "operand_note": "AGGREGATE",
+        "step": "s01",
+        "step_result": {
+         "reason": "decisive_all",
+         "status": "EVALUATED",
+         "value": false
+        }
+       },
+       "enumeration_complete": true,
+       "model_profile": {
+        "eligible_defaults": {},
+        "id": "general-v1",
+        "kind": "GENERAL",
+        "model_plan_digest": "be23bce815b3e30afbeafb08fa86bfd2437a7265083aa231d92f607e431cce76"
+       },
+       "relationship_coverage": {
+        "reasons": [],
+        "status": "COMPLETE",
+        "unresolved_assignments": 0
+       },
+       "result": {
+        "details": {
+         "result_node_id": "49a12b68beb180dffe6d7cf7f1047c460367f210c27c41eaa485c62c5f6fbe00"
+        },
+        "evidence": [],
+        "reason": "complete_any",
+        "status": "EVALUATED",
+        "value": false
+       },
+       "witness_coverage": {
+        "duplicate_variants": 0,
+        "reasons": [],
+        "retained": 0,
+        "retained_emission_members": 0,
+        "status": "COMPLETE"
+       }
+      },
+      {
+       "attempts": 100,
+       "diagnostic_sample": {
+        "action": "create_privileged_workload",
+        "candidate_value": false,
+        "choices_sha256": "7e8bff8797884cc6ab20bcdb2e71d668d49b20728a9ae44dbe456f1e4f747806",
+        "context_sha256": "a640260411ba3d9abcec0a8aa3e5cf753f99d88478504319b78e526e3bbb0ac6",
+        "deciding_leaf": {
+         "details": {
+          "basis": "flag_default_false",
+          "option": "allow-privileged"
+         },
+         "reason": "apiserver_disallows_privileged",
+         "status": "EVALUATED",
+         "value": false
+        },
+        "kind": "FIRST_OBSERVED_CANDIDATE_SAMPLE",
+        "observed_reason": "decisive_all",
+        "observed_status": "EVALUATED",
+        "operand_note": "AGGREGATE",
+        "step": "s01",
+        "step_result": {
+         "reason": "decisive_all",
+         "status": "EVALUATED",
+         "value": false
+        }
+       },
+       "enumeration_complete": true,
+       "model_profile": {
+        "eligible_defaults": {},
+        "id": "vulnerable-v1",
+        "kind": "VULNERABLE",
+        "model_plan_digest": "be23bce815b3e30afbeafb08fa86bfd2437a7265083aa231d92f607e431cce76"
+       },
+       "relationship_coverage": {
+        "reasons": [],
+        "status": "COMPLETE",
+        "unresolved_assignments": 0
+       },
+       "result": {
+        "details": {
+         "result_node_id": "49a12b68beb180dffe6d7cf7f1047c460367f210c27c41eaa485c62c5f6fbe00"
+        },
+        "evidence": [],
+        "reason": "complete_any",
+        "status": "EVALUATED",
+        "value": false
+       },
+       "witness_coverage": {
+        "duplicate_variants": 0,
+        "reasons": [],
+        "retained": 0,
+        "retained_emission_members": 0,
+        "status": "COMPLETE"
+       }
+      }
+     ],
+     "node_groups": [],
+     "relationship_coverage": {
+      "reasons": [],
+      "status": "COMPLETE"
+     },
+     "result": {
+      "details": {
+       "result_node_id": "49a12b68beb180dffe6d7cf7f1047c460367f210c27c41eaa485c62c5f6fbe00"
+      },
+      "evidence": [],
+      "reason": "complete_any",
+      "status": "EVALUATED",
+      "value": false
+     },
+     "stopped_on_witness": false,
+     "unresolved_candidates": [],
+     "witness_coverage": {
+      "reasons": [],
+      "status": "COMPLETE"
+     }
+    },
+    {
+     "analysis_sha256": "e6367b7a829d051205959514a62e291f10f06fce674cd9439615b16243e07d2f",
+     "assumptions": {},
+     "attempts": 196,
+     "candidates": [],
+     "enumeration_complete": true,
+     "id": "p005",
+     "models": [
+      {
+       "attempts": 96,
+       "diagnostic_sample": {
+        "action": "create_privileged_workload",
+        "candidate_value": false,
+        "choices_sha256": "7e8bff8797884cc6ab20bcdb2e71d668d49b20728a9ae44dbe456f1e4f747806",
+        "context_sha256": "a640260411ba3d9abcec0a8aa3e5cf753f99d88478504319b78e526e3bbb0ac6",
+        "deciding_leaf": {
+         "details": {
+          "basis": "flag_default_false",
+          "option": "allow-privileged"
+         },
+         "reason": "apiserver_disallows_privileged",
+         "status": "EVALUATED",
+         "value": false
+        },
+        "kind": "FIRST_OBSERVED_CANDIDATE_SAMPLE",
+        "observed_reason": "decisive_all",
+        "observed_status": "EVALUATED",
+        "operand_note": "AGGREGATE",
+        "step": "s01",
+        "step_result": {
+         "reason": "decisive_all",
+         "status": "EVALUATED",
+         "value": false
+        }
+       },
+       "enumeration_complete": true,
+       "model_profile": {
+        "eligible_defaults": {},
+        "id": "general-v1",
+        "kind": "GENERAL",
+        "model_plan_digest": "be23bce815b3e30afbeafb08fa86bfd2437a7265083aa231d92f607e431cce76"
+       },
+       "relationship_coverage": {
+        "reasons": [],
+        "status": "COMPLETE",
+        "unresolved_assignments": 0
+       },
+       "result": {
+        "details": {
+         "result_node_id": "49a12b68beb180dffe6d7cf7f1047c460367f210c27c41eaa485c62c5f6fbe00"
+        },
+        "evidence": [],
+        "reason": "complete_any",
+        "status": "EVALUATED",
+        "value": false
+       },
+       "witness_coverage": {
+        "duplicate_variants": 0,
+        "reasons": [],
+        "retained": 0,
+        "retained_emission_members": 0,
+        "status": "COMPLETE"
+       }
+      },
+      {
+       "attempts": 100,
+       "diagnostic_sample": {
+        "action": "create_privileged_workload",
+        "candidate_value": false,
+        "choices_sha256": "7e8bff8797884cc6ab20bcdb2e71d668d49b20728a9ae44dbe456f1e4f747806",
+        "context_sha256": "a640260411ba3d9abcec0a8aa3e5cf753f99d88478504319b78e526e3bbb0ac6",
+        "deciding_leaf": {
+         "details": {
+          "basis": "flag_default_false",
+          "option": "allow-privileged"
+         },
+         "reason": "apiserver_disallows_privileged",
+         "status": "EVALUATED",
+         "value": false
+        },
+        "kind": "FIRST_OBSERVED_CANDIDATE_SAMPLE",
+        "observed_reason": "decisive_all",
+        "observed_status": "EVALUATED",
+        "operand_note": "AGGREGATE",
+        "step": "s01",
+        "step_result": {
+         "reason": "decisive_all",
+         "status": "EVALUATED",
+         "value": false
+        }
+       },
+       "enumeration_complete": true,
+       "model_profile": {
+        "eligible_defaults": {},
+        "id": "vulnerable-v1",
+        "kind": "VULNERABLE",
+        "model_plan_digest": "be23bce815b3e30afbeafb08fa86bfd2437a7265083aa231d92f607e431cce76"
+       },
+       "relationship_coverage": {
+        "reasons": [],
+        "status": "COMPLETE",
+        "unresolved_assignments": 0
+       },
+       "result": {
+        "details": {
+         "result_node_id": "49a12b68beb180dffe6d7cf7f1047c460367f210c27c41eaa485c62c5f6fbe00"
+        },
+        "evidence": [],
+        "reason": "complete_any",
+        "status": "EVALUATED",
+        "value": false
+       },
+       "witness_coverage": {
+        "duplicate_variants": 0,
+        "reasons": [],
+        "retained": 0,
+        "retained_emission_members": 0,
+        "status": "COMPLETE"
+       }
+      }
+     ],
+     "node_groups": [],
+     "relationship_coverage": {
+      "reasons": [],
+      "status": "COMPLETE"
+     },
+     "result": {
+      "details": {
+       "result_node_id": "49a12b68beb180dffe6d7cf7f1047c460367f210c27c41eaa485c62c5f6fbe00"
+      },
+      "evidence": [],
+      "reason": "complete_any",
+      "status": "EVALUATED",
+      "value": false
+     },
+     "stopped_on_witness": false,
+     "unresolved_candidates": [],
+     "witness_coverage": {
+      "reasons": [],
+      "status": "COMPLETE"
+     }
+    }
+   ],
+   "result": {
+    "details": {
+     "result_node_id": "ae205008319962e342cd480fad8668a41128c0974068e6b00633886af631bc6c"
+    },
+    "evidence": [],
+    "reason": "incomplete_any",
+    "status": "INPUT_MISSING",
+    "value": "UNKNOWN"
+   },
+   "scenario_file_sha256": "b2a888b8c0739276a1b7add65c9f6b42ba6f9c3c4692bd40652a8687c64320bf",
+   "scenario_no": "KubeSeek-019",
+   "scenario_sha256": "6621cb7bbee8b8439ec3a88910a03c3711c11c0460898f016fbe801f5cb8db2b",
+   "scope": "CONFIGURATION_INFERENCE",
+   "selected_path_ids": [
+    "p001",
+    "p005"
+   ],
+   "snapshot_sha256": "ffca75138f48d49aa7494220e63c8f9b23d22c17abd4e77610fca1853c3a266d",
+   "supplement_sha256": "9f617a6f6ecd41fe7113c8dcbf83fa5e2c2cdab461db686fc2a585ceb891a090",
+   "verdict_scope": "AUTHORED_GOAL"
+  },
+  {
+   "analysis_sha256": "44b424de25944294883672036b59580478feeaf667b15ffc83db95209307d6a8",
+   "assumptions": {
+    "STATIC_POD_CONFIG": true
+   },
+   "context_sha256": "a640260411ba3d9abcec0a8aa3e5cf753f99d88478504319b78e526e3bbb0ac6",
+   "definition_profile": "builtin",
+   "definition_ref": "builtin:KubeSeek-043",
+   "engine": "kubeseek.go-scenario-engine.rewrite.v1",
+   "execution_verified": false,
+   "historical_validation": {
+    "status": "NOT_RUN"
+   },
+   "id": "KubeSeek-043",
+   "name": "Static Pod manifest 작성 → kubelet 실행",
+   "path_evidence": "POTENTIAL",
+   "path_selection_complete": true,
+   "paths": [
+    {
+     "analysis_sha256": "f31e08e9c2a391361ee9e520b8656376b09a1182625aad8cc090254129612ff7",
+     "assumptions": {
+      "STATIC_POD_CONFIG": true
+     },
+     "attempts": 60,
+     "candidates": [
+      {
+       "assumption_uses": [
+        {
+         "assumption": "STATIC_POD_CONFIG",
+         "kind": "APPROVED_MODEL_ASSUMPTION"
+        }
+       ],
+       "choices": {
+        "entry": {
+         "execution": {
+          "container_ref": {
+           "name": "web",
+           "pod_uid": "pod-app"
+          },
+          "network_position": {
+           "kind": "POD_NETWORK",
+           "namespace": "default",
+           "node_name": "n1",
+           "pod_ref": {
+            "apiVersion": "v1",
+            "cluster_id": "k8s:ns-ks",
+            "kind": "Pod",
+            "name": "app",
+            "namespace": "default",
+            "uid": "pod-app"
+           },
+           "resource_ref": {
+            "apiVersion": "v1",
+            "cluster_id": "k8s:ns-ks",
+            "kind": "Pod",
+            "name": "app",
+            "namespace": "default",
+            "uid": "pod-app"
+           }
+          },
+          "node_name": "n1",
+          "node_ref": {
+           "apiVersion": "v1",
+           "cluster_id": "k8s:ns-ks",
+           "kind": "Node",
+           "name": "n1",
+           "namespace": "",
+           "uid": "node-1"
+          },
+          "observed": true,
+          "pod_ref": {
+           "apiVersion": "v1",
+           "cluster_id": "k8s:ns-ks",
+           "kind": "Pod",
+           "name": "app",
+           "namespace": "default",
+           "uid": "pod-app"
+          },
+          "resource_ref": {
+           "apiVersion": "v1",
+           "cluster_id": "k8s:ns-ks",
+           "kind": "Pod",
+           "name": "app",
+           "namespace": "default",
+           "uid": "pod-app"
+          },
+          "run_state": "RUNNING",
+          "serviceaccount_ref": {
+           "apiVersion": "v1",
+           "cluster_id": "k8s:ns-ks",
+           "kind": "ServiceAccount",
+           "name": "default",
+           "namespace": "default",
+           "uid": "sa-1"
+          }
+         },
+         "file_write": {
+          "capability": "STATIC_POD_MANIFEST_WRITE",
+          "file": {
+           "node_ref": {
+            "apiVersion": "v1",
+            "cluster_id": "k8s:ns-ks",
+            "kind": "Node",
+            "name": "n1",
+            "namespace": "",
+            "uid": "node-1"
+           }
+          },
+          "kind": "NodeFileWrite"
+         }
+        },
+        "s01.proposal": {
+         "action": "write_static_manifest",
+         "body": {
+          "apiVersion": "v1",
+          "kind": "Pod",
+          "metadata": {
+           "annotations": {
+            "kubeseek.io/static-definition": "static:node-1:node-1:kubelet_service_unit:<not-collected>"
+           },
+           "name": "kubeseek-static-4131dccd",
+           "namespace": "default"
+          },
+          "spec": {
+           "automountServiceAccountToken": false,
+           "containers": [
+            {
+             "image": "kubeseek.invalid/attacker:latest",
+             "name": "attacker"
+            }
+           ]
+          }
+         },
+         "definition_ref": {
+          "apiVersion": "kubeseek.io/v1",
+          "cluster_id": "k8s:ns-ks",
+          "kind": "StaticPodDefinition",
+          "name": "static:node-1:node-1:kubelet_service_unit:<not-collected>",
+          "namespace": "",
+          "uid": ""
+         },
+         "operation": "write_static_manifest",
+         "system": "host_filesystem",
+         "target_ref": {
+          "apiVersion": "kubeseek.io/v1",
+          "cluster_id": "k8s:ns-ks",
+          "kind": "HostFile",
+          "name": "node-1:kubelet_service_unit:<not-collected>",
+          "namespace": "",
+          "uid": "node-1:kubelet_service_unit:<not-collected>"
+         },
+         "user_agent": "kubeseek-proposal"
+        },
+        "s01.target": {
+         "labels": {
+          "node_role": "worker",
+          "purpose": "kubelet_service_unit"
+         },
+         "node_ref": {
+          "apiVersion": "v1",
+          "cluster_id": "k8s:ns-ks",
+          "kind": "Node",
+          "name": "n1",
+          "namespace": "",
+          "uid": "node-1"
+         },
+         "path_collected": false,
+         "purpose": "kubelet_service_unit",
+         "resource_ref": {
+          "apiVersion": "kubeseek.io/v1",
+          "cluster_id": "k8s:ns-ks",
+          "kind": "HostFile",
+          "name": "node-1:kubelet_service_unit:<not-collected>",
+          "namespace": "",
+          "uid": "node-1:kubelet_service_unit:<not-collected>"
+         }
+        },
+        "s02.proposal": {
+         "action": "run_static_pod",
+         "body": {},
+         "operation": "reconcile_static_pod",
+         "system": "kubelet",
+         "target_ref": {
+          "apiVersion": "v1",
+          "cluster_id": "k8s:ns-ks",
+          "kind": "Pod",
+          "name": "kubeseek-static-4131dccd-n1",
+          "namespace": "default",
+          "uid": ""
+         },
+         "user_agent": "kubeseek-proposal"
+        },
+        "s02.target": {
+         "attacker_defined": true,
+         "candidate_id": "bd41c5ee71efab425aa59c0b72d9a07bf86a249046cba31061f1d99878e00c2f",
+         "container_ref": {
+          "name": "attacker"
+         },
+         "execution_verified": false,
+         "hypothetical": true,
+         "namespace": "default",
+         "network_position": {
+          "attacker_defined": true,
+          "hypothetical": true,
+          "kind": "POD_NETWORK",
+          "namespace": "default",
+          "node_name": "n1",
+          "pod_ref": {
+           "apiVersion": "v1",
+           "cluster_id": "k8s:ns-ks",
+           "kind": "Pod",
+           "name": "kubeseek-static-4131dccd-n1",
+           "namespace": "default",
+           "uid": ""
+          },
+          "resource_ref": {
+           "apiVersion": "v1",
+           "cluster_id": "k8s:ns-ks",
+           "kind": "Pod",
+           "name": "kubeseek-static-4131dccd-n1",
+           "namespace": "default",
+           "uid": ""
+          }
+         },
+         "node_ref": {
+          "apiVersion": "v1",
+          "cluster_id": "k8s:ns-ks",
+          "kind": "Node",
+          "name": "n1",
+          "namespace": "",
+          "uid": "node-1"
+         },
+         "pod_ref": {
+          "apiVersion": "v1",
+          "cluster_id": "k8s:ns-ks",
+          "kind": "Pod",
+          "name": "kubeseek-static-4131dccd-n1",
+          "namespace": "default",
+          "uid": ""
+         },
+         "pod_spec": {
+          "automountServiceAccountToken": false,
+          "containers": [
+           {
+            "image": "kubeseek.invalid/attacker:latest",
+            "name": "attacker"
+           }
+          ],
+          "nodeName": "n1"
+         },
+         "request_fingerprint": "02d1c5b7d3e85a9d178edc54ca57095004226916a13446edac49483afaa56536",
+         "resource_ref": {
+          "apiVersion": "v1",
+          "cluster_id": "k8s:ns-ks",
+          "kind": "Pod",
+          "name": "kubeseek-static-4131dccd-n1",
+          "namespace": "default",
+          "uid": ""
+         },
+         "serviceaccount_ref": null,
+         "static": true,
+         "static_definition_ref": {
+          "apiVersion": "kubeseek.io/v1",
+          "cluster_id": "k8s:ns-ks",
+          "kind": "StaticPodDefinition",
+          "name": "static:node-1:node-1:kubelet_service_unit:<not-collected>",
+          "namespace": "",
+          "uid": ""
+         },
+         "workload_resource": "static_pods"
+        }
+       },
+       "lineage_id": "85a33900e3f1c1dff7e34753e76b6df4e9c2b2862a700b08779ec9867cfcb5f4",
+       "model_profile": {
+        "id": "general-v1",
+        "kind": "GENERAL",
+        "model_plan_digest": "be23bce815b3e30afbeafb08fa86bfd2437a7265083aa231d92f607e431cce76"
+       },
+       "relationship_id": "264b7b7bc5f98fbadd385ce74698f6bb1d1e9e0c027b1daeb6885effba7aefc3",
+       "relationship_key_status": "CONSERVATIVE_ASSIGNMENT",
+       "result": {
+        "details": {
+         "result_node_id": "8687191d56ed3d375c410de9341c5a79f7e27eaa1f7116945a7f315b6024a574"
+        },
+        "evidence": [],
+        "reason": "complete_all",
+        "status": "EVALUATED",
+        "value": true
+       },
+       "trace": {
+        "calculations": [
+         {
+          "arguments_sha256": "122ea77fc14751d648b6ee1d6b020272bb60bceec3500892d8405f0fbb67d7f2",
+          "operation": "flow.same_node",
+          "result": {
+           "details": {
+            "result_node_id": "6e3a582b0c91dc546c1dc1f218421f690a13a0206a74ad55b490f5ea23f5825f"
+           },
+           "evidence": [],
+           "reason": "same_node",
+           "status": "EVALUATED",
+           "value": true
+          },
+          "scope": "p001/s01",
+          "state_id": "current:a640260411ba3d9abcec0a8aa3e5cf753f99d88478504319b78e526e3bbb0ac6"
+         },
+         {
+          "arguments_sha256": "4b3d89eee89095ad2daccee631f9625e2e7d1d7a1d69e211721db0c6d696acec",
+          "operation": "host.file_access",
+          "result": {
+           "details": {
+            "result_node_id": "6a9604aea85ab5ab7e4f1d7af29095570e7c90b1da2caeef0b92e01364426fd8"
+           },
+           "evidence": [],
+           "reason": "static_manifest_write_capability_kubeadm_path_assumed",
+           "status": "EVALUATED",
+           "value": true
+          },
+          "scope": "p001/s01",
+          "state_id": "current:a640260411ba3d9abcec0a8aa3e5cf753f99d88478504319b78e526e3bbb0ac6"
+         },
+         {
+          "arguments_sha256": "424546b32283e9f2d41fd7598be8dc474a62354cffc81368166dfd5a04f1e70d",
+          "operation": "static.manifest_consumed",
+          "result": {
+           "details": {
+            "result_node_id": "1f79e5715dd5da09cae13e70577d06651c93f9afd9acd6d95c0f03ae90f18cc3"
+           },
+           "evidence": [],
+           "reason": "kubeadm_static_pod_path_assumed",
+           "status": "EVALUATED",
+           "value": true
+          },
+          "scope": "p001/s02",
+          "state_id": "hypothetical:46d4fdcc45d9ada0a053a970207a2a58518a4465bf3bc957eb3354814d2dea00"
+         },
+         {
+          "arguments_sha256": "877d1d33a746ec88eb89100925888875cdea8d64ce1152012e8d7063b39225c0",
+          "operation": "static.runtime_allows",
+          "result": {
+           "details": {
+            "result_node_id": "706e33711443cb9cc92a4e39986e7a29ea02f632c49013b3851e1746720fdb1f"
+           },
+           "evidence": [],
+           "reason": "kubelet_runs_static_pod",
+           "status": "EVALUATED",
+           "value": true
+          },
+          "scope": "p001/s02",
+          "state_id": "hypothetical:46d4fdcc45d9ada0a053a970207a2a58518a4465bf3bc957eb3354814d2dea00"
+         },
+         {
+          "arguments_sha256": "7f1b0f9583b7bb4f068ccbb6a98dc7db688e040165ee2a225947be5f21ef7f2e",
+          "operation": "execution.controlled",
+          "result": {
+           "details": {
+            "result_node_id": "24d3ba4b8c27eb10a2384cd8b0021cd8d1ca9de7368bc386953d19fbcfffb97a"
+           },
+           "evidence": [],
+           "reason": "execution_from_attacker_spec",
+           "status": "EVALUATED",
+           "value": true
+          },
+          "scope": "p001/s02",
+          "state_id": "hypothetical:e376d6cc3d7c0c8597d507bfac1f95d797410d91191f00492e66d7d5a56a3e2e"
+         }
+        ],
+        "confirmation_result": {
+         "details": {
+          "result_node_id": "9478f67a569f1b35fd3c4dc9dc03bd9bf9bec6e642e9f41b18cb7e893994cd4f"
+         },
+         "evidence": [],
+         "reason": "execution_confirmation_not_requested",
+         "status": "ENGINE_UNSUPPORTED",
+         "value": "UNKNOWN"
+        },
+        "steps": [
+         {
+          "action": "write_static_manifest",
+          "checks": {},
+          "request_status": "SELECTED_NOT_MATERIALIZED",
+          "resolved_inputs": {
+           "execution": {
+            "container_ref": {
+             "name": "web",
+             "pod_uid": "pod-app"
+            },
+            "network_position": {
+             "kind": "POD_NETWORK",
+             "namespace": "default",
+             "node_name": "n1",
+             "pod_ref": {
+              "apiVersion": "v1",
+              "cluster_id": "k8s:ns-ks",
+              "kind": "Pod",
+              "name": "app",
+              "namespace": "default",
+              "uid": "pod-app"
+             },
+             "resource_ref": {
+              "apiVersion": "v1",
+              "cluster_id": "k8s:ns-ks",
+              "kind": "Pod",
+              "name": "app",
+              "namespace": "default",
+              "uid": "pod-app"
+             }
+            },
+            "node_name": "n1",
+            "node_ref": {
+             "apiVersion": "v1",
+             "cluster_id": "k8s:ns-ks",
+             "kind": "Node",
+             "name": "n1",
+             "namespace": "",
+             "uid": "node-1"
+            },
+            "observed": true,
+            "pod_ref": {
+             "apiVersion": "v1",
+             "cluster_id": "k8s:ns-ks",
+             "kind": "Pod",
+             "name": "app",
+             "namespace": "default",
+             "uid": "pod-app"
+            },
+            "resource_ref": {
+             "apiVersion": "v1",
+             "cluster_id": "k8s:ns-ks",
+             "kind": "Pod",
+             "name": "app",
+             "namespace": "default",
+             "uid": "pod-app"
+            },
+            "run_state": "RUNNING",
+            "serviceaccount_ref": {
+             "apiVersion": "v1",
+             "cluster_id": "k8s:ns-ks",
+             "kind": "ServiceAccount",
+             "name": "default",
+             "namespace": "default",
+             "uid": "sa-1"
+            }
+           },
+           "file_write": {
+            "capability": "STATIC_POD_MANIFEST_WRITE",
+            "file": {
+             "node_ref": {
+              "apiVersion": "v1",
+              "cluster_id": "k8s:ns-ks",
+              "kind": "Node",
+              "name": "n1",
+              "namespace": "",
+              "uid": "node-1"
+             }
+            },
+            "kind": "NodeFileWrite"
+           },
+           "state": {
+            "hypothetical": false,
+            "input_digest": "a640260411ba3d9abcec0a8aa3e5cf753f99d88478504319b78e526e3bbb0ac6",
+            "state_id": "current:a640260411ba3d9abcec0a8aa3e5cf753f99d88478504319b78e526e3bbb0ac6"
+           }
+          },
+          "result": {
+           "details": {
+            "result_node_id": "a63fdf2955885b50b7dd3c6cba292bec4775136351dd41ad332addb764865001"
+           },
+           "evidence": [],
+           "reason": "complete_all",
+           "status": "EVALUATED",
+           "value": true
+          },
+          "step": "s01"
+         },
+         {
+          "action": "run_static_pod",
+          "checks": {},
+          "request_status": "SELECTED_NOT_MATERIALIZED",
+          "resolved_inputs": {
+           "node": {
+            "apiVersion": "v1",
+            "cluster_id": "k8s:ns-ks",
+            "kind": "Node",
+            "name": "n1",
+            "namespace": "",
+            "uid": "node-1"
+           },
+           "state": {
+            "hypothetical": true,
+            "input_digest": "a640260411ba3d9abcec0a8aa3e5cf753f99d88478504319b78e526e3bbb0ac6",
+            "state_id": "hypothetical:46d4fdcc45d9ada0a053a970207a2a58518a4465bf3bc957eb3354814d2dea00"
+           },
+           "static_definition": {
+            "file": {
+             "labels": {
+              "node_role": "worker",
+              "purpose": "kubelet_service_unit"
+             },
+             "node_ref": {
+              "apiVersion": "v1",
+              "cluster_id": "k8s:ns-ks",
+              "kind": "Node",
+              "name": "n1",
+              "namespace": "",
+              "uid": "node-1"
+             },
+             "path_collected": false,
+             "purpose": "kubelet_service_unit",
+             "resource_ref": {
+              "apiVersion": "kubeseek.io/v1",
+              "cluster_id": "k8s:ns-ks",
+              "kind": "HostFile",
+              "name": "node-1:kubelet_service_unit:<not-collected>",
+              "namespace": "",
+              "uid": "node-1:kubelet_service_unit:<not-collected>"
+             }
+            },
+            "manifest": {
+             "apiVersion": "v1",
+             "kind": "Pod",
+             "metadata": {
+              "annotations": {
+               "kubeseek.io/static-definition": "static:node-1:node-1:kubelet_service_unit:<not-collected>"
+              },
+              "name": "kubeseek-static-4131dccd",
+              "namespace": "default"
+             },
+             "spec": {
+              "automountServiceAccountToken": false,
+              "containers": [
+               {
+                "image": "kubeseek.invalid/attacker:latest",
+                "name": "attacker"
+               }
+              ]
+             }
+            },
+            "node_ref": {
+             "apiVersion": "v1",
+             "cluster_id": "k8s:ns-ks",
+             "kind": "Node",
+             "name": "n1",
+             "namespace": "",
+             "uid": "node-1"
+            },
+            "resource_ref": {
+             "apiVersion": "kubeseek.io/v1",
+             "cluster_id": "k8s:ns-ks",
+             "kind": "StaticPodDefinition",
+             "name": "static:node-1:node-1:kubelet_service_unit:<not-collected>",
+             "namespace": "",
+             "uid": ""
+            },
+            "writer": {
+             "container_ref": {
+              "name": "web",
+              "pod_uid": "pod-app"
+             },
+             "network_position": {
+              "kind": "POD_NETWORK",
+              "namespace": "default",
+              "node_name": "n1",
+              "pod_ref": {
+               "apiVersion": "v1",
+               "cluster_id": "k8s:ns-ks",
+               "kind": "Pod",
+               "name": "app",
+               "namespace": "default",
+               "uid": "pod-app"
+              },
+              "resource_ref": {
+               "apiVersion": "v1",
+               "cluster_id": "k8s:ns-ks",
+               "kind": "Pod",
+               "name": "app",
+               "namespace": "default",
+               "uid": "pod-app"
+              }
+             },
+             "node_name": "n1",
+             "node_ref": {
+              "apiVersion": "v1",
+              "cluster_id": "k8s:ns-ks",
+              "kind": "Node",
+              "name": "n1",
+              "namespace": "",
+              "uid": "node-1"
+             },
+             "observed": true,
+             "pod_ref": {
+              "apiVersion": "v1",
+              "cluster_id": "k8s:ns-ks",
+              "kind": "Pod",
+              "name": "app",
+              "namespace": "default",
+              "uid": "pod-app"
+             },
+             "resource_ref": {
+              "apiVersion": "v1",
+              "cluster_id": "k8s:ns-ks",
+              "kind": "Pod",
+              "name": "app",
+              "namespace": "default",
+              "uid": "pod-app"
+             },
+             "run_state": "RUNNING",
+             "serviceaccount_ref": {
+              "apiVersion": "v1",
+              "cluster_id": "k8s:ns-ks",
+              "kind": "ServiceAccount",
+              "name": "default",
+              "namespace": "default",
+              "uid": "sa-1"
+             }
+            }
+           }
+          },
+          "result": {
+           "details": {
+            "result_node_id": "a63fdf2955885b50b7dd3c6cba292bec4775136351dd41ad332addb764865001"
+           },
+           "evidence": [],
+           "reason": "complete_all",
+           "status": "EVALUATED",
+           "value": true
+          },
+          "step": "s02"
+         }
+        ]
+       },
+       "witness_variant_count": 1
+      },
+      {
+       "assumption_uses": [
+        {
+         "assumption": "STATIC_POD_CONFIG",
+         "kind": "APPROVED_MODEL_ASSUMPTION"
+        }
+       ],
+       "choices": {
+        "entry": {
+         "execution": {
+          "container_ref": {
+           "name": "web",
+           "pod_uid": "pod-app"
+          },
+          "network_position": {
+           "kind": "POD_NETWORK",
+           "namespace": "default",
+           "node_name": "n1",
+           "pod_ref": {
+            "apiVersion": "v1",
+            "cluster_id": "k8s:ns-ks",
+            "kind": "Pod",
+            "name": "app",
+            "namespace": "default",
+            "uid": "pod-app"
+           },
+           "resource_ref": {
+            "apiVersion": "v1",
+            "cluster_id": "k8s:ns-ks",
+            "kind": "Pod",
+            "name": "app",
+            "namespace": "default",
+            "uid": "pod-app"
+           }
+          },
+          "node_name": "n1",
+          "node_ref": {
+           "apiVersion": "v1",
+           "cluster_id": "k8s:ns-ks",
+           "kind": "Node",
+           "name": "n1",
+           "namespace": "",
+           "uid": "node-1"
+          },
+          "observed": true,
+          "pod_ref": {
+           "apiVersion": "v1",
+           "cluster_id": "k8s:ns-ks",
+           "kind": "Pod",
+           "name": "app",
+           "namespace": "default",
+           "uid": "pod-app"
+          },
+          "resource_ref": {
+           "apiVersion": "v1",
+           "cluster_id": "k8s:ns-ks",
+           "kind": "Pod",
+           "name": "app",
+           "namespace": "default",
+           "uid": "pod-app"
+          },
+          "run_state": "RUNNING",
+          "serviceaccount_ref": null
+         },
+         "file_write": {
+          "capability": "STATIC_POD_MANIFEST_WRITE",
+          "file": {
+           "node_ref": {
+            "apiVersion": "v1",
+            "cluster_id": "k8s:ns-ks",
+            "kind": "Node",
+            "name": "n1",
+            "namespace": "",
+            "uid": "node-1"
+           }
+          },
+          "kind": "NodeFileWrite"
+         }
+        },
+        "s01.proposal": {
+         "action": "write_static_manifest",
+         "body": {
+          "apiVersion": "v1",
+          "kind": "Pod",
+          "metadata": {
+           "annotations": {
+            "kubeseek.io/static-definition": "static:node-1:node-1:kubelet_service_unit:<not-collected>"
+           },
+           "name": "kubeseek-static-4131dccd",
+           "namespace": "default"
+          },
+          "spec": {
+           "automountServiceAccountToken": false,
+           "containers": [
+            {
+             "image": "kubeseek.invalid/attacker:latest",
+             "name": "attacker"
+            }
+           ]
+          }
+         },
+         "definition_ref": {
+          "apiVersion": "kubeseek.io/v1",
+          "cluster_id": "k8s:ns-ks",
+          "kind": "StaticPodDefinition",
+          "name": "static:node-1:node-1:kubelet_service_unit:<not-collected>",
+          "namespace": "",
+          "uid": ""
+         },
+         "operation": "write_static_manifest",
+         "system": "host_filesystem",
+         "target_ref": {
+          "apiVersion": "kubeseek.io/v1",
+          "cluster_id": "k8s:ns-ks",
+          "kind": "HostFile",
+          "name": "node-1:kubelet_service_unit:<not-collected>",
+          "namespace": "",
+          "uid": "node-1:kubelet_service_unit:<not-collected>"
+         },
+         "user_agent": "kubeseek-proposal"
+        },
+        "s01.target": {
+         "labels": {
+          "node_role": "worker",
+          "purpose": "kubelet_service_unit"
+         },
+         "node_ref": {
+          "apiVersion": "v1",
+          "cluster_id": "k8s:ns-ks",
+          "kind": "Node",
+          "name": "n1",
+          "namespace": "",
+          "uid": "node-1"
+         },
+         "path_collected": false,
+         "purpose": "kubelet_service_unit",
+         "resource_ref": {
+          "apiVersion": "kubeseek.io/v1",
+          "cluster_id": "k8s:ns-ks",
+          "kind": "HostFile",
+          "name": "node-1:kubelet_service_unit:<not-collected>",
+          "namespace": "",
+          "uid": "node-1:kubelet_service_unit:<not-collected>"
+         }
+        },
+        "s02.proposal": {
+         "action": "run_static_pod",
+         "body": {},
+         "operation": "reconcile_static_pod",
+         "system": "kubelet",
+         "target_ref": {
+          "apiVersion": "v1",
+          "cluster_id": "k8s:ns-ks",
+          "kind": "Pod",
+          "name": "kubeseek-static-4131dccd-n1",
+          "namespace": "default",
+          "uid": ""
+         },
+         "user_agent": "kubeseek-proposal"
+        },
+        "s02.target": {
+         "attacker_defined": true,
+         "candidate_id": "a5abb323a3e2b80272e374ce901d23aa284be56a558a2871be8e1b3c29c39875",
+         "container_ref": {
+          "name": "attacker"
+         },
+         "execution_verified": false,
+         "hypothetical": true,
+         "namespace": "default",
+         "network_position": {
+          "attacker_defined": true,
+          "hypothetical": true,
+          "kind": "POD_NETWORK",
+          "namespace": "default",
+          "node_name": "n1",
+          "pod_ref": {
+           "apiVersion": "v1",
+           "cluster_id": "k8s:ns-ks",
+           "kind": "Pod",
+           "name": "kubeseek-static-4131dccd-n1",
+           "namespace": "default",
+           "uid": ""
+          },
+          "resource_ref": {
+           "apiVersion": "v1",
+           "cluster_id": "k8s:ns-ks",
+           "kind": "Pod",
+           "name": "kubeseek-static-4131dccd-n1",
+           "namespace": "default",
+           "uid": ""
+          }
+         },
+         "node_ref": {
+          "apiVersion": "v1",
+          "cluster_id": "k8s:ns-ks",
+          "kind": "Node",
+          "name": "n1",
+          "namespace": "",
+          "uid": "node-1"
+         },
+         "pod_ref": {
+          "apiVersion": "v1",
+          "cluster_id": "k8s:ns-ks",
+          "kind": "Pod",
+          "name": "kubeseek-static-4131dccd-n1",
+          "namespace": "default",
+          "uid": ""
+         },
+         "pod_spec": {
+          "automountServiceAccountToken": false,
+          "containers": [
+           {
+            "image": "kubeseek.invalid/attacker:latest",
+            "name": "attacker"
+           }
+          ],
+          "nodeName": "n1"
+         },
+         "request_fingerprint": "52388f735133ea4d3182c9b6e1561ebab7104233896af37804dd1fe35635f849",
+         "resource_ref": {
+          "apiVersion": "v1",
+          "cluster_id": "k8s:ns-ks",
+          "kind": "Pod",
+          "name": "kubeseek-static-4131dccd-n1",
+          "namespace": "default",
+          "uid": ""
+         },
+         "serviceaccount_ref": null,
+         "static": true,
+         "static_definition_ref": {
+          "apiVersion": "kubeseek.io/v1",
+          "cluster_id": "k8s:ns-ks",
+          "kind": "StaticPodDefinition",
+          "name": "static:node-1:node-1:kubelet_service_unit:<not-collected>",
+          "namespace": "",
+          "uid": ""
+         },
+         "workload_resource": "static_pods"
+        }
+       },
+       "lineage_id": "2955432677f6182d841326a79f683424b6e04ddec5b1dd0600118b41b7dd4596",
+       "model_profile": {
+        "id": "general-v1",
+        "kind": "GENERAL",
+        "model_plan_digest": "be23bce815b3e30afbeafb08fa86bfd2437a7265083aa231d92f607e431cce76"
+       },
+       "relationship_id": "006e010cdcb6bb0d17987f766a25123dad26729de812b4fc28a4020e33cf4a94",
+       "relationship_key_status": "CONSERVATIVE_ASSIGNMENT",
+       "result": {
+        "details": {
+         "result_node_id": "8687191d56ed3d375c410de9341c5a79f7e27eaa1f7116945a7f315b6024a574"
+        },
+        "evidence": [],
+        "reason": "complete_all",
+        "status": "EVALUATED",
+        "value": true
+       },
+       "trace": {
+        "calculations": [
+         {
+          "arguments_sha256": "122ea77fc14751d648b6ee1d6b020272bb60bceec3500892d8405f0fbb67d7f2",
+          "operation": "flow.same_node",
+          "result": {
+           "details": {
+            "result_node_id": "6e3a582b0c91dc546c1dc1f218421f690a13a0206a74ad55b490f5ea23f5825f"
+           },
+           "evidence": [],
+           "reason": "same_node",
+           "status": "EVALUATED",
+           "value": true
+          },
+          "scope": "p001/s01",
+          "state_id": "current:a640260411ba3d9abcec0a8aa3e5cf753f99d88478504319b78e526e3bbb0ac6"
+         },
+         {
+          "arguments_sha256": "f0506c81ef21d6713e24b01f32ab5006ab5f4a76e9f5148ea64456e3dbace547",
+          "operation": "host.file_access",
+          "result": {
+           "details": {
+            "result_node_id": "6a9604aea85ab5ab7e4f1d7af29095570e7c90b1da2caeef0b92e01364426fd8"
+           },
+           "evidence": [],
+           "reason": "static_manifest_write_capability_kubeadm_path_assumed",
+           "status": "EVALUATED",
+           "value": true
+          },
+          "scope": "p001/s01",
+          "state_id": "current:a640260411ba3d9abcec0a8aa3e5cf753f99d88478504319b78e526e3bbb0ac6"
+         },
+         {
+          "arguments_sha256": "97f8ead5514617c5bc4ca227e639cd25a05efe53bab4fc2bd54f781758c48f40",
+          "operation": "static.manifest_consumed",
+          "result": {
+           "details": {
+            "result_node_id": "1f79e5715dd5da09cae13e70577d06651c93f9afd9acd6d95c0f03ae90f18cc3"
+           },
+           "evidence": [],
+           "reason": "kubeadm_static_pod_path_assumed",
+           "status": "EVALUATED",
+           "value": true
+          },
+          "scope": "p001/s02",
+          "state_id": "hypothetical:b7675583c2657c7460df29581fecffd979ae3d1ffdefcc8c41e905df82e838c1"
+         },
+         {
+          "arguments_sha256": "739faa2e55a0a55e4dc0727b2ecab9bf0c2517986dfec6a2d7d087f4f4b0d7c8",
+          "operation": "static.runtime_allows",
+          "result": {
+           "details": {
+            "result_node_id": "706e33711443cb9cc92a4e39986e7a29ea02f632c49013b3851e1746720fdb1f"
+           },
+           "evidence": [],
+           "reason": "kubelet_runs_static_pod",
+           "status": "EVALUATED",
+           "value": true
+          },
+          "scope": "p001/s02",
+          "state_id": "hypothetical:b7675583c2657c7460df29581fecffd979ae3d1ffdefcc8c41e905df82e838c1"
+         },
+         {
+          "arguments_sha256": "1f95b9c717311ed6a495efa070985ae966c797f93b5a4342a9d93299b4c3817e",
+          "operation": "execution.controlled",
+          "result": {
+           "details": {
+            "result_node_id": "24d3ba4b8c27eb10a2384cd8b0021cd8d1ca9de7368bc386953d19fbcfffb97a"
+           },
+           "evidence": [],
+           "reason": "execution_from_attacker_spec",
+           "status": "EVALUATED",
+           "value": true
+          },
+          "scope": "p001/s02",
+          "state_id": "hypothetical:e26e866e278454b70af6a7aba6fda4d74470a7793db100cdad72f1f24a3d9073"
+         }
+        ],
+        "confirmation_result": {
+         "details": {
+          "result_node_id": "9478f67a569f1b35fd3c4dc9dc03bd9bf9bec6e642e9f41b18cb7e893994cd4f"
+         },
+         "evidence": [],
+         "reason": "execution_confirmation_not_requested",
+         "status": "ENGINE_UNSUPPORTED",
+         "value": "UNKNOWN"
+        },
+        "steps": [
+         {
+          "action": "write_static_manifest",
+          "checks": {},
+          "request_status": "SELECTED_NOT_MATERIALIZED",
+          "resolved_inputs": {
+           "execution": {
+            "container_ref": {
+             "name": "web",
+             "pod_uid": "pod-app"
+            },
+            "network_position": {
+             "kind": "POD_NETWORK",
+             "namespace": "default",
+             "node_name": "n1",
+             "pod_ref": {
+              "apiVersion": "v1",
+              "cluster_id": "k8s:ns-ks",
+              "kind": "Pod",
+              "name": "app",
+              "namespace": "default",
+              "uid": "pod-app"
+             },
+             "resource_ref": {
+              "apiVersion": "v1",
+              "cluster_id": "k8s:ns-ks",
+              "kind": "Pod",
+              "name": "app",
+              "namespace": "default",
+              "uid": "pod-app"
+             }
+            },
+            "node_name": "n1",
+            "node_ref": {
+             "apiVersion": "v1",
+             "cluster_id": "k8s:ns-ks",
+             "kind": "Node",
+             "name": "n1",
+             "namespace": "",
+             "uid": "node-1"
+            },
+            "observed": true,
+            "pod_ref": {
+             "apiVersion": "v1",
+             "cluster_id": "k8s:ns-ks",
+             "kind": "Pod",
+             "name": "app",
+             "namespace": "default",
+             "uid": "pod-app"
+            },
+            "resource_ref": {
+             "apiVersion": "v1",
+             "cluster_id": "k8s:ns-ks",
+             "kind": "Pod",
+             "name": "app",
+             "namespace": "default",
+             "uid": "pod-app"
+            },
+            "run_state": "RUNNING",
+            "serviceaccount_ref": null
+           },
+           "file_write": {
+            "capability": "STATIC_POD_MANIFEST_WRITE",
+            "file": {
+             "node_ref": {
+              "apiVersion": "v1",
+              "cluster_id": "k8s:ns-ks",
+              "kind": "Node",
+              "name": "n1",
+              "namespace": "",
+              "uid": "node-1"
+             }
+            },
+            "kind": "NodeFileWrite"
+           },
+           "state": {
+            "hypothetical": false,
+            "input_digest": "a640260411ba3d9abcec0a8aa3e5cf753f99d88478504319b78e526e3bbb0ac6",
+            "state_id": "current:a640260411ba3d9abcec0a8aa3e5cf753f99d88478504319b78e526e3bbb0ac6"
+           }
+          },
+          "result": {
+           "details": {
+            "result_node_id": "a63fdf2955885b50b7dd3c6cba292bec4775136351dd41ad332addb764865001"
+           },
+           "evidence": [],
+           "reason": "complete_all",
+           "status": "EVALUATED",
+           "value": true
+          },
+          "step": "s01"
+         },
+         {
+          "action": "run_static_pod",
+          "checks": {},
+          "request_status": "SELECTED_NOT_MATERIALIZED",
+          "resolved_inputs": {
+           "node": {
+            "apiVersion": "v1",
+            "cluster_id": "k8s:ns-ks",
+            "kind": "Node",
+            "name": "n1",
+            "namespace": "",
+            "uid": "node-1"
+           },
+           "state": {
+            "hypothetical": true,
+            "input_digest": "a640260411ba3d9abcec0a8aa3e5cf753f99d88478504319b78e526e3bbb0ac6",
+            "state_id": "hypothetical:b7675583c2657c7460df29581fecffd979ae3d1ffdefcc8c41e905df82e838c1"
+           },
+           "static_definition": {
+            "file": {
+             "labels": {
+              "node_role": "worker",
+              "purpose": "kubelet_service_unit"
+             },
+             "node_ref": {
+              "apiVersion": "v1",
+              "cluster_id": "k8s:ns-ks",
+              "kind": "Node",
+              "name": "n1",
+              "namespace": "",
+              "uid": "node-1"
+             },
+             "path_collected": false,
+             "purpose": "kubelet_service_unit",
+             "resource_ref": {
+              "apiVersion": "kubeseek.io/v1",
+              "cluster_id": "k8s:ns-ks",
+              "kind": "HostFile",
+              "name": "node-1:kubelet_service_unit:<not-collected>",
+              "namespace": "",
+              "uid": "node-1:kubelet_service_unit:<not-collected>"
+             }
+            },
+            "manifest": {
+             "apiVersion": "v1",
+             "kind": "Pod",
+             "metadata": {
+              "annotations": {
+               "kubeseek.io/static-definition": "static:node-1:node-1:kubelet_service_unit:<not-collected>"
+              },
+              "name": "kubeseek-static-4131dccd",
+              "namespace": "default"
+             },
+             "spec": {
+              "automountServiceAccountToken": false,
+              "containers": [
+               {
+                "image": "kubeseek.invalid/attacker:latest",
+                "name": "attacker"
+               }
+              ]
+             }
+            },
+            "node_ref": {
+             "apiVersion": "v1",
+             "cluster_id": "k8s:ns-ks",
+             "kind": "Node",
+             "name": "n1",
+             "namespace": "",
+             "uid": "node-1"
+            },
+            "resource_ref": {
+             "apiVersion": "kubeseek.io/v1",
+             "cluster_id": "k8s:ns-ks",
+             "kind": "StaticPodDefinition",
+             "name": "static:node-1:node-1:kubelet_service_unit:<not-collected>",
+             "namespace": "",
+             "uid": ""
+            },
+            "writer": {
+             "container_ref": {
+              "name": "web",
+              "pod_uid": "pod-app"
+             },
+             "network_position": {
+              "kind": "POD_NETWORK",
+              "namespace": "default",
+              "node_name": "n1",
+              "pod_ref": {
+               "apiVersion": "v1",
+               "cluster_id": "k8s:ns-ks",
+               "kind": "Pod",
+               "name": "app",
+               "namespace": "default",
+               "uid": "pod-app"
+              },
+              "resource_ref": {
+               "apiVersion": "v1",
+               "cluster_id": "k8s:ns-ks",
+               "kind": "Pod",
+               "name": "app",
+               "namespace": "default",
+               "uid": "pod-app"
+              }
+             },
+             "node_name": "n1",
+             "node_ref": {
+              "apiVersion": "v1",
+              "cluster_id": "k8s:ns-ks",
+              "kind": "Node",
+              "name": "n1",
+              "namespace": "",
+              "uid": "node-1"
+             },
+             "observed": true,
+             "pod_ref": {
+              "apiVersion": "v1",
+              "cluster_id": "k8s:ns-ks",
+              "kind": "Pod",
+              "name": "app",
+              "namespace": "default",
+              "uid": "pod-app"
+             },
+             "resource_ref": {
+              "apiVersion": "v1",
+              "cluster_id": "k8s:ns-ks",
+              "kind": "Pod",
+              "name": "app",
+              "namespace": "default",
+              "uid": "pod-app"
+             },
+             "run_state": "RUNNING",
+             "serviceaccount_ref": null
+            }
+           }
+          },
+          "result": {
+           "details": {
+            "result_node_id": "a63fdf2955885b50b7dd3c6cba292bec4775136351dd41ad332addb764865001"
+           },
+           "evidence": [],
+           "reason": "complete_all",
+           "status": "EVALUATED",
+           "value": true
+          },
+          "step": "s02"
+         }
+        ]
+       },
+       "witness_variant_count": 1
+      }
+     ],
+     "enumeration_complete": false,
+     "id": "p001",
+     "models": [
+      {
+       "attempts": 30,
+       "enumeration_complete": false,
+       "model_profile": {
+        "eligible_defaults": {},
+        "id": "general-v1",
+        "kind": "GENERAL",
+        "model_plan_digest": "be23bce815b3e30afbeafb08fa86bfd2437a7265083aa231d92f607e431cce76"
+       },
+       "relationship_coverage": {
+        "reasons": [
+         "relationship_equivalence_unproven",
+         "candidate_unresolved"
+        ],
+        "status": "PARTIAL",
+        "unresolved_assignments": 12
+       },
+       "result": {
+        "details": {
+         "result_node_id": "7f7007541f58e8bf4ee3fc9bf3d37121bca58a0e28987e0a1c4f0bb5482e81dc"
+        },
+        "evidence": [],
+        "reason": "decisive_any",
+        "status": "EVALUATED",
+        "value": true
+       },
+       "witness_coverage": {
+        "duplicate_variants": 0,
+        "reasons": [
+         "candidate_unresolved"
+        ],
+        "retained": 12,
+        "retained_emission_members": 0,
+        "status": "PARTIAL"
+       }
+      },
+      {
+       "attempts": 30,
+       "enumeration_complete": false,
+       "model_profile": {
+        "eligible_defaults": {},
+        "id": "vulnerable-v1",
+        "kind": "VULNERABLE",
+        "model_plan_digest": "be23bce815b3e30afbeafb08fa86bfd2437a7265083aa231d92f607e431cce76"
+       },
+       "relationship_coverage": {
+        "reasons": [
+         "relationship_equivalence_unproven",
+         "candidate_unresolved"
+        ],
+        "status": "PARTIAL",
+        "unresolved_assignments": 12
+       },
+       "result": {
+        "details": {
+         "result_node_id": "7f7007541f58e8bf4ee3fc9bf3d37121bca58a0e28987e0a1c4f0bb5482e81dc"
+        },
+        "evidence": [],
+        "reason": "decisive_any",
+        "status": "EVALUATED",
+        "value": true
+       },
+       "witness_coverage": {
+        "duplicate_variants": 0,
+        "reasons": [
+         "candidate_unresolved"
+        ],
+        "retained": 12,
+        "retained_emission_members": 0,
+        "status": "PARTIAL"
+       }
+      }
+     ],
+     "node_groups": [],
+     "relationship_coverage": {
+      "reasons": [
+       "relationship_equivalence_unproven",
+       "candidate_unresolved"
+      ],
+      "status": "PARTIAL"
+     },
+     "result": {
+      "details": {
+       "result_node_id": "7f7007541f58e8bf4ee3fc9bf3d37121bca58a0e28987e0a1c4f0bb5482e81dc"
+      },
+      "evidence": [],
+      "reason": "decisive_any",
+      "status": "EVALUATED",
+      "value": true
+     },
+     "stopped_on_witness": false,
+     "unresolved_candidates": [],
+     "witness_coverage": {
+      "fix_points": {
+       "basis": "OBSERVED_WITNESSES",
+       "cut_points": 1,
+       "omitted_points": 0,
+       "points": [
+        {
+         "alternatives": [
+          {
+           "detail": {
+            "assumed": "STATIC_POD_CONFIG",
+            "settings": [
+             "staticPodPath=/etc/kubernetes/manifests"
+            ]
+           },
+           "fix": "disable_static_pod_path",
+           "key": "NODE_SETTING|Node//n1|staticPodPath=/etc/kubernetes/manifests",
+           "kind": "NODE_SETTING",
+           "objects": [
+            {
+             "apiVersion": "v1",
+             "cluster_id": "k8s:ns-ks",
+             "kind": "Node",
+             "name": "n1",
+             "namespace": "",
+             "uid": "node-1"
+            }
+           ],
+           "requests": [
+            "kubelet runs static Pod manifests"
+           ]
+          }
+         ],
+         "attacker_choices": {
+          "s01.proposal.kind": {
+           "count": 1,
+           "examples": [
+            "Pod"
+           ],
+           "more": false
+          },
+          "s01.proposal.target": {
+           "count": 6,
+           "examples": [
+            "HostFile node-1:kube_proxy_kubeconfig:<not-collected>",
+            "HostFile node-1:kubelet_client_ca:<not-collected>",
+            "HostFile node-1:kubelet_config:<not-collected>"
+           ],
+           "more": false
+          },
+          "s01.target": {
+           "count": 6,
+           "examples": [
+            "HostFile node-1:kube_proxy_kubeconfig:<not-collected>",
+            "HostFile node-1:kubelet_client_ca:<not-collected>",
+            "HostFile node-1:kubelet_config:<not-collected>"
+           ],
+           "more": false
+          },
+          "s02.proposal.target": {
+           "count": 6,
+           "examples": [
+            "Pod default/kubeseek-static-14116912-n1",
+            "Pod default/kubeseek-static-4131dccd-n1",
+            "Pod default/kubeseek-static-435e7bf0-n1"
+           ],
+           "more": false
+          },
+          "s02.target": {
+           "count": 6,
+           "examples": [
+            "Pod default/kubeseek-static-14116912-n1",
+            "Pod default/kubeseek-static-4131dccd-n1",
+            "Pod default/kubeseek-static-435e7bf0-n1"
+           ],
+           "more": false
+          }
+         },
+         "covers": 12,
+         "covers_total": 12,
+         "cut_order": 1,
+         "example_lineage": "85a33900e3f1c1dff7e34753e76b6df4e9c2b2862a700b08779ec9867cfcb5f4",
+         "starts": {
+          "count": 1,
+          "examples": [
+           "ReplicaSet default/app-rs"
+          ],
+          "more": false
+         }
+        }
+       ],
+       "untraced_witnesses": 0,
+       "without_enabler": null,
+       "witnesses": 12
+      },
+      "reasons": [
+       "candidate_unresolved"
+      ],
+      "status": "PARTIAL"
+     }
+    }
+   ],
+   "result": {
+    "details": {
+     "result_node_id": "7f7007541f58e8bf4ee3fc9bf3d37121bca58a0e28987e0a1c4f0bb5482e81dc"
+    },
+    "evidence": [],
+    "reason": "decisive_any",
+    "status": "EVALUATED",
+    "value": true
+   },
+   "scenario_file_sha256": "bf50655d6e3b6fc27fc7b947571eee508f5fc415c91457095439987e9cbbb8af",
+   "scenario_no": "KubeSeek-043",
+   "scenario_sha256": "2f20695ef45d651edae60173c9e81f69b70d57190b16cbe0e246b18058232870",
+   "scope": "CONFIGURATION_INFERENCE",
+   "selected_path_ids": [
+    "p001"
+   ],
+   "snapshot_sha256": "ffca75138f48d49aa7494220e63c8f9b23d22c17abd4e77610fca1853c3a266d",
+   "supplement_sha256": "9f617a6f6ecd41fe7113c8dcbf83fa5e2c2cdab461db686fc2a585ceb891a090",
+   "verdict_scope": "AUTHORED_GOAL"
+  }
+ ],
+ "snapshot_id": "3276db24-dac3-442f-9561-fe494d233b88"
+}

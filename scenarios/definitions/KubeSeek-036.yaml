@@ -1,0 +1,477 @@
+schema_version: '2.2'
+type: scenario
+id: KubeSeek-036
+scenario_no: KubeSeek-036
+engine_contract: kubeseek-scenario-engine/2.2-explicit-actions
+info:
+  name: Admission webhook 통제 → 이후 워크로드 변조 실행
+  name_en: Admission Webhook Control to Workload Code Execution
+  overview: Admission webhook을 통제해 이후 생성·변경되는 워크로드에 실행 요소를 주입한다.
+  start: Admission webhook 설정이나 실행 위치를 통제할 수 있는 권한
+  final_effect: ADMISSION_MUTATION
+input:
+  preprocessing:
+  - admission
+  - credentials
+  - evidence
+  - identity
+  - network
+  - resources
+  - scheduling
+  - selectors
+  - workloads
+  missing_input: UNKNOWN
+  unsupported_engine_operation: ENGINE_UNSUPPORTED
+  common_operations:
+  - admission.allowed
+  - execution.controlled
+  - execution.started
+  - observation.matches_action
+  - observation.matches_chain
+  - scheduling.allowed
+  - webhook.controlled
+  - webhook.mutation_applied
+entry:
+  scope: SELECTED_PATH_ONLY
+  acquisition: OUTSIDE_SCENARIO
+  description: Admission webhook 설정이나 실행 위치를 통제할 수 있는 권한
+  alternatives:
+  - predicate: ADMISSION_WEBHOOK_CONTROL
+    description: Admission webhook 설정이나 실행 위치를 통제할 수 있는 권한
+    source_relation: REL-030
+  binding: NAMED_INPUTS_FOR_SELECTED_PATH
+  inputs:
+    control:
+      from: context.entry.control
+      type: DeclaredCapability
+  assumption_policy: CHECK_ONLY_SELECTED_START_CAPABILITY; EVALUATE_ACTION_PERMISSIONS_SEPARATELY
+  assumptions:
+  - 선택 경로의 실행 위치·설정 통제를 명시한 시작 가정으로 사용
+  - API 신원의 사용 가능성과 작업 권한을 공통 계산으로 평가
+bindings: {}
+states:
+  current:
+    source: snapshot
+conditions:
+- id: c01
+  description: 공격자가 mutating webhook의 설정 또는 실행 위치를 통제할 수 있어야 함.
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - control_webhook
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      control_webhook:
+        result: webhook_controlled
+- id: c02
+  description: 대상 워크로드 요청이 webhook 적용 범위에 포함돼야 함.
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - mutate_admission_request
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      mutate_admission_request:
+        result: webhook_mutation_applied_after
+- id: c03
+  description: API 서버가 webhook 응답을 신뢰하고 변경 내용을 적용해야 함.
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - mutate_admission_request
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      mutate_admission_request:
+        result: webhook_mutation_applied_after
+- id: c04
+  description: 변경된 워크로드가 나머지 Admission 검사를 통과하고 실행돼야 함.
+  purpose: OBSERVATION
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - mutate_admission_request
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      mutate_admission_request:
+        all:
+        - result: admission_allowed_mutated
+        - result: execution_started_after
+actions:
+  control_webhook:
+    source_relation: REL-030
+    name: admission webhook 제어
+    inputs:
+      state:
+        type: State
+      control:
+        type: WebhookWriter
+    bindings:
+      target:
+        from: facts.admission_webhooks
+        state: before
+        select: EACH
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: control_webhook
+        - field: target_ref
+          eq: $bindings.target.resource_ref
+    requests:
+      selected:
+        subject: $inputs.control.subject
+        target: $bindings.target.resource_ref
+        system: $bindings.proposal.system
+        operation: $bindings.proposal.operation
+        body: $bindings.proposal.body
+        api_group: $bindings.proposal.api_group
+        resource: $bindings.proposal.resource
+        subresource: $bindings.proposal.subresource
+        verb: $bindings.proposal.verb
+        namespace: $bindings.target.resource_ref.namespace
+        name: $bindings.target.resource_ref.name
+    states:
+      before:
+        from: $inputs.state
+      after:
+        base: before
+        apply_request: $requests.selected
+        mode: HYPOTHETICAL_READ_ONLY
+    checks:
+      webhook_controlled:
+        check: webhook.controlled
+        with:
+          actor: $inputs.control.subject
+          target: $bindings.target
+          request: $requests.selected
+          state: $states.before
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            webhook_control: $outputs.webhook_control
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+    requires:
+      all:
+      - result: webhook_controlled
+      - condition: c01
+        mode: POTENTIAL
+    outputs:
+      state: $states.after
+      webhook_control:
+        webhook: $bindings.target
+        request: $requests.selected
+        owner: $inputs.control.subject
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - result: webhook_controlled
+      - condition: c01
+        mode: FULL
+    confirmation_correlation:
+      result: observation_matches_action
+  mutate_admission_request:
+    source_relation: REL-031
+    name: admission 변조로 workload 실행 요소 주입
+    inputs:
+      state:
+        type: State
+      webhook_control:
+        type: WebhookControl
+    bindings:
+      target:
+        from: context.workload_requests
+        state: before
+        select: EACH
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: mutate_admission_request
+        - field: request_fingerprint
+          eq: $bindings.target.fingerprint
+      result_execution:
+        from: facts.execution_candidates
+        state: after
+        select: EACH
+        where:
+        - field: request_fingerprint
+          eq: $requests.mutated.fingerprint
+        - field: node_ref
+          eq: $bindings.deployment_node.resource_ref
+      deployment_node:
+        from: resources.Node
+        state: before
+        select: EACH
+    requests:
+      selected: $bindings.target
+      mutated:
+        copy_of: $requests.selected
+        apply_json_patch: $bindings.proposal.patch
+    states:
+      before:
+        from: $inputs.state
+      after:
+        base: before
+        apply_request: $requests.mutated
+        mode: HYPOTHETICAL_READ_ONLY
+    checks:
+      webhook_mutation_applied_after:
+        check: webhook.mutation_applied
+        with:
+          request: $requests.selected
+          proposal: $bindings.proposal
+          execution: $bindings.result_execution
+          state: $states.after
+          webhook: $inputs.webhook_control.webhook
+          control_request: $inputs.webhook_control.request
+      admission_allowed_mutated:
+        check: admission.allowed
+        with:
+          actor: $bindings.target.subject
+          request: $requests.mutated
+          proposal: $bindings.proposal
+          state: $states.before
+      scheduling_allowed:
+        check: scheduling.allowed
+        with:
+          proposal:
+            request: $requests.mutated
+            body: $requests.mutated.body
+          nodes:
+          - $bindings.deployment_node
+          state: $states.before
+      execution_controlled_after:
+        check: execution.controlled
+        with:
+          actor: $inputs.webhook_control.owner
+          execution: $bindings.result_execution
+          proposal: $bindings.proposal
+          state: $states.after
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            execution: $outputs.execution
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+      execution_started_after:
+        check: execution.started
+        with:
+          execution: $bindings.result_execution
+          proposal: $bindings.proposal
+          state: $states.after
+          evidence: $observations.executions
+    requires:
+      all:
+      - all:
+        - result: webhook_mutation_applied_after
+        - result: admission_allowed_mutated
+        - result: scheduling_allowed
+        - result: execution_controlled_after
+      - condition: c02
+        mode: POTENTIAL
+      - condition: c03
+        mode: POTENTIAL
+    outputs:
+      state: $states.after
+      execution: $bindings.result_execution
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - all:
+        - result: webhook_mutation_applied_after
+        - result: admission_allowed_mutated
+        - result: scheduling_allowed
+        - result: execution_controlled_after
+      - condition: c02
+        mode: FULL
+      - condition: c03
+        mode: FULL
+      - condition: c04
+        mode: FULL
+    confirmation_correlation:
+      result: observation_matches_action
+paths:
+  combine: ANY
+  step_combine: ALL
+  on_predecessor_unknown: PROPAGATE_UNKNOWN
+  alternatives:
+  - id: p001
+    sequence:
+    - REL-030
+    - REL-031
+    steps:
+    - id: s01
+      use: control_webhook
+      with:
+        state: $states.current
+        control: $entry.control
+    - id: s02
+      use: mutate_admission_request
+      after: s01
+      with:
+        state: $s01.outputs.state
+        webhook_control: $s01.outputs.webhook_control
+    links:
+    - from: $s01.outputs.state
+      to: s02.inputs.state
+    - from: $s01.outputs.webhook_control
+      to: s02.inputs.webhook_control
+    entry_inputs:
+    - control
+    entry_requirements:
+    - $entry.control
+    requires:
+      all:
+      - input_available:
+        - $entry.control
+      - declared_links:
+        - from: $s01.outputs.state
+          to: s02.inputs.state
+        - from: $s01.outputs.webhook_control
+          to: s02.inputs.webhook_control
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        - $s02.requests.selected
+        evidence: $observations.path_results
+        required_links:
+        - from: $s01.outputs.state
+          to: s02.inputs.state
+        - from: $s01.outputs.webhook_control
+          to: s02.inputs.webhook_control
+        same_candidate_lineage: true
+        temporal_order: true
+flow:
+  resource_flow: PRESERVE_EXPLICIT_LINKS
+  state_flow: FOLLOW_DECLARED_TRANSITIONS
+  branch_conditions: SELECTED_PATH_ONLY
+  runtime_claims: REQUIRE_COMPATIBLE_OBSERVATION
+  future_schedule_observation_required: false
+  target_sets:
+    selection: BEFORE_EVALUATION
+    keep_completeness: true
+    execution_context: PER_MEMBER
+    successful_subset_is_original_target_set: false
+  evaluation: LOCAL_ACTIONS_WITH_EXPLICIT_ARGUMENTS
+  relation_ids: PROVENANCE_ONLY_NO_IMPLICIT_GUARDS
+  action_definitions: THIS_YAML_ONLY
+  candidate_lineage: EACH_PARENT_CANDIDATE_SEPARATELY
+  live_cluster_writes: false
+  hypothetical_state_is_execution_evidence: false
+goal:
+  effect: ADMISSION_MUTATION
+  effect_key: POD_EXEC
+  potential:
+    expression:
+      any:
+      - path_result: p001
+        mode: POTENTIAL
+    path_evidence: POTENTIAL
+  confirmed:
+    expression:
+      any:
+      - path_result: p001
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+    requires: ALL_ORIGINAL_GUARDS_AND_CONFIRMATION_CONDITIONS_AND_MATCHING_CHAIN
+  claim_limits: []
+evaluation:
+  reporting:
+    format: kubeseek.scenario-assessment.v1
+    start_assumptions: COMMON_START
+    environment_assumptions: SEPARATE_DECLARED_INPUTS
+    configuration_checks: PER_CANDIDATE
+    missing_required_condition: PRESERVE_UNKNOWN
+    execution_verified: false
+  values:
+  - true
+  - false
+  - UNKNOWN
+  operation_statuses:
+  - OK
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  execution_statuses:
+  - EVALUATED
+  - NOT_APPLICABLE
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  result_model:
+    truth_value_field: value
+    execution_status_field: status
+    unevaluated_value: null
+  unsupported_operation_policy:
+    operand_truth: UNKNOWN
+    retain_operation_status: true
+    parent_status: ENGINE_UNSUPPORTED_IF_BLOCKS_DECISION
+    decisive_supported_result: PRESERVE
+  on_missing_binding_or_fact: UNKNOWN
+  on_complete_empty_primary_targets: NOT_APPLICABLE
+  on_partial_candidate_enumeration: PRESERVE_UNKNOWN_COVERAGE
+  local_binding_evaluation: DEMAND_DRIVEN
+  output_evaluation: DEMAND_DRIVEN
+  unknown_output_fields: PROPAGATE_UNKNOWN_TO_CONSUMERS
+  optional_checks: LAZY_ONLY_WHEN_REQUESTED
+  confirmed_checks: LAZY_ONLY_WHEN_REQUESTED
+  evidence_rules:
+    missing_observation: UNKNOWN
+    absence_of_record_proves_false: false
+    hypothetical_state_is_observation: false
+    cross_candidate_evidence_join: FORBIDDEN
+    temporal_compatibility: REQUIRED
+    evidence_scope_compatibility: REQUIRED
+    causal_correlation: REQUIRED
+references:
+  mitre_mappings:
+  - id: T1610
+    status: DIRECT
+    applies_when: null
+  conditional_mitre_mappings: []
+  incident_references: []
+runtime:
+  adapter: kubeseek.scenarios.runtime/0.1
+  input: kubeseek.snapshot.v1
+  analysis_binding: snapshot_sha256
+  unsupported: UNKNOWN
+  execution_verified: false

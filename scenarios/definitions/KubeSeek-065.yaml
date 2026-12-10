@@ -1,0 +1,296 @@
+schema_version: '2.4'
+type: scenario
+id: KubeSeek-065
+scenario_no: KubeSeek-065
+engine_contract: kubeseek-scenario-engine/2.4
+info:
+  name: 클러스터 밖에서 노출된 서비스의 백엔드 Pod 도달
+  name_en: External Reach to Exposed Service Backends
+  overview: 클러스터 밖의 자격증명 없는 위치에서 NodePort·LoadBalancer·externalIPs로 노출된 Service 포트를 거쳐 백엔드 Pod에 연결한다.
+  start: 클러스터 밖 네트워크 위치(자격증명 없음)
+  final_effect: EXTERNAL_REACH
+input:
+  preprocessing:
+  - evidence
+  - network
+  - resources
+  - selectors
+  - workloads
+  missing_input: UNKNOWN
+  unsupported_engine_operation: ENGINE_UNSUPPORTED
+  common_operations:
+  - network.externally_reachable
+  - observation.matches_action
+  - observation.matches_chain
+entry:
+  scope: SELECTED_PATH_ONLY
+  acquisition: OUTSIDE_SCENARIO
+  description: 클러스터 밖 네트워크 위치(Kubernetes 자격증명 없음)
+  alternatives:
+  - predicate: EXTERNAL_NETWORK_POSITION
+    description: 클러스터 밖에서 노드·로드밸런서·외부 IP 주소로 패킷을 보낼 수 있음
+    source_relation: REL-028
+  binding: NAMED_INPUTS_FOR_SELECTED_PATH
+  inputs:
+    source:
+      from: context.entry.external_position
+      type: NetworkPosition
+  assumption_policy: CHECK_ONLY_SELECTED_START_CAPABILITY; EVALUATE_ACTION_PERMISSIONS_SEPARATELY
+  assumptions:
+  - 공격자는 클러스터 밖에 있고 Kubernetes 자격증명이 없다
+bindings:
+  exposure:
+    from: facts.external_service_exposures
+    select: EACH
+states:
+  current:
+    source: snapshot
+conditions:
+- id: c01
+  description: Service 포트가 클러스터 밖 진입점(node port·LB ingress·externalIP)을 가져야 함
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - reach_exposed_service
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      reach_exposed_service:
+        result: externally_reachable
+- id: c02
+  description: 연결 성공과 인증 성공을 따로 판정해야 함
+  purpose: CLAIM_LIMIT
+  claim_limit:
+    limit: CONNECTIVITY_IS_NOT_AUTHENTICATION
+    meaning: 백엔드 Pod 포트 연결만 판정한다. 애플리케이션 인증·취약점은 판정하지 않는다.
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - reach_exposed_service
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+actions:
+  reach_exposed_service:
+    source_relation: REL-028
+    name: 노출된 Service 포트로 백엔드 Pod 연결
+    inputs:
+      state:
+        type: State
+      source:
+        type: NetworkPosition
+      exposure:
+        type: ServiceEndpoint
+    bindings:
+      target:
+        from: facts.external_service_exposures
+        state: before
+        select: EACH
+        where:
+        - field: service_ref
+          eq: $inputs.exposure.service_ref
+        - field: port
+          eq: $inputs.exposure.port
+        - field: protocol
+          eq: $inputs.exposure.protocol
+    requests:
+      selected:
+        subject: $inputs.source
+        operation: connect_external_service
+        target: $bindings.target.service_ref
+        port: $bindings.target.port
+        protocol: $bindings.target.protocol
+    states:
+      before:
+        from: $inputs.state
+      after:
+        same_as: before
+    checks:
+      externally_reachable:
+        check: network.externally_reachable
+        with:
+          source: $inputs.source
+          target: $bindings.target
+          state: $states.before
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            connection: $outputs.connection
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+    requires:
+      all:
+      - result: externally_reachable
+      - condition: c01
+        mode: POTENTIAL
+    outputs:
+      state: $states.after
+      connection: $requests.selected
+      backends: $bindings.target.backend_pods
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - result: externally_reachable
+      - condition: c01
+        mode: FULL
+    confirmation_correlation:
+      result: observation_matches_action
+paths:
+  combine: ANY
+  step_combine: ALL
+  on_predecessor_unknown: PROPAGATE_UNKNOWN
+  alternatives:
+  - id: p001
+    sequence:
+    - REL-028
+    steps:
+    - id: s01
+      use: reach_exposed_service
+      with:
+        state: $states.current
+        source: $entry.source
+        exposure: $bindings.exposure
+    links: []
+    entry_inputs:
+    - source
+    entry_requirements:
+    - $entry.source
+    requires:
+      all:
+      - input_available:
+        - $entry.source
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        evidence: $observations.path_results
+        required_links: []
+        same_candidate_lineage: true
+        temporal_order: true
+flow:
+  resource_flow: PRESERVE_EXPLICIT_LINKS
+  state_flow: FOLLOW_DECLARED_TRANSITIONS
+  branch_conditions: SELECTED_PATH_ONLY
+  runtime_claims: REQUIRE_COMPATIBLE_OBSERVATION
+  future_schedule_observation_required: false
+  target_sets:
+    selection: BEFORE_EVALUATION
+    keep_completeness: true
+    execution_context: PER_MEMBER
+    successful_subset_is_original_target_set: false
+  evaluation: LOCAL_ACTIONS_WITH_EXPLICIT_ARGUMENTS
+  relation_ids: PROVENANCE_ONLY_NO_IMPLICIT_GUARDS
+  action_definitions: THIS_YAML_ONLY
+  candidate_lineage: EACH_PARENT_CANDIDATE_SEPARATELY
+  live_cluster_writes: false
+  hypothetical_state_is_execution_evidence: false
+goal:
+  effect: EXTERNAL_REACH
+  effect_key: EXTERNAL_REACH
+  potential:
+    expression:
+      any:
+      - path_result: p001
+        mode: POTENTIAL
+    path_evidence: POTENTIAL
+  confirmed:
+    expression:
+      any:
+      - path_result: p001
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+    requires: ALL_ORIGINAL_GUARDS_AND_CONFIRMATION_CONDITIONS_AND_MATCHING_CHAIN
+  claim_limits:
+  - CONNECTIVITY_IS_NOT_AUTHENTICATION
+evaluation:
+  values:
+  - true
+  - false
+  - UNKNOWN
+  operation_statuses:
+  - OK
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  execution_statuses:
+  - EVALUATED
+  - NOT_APPLICABLE
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  result_model:
+    truth_value_field: value
+    execution_status_field: status
+    unevaluated_value: null
+  unsupported_operation_policy:
+    operand_truth: UNKNOWN
+    retain_operation_status: true
+    parent_status: ENGINE_UNSUPPORTED_IF_BLOCKS_DECISION
+    decisive_supported_result: PRESERVE
+  on_missing_binding_or_fact: UNKNOWN
+  on_complete_empty_primary_targets: NOT_APPLICABLE
+  on_partial_candidate_enumeration: PRESERVE_UNKNOWN_COVERAGE
+  local_binding_evaluation: DEMAND_DRIVEN
+  output_evaluation: DEMAND_DRIVEN
+  unknown_output_fields: PROPAGATE_UNKNOWN_TO_CONSUMERS
+  optional_checks: LAZY_ONLY_WHEN_REQUESTED
+  confirmed_checks: LAZY_ONLY_WHEN_REQUESTED
+  evidence_rules:
+    missing_observation: UNKNOWN
+    absence_of_record_proves_false: false
+    hypothetical_state_is_observation: false
+    cross_candidate_evidence_join: FORBIDDEN
+    temporal_compatibility: REQUIRED
+    evidence_scope_compatibility: REQUIRED
+    causal_correlation: REQUIRED
+  reporting:
+    format: kubeseek.scenario-assessment.v1
+    start_assumptions: COMMON_START
+    environment_assumptions: SEPARATE_DECLARED_INPUTS
+    configuration_checks: PER_CANDIDATE
+    missing_required_condition: PRESERVE_UNKNOWN
+    execution_verified: false
+  request_body_source_by_path:
+    p001: DECLARED_REQUEST
+method_branches:
+- method_id: KubeSeek-065-exposed_service
+  path_id: p001
+  name: NodePort·LoadBalancer·externalIPs로 노출된 Service 포트 도달
+  guards:
+  - node port는 모든 노드 주소에서 열린다(kube-proxy 기본). LB는 status ingress가 있어야 하고 loadBalancerSourceRanges가 모든 주소를 허용해야 한다
+  - 백엔드 Pod가 준비돼 있고 target port가 풀려야 하며, NetworkPolicy ingress가 외부 출발지를 허용해야 한다
+  - externalTrafficPolicy Cluster는 클라이언트 주소와 노드 주소 두 판정이 같을 때만 정한다
+  - 클러스터 밖 경로(방화벽·보안 그룹·nodePortAddresses)는 관측할 수 없어 EXTERNAL_NETWORK_FILTER만 잇는다
+  effect_limits:
+  - 연결 도달만 판정한다. 애플리케이션 인증·취약점은 다루지 않는다
+  - 선택자 없는 Service(Endpoints 직접 지정)와 Ingress·Gateway 노출은 다루지 않는다
+  information_scope:
+    category: B
+    reason: Service·Pod·NetworkPolicy 구성과 노드 주소로 외부 도달을 판정한다.
+    basis: CONFIGURATION_POTENTIAL
+    all_alternatives_worst_required_information: true
+    implementation_support_is_separate: true
+    execution_success_is_separate: true
+    secret_values_required_for_collection: false
+references:
+  mitre_mappings:
+  - id: T1190
+    status: CONDITIONAL
+    applies_when: 백엔드 애플리케이션에 악용할 수 있는 결함이 있을 때
+  conditional_mitre_mappings: []
+  incident_references: []
+information_scope:
+  category: B
+  reason: 경로별로 요구하는 정보 범위의 최댓값을 적용한다.

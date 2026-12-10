@@ -1,0 +1,18 @@
+# Results volume. Each scan writes a new folder under kubeseek-results/
+# (snapshot.json, supplement.json, report.json, report.html). On the Goat
+# test cluster report.json alone was 20-70 MB, so 5Gi holds a few dozen
+# scans; old folders are not removed.
+# No storageClassName: the cluster's default class (kubeseek install
+# --storage-class sets one).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kubeseek-results
+  namespace: kubeseek
+  labels:
+    app.kubernetes.io/name: kubeseek
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 5Gi

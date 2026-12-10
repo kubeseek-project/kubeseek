@@ -1,0 +1,331 @@
+schema_version: '2.2'
+type: scenario
+id: KubeSeek-037
+scenario_no: KubeSeek-037
+engine_contract: kubeseek-scenario-engine/2.2-explicit-actions
+info:
+  name: 로컬 image build → 실행
+  name_en: Local Image Build to Container Execution
+  overview: runtime build + 별도 실행 허용을 가진 공격자가 로컬 image build·허용된 실행 경로를 거쳐 로컬 image 코드 실행에 도달하는 시나리오다.
+  start: runtime build + 별도 실행 허용
+  final_effect: 로컬 image 코드 실행
+input:
+  preprocessing:
+  - admission
+  - credentials
+  - evidence
+  - extensions
+  - identity
+  - rbac
+  - resources
+  - workloads
+  missing_input: UNKNOWN
+  unsupported_engine_operation: ENGINE_UNSUPPORTED
+  common_operations:
+  - execution.controlled
+  - execution.request_allowed
+  - flow.same_resource
+  - observation.matches_action
+  - observation.matches_chain
+  - runtime.build_allowed
+entry:
+  scope: SELECTED_PATH_ONLY
+  acquisition: OUTSIDE_SCENARIO
+  description: runtime build + 별도 실행 허용
+  alternatives: null
+  binding: NAMED_INPUTS_FOR_SELECTED_PATH
+  inputs:
+    runtime_control:
+      from: context.entry.runtime_control
+      type: RuntimeCapability
+  assumption_policy: CHECK_ONLY_SELECTED_START_CAPABILITY; EVALUATE_ACTION_PERMISSIONS_SEPARATELY
+  assumptions:
+  - 선택 경로의 실행 위치·설정 통제를 명시한 시작 가정으로 사용
+  - API 신원의 사용 가능성과 작업 권한을 공통 계산으로 평가
+bindings: {}
+states:
+  current:
+    source: snapshot
+conditions:
+- id: c01
+  description: build와 runtime execute·정책 통과는 별개
+  purpose: CLAIM_LIMIT
+  claim_limit:
+    limit: BUILD_IS_NOT_EXECUTION
+    meaning: 이미지 빌드와 runtime 실행·Admission·격리 판정을 분리한다.
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - build_and_run_local_image
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+- id: c02
+  description: build 기능·context·daemon 권한
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - build_and_run_local_image
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      build_and_run_local_image:
+        result: runtime_build_allowed
+- id: c03
+  description: build 성공과 실행 권한/Admission/격리를 분리
+  purpose: CLAIM_LIMIT
+  claim_limit:
+    limit: BUILD_IS_NOT_EXECUTION
+    meaning: 이미지 빌드와 runtime 실행·Admission·격리 판정을 분리한다.
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - build_and_run_local_image
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+actions:
+  build_and_run_local_image:
+    source_relation: REL-074
+    name: 런타임 이미지 빌드 권한을 이용한 로컬 이미지 실행
+    inputs:
+      state:
+        type: State
+      runtime_control:
+        type: RuntimeCapability
+    bindings:
+      target:
+        from: facts.runtime_endpoints
+        state: before
+        select: EACH
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: build_and_run_local_image
+        - field: target_ref
+          eq: $bindings.target.resource_ref
+      result_execution:
+        from: facts.execution_candidates
+        state: after
+        select: EACH
+        where:
+        - field: request_fingerprint
+          eq: $requests.selected.fingerprint
+    requests:
+      selected: $requests.execute
+      build: $bindings.proposal.build_request
+      execute: $bindings.proposal.execution_request
+    states:
+      before:
+        from: $inputs.state
+      after:
+        base: before
+        apply_requests:
+        - $requests.build
+        - $requests.execute
+        mode: HYPOTHETICAL_READ_ONLY
+    checks:
+      runtime_build_allowed:
+        check: runtime.build_allowed
+        with:
+          actor: $inputs.runtime_control
+          target: $bindings.target
+          request: $requests.selected
+          state: $states.before
+          build_request: $requests.build
+      execution_request_allowed:
+        check: execution.request_allowed
+        with:
+          actor: $inputs.runtime_control
+          execution: $bindings.result_execution
+          target: $bindings.target
+          request: $requests.selected
+          state: $states.before
+      execution_controlled_after:
+        check: execution.controlled
+        with:
+          actor: $inputs.runtime_control
+          execution: $bindings.result_execution
+          proposal: $bindings.proposal
+          state: $states.after
+      flow_same_resource_after:
+        check: flow.same_resource
+        with:
+          left: $requests.build.output_image_ref
+          right: $requests.execute.image_ref
+          state: $states.after
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            execution: $outputs.execution
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+          requests:
+          - $requests.build
+          - $requests.execute
+    requires:
+      all:
+      - all:
+        - all:
+          - result: runtime_build_allowed
+          - result: execution_request_allowed
+          - result: execution_controlled_after
+        - result: flow_same_resource_after
+      - condition: c02
+        mode: POTENTIAL
+    outputs:
+      state: $states.after
+      execution: $bindings.result_execution
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - all:
+        - all:
+          - result: runtime_build_allowed
+          - result: execution_request_allowed
+          - result: execution_controlled_after
+        - result: flow_same_resource_after
+      - condition: c02
+        mode: FULL
+    confirmation_correlation:
+      result: observation_matches_action
+paths:
+  combine: ANY
+  step_combine: ALL
+  on_predecessor_unknown: PROPAGATE_UNKNOWN
+  alternatives:
+  - id: p001
+    sequence:
+    - REL-074
+    steps:
+    - id: s01
+      use: build_and_run_local_image
+      with:
+        state: $states.current
+        runtime_control: $entry.runtime_control
+    links: []
+    entry_inputs:
+    - runtime_control
+    entry_requirements:
+    - $entry.runtime_control
+    requires:
+      input_available:
+      - $entry.runtime_control
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        evidence: $observations.path_results
+        required_links: []
+        same_candidate_lineage: true
+        temporal_order: true
+flow:
+  resource_flow: PRESERVE_EXPLICIT_LINKS
+  state_flow: FOLLOW_DECLARED_TRANSITIONS
+  branch_conditions: SELECTED_PATH_ONLY
+  runtime_claims: REQUIRE_COMPATIBLE_OBSERVATION
+  future_schedule_observation_required: false
+  target_sets:
+    selection: BEFORE_EVALUATION
+    keep_completeness: true
+    execution_context: PER_MEMBER
+    successful_subset_is_original_target_set: false
+  evaluation: LOCAL_ACTIONS_WITH_EXPLICIT_ARGUMENTS
+  relation_ids: PROVENANCE_ONLY_NO_IMPLICIT_GUARDS
+  action_definitions: THIS_YAML_ONLY
+  candidate_lineage: EACH_PARENT_CANDIDATE_SEPARATELY
+  live_cluster_writes: false
+  hypothetical_state_is_execution_evidence: false
+goal:
+  effect: 로컬 image 코드 실행
+  effect_key: POD_EXEC
+  potential:
+    expression:
+      any:
+      - path_result: p001
+        mode: POTENTIAL
+    path_evidence: POTENTIAL
+  confirmed:
+    expression:
+      any:
+      - path_result: p001
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+    requires: ALL_ORIGINAL_GUARDS_AND_CONFIRMATION_CONDITIONS_AND_MATCHING_CHAIN
+  claim_limits:
+  - c01
+  - c03
+evaluation:
+  reporting:
+    format: kubeseek.scenario-assessment.v1
+    start_assumptions: COMMON_START
+    environment_assumptions: SEPARATE_DECLARED_INPUTS
+    configuration_checks: PER_CANDIDATE
+    missing_required_condition: PRESERVE_UNKNOWN
+    execution_verified: false
+  values:
+  - true
+  - false
+  - UNKNOWN
+  operation_statuses:
+  - OK
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  execution_statuses:
+  - EVALUATED
+  - NOT_APPLICABLE
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  result_model:
+    truth_value_field: value
+    execution_status_field: status
+    unevaluated_value: null
+  unsupported_operation_policy:
+    operand_truth: UNKNOWN
+    retain_operation_status: true
+    parent_status: ENGINE_UNSUPPORTED_IF_BLOCKS_DECISION
+    decisive_supported_result: PRESERVE
+  on_missing_binding_or_fact: UNKNOWN
+  on_complete_empty_primary_targets: NOT_APPLICABLE
+  on_partial_candidate_enumeration: PRESERVE_UNKNOWN_COVERAGE
+  local_binding_evaluation: DEMAND_DRIVEN
+  output_evaluation: DEMAND_DRIVEN
+  unknown_output_fields: PROPAGATE_UNKNOWN_TO_CONSUMERS
+  optional_checks: LAZY_ONLY_WHEN_REQUESTED
+  confirmed_checks: LAZY_ONLY_WHEN_REQUESTED
+  evidence_rules:
+    missing_observation: UNKNOWN
+    absence_of_record_proves_false: false
+    hypothetical_state_is_observation: false
+    cross_candidate_evidence_join: FORBIDDEN
+    temporal_compatibility: REQUIRED
+    evidence_scope_compatibility: REQUIRED
+    causal_correlation: REQUIRED
+references:
+  mitre_mappings:
+  - id: T1612
+    status: DIRECT
+    applies_when: null
+  conditional_mitre_mappings: []
+  incident_references: []
+runtime:
+  adapter: kubeseek.scenarios.runtime/0.1
+  input: kubeseek.snapshot.v1
+  analysis_binding: snapshot_sha256
+  unsupported: UNKNOWN
+  execution_verified: false

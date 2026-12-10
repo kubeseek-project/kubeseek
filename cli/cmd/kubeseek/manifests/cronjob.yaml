@@ -1,0 +1,91 @@
+# Scheduled scan: the same Pod as job.yaml, daily at 03:00 UTC. Scans never
+# overlap (Forbid). Each run adds a folder to the results volume; remove old
+# ones with results-reader.yaml (see deploy/README.md).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: kubeseek-scan
+  namespace: kubeseek
+  labels:
+    app.kubernetes.io/name: kubeseek
+spec:
+  schedule: "0 3 * * *"
+  timeZone: "Etc/UTC"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kubeseek
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 10800
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: kubeseek
+            app.kubernetes.io/component: scan
+        spec:
+          serviceAccountName: kubeseek
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            fsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          # prefer a node without the dashboard server (both need about 2 GB)
+          affinity:
+            podAntiAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+                - weight: 100
+                  podAffinityTerm:
+                    topologyKey: kubernetes.io/hostname
+                    labelSelector:
+                      matchLabels:
+                        app.kubernetes.io/name: kubeseek
+                        app.kubernetes.io/component: dashboard
+          containers:
+            - name: kubeseek
+              image: kubeseek:dev
+              imagePullPolicy: IfNotPresent
+              args: ["scan", "--html"]
+              # who KubeSeek runs as, so the report can mark (or, with
+              # --exclude-self in args, leave out) its own objects
+              env:
+                - name: KUBESEEK_SELF_NAMESPACE
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.namespace
+                - name: KUBESEEK_SELF_SERVICE_ACCOUNT
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: spec.serviceAccountName
+              workingDir: /results
+              resources:
+                requests:
+                  cpu: "1"
+                  memory: 1536Mi
+                limits:
+                  memory: 2Gi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: results
+                  mountPath: /results
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: results
+              persistentVolumeClaim:
+                claimName: kubeseek-results
+            - name: tmp
+              emptyDir:
+                sizeLimit: 64Mi

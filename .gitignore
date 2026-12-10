@@ -1,0 +1,19 @@
+# build
+/bin/
+/out/
+/dist/
+**/node_modules/
+**/.next/
+**/__pycache__/
+*.pyc
+*.exe
+# `go build ./...` in cli/ writes the single main package's binary there
+/cli/kubeseek
+*.dll
+*.zip
+.venv/
+# local
+/.cache/
+.env
+*.local.json
+.DS_Store
