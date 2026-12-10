@@ -64,7 +64,7 @@ var messages = map[string][2]string{
 	// commands
 	"root_short": {"Find Kubernetes attack paths that the cluster configuration allows",
 		"클러스터 구성이 허용하는 Kubernetes 공격 경로를 찾습니다"},
-	"banner_tag":      {"Kubernetes attack path analysis", "Kubernetes 공격 경로 분석"},
+	"banner_tag":      {"Kubernetes attack path analysis tool", "Kubernetes 공격 경로 분석 도구"},
 	"start_title":     {"Get started:", "시작하기:"},
 	"start_scan":      {"Scan the cluster of the current context", "현재 context의 클러스터 검사"},
 	"start_report":    {"Show saved results again", "저장한 결과 다시 보기"},

@@ -22,7 +22,7 @@ func TestBanner(t *testing.T) {
 	const mark = `|_|\_\\__,_|_.__/ \___` // "Kube" of the last line, no color in it
 	for _, args := range [][]string{nil, {"-h"}, {"help"}, {"version"}} {
 		out := run(true, 0, args...)
-		if !strings.Contains(out, mark) || !strings.Contains(out, "Kubernetes 공격 경로 분석") {
+		if !strings.Contains(out, mark) || !strings.Contains(out, "Kubernetes 공격 경로 분석 도구") {
 			t.Errorf("%q on a color terminal: no banner:\n%s", args, out)
 		}
 	}
