@@ -4,16 +4,11 @@ import (
 	"sync"
 
 	"github.com/kubeseek-project/kubeseek/contracts/observation"
+	"github.com/kubeseek-project/kubeseek/contracts/workload"
 	"github.com/kubeseek-project/kubeseek/recommend/adapter"
 )
 
 // ---- workloads and nodes (fix points stage 2) ----
-
-// controlPlaneComponents are the kubeadm control plane static Pods (their
-// "component" label).
-var controlPlaneComponents = map[string]bool{
-	"kube-apiserver": true, "kube-controller-manager": true, "kube-scheduler": true, "etcd": true,
-}
 
 type podIndex struct {
 	once     sync.Once
@@ -45,15 +40,11 @@ func (ix *Index) pods() *podIndex {
 // Deployment → an operator's custom resource ...). A workload controller
 // can itself be owned by an operator object, so a Pod belongs to each.
 func (ix *Index) ownerChain(r *observation.Resource) []adapter.Ref {
-	out := []adapter.Ref{RefOf(r)}
-	res := r
-	for i := 0; i < 8 && res != nil; i++ {
-		owner, ok := controllerOwner(res)
-		if !ok {
-			break
-		}
-		out = append(out, owner)
-		res = ix.Snap.ByUID[owner.UID]
+	chain := workload.OwnerChain(ix.Snap, r)
+	out := make([]adapter.Ref, len(chain))
+	out[0] = RefOf(r)
+	for i, o := range chain[1:] {
+		out[i+1] = adapterRef(o)
 	}
 	return out
 }
@@ -99,14 +90,7 @@ func TemplateAutomountSet(w *observation.Resource) bool {
 
 // PodSpec is the Pod spec of a Pod, or of a workload's Pod template; nil
 // when the object has none.
-func PodSpec(r *observation.Resource) map[string]any {
-	if r.Ref.Kind == "Pod" {
-		spec, _ := r.Properties["spec"].(map[string]any)
-		return spec
-	}
-	spec, _ := podTemplate(r.Properties)["spec"].(map[string]any)
-	return spec
-}
+func PodSpec(r *observation.Resource) map[string]any { return workload.PodSpec(r) }
 
 // NodeOf is the node a Pod is scheduled on ("" when not scheduled).
 func NodeOf(pod *observation.Resource) string {
@@ -152,10 +136,4 @@ func (ix *Index) Namespaces() []string {
 
 // ControlPlane reports whether a Pod is a control plane component (kubeadm
 // labels: tier=control-plane, or a component label naming one).
-func ControlPlane(pod *observation.Resource) bool {
-	if s, _ := pod.Labels["tier"].(string); s == "control-plane" {
-		return true
-	}
-	s, _ := pod.Labels["component"].(string)
-	return controlPlaneComponents[s]
-}
+func ControlPlane(pod *observation.Resource) bool { return workload.ControlPlane(pod) }

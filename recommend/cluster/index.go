@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/kubeseek-project/kubeseek/contracts/observation"
+	"github.com/kubeseek-project/kubeseek/contracts/workload"
 	"github.com/kubeseek-project/kubeseek/recommend/adapter"
 )
 
@@ -263,34 +264,16 @@ func (ix *Index) TemplatesOfSA(sa string) []*observation.Resource { return ix.tm
 // without an owner is its own workload. An owner missing from the snapshot
 // ends the walk at its reference.
 func (ix *Index) TopOwner(r *observation.Resource) adapter.Ref {
-	cur := RefOf(r)
-	res := r
-	for i := 0; i < 8 && res != nil; i++ {
-		owner, ok := controllerOwner(res)
-		if !ok {
-			break
-		}
-		cur = owner
-		next, found := ix.Snap.ByUID[owner.UID]
-		if !found {
-			break
-		}
-		res = next
-	}
-	return cur
+	chain := ix.ownerChain(r)
+	return chain[len(chain)-1]
 }
 
 func controllerOwner(r *observation.Resource) (adapter.Ref, bool) {
-	arr, _ := r.Row["owner_references"].([]any)
-	for _, v := range arr {
-		m, _ := v.(map[string]any)
-		if c, _ := m["controller"].(bool); !c {
-			continue
-		}
-		return adapter.Ref{APIVersion: str(m, "apiVersion"), Kind: str(m, "kind"), Namespace: r.Ref.Namespace,
-			Name: str(m, "name"), UID: str(m, "uid")}, true
+	o, ok := workload.ControllerOwner(r)
+	if !ok {
+		return adapter.Ref{}, false
 	}
-	return adapter.Ref{}, false
+	return adapterRef(o), true
 }
 
 // ServicesSelecting returns the Services of the Pod's namespace whose
@@ -397,27 +380,7 @@ func podSA(props map[string]any, specKey string) string {
 	return "default"
 }
 
-// templateCandidates are the places a pod template is written in a
-// workload row (the collector keeps "template" at the top of properties;
-// a raw object has it under spec, and CronJob nests a job template).
-var templatePaths = [][]string{
-	{"template"}, {"spec", "template"},
-	{"jobTemplate", "spec", "template"}, {"spec", "jobTemplate", "spec", "template"},
-}
-
-func podTemplate(props map[string]any) map[string]any {
-	for _, p := range templatePaths {
-		var cur any = props
-		for _, k := range p {
-			m, _ := cur.(map[string]any)
-			cur = m[k]
-		}
-		if m, ok := cur.(map[string]any); ok {
-			return m
-		}
-	}
-	return nil
-}
+func podTemplate(props map[string]any) map[string]any { return workload.PodTemplate(props) }
 
 func templateSA(props map[string]any) (string, bool) {
 	t := podTemplate(props)
