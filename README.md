@@ -10,11 +10,12 @@
 
 - **공격 경로 평가:** 내장 시나리오 60개(경로 382개)를 클러스터 설정에 대입합니다. 경로마다 성립 / 미확정 / 불성립을 판정하고 근거를 남깁니다.
 - **조치 추천:** 성립한 경로마다 어디를 고치면 경로가 끊기는지 순위로 알려 줍니다. 기준은 위험도, 서비스 영향, 차단 효과, 조치 용이성입니다.
+- **설정 점검:** Pod 보안, RBAC, 네트워크 설정 37개를 PSS(Pod Security Standards)와 NSA/CISA Kubernetes Hardening Guide 기준으로 점검합니다. 결과를 ISMS-P와 NIST SP 800-53 통제 항목에 연결해 볼 수 있습니다.
 - **보고서:** 브라우저로 여는 HTML 보고서를 만듭니다. 결과는 JSON, CSV, OCSF, AWS Security Hub(ASFF)로도 내보냅니다.
-- **결과 비교:** 두 번의 검사 결과를 비교해 끊긴 경로와 새로 성립한 경로를 보여 줍니다.
+- **결과 비교:** 두 번의 검사 결과를 비교해 끊긴 경로, 새로 성립한 경로, 새로 실패하거나 해결된 점검을 보여 줍니다.
 - **클러스터 안 정기 검사와 대시보드:** `kubeseek install`로 매일 도는 검사를 클러스터에 설치합니다. 웹 대시보드도 함께 띄울 수 있습니다.
 - **탐지 룰과 MCP:** 공격 경로를 Sigma 룰, Splunk·Elastic·Sentinel 쿼리, Falco 룰로 바꿉니다. MCP 클라이언트(Claude Desktop 등)에서 도구로 쓸 수 있습니다.
-- **CI 연동:** 성립한 경로가 있으면 실패하게 할 수 있습니다. 위험을 받아들인 경로는 만료일이 있는 예외로 관리합니다.
+- **CI 연동:** 성립한 경로나 실패한 점검이 있으면 실패하게 할 수 있습니다. 받아들인 위험은 만료일이 있는 예외로 관리합니다.
 
 ## 클러스터를 읽기만 합니다
 
@@ -74,9 +75,9 @@
 Linux·macOS:
 
 ~~~sh
-tar -xzf kubeseek_0.2.1_linux_amd64.tar.gz
+tar -xzf kubeseek_1.1.0_linux_amd64.tar.gz
 mkdir -p ~/.local/bin
-cp kubeseek_0.2.1_linux_amd64/{kubeseek,scenario-engine,kubeseek-collector,action-recommendation} ~/.local/bin/
+cp kubeseek_1.1.0_linux_amd64/{kubeseek,scenario-engine,kubeseek-collector,action-recommendation} ~/.local/bin/
 kubeseek version
 ~~~
 
@@ -159,17 +160,56 @@ kubeseek report kubeseek-results/<폴더> --format html   # HTML 보고서
 
 ## 결과 읽는 법
 
+공격 경로(`report.json`):
+
 | 판정 | 뜻 |
 | --- | --- |
 | 성립 | 지금 설정으로 이 경로가 이어집니다. 조치 추천이 고칠 지점을 알려 줍니다. |
 | 불성립 | 지금 설정으로는 경로가 끊겨 있습니다. |
 | 미확정 | 수집한 자료나 모델로 판정하지 못했습니다. 요약에 모자랐던 입력이 나옵니다. |
 
+설정 점검(`checks.json`):
+
+| 결과 | 뜻 |
+| --- | --- |
+| 실패 | 점검 기준에 어긋나는 객체가 있습니다. 걸린 객체와 조치가 함께 나옵니다. |
+| 통과 | 대상 객체가 모두 기준을 지킵니다. |
+| 판단 불가 | 대상 목록을 다 수집하지 못하는 등의 이유로 판정하지 못했습니다. |
+| 해당 없음 | 점검할 대상 객체가 없습니다. |
+| 수용됨 | 실패한 객체를 모두 예외 파일로 받아들였습니다. 일부만 받아들이면 실패에 수용 개수가 붙습니다. |
+
 - 결과는 설정을 평가한 것입니다. 클러스터에서 실제로 공격을 실행하지 않습니다.
 - Secret 목록 권한(`deploy/rbac/base/secrets.yaml`)이 없으면 미확정이 크게 늘어납니다. 토큰을 가진 곳을 확정할 수 없기 때문입니다.
 - 결과에는 클러스터 오브젝트 이름과 설정이 들어 있습니다. 클러스터를 볼 수 있는 사람끼리만 공유하세요.
 
-## 더 쓰는 방법
+## 활용
+
+### 설정 점검 보기
+
+`kubeseek scan`은 공격 경로와 함께 설정 점검도 합니다. 결과는 `checks`로 봅니다.
+
+~~~sh
+kubeseek checks <결과 폴더>                            # 실패·판단 불가 점검 목록
+kubeseek checks <결과 폴더> pod.privileged             # 점검 하나의 걸린 객체와 조치
+kubeseek checks <결과 폴더> --group rbac -n shop       # 묶음·네임스페이스로 좁히기
+kubeseek checks <결과 폴더> --framework isms-p         # ISMS-P 통제 항목별 결과
+kubeseek checks <결과 폴더> --framework nist-800-53    # NIST SP 800-53 통제 항목별 결과
+~~~
+
+- 통제 항목 연결은 참고 자료입니다. 인증이나 준수 여부를 판정하지 않습니다.
+- 노드 인프라 구성 요소(calico-node, kube-proxy 같은 DaemonSet)의 실패는 목록에서 따로 보입니다. `--include-infra`를 주면 함께 섞어 봅니다. 수치는 모든 객체를 셉니다.
+- 점검 기능이 생기기 전에 만든 결과에는 `kubeseek checks <결과 폴더> --run`으로 점검만 더할 수 있습니다.
+- 점검을 빼려면 `kubeseek scan --no-checks`를 씁니다.
+
+### 결과 비교
+
+~~~sh
+kubeseek diff <이전 결과 폴더> <새 결과 폴더>
+~~~
+
+- 조치 전후를 비교해 끊긴 경로와 새로 성립한 경로를 봅니다.
+- 두 결과 모두 설정 점검이 있으면 새로 실패하거나 해결된 객체도 보입니다.
+- 인자 없이 `kubeseek diff`만 쓰면 한 클러스터의 가장 최근 결과 두 개를 비교합니다.
 
 ### 수집과 평가를 다른 곳에서
 
@@ -181,51 +221,34 @@ kubeseek collect -o snap/
 kubeseek scan snap/ --html
 ~~~
 
-### 결과 비교
+### CI에서 차단과 위험 수용
 
 ~~~sh
-kubeseek diff <이전 결과 폴더> <새 결과 폴더>
+kubeseek scan --fail-on-paths                 # 성립한 경로가 있으면 exit 1
+kubeseek scan --fail-on-checks high           # HIGH 점검이 실패하면 exit 1 (medium이면 MEDIUM 이상)
+kubeseek scan --exceptions exceptions.yaml    # 받아들인 경로·점검 실패 표시
 ~~~
 
-조치 전후를 비교해 끊긴 경로와 새로 성립한 경로를 봅니다. 인자 없이 `kubeseek diff`만 쓰면 한 클러스터의 가장 최근 결과 두 개를 비교합니다.
-
-### 설정 점검
-
-~~~sh
-kubeseek checks <결과 폴더>                      # 실패·판단 불가 점검 목록
-kubeseek checks <결과 폴더> pod.privileged       # 점검 하나의 걸린 객체와 조치
-kubeseek checks <결과 폴더> --framework isms-p   # ISMS-P 통제 항목에 연결한 참고
-kubeseek scan --fail-on-checks high              # HIGH 점검에 실패가 있으면 exit 1
-~~~
-
-- 점검은 PSS(Pod Security Standards)와 NSA/CISA Kubernetes Hardening Guide를 근거로 합니다. 통제 항목 연결은 참고이며 인증·준수 판정이 아닙니다.
-- 노드 인프라 구성 요소(calico-node, kube-proxy 같은 DaemonSet)의 실패는 목록에서 따로 보이고 `--include-infra`로 섞어 봅니다. 수치와 게이트는 모든 객체를 셉니다.
-- 점검 전에 만든 결과에는 `kubeseek checks <결과 폴더> --run`으로 점검만 더할 수 있습니다.
-- 받아들인 실패 객체는 예외 파일에 `check:` 항목으로 적습니다. 수치와 `--fail-on-checks`에서 빠지고 `수용됨`으로 보입니다.
-- `kubeseek diff`는 두 결과 모두 점검이 있으면 새로 실패·해결된 객체도 보입니다.
-- 점검 결과도 OCSF·ASFF로 내보낼 수 있습니다: `kubeseek checks <결과 폴더> --format asff --result all -o checks-asff.json`. 고친 객체는 통과(PASSED)로 나가 해결로 바뀝니다.
+- 알고 받아들인 위험은 예외 파일에 적습니다. 경로는 연결 단위로, 점검은 `check:` 항목으로 실패 객체 단위로 좁힐 수 있습니다. 만료일은 필수입니다.
+- 예외로 덮인 경로와 점검 실패는 목록에서 사라지지 않고 수용됨으로 보입니다.
+- 수용된 항목은 `--fail-on-paths`, `--fail-on-checks`에서 세지 않습니다. OCSF·ASFF에는 Suppressed 상태로 나갑니다.
+- 파일 형식: [`cli/README.md`](cli/README.md#위험-수용-파일-exceptionsyaml)
 
 ### 표준 형식으로 내보내기
 
 ~~~sh
-kubeseek report <결과 폴더> --format ocsf -o findings.json   # OCSF 1.3.0
-kubeseek report <결과 폴더> --format asff -o asff.json       # AWS Security Hub
-kubeseek report <결과 폴더> --format csv -o paths.csv        # 모든 경로
+kubeseek report <결과 폴더> --format ocsf -o findings.json                  # 공격 경로, OCSF 1.3.0
+kubeseek report <결과 폴더> --format asff -o asff.json                      # 공격 경로, AWS Security Hub
+kubeseek report <결과 폴더> --format csv -o paths.csv                       # 모든 경로
+kubeseek checks <결과 폴더> --result all --format asff -o checks-asff.json  # 설정 점검, AWS Security Hub
+kubeseek checks <결과 폴더> --result all --format csv -o checks.csv         # 모든 점검과 객체
 ~~~
 
-- OCSF와 ASFF는 성립한 경로를 결과(finding)로 내보냅니다.
+- 공격 경로는 성립한 경로를, 설정 점검은 점검과 객체 한 쌍을 결과(finding) 하나로 내보냅니다.
+- 설정 점검을 `--result all`로 내보내면 그사이 고친 객체가 통과(PASSED)로 나가, Security Hub에서 해결로 바뀝니다.
 - ASFF의 AWS 계정과 리전은 처음 내보낼 때 터미널에서 묻고 저장해 둡니다. 다음부터는 저장한 값이 맞는지만 묻습니다.
 - CI처럼 물을 수 없는 곳에서는 `--aws-account-id`, `--aws-region` 플래그나 환경 변수 `KUBESEEK_AWS_ACCOUNT_ID`, `KUBESEEK_AWS_REGION`(또는 `AWS_REGION`)으로 줍니다.
 - 제품 ARN을 주지 않으면 계정의 기본 제품을 씁니다.
-
-### CI에서 차단과 위험 수용
-
-- `kubeseek scan --fail-on-paths`는 성립한 경로가 있으면 종료 코드 1로 끝납니다.
-- 알고 받아들인 경로는 `--exceptions exceptions.yaml`로 표시합니다.
-  - 판정은 바뀌지 않고, 경로도 목록에 남습니다.
-  - `--fail-on-paths`와 OCSF·ASFF 내보내기에서만 빠집니다.
-  - 연결 단위로 좁힐 수 있고, 만료일이 필수입니다.
-- 파일 형식: [`cli/README.md`](cli/README.md#위험-수용-파일-exceptionsyaml)
 
 ### 클러스터 안에서 정기 검사와 대시보드
 
