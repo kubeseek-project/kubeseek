@@ -1,34 +1,87 @@
 # KubeSeek
 
-Kubernetes 클러스터에서 성립하는 공격 경로와 먼저 고칠 지점을 찾는 도구.
+**Kubernetes 클러스터의 설정을 읽어, 실제로 성립하는 공격 경로와 먼저 고칠 지점을 찾아 주는 도구입니다.**
 
-`kubeseek scan`은 클러스터를 API로 읽기만 하고(GET), 내장 공격 경로 시나리오를 오프라인으로 평가합니다. 결과로 성립한 경로와 판정 근거, 경로별로 먼저 고칠 지점, HTML 보고서를 만듭니다. Secret 값, ConfigMap 데이터, Pod 로그는 수집하지 않습니다.
+취약한 설정을 하나씩 나열하지 않습니다. 설정들이 이어져 공격자가 어디까지 갈 수 있는지를 경로 단위로 판정합니다.
 
-## 요구 사항
+예: 특권 워크로드를 만들 수 있는 주체 → 특권 Pod 생성 → 노드 root 확보
 
-- Go 1.27.4 (소스에서 빌드할 때만 필요)
-- 검사할 클러스터의 kubeconfig와 읽기 권한. 필요한 권한은 [`deploy/rbac/base`](deploy/rbac/base)에 있습니다.
-- 대시보드를 쓸 때만: Node 22.18 이상과 npm
+## 주요 기능
 
-## 릴리스 파일로 설치
+- **공격 경로 평가:** 내장 시나리오 60개(경로 382개)를 클러스터 설정에 대입합니다. 경로마다 성립 / 미확정 / 불성립을 판정하고 근거를 남깁니다.
+- **조치 추천:** 성립한 경로마다 어디를 고치면 경로가 끊기는지 순위로 알려 줍니다. 기준은 위험도, 서비스 영향, 차단 효과, 조치 용이성입니다.
+- **보고서:** 브라우저로 여는 HTML 보고서를 만듭니다. 결과는 JSON, CSV, OCSF, AWS Security Hub(ASFF)로도 내보냅니다.
+- **결과 비교:** 두 번의 검사 결과를 비교해 끊긴 경로와 새로 성립한 경로를 보여 줍니다.
+- **클러스터 안 정기 검사와 대시보드:** `kubeseek install`로 매일 도는 검사를 클러스터에 설치합니다. 웹 대시보드도 함께 띄울 수 있습니다.
+- **탐지 룰과 MCP:** 공격 경로를 Sigma 룰, Splunk·Elastic·Sentinel 쿼리, Falco 룰로 바꿉니다. MCP 클라이언트(Claude Desktop 등)에서 도구로 쓸 수 있습니다.
+- **CI 연동:** 성립한 경로가 있으면 실패하게 할 수 있습니다. 위험을 받아들인 경로는 만료일이 있는 예외로 관리합니다.
 
-[Releases](https://github.com/kubeseek-project/kubeseek/releases)에서 운영체제와 CPU에 맞는 `kubeseek_<버전>_<os>_<arch>` 파일을 받아 풉니다(Linux·macOS는 `.tar.gz`, Windows는 `.zip`, CPU는 `amd64`·`arm64`). 풀린 폴더에 실행 파일 4개가 함께 있으니 그대로 두고 실행합니다. 받은 파일은 같은 릴리스의 `checksums.txt`로 확인할 수 있습니다.
+## 클러스터를 읽기만 합니다
+
+- 클러스터 API에 GET 요청만 보냅니다. 클러스터에서 아무것도 실행하거나 바꾸지 않습니다.
+- Secret 값, ConfigMap 데이터, Pod 로그는 수집하지 않습니다.
+- 평가는 수집한 자료로 오프라인에서 합니다. 수집과 평가를 서로 다른 컴퓨터에서 할 수도 있습니다.
+
+## 설치
+
+### 최소 요구 사양
+
+| 항목 | 내 컴퓨터에서 검사 | 클러스터 안 정기 검사 | 클러스터 안 대시보드 |
+| --- | --- | --- | --- |
+| 운영체제·CPU | Linux, macOS, Windows / amd64, arm64 | Linux 노드 | Linux 노드 |
+| CPU | 1코어 이상 | 요청 1코어 | 요청 0.25코어 |
+| 메모리 | 여유 2 GB 이상 | 요청 1.5 GiB, 제한 2 GiB | 요청 1.5 GiB, 제한 2.5 GiB |
+| 디스크 | 결과 폴더 하나에 수십 MB | 결과 볼륨 5 GiB | 데이터 볼륨 5 GiB |
+
+- 평가 엔진은 프로세스 하나가 2 GB를 넘지 않도록 스스로 제한합니다. 클러스터 안에서 메모리 제한을 2 GiB보다 낮추면, 큰 클러스터에서는 보고서를 남기지 못하고 OOMKilled로 끝납니다.
+- 정기 검사와 대시보드는 각각 2 GB쯤 쓰므로, 가능하면 서로 다른 노드에서 돌게 되어 있습니다.
+- 디스크: 실제 클러스터에서 `report.json` 하나가 20~70 MB였습니다. 결과 볼륨 5 GiB에는 결과를 수십 번 쌓을 수 있습니다.
+
+### 릴리스 파일 (권장)
+
+[Releases](https://github.com/kubeseek-project/kubeseek/releases)에서 운영체제와 CPU에 맞는 파일을 받습니다.
+
+| 운영체제 | 파일 |
+| --- | --- |
+| Linux | `kubeseek_<버전>_linux_amd64.tar.gz`, `..._linux_arm64.tar.gz` |
+| macOS | `kubeseek_<버전>_darwin_amd64.tar.gz`, `..._darwin_arm64.tar.gz` |
+| Windows | `kubeseek_<버전>_windows_amd64.zip`, `..._windows_arm64.zip` |
+
+받은 파일은 같은 릴리스의 `checksums.txt`로 확인할 수 있습니다.
+
+압축을 풀면 실행 파일 4개가 한 폴더에 있습니다.
+
+- `kubeseek`
+- `scenario-engine`
+- `kubeseek-collector`
+- `action-recommendation`
+
+`kubeseek`가 나머지 셋을 같은 폴더에서 찾아 실행하므로, 네 파일을 함께 두세요.
+
+Linux·macOS:
 
 ~~~sh
-tar -xzf kubeseek_0.1.0_linux_amd64.tar.gz
-cd kubeseek_0.1.0_linux_amd64
-./kubeseek scan --html
+tar -xzf kubeseek_0.2.1_linux_amd64.tar.gz
+mkdir -p ~/.local/bin
+cp kubeseek_0.2.1_linux_amd64/{kubeseek,scenario-engine,kubeseek-collector,action-recommendation} ~/.local/bin/
+kubeseek version
 ~~~
 
-- Windows는 zip을 풀고 그 폴더에서 `.\kubeseek.exe scan --html`을 실행합니다.
-- 실행 파일에 코드 서명이 없어 처음 실행할 때 운영체제가 막을 수 있습니다.
-  - macOS: 압축을 푼 폴더에서 `xattr -d com.apple.quarantine kubeseek scenario-engine kubeseek-collector action-recommendation`을 실행합니다.
-  - Windows: 압축을 풀기 전에 zip 파일 속성에서 "차단 해제"를 선택합니다.
-- MCP 서버와 SIEM 룰 생성기는 `kubeseek-mcp_<버전>_<os>_<arch>` 파일입니다([`mcp/README.md`](mcp/README.md)).
+`~/.local/bin`이 PATH에 없으면 추가합니다. 설치하지 않고 압축을 푼 폴더에서 `./kubeseek`로 실행해도 됩니다.
 
-## 빠른 시작
+Windows: zip을 풀고 그 폴더에서 `.\kubeseek.exe version`을 실행합니다.
 
-소스에서 빌드해 실행합니다.
+실행 파일에 코드 서명이 없어서, 처음 실행할 때 운영체제가 막을 수 있습니다.
+
+- macOS: 압축을 푼 폴더에서 아래를 실행합니다.
+  ~~~sh
+  xattr -d com.apple.quarantine kubeseek scenario-engine kubeseek-collector action-recommendation
+  ~~~
+- Windows: 압축을 풀기 전에 zip 파일 속성에서 "차단 해제"를 선택합니다.
+
+### 소스에서 빌드
+
+Go 1.27.4가 필요합니다.
 
 Linux·macOS:
 
@@ -37,10 +90,12 @@ git clone https://github.com/kubeseek-project/kubeseek.git
 cd kubeseek
 make
 sudo make install
-kubeseek scan --html
 ~~~
 
-`sudo make install`은 실행 파일 4개를 `/usr/local/bin`에 복사합니다. sudo 없이 내 홈에 두려면 `make install PREFIX=$HOME/.local`을 쓰고, `~/.local/bin`이 PATH에 없으면 추가합니다. 지울 때는 같은 PREFIX로 `make uninstall`을 실행합니다. 설치하지 않고 `bin/kubeseek`로 바로 실행해도 됩니다. `make`는 sudo 없이 실행하세요(root로 빌드하면 `bin/`과 Go 캐시가 root 소유가 됩니다).
+- `sudo make install`은 실행 파일 4개를 `/usr/local/bin`에 복사합니다.
+- sudo 없이 홈에 두려면 `make install PREFIX=$HOME/.local`을 씁니다.
+- 지울 때는 같은 PREFIX로 `make uninstall`을 실행합니다.
+- `make`는 sudo 없이 실행하세요. root로 빌드하면 `bin/`과 Go 캐시가 root 소유가 됩니다.
 
 Windows PowerShell:
 
@@ -48,48 +103,139 @@ Windows PowerShell:
 git clone https://github.com/kubeseek-project/kubeseek.git
 cd kubeseek
 .\build.ps1
-bin\kubeseek.exe scan --html
 ~~~
 
-PowerShell 실행 정책 때문에 `.\build.ps1`이 막히면 `powershell -ExecutionPolicy Bypass -File .\build.ps1`로 실행하거나, 저장소 루트에서 아래 한 줄을 그대로 실행합니다. `make`가 없을 때도 같습니다.
+실행 파일은 `bin\`에 생깁니다. 실행 정책 때문에 막히면 `powershell -ExecutionPolicy Bypass -File .\build.ps1`로 실행합니다.
+
+`make`나 `build.ps1`을 쓸 수 없으면 저장소 루트에서 아래를 실행합니다.
 
 ~~~sh
 go build -o bin/ ./engine/cmd/scenario-engine ./collector/cmd/kubeseek-collector ./recommend/cmd/action-recommendation ./cli/cmd/kubeseek
 ~~~
 
-- 실행 파일 4개가 `bin/`에 생깁니다. `kubeseek`는 같은 폴더의 엔진(`scenario-engine`), 수집기(`kubeseek-collector`), 조치 추천(`action-recommendation`)을 실행하므로 네 파일을 함께 두세요(`make install`은 넷을 함께 복사합니다).
-- `scan`은 현재 kubeconfig context의 클러스터를 검사합니다. 다른 곳을 보려면 `--kubeconfig`, `--context`를 줍니다.
-- 결과는 새 폴더 `kubeseek-results/<클러스터>-<시각>/`에 생깁니다(`-o DIR`로 바꿀 수 있습니다).
+## 처음 실행하기
+
+필요한 것:
+
+- 검사할 클러스터의 kubeconfig
+- 읽기 권한. 필요한 권한은 [`deploy/rbac/base`](deploy/rbac/base)에 있습니다.
+
+~~~sh
+kubeseek scan --html
+~~~
+
+- 현재 kubeconfig context의 클러스터를 검사합니다. 다른 클러스터는 `--kubeconfig`, `--context`로 고릅니다.
+- 결과는 새 폴더 `kubeseek-results/<클러스터>-<시각>/`에 생깁니다. `-o DIR`로 위치를 바꿀 수 있습니다.
 
 | 파일 | 내용 |
 | --- | --- |
-| `report.html` | 브라우저로 여는 보고서(`--html`을 줄 때) |
+| `report.html` | 브라우저로 여는 보고서 (`--html`을 줄 때) |
 | `report.json` | 시나리오·경로별 판정 |
-| `action-recommendations.json` | 성립한 경로마다 먼저 고칠 지점(`--no-recommend`로 끔) |
+| `action-recommendations.json` | 성립한 경로마다 먼저 고칠 지점 (`--no-recommend`로 끔) |
 | `snapshot.json`, `supplement.json` | 수집한 내용 |
 
-이미 저장한 결과로 다시 볼 때는 `bin/kubeseek report <결과 폴더>`(요약)나 `--format html`(보고서)을 씁니다. 명령 전체는 `bin/kubeseek --help`와 `bin/kubeseek scan --help`에 있습니다.
-
-## 수집과 평가를 다른 곳에서
-
-클러스터에 접근할 수 있는 곳에서 수집만 하고, 평가는 다른 컴퓨터에서 할 수 있습니다.
+저장한 결과는 다시 계산하지 않고 볼 수 있습니다.
 
 ~~~sh
-bin/kubeseek collect -o snap/
-# snap/ 폴더를 옮긴 뒤
-bin/kubeseek scan snap/ --html
+kubeseek report kubeseek-results/<폴더>                 # 요약
+kubeseek report kubeseek-results/<폴더> --format html   # HTML 보고서
 ~~~
 
-## 그 밖의 사용 방법
+내장 시나리오 목록은 `kubeseek scenarios`, 시나리오 하나의 내용은 `kubeseek scenarios <ID>`로 봅니다. 명령 전체는 `kubeseek --help`에 있습니다.
 
-- **클러스터 안에서 주기적으로 실행:** Job·CronJob과 결과 PVC 매니페스트가 있습니다. [`deploy/README.md`](deploy/README.md)
-- **클러스터에 설치:** `kubeseek install --image IMAGE`가 kubectl로 정기 스캔을 깔고, `--dashboard`면 대시보드 서버도 띄웁니다. 이미지는 배포하지 않으므로 루트 `Dockerfile`로 직접 빌드해 클러스터가 받을 수 있는 곳에 둡니다. 대시보드는 `kubeseek dashboard`로 열고(127.0.0.1로 port-forward), 쌓인 결과는 `kubeseek results pull`로 가져옵니다. [`deploy/README.md`](deploy/README.md)
-- **대시보드:** API 서버(`make build-server` 또는 `.\build.ps1 -Server`)와 웹 화면 빌드가 필요합니다. [`server/README.md`](server/README.md), [`dashboard/README.md`](dashboard/README.md)
-- **SIEM 탐지 룰·MCP 서버:** 공격 경로를 Sigma 룰과 Splunk·Elastic·Sentinel 쿼리, Falco 룰로 바꾸고, MCP 클라이언트(Claude Desktop 등)에 같은 기능을 도구로 제공합니다. `make build-mcp` 또는 `.\build.ps1 -Mcp`로 `bin/kubeseek-mcp`를 만듭니다. [`mcp/README.md`](mcp/README.md)
-- **CI에서 차단:** `kubeseek scan --fail-on-paths`는 성립한 공격 경로가 있으면 종료 코드 1로 끝납니다.
-- **표준 형식 내보내기:** `kubeseek report <결과 폴더> --format ocsf`(OCSF 1.3.0) 또는 `--format asff`(AWS Security Hub)로 성립한 경로를 결과(finding)로 내보냅니다. ASFF의 AWS 계정과 리전은 처음 내보낼 때 터미널에서 물어보고 저장해 두며, 다음부터는 그 값이 맞는지만 묻습니다. `--aws-account-id`, `--aws-region` 플래그나 환경 변수 `KUBESEEK_AWS_ACCOUNT_ID`, `KUBESEEK_AWS_REGION`(또는 `AWS_REGION`)으로 줄 수도 있습니다(CI처럼 묻지 못하는 곳). 제품 ARN은 주지 않으면 계정의 기본값을 씁니다.
-- **위험 수용 예외:** 알고 받아들인 경로는 `--exceptions exceptions.yaml`로 표시합니다. 판정은 바뀌지 않고 경로는 목록에 남으며, `--fail-on-paths`와 OCSF·ASFF 내보내기에서만 빠집니다. 연결 단위로 좁힐 수 있고 만료가 필수입니다. 형식: [`cli/README.md`](cli/README.md#위험-수용-파일-exceptionsyaml)
+## 결과 읽는 법
+
+| 판정 | 뜻 |
+| --- | --- |
+| 성립 | 지금 설정으로 이 경로가 이어집니다. 조치 추천이 고칠 지점을 알려 줍니다. |
+| 불성립 | 지금 설정으로는 경로가 끊겨 있습니다. |
+| 미확정 | 수집한 자료나 모델로 판정하지 못했습니다. 요약에 모자랐던 입력이 나옵니다. |
+
+- 결과는 설정을 평가한 것입니다. 클러스터에서 실제로 공격을 실행하지 않습니다.
+- Secret 목록 권한(`deploy/rbac/base/secrets.yaml`)이 없으면 미확정이 크게 늘어납니다. 토큰을 가진 곳을 확정할 수 없기 때문입니다.
+- 결과에는 클러스터 오브젝트 이름과 설정이 들어 있습니다. 클러스터를 볼 수 있는 사람끼리만 공유하세요.
+
+## 더 쓰는 방법
+
+### 수집과 평가를 다른 곳에서
+
+클러스터에 접근할 수 있는 곳에서 수집만 하고, 평가는 다른 컴퓨터에서 합니다.
+
+~~~sh
+kubeseek collect -o snap/
+# snap/ 폴더를 옮긴 뒤
+kubeseek scan snap/ --html
+~~~
+
+### 결과 비교
+
+~~~sh
+kubeseek diff <이전 결과 폴더> <새 결과 폴더>
+~~~
+
+조치 전후를 비교해 끊긴 경로와 새로 성립한 경로를 봅니다. 인자 없이 `kubeseek diff`만 쓰면 한 클러스터의 가장 최근 결과 두 개를 비교합니다.
+
+### 표준 형식으로 내보내기
+
+~~~sh
+kubeseek report <결과 폴더> --format ocsf -o findings.json   # OCSF 1.3.0
+kubeseek report <결과 폴더> --format asff -o asff.json       # AWS Security Hub
+kubeseek report <결과 폴더> --format csv -o paths.csv        # 모든 경로
+~~~
+
+- OCSF와 ASFF는 성립한 경로를 결과(finding)로 내보냅니다.
+- ASFF의 AWS 계정과 리전은 처음 내보낼 때 터미널에서 묻고 저장해 둡니다. 다음부터는 저장한 값이 맞는지만 묻습니다.
+- CI처럼 물을 수 없는 곳에서는 `--aws-account-id`, `--aws-region` 플래그나 환경 변수 `KUBESEEK_AWS_ACCOUNT_ID`, `KUBESEEK_AWS_REGION`(또는 `AWS_REGION`)으로 줍니다.
+- 제품 ARN을 주지 않으면 계정의 기본 제품을 씁니다.
+
+### CI에서 차단과 위험 수용
+
+- `kubeseek scan --fail-on-paths`는 성립한 경로가 있으면 종료 코드 1로 끝납니다.
+- 알고 받아들인 경로는 `--exceptions exceptions.yaml`로 표시합니다.
+  - 판정은 바뀌지 않고, 경로도 목록에 남습니다.
+  - `--fail-on-paths`와 OCSF·ASFF 내보내기에서만 빠집니다.
+  - 연결 단위로 좁힐 수 있고, 만료일이 필수입니다.
+- 파일 형식: [`cli/README.md`](cli/README.md#위험-수용-파일-exceptionsyaml)
+
+### 클러스터 안에서 정기 검사와 대시보드
+
+KubeSeek은 컨테이너 이미지를 배포하지 않습니다. 저장소의 `Dockerfile`로 빌드해 클러스터가 받을 수 있는 레지스트리에 올립니다.
+
+~~~sh
+docker build -t registry.example.com/kubeseek:1 .
+docker push registry.example.com/kubeseek:1
+kubeseek install --image registry.example.com/kubeseek:1 --dashboard
+~~~
+
+- `install`은 kubectl로 네임스페이스, 읽기 권한, 결과 볼륨, 매일 도는 CronJob을 만듭니다. 쓰기 전에 무엇을 만들지 보여 주고 묻습니다.
+- `--dashboard`를 주면 대시보드 서버도 클러스터에서 돕니다. 메모리가 2GB쯤 필요합니다.
+- 대시보드는 `kubeseek dashboard`로 엽니다(127.0.0.1로 port-forward).
+- 쌓인 결과는 `kubeseek results`로 보고, `kubeseek results pull`로 `kubeseek-results/`에 가져옵니다.
+- 지울 때는 `kubeseek uninstall`을 실행합니다.
+- 매니페스트를 직접 쓰려면 [`deploy/README.md`](deploy/README.md)를 봅니다.
+
+대시보드를 내 컴퓨터에서 띄우는 방법은 [`server/README.md`](server/README.md)와 [`dashboard/README.md`](dashboard/README.md)에 있습니다. Node 22.18 이상과 npm이 필요합니다.
+
+### 탐지 룰과 MCP 서버
+
+`kubeseek-mcp`는 공격 경로를 아래 형식의 탐지 룰로 바꿉니다.
+
+- Kubernetes 감사 로그용 Sigma 룰
+- Splunk, Elastic, Microsoft Sentinel 쿼리
+- Falco 룰
+
+MCP 클라이언트에 같은 기능을 도구로 제공합니다.
+
+- 릴리스 파일: `kubeseek-mcp_<버전>_<os>_<arch>`
+- 소스 빌드: `make build-mcp` 또는 `.\build.ps1 -Mcp`
+- 사용법: [`mcp/README.md`](mcp/README.md)
 
 ## 개발
 
 저장소 구조, 모듈 간 의존 규칙, 시험·검증 명령은 [`docs/development.md`](docs/development.md)에 있습니다.
+
+## 라이선스
+
+[Apache License 2.0](LICENSE)
+
+Team LGTM
