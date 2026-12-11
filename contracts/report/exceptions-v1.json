@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "KubeSeek exceptions v1",
-  "description": "Risk acceptance of attack paths that hold (format described in cli/README.md). An exception names a scenario, optionally one of its paths, and optionally narrows to the connections whose source, a via ServiceAccount or target match by kind, namespace and name. It never changes an engine verdict: github.com/kubeseek-project/kubeseek/contracts/exceptions applies it after judgment and marks a TRUE path accepted, partially accepted or open. The CLI reads this file (--exceptions); the server stores the same fields.",
+  "description": "Risk acceptance of attack paths that hold and of posture check failures (format described in cli/README.md). A path exception names a scenario, optionally one of its paths, and optionally narrows to the connections whose source, a via ServiceAccount or target match by kind, namespace and name. A check exception names a posture check and optionally one object by kind, namespace and name. Neither changes an engine verdict: github.com/kubeseek-project/kubeseek/contracts/exceptions applies them after judgment and marks a TRUE path accepted, partially accepted or open, and a failing check object accepted. The CLI reads this file (--exceptions); the server stores the same fields.",
   "type": "object",
   "required": ["format", "exceptions"],
   "additionalProperties": false,
@@ -23,25 +23,40 @@
         "name": {"$ref": "#/$defs/text"}
       }
     },
-    "exception": {
+    "pathMatch": {
+      "description": "Omitted: the whole path. Given: only the connections matching every given part (source, any via ServiceAccount, target).",
       "type": "object",
-      "required": ["id", "scenario", "reason", "expires"],
       "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "source": {"$ref": "#/$defs/ref"},
+        "via": {"$ref": "#/$defs/ref"},
+        "target": {"$ref": "#/$defs/ref"}
+      }
+    },
+    "exception": {
+      "description": "A path exception names a scenario (and optionally a path and a connection match); a posture check exception names a check (its ID or an alias) and optionally one flat object match against the check's object rows. Exactly one of scenario and check.",
+      "type": "object",
+      "required": ["id", "reason", "expires"],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": ["scenario"],
+          "not": {"required": ["check"]},
+          "properties": {"match": {"$ref": "#/$defs/pathMatch"}}
+        },
+        {
+          "required": ["check"],
+          "not": {"anyOf": [{"required": ["scenario"]}, {"required": ["path"]}]},
+          "properties": {"match": {"$ref": "#/$defs/ref"}}
+        }
+      ],
       "properties": {
         "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
         "scenario": {"$ref": "#/$defs/key"},
+        "check": {"$ref": "#/$defs/key"},
         "path": {"$ref": "#/$defs/key"},
-        "match": {
-          "description": "Omitted: the whole path. Given: only the connections matching every given part (source, any via ServiceAccount, target).",
-          "type": "object",
-          "additionalProperties": false,
-          "minProperties": 1,
-          "properties": {
-            "source": {"$ref": "#/$defs/ref"},
-            "via": {"$ref": "#/$defs/ref"},
-            "target": {"$ref": "#/$defs/ref"}
-          }
-        },
+        "match": {"type": "object"},
         "cluster": {"type": "string", "minLength": 1, "maxLength": 256},
         "reason": {"type": "string", "minLength": 1, "maxLength": 2000},
         "owner": {"$ref": "#/$defs/text"},

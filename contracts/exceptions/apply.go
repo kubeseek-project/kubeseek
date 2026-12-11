@@ -141,8 +141,9 @@ func (r *Result) Path(scenario, path string) *PathResult {
 	return nil
 }
 
-// Apply marks every TRUE path of the digest. It reads the verdicts and
-// changes none. now decides which exceptions have expired.
+// Apply marks every TRUE path of the digest with the path exceptions; check
+// exceptions are ApplyChecks'. It reads the verdicts and changes none. now
+// decides which exceptions have expired.
 func Apply(s *Set, d *Digest, now time.Time) *Result {
 	res := &Result{Paths: []PathResult{}}
 	if s == nil {
@@ -153,6 +154,7 @@ func Apply(s *Set, d *Digest, now time.Time) *Result {
 	for i := range s.Exceptions {
 		e := &s.Exceptions[i]
 		switch {
+		case e.IsCheck():
 		case !now.Before(e.expiry):
 			res.Expired = append(res.Expired, e.ID)
 		case e.Cluster != "" && e.Cluster != d.ClusterID:
