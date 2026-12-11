@@ -31,6 +31,9 @@ export type ChecksSummary = Schemas["ChecksSummary"];
 export type CheckRow = Schemas["CheckRow"];
 export type CheckObject = Schemas["CheckObject"];
 export type CheckFailure = Schemas["CheckFailure"];
+export type CheckChange = Schemas["CheckChange"];
+export type AcceptedTally = Schemas["AcceptedTally"];
+export type CheckAcceptance = NonNullable<CheckRow["acceptance"]>;
 export type LocalizedText = Schemas["LocalizedText"];
 export type CheckResult = Schemas["CheckResult"];
 export type ControlResult = Schemas["ControlResult"];
@@ -135,13 +138,16 @@ export function createClient(base = "api/v1/", fetcher: Fetch = (input, init) =>
       request<AssetDetail>("GET", `evaluations/${seg(id)}/assets/${seg(uid)}`, undefined, signal),
     exportURL: (id: string, format: ExportFormat, asff?: AsffTarget) =>
       `${base}evaluations/${seg(id)}/export/${format}` + (format === "asff" && asff ? query(asff) : ""),
+    /** The posture checks as the CLI writes them in CSV, with the approved check exceptions. */
+    checksCsvURL: (id: string, lang: "ko" | "en" = "ko") => `${base}evaluations/${seg(id)}/export/checks-csv` + query({lang}),
     comparison: (baseID: string, head: string, signal?: AbortSignal) =>
       request<Comparison>("GET", "comparisons" + query({base: baseID, head}), undefined, signal),
     projects: (signal?: AbortSignal) => request<{projects: Project[]}>("GET", "projects", undefined, signal),
     addProject: (p: {name: string; namespaces: string[]; labels: Record<string, string>}) => request<Project>("POST", "projects", p),
     removeProject: (id: string) => request<void>("DELETE", `projects/${seg(id)}`),
     exceptions: (signal?: AbortSignal) => request<{exceptions: Exception[]}>("GET", "exceptions", undefined, signal),
-    requestException: (x: {path_key: string; match?: ExceptionMatch; label?: string; reason: string; expires_at: string}) => request<Exception>("POST", "exceptions", x),
+    requestException: (x: ({path_key: string; match?: ExceptionMatch} | {check: string; object?: ExceptionRef}) & {label?: string; reason: string; expires_at: string}) =>
+      request<Exception>("POST", "exceptions", x),
     decideException: (id: string, operation: "approve" | "revoke") => request<Exception>("PATCH", `exceptions/${seg(id)}`, {operation}),
     remediations: (signal?: AbortSignal) => request<{remediations: Remediation[]}>("GET", "remediations", undefined, signal),
     setRemediation: (r: {key: string; label?: string; status: Remediation["status"]; note?: string}) => request<Remediation>("PUT", "remediations", r),

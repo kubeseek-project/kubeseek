@@ -136,12 +136,7 @@ function usePartialKinds(id: string | undefined) {
  * exception is approved, and again when one is approved or revoked.
  */
 function useAcceptedPaths(id: string | undefined) {
-  const [changed, setChanged] = useState(0);
-  useEffect(() => {
-    const bump = () => setChanged(n => n + 1);
-    window.addEventListener(EXCEPTIONS_CHANGED, bump);
-    return () => window.removeEventListener(EXCEPTIONS_CHANGED, bump);
-  }, []);
+  const changed = useExceptionsChanged();
   return useLoad(async signal => {
     if (!id) return 0;
     const list = await api.exceptions(signal);
@@ -149,6 +144,35 @@ function useAcceptedPaths(id: string | undefined) {
     const paths = await api.paths(id, {value: "TRUE"}, signal);
     return countAcceptance(paths.paths.map(p => acceptanceOf(paths.acceptance, `${p.scenario}/${p.path}`))).accepted;
   }, [id ?? "", changed]);
+}
+
+/** Counts how often an exception was approved, revoked or otherwise changed. */
+function useExceptionsChanged() {
+  const [changed, setChanged] = useState(0);
+  useEffect(() => {
+    const bump = () => setChanged(n => n + 1);
+    window.addEventListener(EXCEPTIONS_CHANGED, bump);
+    return () => window.removeEventListener(EXCEPTIONS_CHANGED, bump);
+  }, []);
+  return changed;
+}
+
+/**
+ * Failing posture checks of an evaluation that approved exceptions do not fully
+ * accept, as the server counts them (a partly accepted check stays failing).
+ * engineFail is the engine's count of failing checks, undefined when the
+ * evaluation has no checks; the checks are read only while some exception is
+ * approved, and again when one is approved or revoked.
+ */
+function useOpenChecks(id: string | undefined, engineFail: number | undefined) {
+  const changed = useExceptionsChanged();
+  return useLoad(async signal => {
+    if (!id || engineFail === undefined) return null;
+    if (engineFail === 0) return 0;
+    const list = await api.exceptions(signal);
+    if (!list.exceptions.some(x => x.effective_status === "APPROVED")) return engineFail;
+    return (await api.checks(id, signal)).tallies.checks.fail;
+  }, [id ?? "", engineFail ?? -1, changed]);
 }
 
 function skipToMain(event: MouseEvent<HTMLAnchorElement>) {
@@ -167,6 +191,7 @@ export function App() {
   const done = last?.state === "SUCCEEDED" ? last : latest.data ?? undefined;
   const partial = usePartialKinds(done?.id);
   const accepted = useAcceptedPaths(done?.id);
+  const openChecks = useOpenChecks(done?.id, done?.summary?.checks?.checks.fail);
   const running = useLoad(signal => (s?.running ? api.evaluation(s.running, signal) : Promise.resolve(null)), [s?.running ?? ""], 3000);
   useEffect(() => { window.scrollTo(0, 0); }, [route.name]);
   const announced = useScreenTitle(route);
@@ -179,9 +204,10 @@ export function App() {
   const nav: NavItem[] = [
     {id: "overview", label: "대시보드", icon: LayoutDashboard, href: href({name: "overview"})},
     {id: "assets", label: "자산", icon: Boxes, href: href({name: "assets"})},
-    {id: "checks", label: "설정 점검", icon: ShieldCheck, href: href({name: "latest-checks"})},
+    // vulnerable (failing) checks still open: a check all of whose failing objects an approved exception accepts is off the count
+    {id: "checks", label: "설정 점검", icon: ShieldCheck, href: href({name: "latest-checks"}), counter: openChecks.data ?? null, counterLabel: n => `열린 취약 점검 ${n}개`},
     // TRUE paths still open: an approved exception that accepts a whole path takes it off the count
-    {id: "graph", label: "보안 그래프", icon: GitBranch, href: href({name: "graph"}), counter: done?.summary ? Math.max(0, done.summary.paths.TRUE - (accepted.data ?? 0)) : null},
+    {id: "graph", label: "보안 그래프", icon: GitBranch, href: href({name: "graph"}), counter: done?.summary ? Math.max(0, done.summary.paths.TRUE - (accepted.data ?? 0)) : null, counterLabel: n => `열린 성립 경로 ${n}개`},
     {id: "recommendations", label: "조치 추천", icon: Wrench, href: href({name: "latest-recommendations"})},
     {id: "reports", label: "보고서", icon: FileText, href: href({name: "reports"})},
     {id: "operations", label: "프로젝트·운영", icon: FolderKanban, href: href({name: "operations"})},

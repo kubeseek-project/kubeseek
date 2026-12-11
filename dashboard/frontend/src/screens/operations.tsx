@@ -5,12 +5,13 @@ import {api, type Comparison, type Evaluation, type Project} from "@/api";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {download} from "@/lib/assets";
-import {ASSET_CHANGE_LABEL, CHANGE_LABEL, dateTime, EXCEPTION_LABEL, VALUE_LABEL, isValue} from "@/lib/format";
+import {ASSET_CHANGE_LABEL, CHANGE_LABEL, CHECK_CHANGE_LABEL, CHECK_CHANGES, dateTime, EXCEPTION_LABEL, VALUE_LABEL, isValue} from "@/lib/format";
+import {pick, RESULT_LABEL} from "@/lib/checks";
 import {latestSucceeded} from "@/lib/latest";
 import {href, type OperationsTab} from "@/lib/route";
 import {useLoad} from "@/lib/use-load";
 import {CompareWarnings, ErrorNote, FieldSelect, Loading, PageIntro} from "@/components/common";
-import {MatchList} from "@/components/manage";
+import {CheckTarget, MatchList} from "@/components/manage";
 import {EXCEPTIONS_CHANGED} from "@/lib/exceptions";
 import {Audit} from "@/screens/settings";
 
@@ -20,7 +21,7 @@ const TABS: [OperationsTab, string][] = [["projects", "프로젝트"], ["excepti
 const TAB_NOTE: Record<OperationsTab, string> = {
   projects: "네임스페이스나 라벨로 볼 범위를 묶습니다.",
   exceptions: "요청된 예외를 승인하거나 철회합니다.",
-  compare: "두 평가의 경로와 자산 변화를 비교합니다.",
+  compare: "두 평가의 경로, 설정 점검, 자산 변화를 비교합니다.",
   schedules: "자동 평가 동작 방식과 예정 시각을 확인합니다.",
   audit: "언제, 어디서 무엇을 했는지 남긴 기록입니다.",
   exposure: "외부로 열려 있을 수 있는 주소 후보입니다.",
@@ -163,17 +164,20 @@ function Exceptions() {
   return (
     <section className="panel workflow-pad">
       <h2>예외 승인과 만료</h2>
-      <p className="workflow-note">보안 그래프의 경로 상세에서 경로 전체 또는 개별 연결 단위로 요청할 수 있습니다. 연결 조건이 있는 예외는 시작·경유 신원·대상이 모두 일치하는 연결에만 적용됩니다. 승인된 예외는 경로에 수용 상태를 표시하고 OCSF·ASFF 내보내기에서 억제(Suppressed) 상태로 처리되며, 만료일이 지나면 자동으로 효력을 잃습니다. 예외는 경로의 판정 자체를 바꾸지 않습니다.</p>
+      <p className="workflow-note">경로 예외는 보안 그래프의 경로 상세에서 경로 전체 또는 개별 연결 단위로, 설정 점검 예외는 설정 점검 상세에서 취약 객체 단위 또는 점검 전체로 요청할 수 있습니다. 연결 조건이 있는 예외는 시작·경유 신원·대상이 모두 일치하는 연결에만 적용됩니다. 승인된 경로 예외는 경로에 수용 상태를 표시하고 OCSF·ASFF 내보내기에서 억제(Suppressed) 상태로 처리됩니다. 승인된 설정 점검 예외는 취약 객체에 수용 상태를 표시하고 양호율에서 빠지며, 점검 CSV의 예외 열에 남습니다. 만료일이 지나면 자동으로 효력을 잃고, 어느 예외도 판정 자체를 바꾸지 않습니다.</p>
       <ErrorMessage message={error} />
       <ErrorNote error={exceptions.error}>예외를 읽지 못했습니다.</ErrorNote>
       {list.map(x => {
         const [scenario, path] = x.path_key.split("/");
+        const target = x.check
+          ? (latest.data ? <a className="table-link mono" href={href({name: "checks", id: latest.data.id, filter: {}, check: x.check})}>{x.check}</a> : <span className="mono">{x.check}</span>)
+          : (latest.data ? <a className="table-link mono" href={href({name: "path", id: latest.data.id, scenario, path, filter: {}})}>{x.path_key}</a> : <span className="mono">{x.path_key}</span>);
         return (
-          <div className="exception-row" key={x.id}>
+          <div className={`exception-row${x.check && !x.object ? " whole-check" : ""}`} key={x.id}>
             <div>
-              <b>{x.label || x.path_key}</b> <span className={`workflow-badge ${x.effective_status === "APPROVED" ? "accepted" : ""}`}>{EXCEPTION_LABEL[x.effective_status] ?? x.effective_status}</span>
-              <p>{latest.data ? <a className="table-link mono" href={href({name: "path", id: latest.data.id, scenario, path, filter: {}})}>{x.path_key}</a> : <span className="mono">{x.path_key}</span>} · {x.reason}</p>
-              <MatchList match={x.match} />
+              <span className="kind-badge">{x.check ? "설정 점검" : "경로"}</span> <b>{x.label || x.check || x.path_key}</b> <span className={`workflow-badge ${x.effective_status === "APPROVED" ? "accepted" : ""}`}>{EXCEPTION_LABEL[x.effective_status] ?? x.effective_status}</span>
+              <p>{target} · {x.reason}</p>
+              {x.check ? <CheckTarget object={x.object} /> : <MatchList match={x.match} />}
               <small>요청 {dateTime(x.created_at)} · {x.decided_at ? `결정 ${dateTime(x.decided_at)} · ` : ""}만료 {dateTime(x.expires_at)}</small>
             </div>
             <div>
@@ -258,6 +262,7 @@ function Compare() {
             </table>
           </div>
           {!result.paths.length && <p>판정이 바뀐 경로가 없습니다.</p>}
+          <CheckChanges result={result} />
           <h3>자산 변화</h3>
           <div className="workflow-stats">
             {Object.entries(result.assets.counts).map(([change, n]) => <div key={change}><b>{n}</b><span>{ASSET_CHANGE_LABEL[change] ?? change}</span></div>)}
@@ -283,6 +288,42 @@ function Compare() {
         </>
       )}
     </section>
+  );
+}
+
+/** Posture check × object changes: engine results only, exceptions left out. */
+function CheckChanges({result}: {result: Comparison}) {
+  const c = result.checks;
+  if (!c) return null;
+  const rows = CHECK_CHANGES.flatMap(k => c[k].map(x => ({...x, change: k})));
+  const resultText = (v?: string) => (v ? RESULT_LABEL[v as keyof typeof RESULT_LABEL] ?? v : "없음");
+  return (
+    <>
+      <h3>설정 점검 변화</h3>
+      <p className="workflow-note">점검 × 객체 단위로 엔진 판정이 바뀐 것만 보입니다. 위험 수용 예외는 비교에 넣지 않습니다.</p>
+      <div className="workflow-stats">
+        {CHECK_CHANGES.map(k => <div key={k}><b>{c.counts[k] ?? 0}</b><span>{CHECK_CHANGE_LABEL[k]}</span></div>)}
+      </div>
+      {rows.length > 0 ? (
+        <div className="workflow-table-scroll">
+          <table className="workflow-table" aria-label="설정 점검 변화">
+            <thead><tr><th>변화</th><th>점검</th><th>객체</th><th>이전</th><th>이후</th></tr></thead>
+            <tbody>
+              {rows.slice(0, 200).map((x, i) => (
+                <tr key={i}>
+                  <td>{CHECK_CHANGE_LABEL[x.change]}</td>
+                  <td>{result.head.id ? <a className="table-link" href={href({name: "checks", id: result.head.id, filter: {}, check: x.check})}>{pick(c.titles[x.check]) || x.check}</a> : <b>{pick(c.titles[x.check]) || x.check}</b>}<small className="mono">{x.check}</small></td>
+                  <td>{x.name ? <><b>{x.name}</b><small>{x.kind} · {x.namespace || "클러스터 범위"}</small></> : "—"}</td>
+                  <td>{resultText(x.old)}</td>
+                  <td>{resultText(x.new)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : <p>판정이 바뀐 점검이 없습니다.</p>}
+      {rows.length > 200 && <p className="panel-note">처음 200개만 보입니다. 전체는 비교 JSON에 있습니다.</p>}
+    </>
   );
 }
 

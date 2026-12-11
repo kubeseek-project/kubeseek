@@ -62,7 +62,7 @@
 .ck-path-mark { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 7px; border-radius: 10px; font-size: 12px; font-weight: 600; color: var(--k-accent-ink); background: var(--k-accent-soft); white-space: nowrap; vertical-align: middle; }
 
 /* table */
-.ck-check { display: inline-flex !important; flex-direction: row !important; align-items: center; gap: 6px; align-self: flex-end; padding-bottom: 8px; white-space: nowrap; }
+.ck-check { display: inline-flex !important; flex-direction: row !important; align-items: center; gap: 6px; align-self: flex-end; height: 37px; white-space: nowrap; }
 .ck-table td { vertical-align: middle; }
 .ck-table td small { color: var(--k-ink-3); }
 .ck-reason { display: block; margin-top: 2px; font-size: 12px; color: var(--k-unk) !important; }
@@ -203,4 +203,32 @@
   .ck-ring-name { max-width: 100%; }
   .ck-ring-counts { justify-content: center; }
 }
-.ck-sort-reset { align-self: flex-end; margin-left: auto; padding-bottom: 10px; font-size: 13px; }
+.ck-sort-reset { font-size: 13px; }
+
+/* Risk-acceptance exceptions of a check: a whole-check one is shown apart, as it covers every failing object, later ones too */
+:root[data-theme] .ck-table td .ks-acceptance { display: flex; width: fit-content; margin: 4px 0 0; }
+:root[data-theme] .ck-sheet .ks-acceptance { vertical-align: middle; }
+:root[data-theme] .ck-object-name .ks-acceptance { margin-left: 0; }
+.ck-exc-button { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; margin-left: auto; border: 1px solid var(--k-line-strong); border-radius: 4px; background: var(--k-surface); color: var(--k-ink-2); font-size: 12px; cursor: pointer; }
+.ck-exc-button:hover { color: var(--k-ink); border-color: var(--k-accent); }
+.ck-exc-button:focus-visible { outline: 2px solid var(--k-accent); outline-offset: 1px; }
+.ck-exception { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--k-line); }
+:root[data-theme] .ks-match.whole-check { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 4px; background: var(--k-warn-soft); color: var(--k-high); font-weight: 600; }
+:root[data-theme="light"] .ks-match.whole-check { color: #9a4a00; }
+:root[data-theme] .ks-exception-item.whole-check, :root[data-theme] .exception-row.whole-check { box-shadow: inset 3px 0 0 var(--k-high); padding-left: 10px; }
+.ck-whole-warning { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--k-high) 45%, transparent); border-radius: 6px; background: var(--k-warn-soft); }
+.ck-whole-warning p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--k-ink); }
+.ck-whole-warning p svg { vertical-align: -2px; margin-right: 5px; color: var(--k-high); }
+.ck-csv { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; text-decoration: none; }
+
+/* The detail sheet's sentences: Korean breaks between words (keep-all), not inside them ("Service로" stays whole),
+   lines are balanced (pretty), and a long object name or field still breaks anywhere */
+.ck-sheet :is(h2, h3, p, li, small, label, legend, .ck-paths b, .ck-related p) { word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; }
+.ck-sheet :is(code, .mono) { word-break: normal; }
+/* The right end of the filter row: accepted note, sort reset and count on one line, centred on the inputs' height;
+   when the row is too narrow the group moves down whole and stays at the right */
+.ck-filter-end { display: flex; align-items: center; gap: 14px; margin-left: auto; min-height: 37px; white-space: nowrap; }
+.ck-filter-end .attack-result-count { margin-left: 0; }
+.ck-filter-end .attack-accepted-note { font-size: 13px; color: var(--k-ink-2); }
+.ck-sentence { display: inline-block; }.ck-page .attack-filters .ck-check { min-width: 0; }
+.ck-page .attack-filters label.ck-narrow { min-width: 130px; }

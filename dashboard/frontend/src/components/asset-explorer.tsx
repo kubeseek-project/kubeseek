@@ -177,9 +177,10 @@ export function AssetSheet({graph, evaluation, selectedId, onSelect, paths, sett
                               <li key={f.id}>
                                 <a href={href({name: "checks", id: evaluation, filter: {}, check: f.id})}>
                                   <span className={`ck-result ${f.result.toLowerCase()}`}>{f.result === "FAIL" ? "취약" : "판단 불가"}</span>
+                                  {f.exceptions?.length ? <span className="ks-acceptance accepted" title={`승인된 예외 ${f.exceptions.join(", ")}`}>수용됨</span> : null}
                                   <span className={`ck-sev ${f.severity.toLowerCase()}`}>{SEVERITY_LABEL[f.severity] ?? f.severity}</span>
                                   <b>{pick(f.title)}</b>
-                                  <small title="이 객체의 취약가 단계로 들어간 성립 경로 수">{f.via ? `${f.via.kind} ${f.via.name} 기준` : ""}{f.paths > 0 ? `${f.via ? " · " : ""}성립 경로 ${f.paths}개에 걸림` : ""}</small>
+                                  <small title="이 객체의 취약한 설정이 한 단계로 들어간 성립 경로 수">{f.via ? `${f.via.kind} ${f.via.name} 기준` : ""}{f.paths > 0 ? `${f.via ? " · " : ""}성립 경로 ${f.paths}개에 걸림` : ""}</small>
                                 </a>
                               </li>
                             ))}

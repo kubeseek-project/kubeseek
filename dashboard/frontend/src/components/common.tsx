@@ -160,13 +160,20 @@ export function Picker({value, onChange, items, label}: {value: string; onChange
 const SIDE_LABEL: Record<string, string> = {base: "기준(이전) 평가", head: "비교(최근) 평가"};
 
 /** Comparison warnings, compact: "incomplete kinds" lists collapse to a count with the kinds on demand. */
+/** The server's comparison warnings that are fixed sentences, in Korean. */
+const COMPARE_NOTE: Record<string, string> = {
+  "the posture check catalogs differ: a check change may come from a changed check, not from the cluster": "두 평가의 설정 점검 목록(카탈로그)이 다릅니다. 점검 변화가 클러스터가 아니라 점검 자체의 변경에서 왔을 수 있습니다.",
+  "the Pod Security Standards versions differ: a check change may come from the version": "두 평가의 Pod Security Standards 버전이 다릅니다. 점검 변화가 버전 차이에서 왔을 수 있습니다.",
+  "one of the evaluations has no posture check results: checks not compared": "두 평가 중 하나에 설정 점검 결과가 없어 설정 점검은 비교하지 않았습니다.",
+};
+
 export function CompareWarnings({warnings}: {warnings: string[]}) {
   if (!warnings.length) return null;
   return (
     <div className="ks-compare-warnings">
       {warnings.map((w, i) => {
         const m = /^(base|head) snapshot has incomplete kinds: (.*)$/.exec(w);
-        if (!m) return <p key={i} className="panel-note">{w}</p>;
+        if (!m) return <p key={i} className="panel-note">{COMPARE_NOTE[w] ?? w}</p>;
         const kinds = m[2].split(", ").map(k => k.replace(/=[A-Z_]+$/, "").split("::").pop() ?? k);
         return (
           <details key={i} className="panel-note">

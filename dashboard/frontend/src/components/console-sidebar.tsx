@@ -6,7 +6,8 @@ import {runLabel, type EvaluationRun} from "@/components/top-navigation";
 import {ReportMenu} from "@/components/report-menu";
 import type {Evaluation} from "@/api";
 
-export type NavItem = {id: string; label: string; icon: LucideIcon; href: string; counter?: number | null};
+/** counter: a number shown next to the label when above 0; counterLabel names it for screen readers ("열린 성립 경로 3개"). */
+export type NavItem = {id: string; label: string; icon: LucideIcon; href: string; counter?: number | null; counterLabel?: (n: number) => string};
 
 type Props = {
   active: string;
@@ -44,7 +45,7 @@ export function ConsoleSidebar({active, items, settingsHref, homeHref, summary, 
     if (isMobile) setOpenMobile(false);
     window.location.hash = to;
   };
-  const item = (id: string, label: string, to: string, Icon: LucideIcon, counter?: number | null) => (
+  const item = ({id, label, href: to, icon: Icon, counter, counterLabel}: NavItem) => (
     <button
       type="button"
       key={id}
@@ -55,7 +56,7 @@ export function ConsoleSidebar({active, items, settingsHref, homeHref, summary, 
     >
       <Icon size={18} aria-hidden="true" />
       <span className="ks-nav-label">{label}</span>
-      {counter != null && counter > 0 && <b className="ks-nav-count" aria-label={`열린 성립 경로 ${counter}개`}>{counter}</b>}
+      {counter != null && counter > 0 && <b className="ks-nav-count" aria-label={counterLabel ? counterLabel(counter) : `${label} ${counter}개`}>{counter}</b>}
     </button>
   );
   const tool = (label: string, Icon: LucideIcon, onClick: () => void, pressed?: boolean, current?: boolean) => (
@@ -82,7 +83,7 @@ export function ConsoleSidebar({active, items, settingsHref, homeHref, summary, 
         <span className="ks-nav-label">{runLabel(run)}</span>
       </button>
       <nav className="ks-nav" aria-label="메뉴">
-        {items.map(i => item(i.id, i.label, i.href, i.icon, i.counter))}
+        {items.map(item)}
       </nav>
       <div className="ks-side-foot">
         <div className="ks-side-status">

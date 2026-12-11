@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/kubeseek-project/kubeseek/contracts/checks"
+	"github.com/kubeseek-project/kubeseek/contracts/exceptions"
 	"github.com/kubeseek-project/kubeseek/server/internal/bundle"
 	"github.com/kubeseek-project/kubeseek/server/internal/eval"
 	"github.com/kubeseek-project/kubeseek/server/internal/snapshot"
@@ -18,7 +19,9 @@ import (
 
 // Posture checks (server/docs/design.md 12.4). The engine judged them;
 // these handlers read checks.json, page and filter it, and never decide or
-// recount a result.
+// recount a result. The approved check exceptions are applied when read by
+// the code the CLI uses (contracts/exceptions ApplyChecks, Tallies): they
+// mark failing objects as accepted and change no result (12.7).
 
 // checkFiles keeps the last few checks files read: the screen asks for the
 // list, then the items, of the same evaluation.
@@ -115,6 +118,53 @@ type checkRow struct {
 	// Infrastructure counts failing objects the engine marked as node
 	// infrastructure (DaemonSets with host access, the control plane).
 	Infrastructure int `json:"infrastructure"`
+	// Acceptance: set when an approved exception covers a failing object
+	Acceptance *checkAccepted `json:"acceptance,omitempty"`
+}
+
+// checkAccepted is what the exceptions do to one check's failing objects.
+type checkAccepted struct {
+	State      exceptions.State `json:"state"`
+	Fail       int              `json:"fail"`
+	Accepted   int              `json:"accepted"`
+	Exceptions []string         `json:"exceptions"`
+}
+
+// checkAcceptance applies the approved check exceptions to the checks of e.
+// The store's exceptions have no cluster, so the evaluation's is given.
+func (s *server) checkAcceptance(e *store.Evaluation, res *checks.Results) (*exceptions.ChecksResult, error) {
+	set, _, err := s.approved()
+	if err != nil {
+		return nil, err
+	}
+	return exceptions.ApplyChecks(set, res, e.ClusterID, s.Now()), nil
+}
+
+// accepted is the row entry of check id, nil when no failing object is accepted.
+func accepted(acc *exceptions.ChecksResult, id string) *checkAccepted {
+	c := acc.Check(id)
+	if c == nil || c.Accepted == 0 {
+		return nil
+	}
+	return &checkAccepted{State: c.State, Fail: c.Fail, Accepted: c.Accepted, Exceptions: c.Exceptions}
+}
+
+// acceptanceHead is the exceptions part of the check list.
+func acceptanceHead(acc *exceptions.ChecksResult) map[string]any {
+	list := func(v []string) []string {
+		if v == nil {
+			return []string{}
+		}
+		return v
+	}
+	return map[string]any{
+		"accepted":           acc.Accepted,
+		"partially_accepted": acc.Partial,
+		"objects":            acc.Objects,
+		"whole_check":        list(acc.WholeCheck),
+		"unknown":            list(acc.Unknown),
+		"unused":             list(acc.Unused),
+	}
 }
 
 func rowOf(c *checks.Check) checkRow {
@@ -162,16 +212,27 @@ func (s *server) listChecks(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	acc, err := s.checkAcceptance(e, res)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	rows := make([]checkRow, 0, len(res.Checks))
 	for i := range res.Checks {
-		rows = append(rows, rowOf(&res.Checks[i]))
+		row := rowOf(&res.Checks[i])
+		row.Acceptance = accepted(acc, row.ID)
+		rows = append(rows, row)
 	}
+	byCheck, byObject := exceptions.Tallies(res, acc)
 	fws := []map[string]any{}
 	for _, f := range res.Frameworks {
 		fws = append(fws, map[string]any{"id": f.ID, "version": f.Version, "title": f.Title, "summary": f.Summary})
 	}
 	out := meta(e, res)
 	out["summary"] = eval.SummarizeChecks(res)
+	// the pass rate and coverage counts with the accepted taken out, as the CLI counts them
+	out["tallies"] = map[string]exceptions.Tally{"checks": byCheck, "objects": byObject}
+	out["acceptance"] = acceptanceHead(acc)
 	out["checks"] = rows
 	out["frameworks"] = fws
 	writeJSON(w, http.StatusOK, out)
@@ -205,6 +266,11 @@ func (s *server) getCheck(w http.ResponseWriter, r *http.Request) {
 	c := findCheck(res, r.PathValue("check"))
 	if c == nil {
 		writeError(w, http.StatusNotFound, "not_found", "no such check in the evaluation")
+		return
+	}
+	acc, err := s.checkAcceptance(e, res)
+	if err != nil {
+		s.fail(w, err)
 		return
 	}
 	q := r.URL.Query()
@@ -266,16 +332,16 @@ func (s *server) getCheck(w http.ResponseWriter, r *http.Request) {
 		return objectKey(a) < objectKey(b)
 	})
 	total := len(matched)
-	page := []checks.Object{}
+	page := []checkObject{}
 	if offset < total {
-		page = matched[offset:min(total, offset+limit)]
-	}
-	for i := range page {
-		if page[i].Evidence == nil {
-			page[i].Evidence = []checks.Evidence{}
-		}
-		if page[i].Paths == nil {
-			page[i].Paths = []string{}
+		for _, o := range matched[offset:min(total, offset+limit)] {
+			if o.Evidence == nil {
+				o.Evidence = []checks.Evidence{}
+			}
+			if o.Paths == nil {
+				o.Paths = []string{}
+			}
+			page = append(page, checkObject{Object: o, Exceptions: acc.ObjectExceptions(c.ID, o.UID)})
 		}
 	}
 	namespaces := map[string]bool{}
@@ -300,13 +366,21 @@ func (s *server) getCheck(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	out := meta(e, res)
-	out["check"] = rowOf(c)
+	row := rowOf(c)
+	row.Acceptance = accepted(acc, c.ID)
+	out["check"] = row
 	out["objects"] = page
 	out["total"] = total
 	out["offset"] = offset
 	out["namespaces"] = nsList
 	out["controls"] = controls
 	writeJSON(w, http.StatusOK, out)
+}
+
+// checkObject is an object of a check with the exceptions that accept it.
+type checkObject struct {
+	checks.Object
+	Exceptions []string `json:"exceptions,omitempty"`
 }
 
 func objectKey(o checks.Object) string {
@@ -358,6 +432,8 @@ type checkFailure struct {
 	Group    string      `json:"group"`
 	Result   string      `json:"result"`
 	Paths    int         `json:"paths"`
+	// Exceptions accept the failure (a failing object only)
+	Exceptions []string `json:"exceptions,omitempty"`
 	// Via is the owner the check judged, when it is not the asset itself
 	// (a Pod's Deployment, say).
 	Via *owner `json:"via,omitempty"`
@@ -373,7 +449,7 @@ type owner struct {
 
 // checkFailures lists the failing and unknown checks of an asset or of
 // the top-level owner the engine judged it under.
-func checkFailures(res *checks.Results, snap *snapshot.Snapshot, uid string) []checkFailure {
+func checkFailures(res *checks.Results, snap *snapshot.Snapshot, uid string, acc *exceptions.ChecksResult) []checkFailure {
 	byUID := map[string]*snapshot.Asset{}
 	for _, a := range snap.Assets {
 		byUID[a.UID] = a
@@ -400,7 +476,8 @@ func checkFailures(res *checks.Results, snap *snapshot.Snapshot, uid string) []c
 			if !chain[o.UID] || (o.Result != checks.Fail && o.Result != checks.Unknown) {
 				continue
 			}
-			f := checkFailure{ID: c.ID, Title: c.Title, Severity: c.Severity, Group: c.Group, Result: o.Result, Paths: len(o.Paths)}
+			f := checkFailure{ID: c.ID, Title: c.Title, Severity: c.Severity, Group: c.Group, Result: o.Result, Paths: len(o.Paths),
+				Exceptions: acc.ObjectExceptions(c.ID, o.UID)}
 			if o.UID != uid {
 				f.Via = &owner{UID: o.UID, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name}
 			}

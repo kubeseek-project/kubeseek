@@ -181,8 +181,9 @@ export function ReportsView() {
                   </div>
                   <div className="saved-report-group">
                     <span>내보내기</span>
-                    <div className="ks-seg" role="group" aria-label="경로 내보내기">
+                    <div className="ks-seg" role="group" aria-label="평가 내보내기">
                       <button type="button" disabled={busy === `${e.id}:csv`} onClick={() => void pathsFile(e)} title="경로 목록 CSV">경로 CSV</button>
+                      {e.summary?.checks && <a href={api.checksCsvURL(e.id)} download onClick={() => recordExport(`${e.id}-checks.csv`, "CSV")} title="설정 점검 × 객체 CSV, 승인된 점검 예외 표시 포함">점검 CSV</a>}
                       <button type="button" disabled={busy === `${e.id}:ocsf`} onClick={() => void standard(e, "ocsf")} title="JSON_OCSF">OCSF</button>
                       <button type="button" disabled={busy === `${e.id}:asff`} onClick={() => { if (asffReady) void standard(e, "asff"); else setAsffFor(e); }} title="JSON_ASFF (AWS Security Hub)">ASFF</button>
                     </div>

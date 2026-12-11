@@ -121,6 +121,20 @@ func (s *server) deleteProject(w http.ResponseWriter, r *http.Request) {
 // pathKeyRE is a path result key: scenario ID and path ID.
 var pathKeyRE = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}/[A-Za-z0-9._:-]{1,128}$`)
 
+// checkIDRE is a posture check ID or alias (checks-results-v1: pod.privileged).
+var checkIDRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+
+// target is what an exception accepts, as the audit log records it.
+func target(e store.Exception) string {
+	if e.Check == "" {
+		return e.PathKey
+	}
+	if e.Object == nil {
+		return "check " + e.Check + " (every object)"
+	}
+	return "check " + e.Check + " " + e.Object.Kind + " " + e.Object.Namespace + "/" + e.Object.Name
+}
+
 func (s *server) listExceptions(w http.ResponseWriter, r *http.Request) {
 	list, err := s.Store.Exceptions(s.Now())
 	if err != nil {
@@ -134,6 +148,8 @@ func (s *server) addException(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		PathKey   string            `json:"path_key"`
 		Match     *exceptions.Match `json:"match"`
+		Check     string            `json:"check"`
+		Object    *exceptions.Ref   `json:"object"`
 		Label     string            `json:"label"`
 		Reason    string            `json:"reason"`
 		ExpiresAt time.Time         `json:"expires_at"`
@@ -143,8 +159,18 @@ func (s *server) addException(w http.ResponseWriter, r *http.Request) {
 	}
 	in.Reason = strings.TrimSpace(in.Reason)
 	switch {
-	case !pathKeyRE.MatchString(in.PathKey):
+	case (in.PathKey == "") == (in.Check == ""):
+		badRequest(w, "give path_key (a path) or check (a posture check), not both")
+	case in.PathKey != "" && !pathKeyRE.MatchString(in.PathKey):
 		badRequest(w, "path_key must be SCENARIO/PATH")
+	case in.Check != "" && !checkIDRE.MatchString(in.Check):
+		badRequest(w, "check must be a posture check ID such as pod.privileged")
+	case in.Check != "" && in.Match != nil:
+		badRequest(w, "a check exception takes object, not match")
+	case in.PathKey != "" && in.Object != nil:
+		badRequest(w, "a path exception takes match, not object")
+	case in.Object.Check() != nil:
+		badRequest(w, in.Object.Check().Error())
 	case in.Reason == "" || utf8.RuneCountInString(in.Reason) > 2000:
 		badRequest(w, "reason is required, at most 2000 characters")
 	case utf8.RuneCountInString(in.Label) > 300:
@@ -154,12 +180,17 @@ func (s *server) addException(w http.ResponseWriter, r *http.Request) {
 	case in.Match.Check() != nil:
 		badRequest(w, in.Match.Check().Error())
 	default:
-		e, err := s.Store.AddException(store.Exception{PathKey: in.PathKey, Match: in.Match, Label: in.Label, Reason: in.Reason, ExpiresAt: in.ExpiresAt}, s.Now())
+		e, err := s.Store.AddException(store.Exception{PathKey: in.PathKey, Match: in.Match, Check: in.Check, Object: in.Object,
+			Label: in.Label, Reason: in.Reason, ExpiresAt: in.ExpiresAt}, s.Now())
 		if err != nil {
 			s.fail(w, err)
 			return
 		}
-		b, _ := json.Marshal(map[string]any{"path_key": e.PathKey, "match": e.Match, "reason": e.Reason, "expires_at": e.ExpiresAt})
+		detail := map[string]any{"path_key": e.PathKey, "match": e.Match, "reason": e.Reason, "expires_at": e.ExpiresAt}
+		if e.Check != "" {
+			detail = map[string]any{"check": e.Check, "object": e.Object, "reason": e.Reason, "expires_at": e.ExpiresAt}
+		}
+		b, _ := json.Marshal(detail)
 		s.record(r, "exception.request", e.ID, string(b))
 		writeJSON(w, http.StatusCreated, e)
 	}
@@ -194,7 +225,7 @@ func (s *server) decideException(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	s.record(r, "exception."+in.Operation, id, e.PathKey)
+	s.record(r, "exception."+in.Operation, id, target(e))
 	writeJSON(w, http.StatusOK, e)
 }
 

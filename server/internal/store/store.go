@@ -134,7 +134,9 @@ CREATE TABLE IF NOT EXISTS exceptions (
   status TEXT NOT NULL,
   created_at TEXT NOT NULL,
   decided_at TEXT,
-  match_json TEXT NOT NULL DEFAULT ''
+  match_json TEXT NOT NULL DEFAULT '',
+  check_id TEXT NOT NULL DEFAULT '',
+  object_json TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS remediations (
   key TEXT PRIMARY KEY,
@@ -159,9 +161,11 @@ func Open(dir string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("store schema: %w", err)
 	}
-	if err := addColumn(db, "exceptions", "match_json", `TEXT NOT NULL DEFAULT ''`); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("store schema: %w", err)
+	for _, col := range []string{"match_json", "check_id", "object_json"} {
+		if err := addColumn(db, "exceptions", col, `TEXT NOT NULL DEFAULT ''`); err != nil {
+			db.Close()
+			return nil, fmt.Errorf("store schema: %w", err)
+		}
 	}
 	return &Store{db: db, dir: dir}, nil
 }

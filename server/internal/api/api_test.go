@@ -136,6 +136,31 @@ func fakeCLI(mode string, args []string) int {
 		b, _ := json.Marshal(out)
 		os.Stdout.Write(b)
 		return 0
+	case "checks":
+		// a CSV of its arguments and the ids of the exceptions file
+		if _, err := os.Stat(filepath.Join(args[1], "checks.json")); err != nil || flagValue(args, "--format") != "csv" {
+			fmt.Fprintln(os.Stderr, "Error: checks DIR --format csv expected, got", args)
+			return 2
+		}
+		fmt.Fprintf(os.Stdout, "args,%s\n", strings.Join(args[2:], " "))
+		if f := flagValue(args, "--exceptions"); f != "" {
+			b, err := os.ReadFile(f)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "Error:", err)
+				return 2
+			}
+			var set struct {
+				Exceptions []struct {
+					ID    string `json:"id"`
+					Check string `json:"check"`
+				} `json:"exceptions"`
+			}
+			_ = json.Unmarshal(b, &set)
+			for _, x := range set.Exceptions {
+				fmt.Fprintf(os.Stdout, "exception,%s,%s\n", x.ID, x.Check)
+			}
+		}
+		return 0
 	}
 	fmt.Fprintln(os.Stderr, "Error: unknown command", args[0])
 	return 2
@@ -147,7 +172,7 @@ func fake(mode string, args []string) int {
 		return 2
 	}
 	switch args[0] {
-	case "scan", "report":
+	case "scan", "report", "checks":
 		return fakeCLI(mode, args)
 	}
 	bind := func(snapshot, supplement string) (string, any) {

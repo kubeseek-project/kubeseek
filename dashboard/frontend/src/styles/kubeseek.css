@@ -187,3 +187,6 @@ table, .summary-card strong { font-variant-numeric: tabular-nums; }
 :is(.ks-form, .workflow-form, form) small.ks-field-error, .ks-field-error { color: var(--ks-true); font-size: 12px; }
 /* The light --ks-true is 4.3:1 on gray panels; error text needs 4.5:1. */
 :root[data-theme="light"] :is(.ks-form, .workflow-form, form) small.ks-field-error, :root[data-theme="light"] .ks-field-error { color: var(--k-crit); }
+
+/* A menu opened inside a detail sheet (z-index 100) draws above it; Radix gives the content's z-index to its wrapper */
+[data-slot="select-content"] { z-index: 120; }

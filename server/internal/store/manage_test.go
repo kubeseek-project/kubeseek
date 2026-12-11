@@ -35,7 +35,7 @@ func TestExceptionMatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list) != 2 {
+	if len(list) != 2 || list[0].Check != "" || list[1].Check != "" {
 		t.Fatalf("exceptions: %+v", list)
 	}
 	for _, e := range list {
@@ -54,4 +54,32 @@ func TestExceptionMatch(t *testing.T) {
 	s.Close()
 	s2 := open(t, dir)
 	s2.Close()
+}
+
+// TestCheckException: a check exception keeps its check and object, and
+// one without an object stays one for the whole check.
+func TestCheckException(t *testing.T) {
+	s := open(t, t.TempDir())
+	defer s.Close()
+	o := &exceptions.Ref{Kind: "DaemonSet", Namespace: "monitoring", Name: "node-exporter"}
+	if _, err := s.AddException(Exception{Check: "pod.host-namespaces", Object: o, Reason: "r", ExpiresAt: t0.AddDate(1, 0, 0)}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddException(Exception{Check: "pod.resource-limits", Reason: "whole", ExpiresAt: t0.AddDate(1, 0, 0)}, t0.Add(1)); err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.Exceptions(t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := map[string]Exception{}
+	for _, e := range list {
+		by[e.Check] = e
+	}
+	if e := by["pod.host-namespaces"]; e.Object == nil || *e.Object != *o || e.PathKey != "" || e.Match != nil {
+		t.Errorf("object not kept: %+v", e)
+	}
+	if e := by["pod.resource-limits"]; e.Object != nil || e.Reason != "whole" {
+		t.Errorf("whole-check exception: %+v", e)
+	}
 }

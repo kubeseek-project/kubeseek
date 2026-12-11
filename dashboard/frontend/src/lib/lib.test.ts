@@ -14,7 +14,7 @@ import {assumedSentence, assumptionText, byCategory, pathAssumptions, restsOnVul
 import {pathStory, scenarioParts} from "./story.ts";
 import {comparisonRule, pathReason, reasonsLine, reasonText, selectionReasons} from "./selection.ts";
 import {acceptanceNote, acceptanceOf, connectionRefs, countAcceptance, endRef, matchLines} from "./exceptions.ts";
-import {coverage as checkCoverage, filterChecks, linked, passRate, percent, pick, sortChecks, sortChecksBy, tally} from "./checks.ts";
+import {checksToFix, coverage as checkCoverage, filterChecks, linked, passRate, percent, pick, severityCounts, sortChecks, sortChecksBy, tally} from "./checks.ts";
 import type {CheckRow} from "../api/client.ts";
 import {CLUSTER_SCOPE, composition, concentration, coverage, gains, pathTrend, reasonLabel, remediationProgress, starts, unserved} from "./posture.ts";
 
@@ -84,6 +84,8 @@ test("posture: composition and path trend", () => {
   const e = (id: string, state: string, TRUE?: number) => ({id, state, finished_at: "2026-12-09T07:44:01Z", summary: TRUE === undefined ? undefined : {paths: {TRUE, UNKNOWN: 1}}});
   const trend = pathTrend([e("c", "SUCCEEDED", 150), e("x", "CANCELED"), e("b", "FAILED", 9), e("a", "SUCCEEDED", 157)]);
   assert.deepEqual(trend.map(p => [p.id, p.TRUE]), [["a", 157], ["c", 150]], "succeeded only, oldest first");
+  const checked = pathTrend([{...e("d", "SUCCEEDED", 3), summary: {paths: {TRUE: 3, UNKNOWN: 0}, checks: {checks: {fail: 19}}}}, e("a", "SUCCEEDED", 157)]);
+  assert.deepEqual(checked.map(p => p.FAIL), [undefined, 19], "failing checks where the evaluation has checks");
 });
 
 test("dismissed notices", () => {
@@ -753,8 +755,8 @@ test("node infrastructure paths: listed apart, ranked without them", () => {
 test("checks routes round-trip", () => {
   const routes: Route[] = [
     {name: "latest-checks"},
-    {name: "checks", id: "20261207T080245Z-5cf991", filter: {result: "FAIL", group: "pod-security", level: undefined, severity: "HIGH", q: "priv", linked: "1", fw: undefined}},
-    {name: "checks", id: "20261207T080245Z-5cf991", filter: {result: undefined, group: undefined, level: undefined, severity: undefined, q: undefined, linked: undefined, fw: "isms-p"}, check: "pod.privileged"},
+    {name: "checks", id: "20261207T080245Z-5cf991", filter: {result: "FAIL", group: "pod-security", level: undefined, severity: "HIGH", q: "priv", linked: "1", accepted: "show", fw: undefined}},
+    {name: "checks", id: "20261207T080245Z-5cf991", filter: {result: undefined, group: undefined, level: undefined, severity: undefined, q: undefined, linked: undefined, accepted: undefined, fw: "isms-p"}, check: "pod.privileged"},
   ];
   for (const r of routes) assert.deepEqual(parseRoute(href(r)), r);
 });
@@ -788,6 +790,15 @@ test("checks: the engine's words, rates and order, no judging", () => {
   assert.deepEqual(filterChecks(rows, {q: "OLD.F"}).map(r => r.id), ["f"]);
   assert.deepEqual(filterChecks(rows, {result: "FAIL", severity: "LOW"}).map(r => r.id), ["b", "d"]);
   assert.deepEqual(tally(rows), {pass: 1, fail: 3, unknown: 1, not_applicable: 1});
+  // a check every failing object of which is accepted is left out unless asked for; a partly accepted one stays
+  const acc = [row("a1", "FAIL", {acceptance: {state: "accepted", fail: 2, accepted: 2, exceptions: ["x"]}}),
+    row("a2", "FAIL", {acceptance: {state: "partially_accepted", fail: 2, accepted: 1, exceptions: ["y"]}}), row("a3", "FAIL")];
+  assert.deepEqual(filterChecks(acc, {}).map(r => r.id), ["a2", "a3"]);
+  assert.deepEqual(filterChecks(acc, {accepted: "show"}).map(r => r.id), ["a1", "a2", "a3"]);
+  // the dashboard's checks to fix: failing ones in the default order, the wholly accepted left out
+  assert.deepEqual(checksToFix([...rows, ...acc]).map(r => r.id), ["d", "c", "a2", "a3", "b"]);
+  assert.deepEqual(severityCounts(checksToFix(rows)), [{severity: "HIGH", n: 1}, {severity: "MEDIUM", n: 0}, {severity: "LOW", n: 2}]);
+  assert.equal(href({name: "checks", id: "e1", filter: {accepted: "show"}}), "#/evaluations/e1/checks?accepted=show");
   // a column sort keeps the default order among ties; rows without a value go last both ways
   assert.deepEqual(sortChecksBy(rows, null).map(r => r.id), sortChecks(rows).map(r => r.id));
   assert.deepEqual(sortChecksBy(rows, {key: "severity", direction: "asc"}).map(r => r.id), ["c", "e", "a", "f", "d", "b"]);

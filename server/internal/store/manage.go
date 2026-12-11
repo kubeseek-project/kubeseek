@@ -31,13 +31,18 @@ const (
 	ExceptionExpired  = "EXPIRED"
 )
 
-// Exception accepts the risk of one path, named by scenario and path ID
-// (the path result key), until it expires. With Match only the connections
-// of the path that match.
+// Exception accepts, until it expires, the risk of one path, named by
+// scenario and path ID (the path result key; with Match only the
+// connections of the path that match), or the failures of one posture
+// check (Check, its ID or alias; with Object only the objects of that
+// name, without it every object of the check). PathKey is empty for a
+// check exception.
 type Exception struct {
 	ID              string            `json:"id"`
 	PathKey         string            `json:"path_key"`
 	Match           *exceptions.Match `json:"match,omitempty"`
+	Check           string            `json:"check,omitempty"`
+	Object          *exceptions.Ref   `json:"object,omitempty"`
 	Label           string            `json:"label,omitempty"`
 	Reason          string            `json:"reason"`
 	ExpiresAt       time.Time         `json:"expires_at"`
@@ -143,10 +148,17 @@ func effective(e *Exception, now time.Time) {
 
 func scanException(row interface{ Scan(...any) error }, now time.Time) (*Exception, error) {
 	var e Exception
-	var expires, created, match string
+	var expires, created, match, object string
 	var decided sql.NullString
-	if err := row.Scan(&e.ID, &e.PathKey, &e.Label, &e.Reason, &expires, &e.Status, &created, &decided, &match); err != nil {
+	if err := row.Scan(&e.ID, &e.PathKey, &e.Label, &e.Reason, &expires, &e.Status, &created, &decided, &match, &e.Check, &object); err != nil {
 		return nil, err
+	}
+	if object != "" {
+		var o exceptions.Ref
+		if err := json.Unmarshal([]byte(object), &o); err != nil {
+			return nil, err
+		}
+		e.Object = &o
 	}
 	if match != "" {
 		var m exceptions.Match
@@ -164,7 +176,7 @@ func scanException(row interface{ Scan(...any) error }, now time.Time) (*Excepti
 	return &e, nil
 }
 
-const exceptionCols = `id, path_key, label, reason, expires_at, status, created_at, decided_at, match_json`
+const exceptionCols = `id, path_key, label, reason, expires_at, status, created_at, decided_at, match_json, check_id, object_json`
 
 // Exceptions lists every exception, newest first, with its status as of now.
 func (s *Store) Exceptions(now time.Time) ([]Exception, error) {
@@ -188,7 +200,7 @@ func (s *Store) Exceptions(now time.Time) ([]Exception, error) {
 func (s *Store) AddException(e Exception, now time.Time) (Exception, error) {
 	e.ID, e.Status, e.CreatedAt, e.DecidedAt = newManageID(), ExceptionPending, now.UTC(), nil
 	effective(&e, now)
-	match := ""
+	match, object := "", ""
 	if e.Match != nil {
 		b, err := json.Marshal(e.Match)
 		if err != nil {
@@ -196,8 +208,15 @@ func (s *Store) AddException(e Exception, now time.Time) (Exception, error) {
 		}
 		match = string(b)
 	}
-	_, err := s.db.Exec(`INSERT INTO exceptions (id, path_key, label, reason, expires_at, status, created_at, match_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		e.ID, e.PathKey, e.Label, e.Reason, ts(e.ExpiresAt), e.Status, ts(e.CreatedAt), match)
+	if e.Object != nil {
+		b, err := json.Marshal(e.Object)
+		if err != nil {
+			return e, err
+		}
+		object = string(b)
+	}
+	_, err := s.db.Exec(`INSERT INTO exceptions (id, path_key, label, reason, expires_at, status, created_at, match_json, check_id, object_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		e.ID, e.PathKey, e.Label, e.Reason, ts(e.ExpiresAt), e.Status, ts(e.CreatedAt), match, e.Check, object)
 	return e, err
 }
 

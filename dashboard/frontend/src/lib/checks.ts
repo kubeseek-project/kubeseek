@@ -94,7 +94,7 @@ export function sortChecksBy(rows: CheckRow[], sort: CheckSort): CheckRow[] {
     return c * dir || rank.get(a.id)! - rank.get(b.id)!;
   });
 }
-/** The checks the filters keep. q matches the id, an alias or either title. */
+/** The checks the filters keep. q matches the id, an alias or either title; fully accepted checks only with accepted=show. */
 export function filterChecks(rows: CheckRow[], f: CheckFilter): CheckRow[] {
   const q = f.q?.trim().toLowerCase();
   return rows.filter(r =>
@@ -103,6 +103,7 @@ export function filterChecks(rows: CheckRow[], f: CheckFilter): CheckRow[] {
     && (!f.level || r.level === f.level)
     && (!f.severity || r.severity === f.severity)
     && (!f.linked || linked(r))
+    && (f.accepted === "show" || r.acceptance?.state !== "accepted")
     && (!q || [r.id, ...r.aliases, r.title.ko, r.title.en].some(s => s.toLowerCase().includes(q))));
 }
 
@@ -121,4 +122,14 @@ export function tally(rows: Pick<CheckRow, "result">[]): CheckTally {
 /** Controls the tool judged: every control but NOT_ASSESSED. */
 export function judgedControls(t: FrameworkTally): number {
   return t.pass + t.fail + t.unknown + t.not_applicable;
+}
+
+/** Failing checks no exception wholly accepts, in the default order: what to fix first. */
+export function checksToFix(rows: CheckRow[]): CheckRow[] {
+  return sortChecks(rows).filter(r => r.result === "FAIL" && r.acceptance?.state !== "accepted");
+}
+
+/** How many of those checks there are at each severity, highest first. */
+export function severityCounts(rows: Pick<CheckRow, "severity">[]): {severity: string; n: number}[] {
+  return Object.keys(SEVERITY_LABEL).map(severity => ({severity, n: rows.filter(r => r.severity === severity).length}));
 }

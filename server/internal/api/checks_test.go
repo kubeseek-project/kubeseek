@@ -150,3 +150,145 @@ func TestChecksFailures(t *testing.T) {
 		}
 	})
 }
+
+// Check exceptions: requested and approved as path exceptions are, applied
+// to the failing objects they name when the checks are read, with the pass
+// rate counted without them; results stay the engine's. Path exports leave
+// them out; the checks CSV takes them.
+func TestCheckExceptions(t *testing.T) {
+	e := newEnv(t, "ok", tools.Finder{}, "", "")
+	ev := e.succeed()
+	future := time.Now().AddDate(0, 1, 0).UTC().Format(time.RFC3339)
+	// refused: both targets, a match on a check, an empty object, a bad id
+	e.json("POST", "/api/v1/exceptions", `{"path_key":"KubeSeek-001/1","check":"pod.privileged","reason":"r","expires_at":"`+future+`"}`, 400, nil)
+	e.json("POST", "/api/v1/exceptions", `{"check":"pod.privileged","match":{"source":{"name":"x"}},"reason":"r","expires_at":"`+future+`"}`, 400, nil)
+	e.json("POST", "/api/v1/exceptions", `{"check":"pod.privileged","object":{},"reason":"r","expires_at":"`+future+`"}`, 400, nil)
+	e.json("POST", "/api/v1/exceptions", `{"check":"../x","reason":"r","expires_at":"`+future+`"}`, 400, nil)
+
+	var one, whole, other struct {
+		ID      string `json:"id"`
+		Check   string `json:"check"`
+		PathKey string `json:"path_key"`
+		Object  *struct {
+			Kind, Namespace, Name string
+		} `json:"object"`
+	}
+	e.json("POST", "/api/v1/exceptions", `{"check":"pod.privileged","object":{"kind":"Deployment","namespace":"shop","name":"api"},"label":"api","reason":"needs the host","expires_at":"`+future+`"}`, 201, &one)
+	if one.Check != "pod.privileged" || one.PathKey != "" || one.Object == nil || one.Object.Name != "api" {
+		t.Fatalf("check exception: %+v", one)
+	}
+	// by an alias, for every object
+	e.json("POST", "/api/v1/exceptions", `{"check":"pod.run-as-nonroot","reason":"all of it","expires_at":"`+future+`"}`, 201, &whole)
+	// a check this evaluation does not have
+	e.json("POST", "/api/v1/exceptions", `{"check":"pod.gone","reason":"old","expires_at":"`+future+`"}`, 201, &other)
+	for _, id := range []string{one.ID, whole.ID, other.ID} {
+		e.json("PATCH", "/api/v1/exceptions/"+id, `{"operation":"approve"}`, 200, nil)
+	}
+
+	var list struct {
+		Summary struct {
+			Checks map[string]int `json:"checks"`
+		} `json:"summary"`
+		Tallies map[string]struct {
+			Pass, Fail, Unknown, Accepted int
+		} `json:"tallies"`
+		Acceptance struct {
+			Accepted   int      `json:"accepted"`
+			Partial    int      `json:"partially_accepted"`
+			Objects    int      `json:"objects"`
+			WholeCheck []string `json:"whole_check"`
+			Unknown    []string `json:"unknown"`
+		} `json:"acceptance"`
+		Checks []struct {
+			ID         string `json:"id"`
+			Result     string `json:"result"`
+			Acceptance *struct {
+				State      string   `json:"state"`
+				Fail       int      `json:"fail"`
+				Accepted   int      `json:"accepted"`
+				Exceptions []string `json:"exceptions"`
+			} `json:"acceptance"`
+		} `json:"checks"`
+	}
+	e.json("GET", "/api/v1/evaluations/"+ev.ID+"/checks", "", 200, &list)
+	if c := list.Summary.Checks; c["fail"] != 3 {
+		t.Errorf("summary changed by exceptions: %v", c)
+	}
+	a := list.Acceptance
+	if a.Accepted != 1 || a.Partial != 1 || a.Objects != 2 || len(a.WholeCheck) != 1 || a.WholeCheck[0] != whole.ID ||
+		len(a.Unknown) != 1 || a.Unknown[0] != other.ID {
+		t.Errorf("acceptance %+v", a)
+	}
+	// by check: pod.run-as-non-root is accepted whole, so 2 fail left of 3
+	if c := list.Tallies["checks"]; c.Fail != 2 || c.Accepted != 1 || c.Pass != 2 {
+		t.Errorf("check tally %+v", c)
+	}
+	for _, c := range list.Checks {
+		switch c.ID {
+		case "pod.privileged":
+			if c.Result != "FAIL" || c.Acceptance == nil || c.Acceptance.State != "partially_accepted" || c.Acceptance.Accepted != 1 || c.Acceptance.Fail != 3 {
+				t.Errorf("pod.privileged %+v %+v", c, c.Acceptance)
+			}
+		case "pod.run-as-non-root":
+			if c.Result != "FAIL" || c.Acceptance == nil || c.Acceptance.State != "accepted" || c.Acceptance.Exceptions[0] != whole.ID {
+				t.Errorf("pod.run-as-non-root %+v", c.Acceptance)
+			}
+		case "ns.no-network-policy":
+			if c.Acceptance != nil {
+				t.Errorf("ns.no-network-policy accepted: %+v", c.Acceptance)
+			}
+		}
+	}
+
+	var detail struct {
+		Objects []struct {
+			Name       string   `json:"name"`
+			Result     string   `json:"result"`
+			Exceptions []string `json:"exceptions"`
+		} `json:"objects"`
+	}
+	e.json("GET", "/api/v1/evaluations/"+ev.ID+"/checks/pod.privileged", "", 200, &detail)
+	n := 0
+	for _, o := range detail.Objects {
+		if len(o.Exceptions) > 0 {
+			n++
+			if o.Name != "api" || o.Exceptions[0] != one.ID || o.Result != "FAIL" {
+				t.Errorf("accepted object %+v", o)
+			}
+		}
+	}
+	if n != 1 {
+		t.Errorf("accepted objects %d, want 1: %+v", n, detail.Objects)
+	}
+
+	// the path export leaves them out
+	resp, b := e.do("GET", "/api/v1/evaluations/"+ev.ID+"/export/ocsf", nil)
+	if resp.StatusCode != 200 || strings.Contains(string(b), "pod.privileged") {
+		t.Errorf("ocsf export: %d %s", resp.StatusCode, b)
+	}
+	// the checks CSV: by the CLI, every result, the exceptions of checks it has
+	resp, b = e.do("GET", "/api/v1/evaluations/"+ev.ID+"/export/checks-csv", nil)
+	s := string(b)
+	if resp.StatusCode != 200 || !strings.HasPrefix(s, "\uFEFFargs,--format csv --result all --lang ko --exceptions ") ||
+		!strings.Contains(s, "exception,"+one.ID+",pod.privileged") || !strings.Contains(s, "exception,"+whole.ID+",pod.run-as-nonroot") ||
+		strings.Contains(s, other.ID) || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/csv") {
+		t.Errorf("checks csv: %d %q", resp.StatusCode, s)
+	}
+	if resp, _ := e.do("GET", "/api/v1/evaluations/"+ev.ID+"/export/checks-csv?lang=fr", nil); resp.StatusCode != 400 {
+		t.Errorf("checks csv lang fr: %d", resp.StatusCode)
+	}
+
+	// a comparison has the check changes (the same checks: none)
+	ev2 := e.succeed()
+	var cmp struct {
+		Checks *struct {
+			Counts         map[string]int `json:"counts"`
+			NewlyFailing   []any          `json:"newly_failing"`
+			CatalogChanged bool           `json:"catalog_changed"`
+		} `json:"checks"`
+	}
+	e.json("GET", "/api/v1/comparisons?base="+ev.ID+"&head="+ev2.ID, "", 200, &cmp)
+	if cmp.Checks == nil || cmp.Checks.Counts["newly_failing"] != 0 || cmp.Checks.Counts["resolved"] != 0 || cmp.Checks.CatalogChanged {
+		t.Errorf("comparison checks %+v", cmp.Checks)
+	}
+}

@@ -480,7 +480,11 @@ export interface paths {
          *     summary, and the frameworks whose controls the engine decided. The
          *     server copies and counts the engine's results; it decides none.
          *     404 no_checks when the evaluation has no checks (an older one, or the
-         *     check step failed: see its warnings).
+         *     check step failed: see its warnings). The approved, unexpired check
+         *     exceptions are applied as the CLI applies them
+         *     (contracts/exceptions ApplyChecks): they accept failing objects and
+         *     change no result; summary stays the engine's counts and tallies
+         *     count the pass rate and coverage without the accepted.
          */
         get: {
             parameters: {
@@ -501,6 +505,30 @@ export interface paths {
                     content: {
                         "application/json": components["schemas"]["ChecksHead"] & {
                             summary: components["schemas"]["ChecksSummary"];
+                            /**
+                             * @description Pass rate pass/(pass+fail) and coverage
+                             *     (pass+fail+accepted)/(pass+fail+accepted+unknown), by
+                             *     check and by check × object, with the accepted taken
+                             *     out of fail
+                             */
+                            tallies: {
+                                checks: components["schemas"]["AcceptedTally"];
+                                objects: components["schemas"]["AcceptedTally"];
+                            };
+                            acceptance: {
+                                /** @description Checks every failing object of which is accepted */
+                                accepted: number;
+                                /** @description Checks some failing objects of which are accepted */
+                                partially_accepted: number;
+                                /** @description Accepted check × object pairs */
+                                objects: number;
+                                /** @description In force with no object */
+                                whole_check: components["schemas"]["ManageID"][];
+                                /** @description Naming a check the evaluation does not have; not applied */
+                                unknown: components["schemas"]["ManageID"][];
+                                /** @description In force but covering no failing object */
+                                unused: components["schemas"]["ManageID"][];
+                            };
                             checks: components["schemas"]["CheckRow"][];
                             frameworks: {
                                 id: string;
@@ -945,6 +973,8 @@ export interface paths {
     "/api/v1/evaluations/{id}/export/{format}": {
         parameters: {
             query?: {
+                /** @description checks-csv only: the language of the check titles */
+                lang?: "ko" | "en";
                 /** @description asff only, required there */
                 aws_account_id?: string;
                 /** @description asff only, required there */
@@ -955,13 +985,20 @@ export interface paths {
             header?: never;
             path: {
                 id: components["parameters"]["EvaluationID"];
-                format: "ocsf" | "asff";
+                format: "ocsf" | "asff" | "checks-csv";
             };
             cookie?: never;
         };
         /**
-         * Established paths as standard findings
-         * @description One TRUE path = one finding (OCSF 1.3 Detection Finding, or ASFF
+         * Established paths as standard findings, or the posture checks as CSV
+         * @description checks-csv: the posture checks as kubeseek checks DIR --format csv
+         *     --result all writes them, one row per check and object, with a byte
+         *     order mark; the approved check exceptions that name a check of the
+         *     evaluation fill its exception column. 404 no_checks when the
+         *     evaluation has none.
+         *
+         *     ocsf, asff:
+         *     One TRUE path = one finding (OCSF 1.3 Detection Finding, or ASFF
          *     2018-10-08 in `Findings`). FALSE and UNKNOWN paths are left out and
          *     counted in `excluded`. A path the approved, unexpired exceptions
          *     accept (PathAcceptance accepted) is exported suppressed. The first RISK recommendation of the path is
@@ -970,6 +1007,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    /** @description checks-csv only: the language of the check titles */
+                    lang?: "ko" | "en";
                     /** @description asff only, required there */
                     aws_account_id?: string;
                     /** @description asff only, required there */
@@ -980,7 +1019,7 @@ export interface paths {
                 header?: never;
                 path: {
                     id: components["parameters"]["EvaluationID"];
-                    format: "ocsf" | "asff";
+                    format: "ocsf" | "asff" | "checks-csv";
                 };
                 cookie?: never;
             };
@@ -993,6 +1032,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["Export"];
+                        "text/csv": string;
                     };
                 };
                 400: components["responses"]["Error"];
@@ -1167,7 +1207,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Exceptions (risk acceptance of a path until it expires) */
+        /** Exceptions (risk acceptance of a path or of posture check failures until it expires) */
         get: {
             parameters: {
                 query?: never;
@@ -1193,10 +1233,14 @@ export interface paths {
         put?: never;
         /**
          * Request an exception; it is PENDING until approved
-         * @description Without match the exception accepts the whole path. With match it
-         *     covers only the connections whose source, a via ServiceAccount and
+         * @description Give path_key for a path or check for a posture check, not both.
+         *     Path: without match the exception accepts the whole path. With match
+         *     it covers only the connections whose source, a via ServiceAccount and
          *     target meet every given condition; the path is accepted only when
          *     every connection is covered and all witnesses were kept.
+         *     Check: with object it covers the failing objects of that name (every
+         *     given field equal); without it every failing object of the check,
+         *     which the dashboard shows apart. Only failing objects are accepted.
          */
         post: {
             parameters: {
@@ -1209,8 +1253,11 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @description SCENARIO/PATH: scenario ID and path ID */
-                        path_key: string;
+                        path_key?: string;
                         match?: components["schemas"]["ExceptionMatch"];
+                        /** @description A posture check ID or alias */
+                        check?: string;
+                        object?: components["schemas"]["ExceptionRef"];
                         label?: string;
                         reason: string;
                         /**
@@ -1761,6 +1808,14 @@ export interface components {
             paths: string[];
             /** @description Failing objects the engine marked as node infrastructure */
             infrastructure: number;
+            /** @description Set when an approved check exception accepts a failing object of the check */
+            acceptance?: {
+                /** @enum {string} */
+                state: "accepted" | "partially_accepted";
+                fail: number;
+                accepted: number;
+                exceptions: components["schemas"]["ManageID"][];
+            };
         };
         CheckObject: {
             uid: string;
@@ -1787,6 +1842,8 @@ export interface components {
                 value_state: "OBSERVED" | "ABSENT" | "WITHHELD" | "NOT_COLLECTED";
             }[];
             paths: string[];
+            /** @description The approved exceptions that accept this failing object */
+            exceptions?: components["schemas"]["ManageID"][];
         };
         CheckFailure: {
             id: string;
@@ -1797,6 +1854,8 @@ export interface components {
             result: "FAIL" | "UNKNOWN";
             /** @description TRUE paths the judged object lies on */
             paths: number;
+            /** @description The approved exceptions that accept the failure */
+            exceptions?: components["schemas"]["ManageID"][];
             /** @description The owner the engine judged, when it is not the object itself (a Pod's Deployment) */
             via?: {
                 uid: string;
@@ -2024,7 +2083,48 @@ export interface components {
                 };
                 changes: components["schemas"]["AssetChange"][];
             };
+            /**
+             * @description Posture check changes (contracts/checks Compare) when both
+             *     evaluations have checks, else null and a warning. Exceptions are
+             *     not part of it.
+             */
+            checks?: null | {
+                /** @description Passing or absent before */
+                newly_failing: components["schemas"]["CheckChange"][];
+                /** @description Failing before */
+                resolved: components["schemas"]["CheckChange"][];
+                /** @description Unknown before */
+                decided: components["schemas"]["CheckChange"][];
+                /** @description Passing */
+                became_unknown: components["schemas"]["CheckChange"][];
+                /** @description Passing or unknown before */
+                gone: components["schemas"]["CheckChange"][];
+                catalog_changed: boolean;
+                counts: {
+                    [key: string]: number;
+                };
+                /** @description Check id to title */
+                titles: {
+                    [key: string]: components["schemas"]["LocalizedText"];
+                };
+            };
             warnings: string[];
+        };
+        /** @description One check × object whose result changed; old or new is left out when the object is not in that evaluation */
+        CheckChange: {
+            check: string;
+            kind: string;
+            namespace?: string;
+            name: string;
+            old?: string;
+            new?: string;
+        };
+        AcceptedTally: {
+            pass: number;
+            /** @description Failing and not accepted */
+            fail: number;
+            unknown: number;
+            accepted: number;
         };
         Project: {
             id: components["schemas"]["ManageID"];
@@ -2038,8 +2138,12 @@ export interface components {
         };
         Exception: {
             id: components["schemas"]["ManageID"];
+            /** @description Empty for a check exception */
             path_key: string;
             match?: components["schemas"]["ExceptionMatch"];
+            /** @description Set for a check exception */
+            check?: string;
+            object?: components["schemas"]["ExceptionRef"];
             label?: string;
             reason: string;
             /** Format: date-time */

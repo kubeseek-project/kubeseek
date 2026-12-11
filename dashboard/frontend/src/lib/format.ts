@@ -105,6 +105,16 @@ export const CHANGE_LABEL: Record<string, string> = {
 
 export const ASSET_CHANGE_LABEL: Record<string, string> = {ADDED: "추가", REMOVED: "삭제", CHANGED: "설정 변경", RECREATED: "재생성"};
 
+/** Posture check × object changes between two evaluations (contracts/checks Compare), in the order shown. */
+export const CHECK_CHANGES = ["newly_failing", "resolved", "decided", "became_unknown", "gone"] as const;
+export const CHECK_CHANGE_LABEL: Record<(typeof CHECK_CHANGES)[number], string> = {
+  newly_failing: "새로 취약",
+  resolved: "해소",
+  decided: "판정 확정",
+  became_unknown: "판단 불가로 변경",
+  gone: "대상에서 빠짐",
+};
+
 export const EXCEPTION_LABEL: Record<string, string> = {PENDING: "승인 대기", APPROVED: "승인됨", REVOKED: "철회됨", EXPIRED: "만료됨"};
 
 export const REMEDIATION_LABEL: Record<string, string> = {OPEN: "조치 대기", IN_PROGRESS: "조치 중", REPORTED_DONE: "완료 보고"};

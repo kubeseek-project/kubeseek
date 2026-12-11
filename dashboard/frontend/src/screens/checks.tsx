@@ -1,8 +1,9 @@
-import {useEffect, useMemo, useRef, useState} from "react";
-import {ChevronRight, ExternalLink, GitBranch, ListChecks, RotateCcw, ShieldCheck} from "lucide-react";
+import {Fragment, useEffect, useMemo, useRef, useState} from "react";
+import {ChevronRight, Download, ExternalLink, GitBranch, ListChecks, RotateCcw, ShieldCheck, ShieldOff} from "lucide-react";
 import {api} from "@/api";
-import {ApiError, type CheckRow, type ChecksList, type Evaluation} from "@/api/client";
+import {ApiError, type CheckAcceptance, type CheckRow, type ChecksList, type Evaluation, type ExceptionRef} from "@/api/client";
 import {ErrorNote, FieldSelect, Loading, NoData} from "@/components/common";
+import {CHECK_ACCEPTANCE_LABEL, CheckException, checkAcceptanceNote} from "@/components/manage";
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from "@/components/ui/select";
 import {Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle} from "@/components/ui/sheet";
 import {
@@ -21,6 +22,25 @@ function ResultBadge({result}: {result: string}) {
 
 function SeverityBadge({severity}: {severity: string}) {
   return <span className={`ck-sev ${severity.toLowerCase()}`}>{SEVERITY_LABEL[severity] ?? severity}</span>;
+}
+
+function AcceptanceMark({acceptance}: {acceptance?: CheckAcceptance}) {
+  if (!acceptance) return null;
+  return (
+    <span className={`ks-acceptance ${acceptance.state}`} title={checkAcceptanceNote(acceptance)}>
+      {CHECK_ACCEPTANCE_LABEL[acceptance.state]}{acceptance.state === "partially_accepted" && ` ${acceptance.accepted}/${acceptance.fail}`}
+    </span>
+  );
+}
+
+/**
+ * Engine text, one sentence per inline block: a line breaks between sentences when it can, so a short
+ * sentence moves to the next line whole instead of being split; a long one still wraps inside.
+ */
+function Sentences({text}: {text: string}) {
+  const parts = text.split(/(?<=[.!?])\s+/).filter(Boolean);
+  // the space between sentences stays outside the blocks: a trailing space inside an inline block is dropped
+  return <>{parts.map((p, i) => <Fragment key={i}>{i > 0 && " "}<span className="ck-sentence">{p}</span></Fragment>)}</>;
 }
 
 function PathMark() {
@@ -45,12 +65,17 @@ function CheckEvaluationPicker({id}: {id: string}) {
   );
 }
 
-/** 취약 · 판단 불가 · 양호율과 판정 범위 side by side, by check or by object. */
+/**
+ * 취약 · 판단 불가 · 양호율과 판정 범위 side by side, by check or by object. The counts and rates are the
+ * server's tallies (the CLI's): failing ones approved exceptions accept are taken out of 취약 and counted apart.
+ */
 function SummaryLine({data}: {data: ChecksList}) {
   const [byObject, setByObject] = useState(false);
   const s = data.summary;
-  const t = byObject ? {...s.objects, not_applicable: s.checks.not_applicable} : s.checks;
+  const a = byObject ? data.tallies.objects : data.tallies.checks;
+  const t = {...a, not_applicable: s.checks.not_applicable};
   const unit = byObject ? "객체" : "점검";
+  const acc = data.acceptance;
   return (
     <section className="panel ck-summary" aria-label="설정 점검 요약">
       <div className="ck-summary-head">
@@ -64,7 +89,9 @@ function SummaryLine({data}: {data: ChecksList}) {
         <div className="ck-stat fail">
           <span>취약 {unit}</span>
           <strong>{t.fail.toLocaleString()}</strong>
-          {!byObject && <small>{s.linked > 0 ? <>경로 있음 <b>{s.linked}</b></> : "경로에 걸린 취약 점검 없음"}</small>}
+          {t.accepted > 0
+            ? <small title="승인된 예외가 받아들인 취약은 판정을 바꾸지 않고 따로 셉니다">예외로 수용 <b>{t.accepted}</b> 제외{!byObject && acc.partially_accepted > 0 ? ` · 일부 수용 ${acc.partially_accepted}` : ""}</small>
+            : !byObject && <small>{s.linked > 0 ? <>경로 있음 <b>{s.linked}</b></> : "경로에 걸린 취약 점검 없음"}</small>}
         </div>
         <div className="ck-stat unknown">
           <span>판단 불가</span>
@@ -74,7 +101,7 @@ function SummaryLine({data}: {data: ChecksList}) {
         <div className="ck-stat rate">
           <span>양호율 · 판정 범위</span>
           <strong>{percent(passRate(t))}<em> · {percent(coverage(t))}</em></strong>
-          <small title="양호율 = 양호 ÷ (양호 + 취약). 판정 범위 = (양호 + 취약) ÷ (양호 + 취약 + 판단 불가).">양호 {t.pass.toLocaleString()} ÷ 판정 {(t.pass + t.fail).toLocaleString()}</small>
+          <small title="양호율 = 양호 ÷ (양호 + 취약). 판정 범위 = (양호 + 취약 + 예외 수용) ÷ (양호 + 취약 + 예외 수용 + 판단 불가). 예외로 수용한 취약은 양호율에서 뺍니다.">양호 {t.pass.toLocaleString()} ÷ 판정 {(t.pass + t.fail).toLocaleString()}</small>
         </div>
         <div className="ck-stat minor">
           <span>양호 · 해당 없음</span>
@@ -159,6 +186,8 @@ function GroupBars({id, data, filter}: {id: string; data: ChecksList; filter: Ch
 function CheckTable({id, data, filter, open}: {id: string; data: ChecksList; filter: CheckFilter; open?: string}) {
   const [sort, setSort] = useState<CheckSort>(null);
   const rows = useMemo(() => sortChecksBy(filterChecks(data.checks, filter), sort), [data, filter, sort]);
+  const showAccepted = filter.accepted === "show";
+  const acceptedRows = data.checks.filter(c => c.acceptance?.state === "accepted").length;
   // ascending, descending, then back to the default order
   const sortBy = (key: CheckSortKey) => setSort(prev => prev?.key !== key ? {key, direction: "asc"} : prev.direction === "asc" ? {key, direction: "desc"} : null);
   const columns: [CheckSortKey, string][] = [["title", "점검"], ["group", "묶음"], ["level", "수준"], ["severity", "심각도"], ["result", "결과"], ["objects", "걸린 객체"], ["paths", "경로"]];
@@ -191,12 +220,12 @@ function CheckTable({id, data, filter, open}: {id: string; data: ChecksList; fil
           <FieldSelect label="설정 점검 묶음" value={filter.group ?? "all"} onChange={set("group")}
             options={[{value: "all", label: "전체 묶음"}, ...groups.map(g => ({value: g, label: pick(data.labels.groups[g]) || g}))]} />
         </label>
-        <label>
+        <label className="ck-narrow">
           수준
           <FieldSelect label="PSS 수준" value={filter.level ?? "all"} onChange={set("level")}
             options={[{value: "all", label: "전체"}, {value: "baseline", label: "Baseline"}, {value: "restricted", label: "Restricted"}]} />
         </label>
-        <label>
+        <label className="ck-narrow">
           심각도
           <FieldSelect label="설정 점검 심각도" value={filter.severity ?? "all"} onChange={set("severity")}
             options={[{value: "all", label: "전체"}, ...["HIGH", "MEDIUM", "LOW"].map(s => ({value: s, label: SEVERITY_LABEL[s]}))]} />
@@ -209,8 +238,16 @@ function CheckTable({id, data, filter, open}: {id: string; data: ChecksList; fil
           <input type="checkbox" checked={!!filter.linked} onChange={ev => go(id, {...filter, linked: ev.target.checked ? "1" : undefined})} />
           경로 있음만
         </label>
+        <div className="ck-filter-end">
+        {acceptedRows > 0 && (
+          <span className="attack-accepted-note" title="승인된 예외가 모든 취약 객체에 적용된 점검입니다. 판정은 그대로 취약입니다.">
+            수용된 점검 {acceptedRows}개 {showAccepted ? "포함" : "제외"}
+            <button className="text-button" aria-pressed={showAccepted} onClick={() => go(id, {...filter, accepted: showAccepted ? undefined : "show"}, open)}>{showAccepted ? "숨기기" : "보기"}</button>
+          </span>
+        )}
         {sort && <button className="text-button ck-sort-reset" onClick={() => setSort(null)} title="경로 있음 → 심각도 → 취약 객체 수 순서">기본 순서로</button>}
         <div className="attack-result-count"><ListChecks size={16} />점검 <b>{rows.length}</b>개</div>
+        </div>
       </div>
       <div className="attack-path-list">
         <div className="attack-table-scroll" role="region" aria-label="설정 점검 목록" tabIndex={0}>
@@ -243,6 +280,7 @@ function CheckTable({id, data, filter, open}: {id: string; data: ChecksList; fil
                     <td><SeverityBadge severity={r.severity} /></td>
                     <td>
                       <ResultBadge result={r.result} />
+                      <AcceptanceMark acceptance={r.acceptance} />
                       {r.reason && <small className="ck-reason">{pick(data.labels.reasons[r.reason]) || r.reason}</small>}
                     </td>
                     <td>{target ? <>{r.counts.fail > 0 ? <b className="ck-fail-n">취약 {r.counts.fail}</b> : r.counts.unknown > 0 ? <b className="ck-unk-n">판단 불가 {r.counts.unknown}</b> : "취약 0"}<small> / 대상 {target}</small></> : "—"}</td>
@@ -257,7 +295,7 @@ function CheckTable({id, data, filter, open}: {id: string; data: ChecksList; fil
           <div className="attack-list-empty">
             <ListChecks size={32} />
             <h3>표시할 점검이 없습니다</h3>
-            <p>선택한 결과·묶음·수준·심각도와 검색어에 맞는 점검이 없습니다.</p>
+            <p>선택한 결과·묶음·수준·심각도와 검색어에 맞는 점검이 없습니다.{acceptedRows > 0 && !showAccepted ? " 예외로 수용된 점검은 빠져 있습니다." : ""}</p>
           </div>
         )}
       </div>
@@ -265,6 +303,7 @@ function CheckTable({id, data, filter, open}: {id: string; data: ChecksList; fil
         <div className="attack-list-summary">
           <span>표시 {rows.length}개: 취약 {counts.fail} · 판단 불가 {counts.unknown} · 양호 {counts.pass} · 해당 없음 {counts.not_applicable}</span>
           <span>이 평가 전체 {data.checks.length}개 점검</span>
+          <a className="ex-button ck-csv" href={api.checksCsvURL(id)} download title="점검 × 객체 한 줄씩, 승인된 예외 표시 포함 (CLI kubeseek checks --format csv와 같은 파일)"><Download size={14} />점검 CSV</a>
         </div>
       </div>
       {open && !openRow && <p className="ks-error">이 평가에 {open} 점검이 없습니다.</p>}
@@ -279,8 +318,9 @@ function CheckSheet({id, data, row, onClose, restoreFocus}: {id: string; data: C
   const [result, setResult] = useState<"" | "FAIL" | "UNKNOWN" | "PASS">("");
   const [ns, setNs] = useState<string | undefined>();
   const [page, setPage] = useState(0);
+  const [draft, setDraft] = useState<ExceptionRef | null>(null);
   const key = row?.id ?? "";
-  useEffect(() => { setResult(row && row.counts.fail ? "FAIL" : ""); setNs(undefined); setPage(0); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setResult(row && row.counts.fail ? "FAIL" : ""); setNs(undefined); setPage(0); setDraft(null); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const detail = useLoad(signal => (row ? api.check(id, row.id, {result: result || undefined, ns, limit: PAGE, offset: page * PAGE}, signal) : Promise.resolve(null)), [id, key, result, ns ?? "\u0000", page]);
   const d = detail.data;
   // names of the TRUE paths the check's failing objects lie on
@@ -294,15 +334,15 @@ function CheckSheet({id, data, row, onClose, restoreFocus}: {id: string; data: C
       <SheetContent className="attack-detail-sheet ck-sheet" onCloseAutoFocus={event => { event.preventDefault(); restoreFocus(); }}>
         <SheetHeader className="attack-detail-header">
           <span>설정 점검 상세</span>
-          <SheetTitle>{row && <>{pick(row.title)} <ResultBadge result={row.result} /> <SeverityBadge severity={row.severity} />{linked(row) && <> <PathMark /></>}</>}</SheetTitle>
+          <SheetTitle>{row && <>{pick(row.title)} <ResultBadge result={row.result} /> <SeverityBadge severity={row.severity} />{linked(row) && <> <PathMark /></>}<AcceptanceMark acceptance={row.acceptance} /></>}</SheetTitle>
           <SheetDescription>{row && `${row.id}${row.aliases.length ? ` (예전 ID ${row.aliases.join(", ")})` : ""} · ${pick(data.labels.groups[row.group]) || row.group}${row.level ? ` · PSS ${LEVEL_LABEL[row.level]}` : ""}`}</SheetDescription>
         </SheetHeader>
         {row && (
           <div className="ck-sheet-body">
             <div className="ck-sheet-main">
               <h3>무엇을 보는지</h3>
-              <p>{pick(row.description)}</p>
-              {row.reason && <p className="ck-why"><b>{RESULT_LABEL[row.result]} 이유</b> {pick(data.labels.reasons[row.reason]) || row.reason}</p>}
+              <p><Sentences text={pick(row.description)} /></p>
+              {row.reason && <p className="ck-why"><b>{RESULT_LABEL[row.result]} 이유</b> <Sentences text={pick(data.labels.reasons[row.reason]) || row.reason} /></p>}
               <h3>판정 근거</h3>
               <ul className="ck-basis-list">
                 {row.basis.map((b, i) => (
@@ -338,8 +378,14 @@ function CheckSheet({id, data, row, onClose, restoreFocus}: {id: string; data: C
                         {o.from_template && <small title="실행 중인 Pod가 없어 워크로드 템플릿으로 판정했습니다">템플릿 기준</small>}
                         {o.infrastructure && <small className="infra-tag" title={o.infrastructure === "control_plane" ? "컨트롤 플레인 구성 요소" : "호스트 접근 설정이 있는 DaemonSet"}>노드 인프라</small>}
                         {o.paths.length > 0 && <PathMark />}
+                        {o.exceptions?.length
+                          ? <span className="ks-acceptance accepted" title={`승인된 예외 ${o.exceptions.join(", ")}`}>수용됨</span>
+                          : o.result === "FAIL" && (
+                            <button className="text-button ck-exc-button" onClick={() => setDraft(o.namespace ? {kind: o.kind, namespace: o.namespace, name: o.name} : {kind: o.kind, name: o.name})}
+                              aria-label={`${o.kind} ${o.name} 객체 예외 요청`}><ShieldOff size={12} />예외 요청</button>
+                          )}
                       </div>
-                      {o.reason && <p className="ck-why">{pick(data.labels.reasons[o.reason]) || o.reason}</p>}
+                      {o.reason && <p className="ck-why"><Sentences text={pick(data.labels.reasons[o.reason]) || o.reason} /></p>}
                       {o.evidence.length > 0 && (
                         <ul className="ck-evidence">
                           {o.evidence.map((ev, i) => (
@@ -365,7 +411,8 @@ function CheckSheet({id, data, row, onClose, restoreFocus}: {id: string; data: C
             </div>
             <aside className="ck-sheet-side">
               <h3>조치</h3>
-              <p>{pick(row.remediation)}</p>
+              <p><Sentences text={pick(row.remediation)} /></p>
+              <CheckException check={row.id} aliases={row.aliases} name={pick(row.title) || row.id} acceptance={row.acceptance} draft={draft} onDraft={setDraft} />
               {row.paths.length > 0 && (
                 <>
                   <h3>연결된 성립 경로</h3>

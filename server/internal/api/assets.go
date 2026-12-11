@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/kubeseek-project/kubeseek/contracts/checks"
 	"github.com/kubeseek-project/kubeseek/server/internal/snapshot"
 	"github.com/kubeseek-project/kubeseek/server/internal/source"
 	"github.com/kubeseek-project/kubeseek/server/internal/store"
@@ -130,7 +131,12 @@ func (s *server) asset(w http.ResponseWriter, r *http.Request) {
 			// the posture checks it fails, when the evaluation has them
 			if e.State == store.Succeeded {
 				if res, err := s.loadChecks(e); err == nil {
-					out["check_failures"] = checkFailures(res, snap, a.UID)
+					acc, err := s.checkAcceptance(e, res)
+					if err != nil {
+						s.fail(w, err)
+						return
+					}
+					out["check_failures"] = checkFailures(res, snap, a.UID, acc)
 				} else if !os.IsNotExist(err) {
 					s.Log.Printf("checks of %s: %v", e.ID, err)
 				}
@@ -548,6 +554,29 @@ func (s *server) comparison(w http.ResponseWriter, r *http.Request) {
 	if assetChanges == nil {
 		assetChanges = []assetChange{}
 	}
+	// posture checks: compared by the code the CLI diff uses, exceptions left out
+	var checkChanges *checksComparison
+	var chk [2]*checks.Results
+	for i, e := range evs {
+		res, err := s.loadChecks(e)
+		if err != nil && !os.IsNotExist(err) {
+			s.fail(w, err)
+			return
+		}
+		chk[i] = res
+	}
+	switch {
+	case chk[0] != nil && chk[1] != nil:
+		checkChanges = compareChecks(chk[0], chk[1])
+		if checkChanges.CatalogChanged {
+			warnings = append(warnings, "the posture check catalogs differ: a check change may come from a changed check, not from the cluster")
+		}
+		if !reflect.DeepEqual(chk[0].PSSVersion, chk[1].PSSVersion) {
+			warnings = append(warnings, "the Pod Security Standards versions differ: a check change may come from the version")
+		}
+	case chk[0] != nil || chk[1] != nil:
+		warnings = append(warnings, "one of the evaluations has no posture check results: checks not compared")
+	}
 	side := func(e *store.Evaluation) map[string]any {
 		return map[string]any{"id": e.ID, "collected_at": e.CollectedAt, "finished_at": e.FinishedAt}
 	}
@@ -557,6 +586,28 @@ func (s *server) comparison(w http.ResponseWriter, r *http.Request) {
 		"counts":   counts,
 		"paths":    rows,
 		"assets":   map[string]any{"counts": assetCounts, "changes": assetChanges},
+		"checks":   checkChanges,
 		"warnings": warnings,
 	})
+}
+
+// checksComparison is checks.Compare of two evaluations with the counts of
+// each group and the titles of the checks it names.
+type checksComparison struct {
+	*checks.Comparison
+	Counts map[string]int         `json:"counts"`
+	Titles map[string]checks.Text `json:"titles"`
+}
+
+func compareChecks(older, newer *checks.Results) *checksComparison {
+	c := checks.Compare(older, newer)
+	out := &checksComparison{Comparison: c, Titles: map[string]checks.Text{}, Counts: map[string]int{
+		"newly_failing": len(c.NewlyFailing), "resolved": len(c.Resolved), "decided": len(c.Decided),
+		"became_unknown": len(c.BecameUnknown), "gone": len(c.Gone)}}
+	for _, r := range []*checks.Results{older, newer} { // the newer title wins
+		for _, ch := range r.Checks {
+			out.Titles[ch.ID] = ch.Title
+		}
+	}
+	return out
 }

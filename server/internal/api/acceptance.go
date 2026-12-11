@@ -28,7 +28,8 @@ type pathState struct {
 }
 
 // approved is the approved, unexpired exceptions as the shared code reads
-// them, and the stored exceptions by id.
+// them, path and check ones alike (Apply takes the path ones, ApplyChecks
+// the check ones), and the stored exceptions by id.
 func (s *server) approved() (*exceptions.Set, map[string]*store.Exception, error) {
 	list, err := s.Store.Exceptions(s.Now())
 	if err != nil {
@@ -39,6 +40,11 @@ func (s *server) approved() (*exceptions.Set, map[string]*store.Exception, error
 	for i := range list {
 		e := &list[i]
 		if e.EffectiveStatus != store.ExceptionApproved {
+			continue
+		}
+		if e.Check != "" {
+			by[e.ID] = e
+			set.Exceptions = append(set.Exceptions, exceptions.MakeCheck(e.ID, e.Check, e.Object, e.Reason, e.ExpiresAt))
 			continue
 		}
 		scenario, path, ok := strings.Cut(e.PathKey, "/")
