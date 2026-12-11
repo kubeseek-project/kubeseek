@@ -19,7 +19,7 @@ func TestCatalogLoads(t *testing.T) {
 		t.Fatalf("%d checks, %d judges", len(cat.Checks), len(judges)+len(objectJudges))
 	}
 	l := cat.List()
-	if l.Format != ListFormat || len(l.Checks) != len(cat.Checks) || len(l.Frameworks) != 0 {
+	if l.Format != ListFormat || len(l.Checks) != len(cat.Checks) || strings.Join(l.Frameworks, ",") != strings.Join(cat.Frameworks(), ",") || len(l.Frameworks) == 0 {
 		t.Fatalf("list %+v", l)
 	}
 }

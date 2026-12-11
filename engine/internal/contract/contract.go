@@ -115,6 +115,46 @@ const CheckCatalogFile = "checks/catalog.yaml"
 // CheckCatalog returns the built-in posture check catalog bytes.
 func CheckCatalog() ([]byte, error) { return scenarios.Files().ReadFile(CheckCatalogFile) }
 
+// CheckMappingDir holds the framework mappings of the posture checks, one
+// <framework id>.yaml each, pinned by the source lock too.
+const CheckMappingDir = "checks/mappings"
+
+// CheckFiles returns every built-in posture check file (the catalog and the
+// mappings) by its path under scenarios/, for the source lock.
+func CheckFiles() (map[string][]byte, error) {
+	out := map[string][]byte{}
+	b, err := CheckCatalog()
+	if err != nil {
+		return nil, err
+	}
+	out[CheckCatalogFile] = b
+	m, err := CheckMappings()
+	if err != nil {
+		return nil, err
+	}
+	for id, b := range m {
+		out[CheckMappingDir+"/"+id+".yaml"] = b
+	}
+	return out, nil
+}
+
+// CheckMappings returns the built-in framework mappings by framework id.
+func CheckMappings() (map[string][]byte, error) {
+	paths, err := fs.Glob(scenarios.Files(), CheckMappingDir+"/*.yaml")
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]byte{}
+	for _, p := range paths {
+		b, err := fs.ReadFile(scenarios.Files(), p)
+		if err != nil {
+			return nil, err
+		}
+		out[strings.TrimSuffix(strings.TrimPrefix(p, CheckMappingDir+"/"), ".yaml")] = b
+	}
+	return out, nil
+}
+
 // File returns an embedded top-level contract file.
 func File(name string) ([]byte, error) {
 	if name == "observed-report-fields.json" {

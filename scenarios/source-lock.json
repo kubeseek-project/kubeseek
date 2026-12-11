@@ -64,6 +64,7 @@
     "definitions/KubeSeek-069.yaml": "a02fa0e8aea251b652ab68dbbc2e3d840bbf067082fe8b443b7ba63a320fce3d",
     "definitions/KubeSeek-070.yaml": "cbf7667a13f9e64fbcb6deb3d65e36639fb6012ae5ae2bf1d635bc06baf0a386",
     "definitions/KubeSeek-071.yaml": "43060a755d1196a0b48ac4b98b118ec4c7e5240d78ee134ba49d8a226cd52ce2",
-    "checks/catalog.yaml": "a440297376d33aa5ebf35c6e7a9a6bb05a603248a367d8f334477ba5273ad1ee"
+    "checks/catalog.yaml": "a440297376d33aa5ebf35c6e7a9a6bb05a603248a367d8f334477ba5273ad1ee",
+    "checks/mappings/isms-p.yaml": "e7f15f81bcb0348753003a74a6ef67c9d0eb109bfb765977f0b999f656efb5f0"
   }
 }

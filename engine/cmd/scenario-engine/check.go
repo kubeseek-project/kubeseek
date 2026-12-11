@@ -15,8 +15,8 @@ import (
 
 // Exit codes of `scenario-engine check` (docs/posture-checks-design.md):
 // 0 the checks file was written, 2 an input problem (flags, snapshot,
-// supplement, a report of another snapshot, an unknown check id), 1 an
-// engine defect.
+// supplement, a report of another snapshot, an unknown check or framework
+// id, --frameworks with --checks), 1 an engine defect.
 const (
 	checkExitOK     = 0
 	checkExitEngine = 1
@@ -25,7 +25,7 @@ const (
 
 // cmdCheck runs the posture checks:
 //
-//	scenario-engine check --snapshot S [--supplement P] [--report R] [--checks ID,...] --out F|-
+//	scenario-engine check --snapshot S [--supplement P] [--report R] [--checks ID,...] [--frameworks ID,...] --out F|-
 //	scenario-engine check --list
 //
 // Failing checks do not change the exit code: the results are in the file.
@@ -36,8 +36,9 @@ func cmdCheck(args []string, stdout, stderr io.Writer) int {
 	reportPath := fs.String("report", "", "scenario report of the same snapshot (optional; links failing objects to the paths that hold)")
 	out := fs.String("out", "", "output checks file, - for stdout")
 	list := fs.Bool("list", false, "list the built-in checks and exit")
-	var only multiFlag
+	var only, frameworks multiFlag
 	fs.Var(&only, "checks", "check ids or aliases, comma-separated (repeatable; default all)")
+	fs.Var(&frameworks, "frameworks", "framework ids whose controls to decide, comma-separated (repeatable; needs every check)")
 	if err := fs.Parse(args); err != nil {
 		fmt.Fprintln(stderr, "error:", err)
 		return checkExitInput
@@ -57,7 +58,7 @@ func cmdCheck(args []string, stdout, stderr io.Writer) int {
 		return checkExitEngine
 	}
 	if *list {
-		if *snapshot != "" || *supplement != "" || *reportPath != "" || *out != "" || len(only) > 0 {
+		if *snapshot != "" || *supplement != "" || *reportPath != "" || *out != "" || len(only) > 0 || len(frameworks) > 0 {
 			fmt.Fprintln(stderr, "error: --list takes no other flag")
 			return checkExitInput
 		}
@@ -75,16 +76,17 @@ func cmdCheck(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "error: check needs --snapshot and --out (or --list)")
 		return checkExitInput
 	}
-	var ids []string
-	for _, v := range only {
-		for _, id := range strings.Split(v, ",") {
-			if id = strings.TrimSpace(id); id != "" {
-				ids = append(ids, id)
-			}
-		}
-	}
+	ids, fids := splitList(only), splitList(frameworks)
 	if _, err := cat.Select(ids); err != nil {
 		fmt.Fprintln(stderr, "error:", err)
+		return checkExitInput
+	}
+	if _, err := cat.SelectFrameworks(fids); err != nil {
+		fmt.Fprintln(stderr, "error:", err)
+		return checkExitInput
+	}
+	if len(ids) > 0 && len(fids) > 0 {
+		fmt.Fprintln(stderr, "error: --frameworks needs every check: it cannot be used with --checks")
 		return checkExitInput
 	}
 	ctx, err := observation.LoadContext(*snapshot, *supplement)
@@ -109,11 +111,12 @@ func cmdCheck(args []string, stdout, stderr io.Writer) int {
 			return checkExitInput
 		}
 	}
-	res, err := checks.Evaluate(checks.Input{Ctx: ctx, Catalog: cat, Only: ids, EngineVersion: report.EngineID, Links: links})
+	res, err := checks.Evaluate(checks.Input{Ctx: ctx, Catalog: cat, Only: ids, EngineVersion: report.EngineID, Links: links, Frameworks: fids})
 	if err != nil {
 		fmt.Fprintln(stderr, "error:", err)
 		var se *checks.SelectionError
-		if errors.As(err, &se) {
+		var fe *checks.FrameworkError
+		if errors.As(err, &se) || errors.As(err, &fe) {
 			return checkExitInput
 		}
 		return checkExitEngine
@@ -133,6 +136,19 @@ func cmdCheck(args []string, stdout, stderr io.Writer) int {
 		return checkExitEngine
 	}
 	return checkExitOK
+}
+
+// splitList reads repeatable comma-separated flag values.
+func splitList(values []string) []string {
+	var out []string
+	for _, v := range values {
+		for _, id := range strings.Split(v, ",") {
+			if id = strings.TrimSpace(id); id != "" {
+				out = append(out, id)
+			}
+		}
+	}
+	return out
 }
 
 // toWire turns a typed value into the generic form wire.Indented takes.

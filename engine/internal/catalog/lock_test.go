@@ -101,11 +101,13 @@ func TestEmbeddedSourceLock(t *testing.T) {
 	for _, d := range defs {
 		files["definitions/"+d.Name] = d.Bytes
 	}
-	cat, err := contract.CheckCatalog()
+	checks, err := contract.CheckFiles()
 	if err != nil {
 		t.Fatal(err)
 	}
-	files[contract.CheckCatalogFile] = cat
+	for name, b := range checks {
+		files[name] = b
+	}
 	if len(defs) != 60 {
 		t.Fatalf("%d built-in definitions", len(defs))
 	}

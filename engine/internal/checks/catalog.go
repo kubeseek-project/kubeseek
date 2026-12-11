@@ -47,17 +47,25 @@ type Catalog struct {
 	// SHA256 is the digest of the catalog file bytes (catalog_sha256).
 	SHA256 string `json:"-"`
 
-	byID map[string]*Def // ids and aliases
+	byID     map[string]*Def     // ids and aliases
+	mappings map[string]*Mapping // framework id -> mapping (LoadCatalog)
 }
 
-// LoadCatalog reads the built-in catalog (pinned by the source lock, which
-// catalog.Load verifies).
+// LoadCatalog reads the built-in catalog and framework mappings (pinned by
+// the source lock, which catalog.Load verifies).
 func LoadCatalog() (*Catalog, error) {
 	raw, err := contract.CheckCatalog()
 	if err != nil {
 		return nil, fmt.Errorf("check catalog missing: %w", err)
 	}
-	return ParseCatalog(raw)
+	c, err := ParseCatalog(raw)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.loadMappings(); err != nil {
+		return nil, err
+	}
+	return c, nil
 }
 
 // ParseCatalog reads catalog YAML and checks it against the schema and the
@@ -167,7 +175,7 @@ type ListEntry struct {
 }
 
 // List is the output of `scenario-engine check --list`: the built-in
-// checks and the frameworks a run can map them to (none before K4).
+// checks and the frameworks a run can map them to (--frameworks).
 type List struct {
 	Format        string      `json:"format"`
 	CatalogSHA256 string      `json:"catalog_sha256"`
@@ -180,7 +188,7 @@ const ListFormat = "kubeseek.checks-list.v1"
 
 // List returns the --list document.
 func (c *Catalog) List() List {
-	l := List{Format: ListFormat, CatalogSHA256: c.SHA256, Checks: []ListEntry{}, Frameworks: []string{}}
+	l := List{Format: ListFormat, CatalogSHA256: c.SHA256, Checks: []ListEntry{}, Frameworks: c.Frameworks()}
 	for _, d := range c.Checks {
 		l.Checks = append(l.Checks, ListEntry{ID: d.ID, Aliases: append([]string{}, d.Aliases...), Group: d.Group, Level: d.Level, Severity: d.Severity})
 	}

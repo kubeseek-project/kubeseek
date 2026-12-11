@@ -33,6 +33,10 @@ type Input struct {
 	EngineVersion string
 	// Links are the paths of a linked report (nil without --report)
 	Links *Links
+	// Frameworks are the framework ids whose controls to decide
+	// (--frameworks). They need every check: a control decided from part
+	// of its checks would read as decided.
+	Frameworks []string
 }
 
 // Select resolves ids and aliases to catalog checks in catalog order,
@@ -82,6 +86,13 @@ func Evaluate(in Input) (*ch.Results, error) {
 	defs, err := in.Catalog.Select(in.Only)
 	if err != nil {
 		return nil, err
+	}
+	maps, err := in.Catalog.SelectFrameworks(in.Frameworks)
+	if err != nil {
+		return nil, err
+	}
+	if len(maps) > 0 && len(in.Only) > 0 {
+		return nil, &FrameworkError{Msg: "--frameworks needs every check: it cannot be used with --checks"}
 	}
 	snap := in.Ctx.Snapshot
 	clusterVersion, minor := ClusterVersion(in.Ctx)
@@ -140,6 +151,9 @@ func Evaluate(in Input) (*ch.Results, error) {
 		res.Summary.Objects.Pass += c.Counts.Pass
 		res.Summary.Objects.Fail += c.Counts.Fail
 		res.Summary.Objects.Unknown += c.Counts.Unknown
+	}
+	for _, m := range maps {
+		res.Frameworks = append(res.Frameworks, frameworkOf(m, res.Checks))
 	}
 	return res, nil
 }

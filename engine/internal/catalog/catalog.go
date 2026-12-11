@@ -108,13 +108,16 @@ func Load(userDirs []string) (*Catalog, error) {
 	for _, b := range builtins {
 		files["definitions/"+b.Name] = b.Bytes
 	}
-	// the posture check catalog shares the lock (engine/internal/checks
-	// reads it; pinned here so that one lock covers every built-in file)
-	checks, err := contract.CheckCatalog()
+	// the posture check catalog and mappings share the lock
+	// (engine/internal/checks reads them; pinned here so that one lock
+	// covers every built-in file)
+	checks, err := contract.CheckFiles()
 	if err != nil {
-		return nil, fmt.Errorf("builtin_file_missing: %s", contract.CheckCatalogFile)
+		return nil, fmt.Errorf("builtin_file_missing: %v", err)
 	}
-	files[contract.CheckCatalogFile] = checks
+	for name, b := range checks {
+		files[name] = b
+	}
 	lock, err := contract.Policy("source-lock.json")
 	if err != nil {
 		return nil, errors.New("builtin_file_missing: source-lock.json")
