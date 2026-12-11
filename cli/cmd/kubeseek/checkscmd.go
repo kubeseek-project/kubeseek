@@ -231,7 +231,7 @@ func (a *app) checks(o *chkFlags, args []string) error {
 			if toFile {
 				buf.WriteString("\uFEFF")
 			}
-			a.checksCSV(&buf, v, rows)
+			a.checksCSV(&buf, v, rows, o.result)
 		} else {
 			a.checksList(&buf, v, dir, o, rows, nsCluster, color)
 		}
@@ -841,7 +841,11 @@ func (a *app) frameworkView(w io.Writer, v *chkView, fid string, color bool) err
 
 // checksCSV is one row per check and object (cli-design 3-12, 4); a check
 // without objects is one row with the object cells empty.
-func (a *app) checksCSV(w io.Writer, v *chkView, rows []*chkRow) {
+// checksCSV writes the rows' objects --result picks (as the standard
+// findings: default failing, accepted and unknown); a check without
+// objects is one row when its result is picked.
+func (a *app) checksCSV(w io.Writer, v *chkView, rows []*chkRow, results []string) {
+	want := exportResults(results)
 	withExc := v.exc != nil
 	head := []string{"check", "title", "group", "level", "severity", "check_result", "kind", "namespace", "name", "object_result",
 		"pods_total", "pods_fail", "from_template", "evidence", "reason", "paths", "basis", "isms_p", "nist_800_53"}
@@ -849,7 +853,7 @@ func (a *app) checksCSV(w io.Writer, v *chkView, rows []*chkRow) {
 		head = append(head, "exception")
 	}
 	out := [][]string{head}
-	order := map[string]int{checks.Fail: 0, checks.Unknown: 1, checks.Pass: 2}
+	order := map[string]int{checks.Fail: 0, checks.Unknown: 1, resAccepted: 2, checks.Pass: 3}
 	for _, r := range rows {
 		ck := r.c
 		level := ""
@@ -873,6 +877,9 @@ func (a *app) checksCSV(w io.Writer, v *chkView, rows []*chkRow) {
 			return []string{why, ps, strings.Join(basis, "; "), strings.Join(ck.Mappings["isms-p"], "; "), strings.Join(ck.Mappings["nist-800-53"], "; ")}
 		}
 		if len(r.objects) == 0 {
+			if !want[r.shown()] {
+				continue
+			}
 			row := append(append(append([]string{}, base...), "", "", "", "", "", "", "", ""), tail(ck.Reason, nil)...)
 			if withExc {
 				row = append(row, "")
@@ -880,11 +887,26 @@ func (a *app) checksCSV(w io.Writer, v *chkView, rows []*chkRow) {
 			out = append(out, row)
 			continue
 		}
-		objs := append([]checks.Object(nil), r.objects...)
+		var objs []checks.Object
+		for _, ob := range r.objects {
+			res := ob.Result
+			if res == checks.Fail && len(v.acceptedBy(ck.ID, ob.UID)) > 0 {
+				res = resAccepted
+			}
+			if want[res] {
+				objs = append(objs, ob)
+			}
+		}
 		sort.SliceStable(objs, func(i, j int) bool {
 			p, q := objs[i], objs[j]
-			if order[p.Result] != order[q.Result] {
-				return order[p.Result] < order[q.Result]
+			rank := func(o checks.Object) int {
+				if o.Result == checks.Fail && len(v.acceptedBy(ck.ID, o.UID)) > 0 {
+					return order[resAccepted]
+				}
+				return order[o.Result]
+			}
+			if rank(p) != rank(q) {
+				return rank(p) < rank(q)
 			}
 			return objName(p) < objName(q)
 		})

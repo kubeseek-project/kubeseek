@@ -38,7 +38,7 @@ var checkMessages = map[string][2]string{
 	"f_checks_namespace":     {"count the objects of this namespace only", "이 네임스페이스의 객체만 세기"},
 	"f_checks_severity":      {"severities to list: high, medium, low", "보일 등급: high, medium, low"},
 	"f_checks_framework":     {"show a framework's controls: isms-p, nist-800-53 (a reference, not a compliance verdict)", "기준 통제 항목 보기: isms-p, nist-800-53 (참고이며 준수 판정이 아님)"},
-	"f_format_checks":        {"output format: text, json (checks.json as it is), csv (one row per check and object), ocsf or asff (one finding per check and object; --result picks them, default fail, accepted and unknown)", "출력 형식: text, json(checks.json 그대로), csv(점검×객체 한 줄), ocsf·asff(점검×객체 한 건. --result로 고름, 기본 실패·수용·판단 불가)"},
+	"f_format_checks":        {"output format: text, json (checks.json as it is), csv (one row per check and object), ocsf or asff (one finding per check and object); for csv, ocsf and asff --result picks the objects, default fail, accepted and unknown", "출력 형식: text, json(checks.json 그대로), csv(점검×객체 한 줄), ocsf·asff(점검×객체 한 건). csv·ocsf·asff는 --result로 객체를 고름(기본 실패·수용·판단 불가)"},
 	"f_checks_include_infra": {"also list node infrastructure objects with the others", "노드 인프라 객체도 목록에 섞어 보기"},
 	"f_checks_run":           {"add the posture checks to a result without checks.json", "checks.json이 없는 결과에 설정 점검 더하기"},
 

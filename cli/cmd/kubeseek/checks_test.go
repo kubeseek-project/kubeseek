@@ -187,6 +187,15 @@ func TestChecksExceptions(t *testing.T) {
 	runApp(t, "", "checks", dir, "--exceptions", exc, "--format", "csv", "-o", out)
 	b, _ := os.ReadFile(out)
 	wantIn(t, "csv", string(b), `"exception"`, `"accepted: api-privileged"`)
+	// within a check: failing, unknown, accepted, passing
+	if s := string(b); strings.Index(s, `"cleanup"`) > strings.Index(s, `"accepted: api-privileged"`) {
+		t.Errorf("accepted before failing:\n%s", s)
+	}
+	out = filepath.Join(t.TempDir(), "a.csv")
+	runApp(t, "", "checks", dir, "--exceptions", exc, "--format", "csv", "--result", "fail", "-o", out)
+	if b, _ := os.ReadFile(out); strings.Contains(string(b), `"accepted: `) {
+		t.Errorf("--result fail has accepted rows:\n%s", b)
+	}
 
 	// the copy in the results directory is used without --exceptions
 	if err := os.WriteFile(filepath.Join(dir, exceptionsFile), []byte(checkExc), 0o600); err != nil {
@@ -316,6 +325,34 @@ func TestChecksFormats(t *testing.T) {
 	}
 	wantIn(t, "csv", string(b), `"pod.privileged","Privileged containers"`, `"Deployment","shop","api","FAIL","3","3","false","sidecar:securityContext.privileged=true"`,
 		`"CUSTOM-900/p001"`, `"secret.env-injection"`)
+
+	// --result picks the rows as for the standard findings: by default the
+	// failing (accepted too) and unknown objects, and checks without objects
+	// only when their result is picked
+	lines = csvLines(t, runApp(t, "", "checks", dir, "--format", "csv"))
+	if len(lines) != 1+5+3 || strings.Contains(strings.Join(lines, "\n"), `"PASS"`) {
+		t.Errorf("default csv has %d lines:\n%s", len(lines), strings.Join(lines, "\n"))
+	}
+	lines = csvLines(t, runApp(t, "", "checks", dir, "--format", "csv", "--result", "pass"))
+	if len(lines) != 1+6 {
+		t.Errorf("--result pass csv has %d lines:\n%s", len(lines), strings.Join(lines, "\n"))
+	}
+	for _, l := range lines[1:] {
+		if cells := strings.Split(l, `","`); len(cells) < 10 || cells[9] != "PASS" { // object_result
+			t.Errorf("--result pass row: %s", l)
+		}
+	}
+	if lines = csvLines(t, runApp(t, "", "checks", dir, "--format", "csv", "--result", "na")); len(lines) != 1+1 {
+		t.Errorf("--result na csv has %d lines:\n%s", len(lines), strings.Join(lines, "\n"))
+	}
+}
+
+func csvLines(t *testing.T, r result) []string {
+	t.Helper()
+	if r.code != exitOK {
+		t.Fatalf("exit %d\n%s", r.code, r.stderr)
+	}
+	return strings.Split(strings.TrimRight(r.stdout, "\r\n"), "\r\n")
 }
 
 // TestChecksBinding: another snapshot is an error, another report hides
