@@ -39,6 +39,8 @@ func runMain(args []string, stdout, stderr io.Writer) int {
 	}
 	var err error
 	switch args[0] {
+	case "check": // check.go: exit codes of its own
+		return cmdCheck(args[1:], stdout, stderr)
 	case "catalog":
 		err = cmdCatalog(args[1:], stdout)
 	case "template":

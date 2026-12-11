@@ -2,8 +2,8 @@
 
 Writes model-plan.json's scope_sha256 (the SHA-256 of scope.json) and
 scenarios/source-lock.json (the SHA-256 of scope.json, model-plan.json,
-controller-catalog.json and every definitions/*.yaml). Run from the
-repository root:
+controller-catalog.json, every definitions/*.yaml and the posture check
+catalog checks/*.yaml). Run from the repository root:
 
     python -I tools/source-lock.py
 """
@@ -33,6 +33,10 @@ ddir = os.path.join(scenarios, "definitions")
 for name in sorted(os.listdir(ddir)):
     if name.endswith(".yaml"):
         files["definitions/" + name] = sha(os.path.join(ddir, name))
+cdir = os.path.join(scenarios, "checks")
+for name in sorted(os.listdir(cdir)):
+    if name.endswith(".yaml"):
+        files["checks/" + name] = sha(os.path.join(cdir, name))
 lock = {"format": "kubeseek.builtin-source-lock.v1", "files": files}
 with open(os.path.join(scenarios, "source-lock.json"), "w", encoding="utf-8", newline="\n") as f:
     f.write(json.dumps(lock, indent=2, ensure_ascii=False) + "\n")

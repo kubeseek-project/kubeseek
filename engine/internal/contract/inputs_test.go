@@ -262,6 +262,7 @@ func (e *env) lookupFunc(name string) *fnInfo {
 }
 
 type analyzer struct {
+	names     []string // the analysed packages
 	fset      *token.FileSet
 	pkgs      map[string]*pkgInfo
 	nextScope int
@@ -288,10 +289,10 @@ func pkgDir(name string) string {
 	return filepath.Join("..", name)
 }
 
-func loadAnalyzer(t *testing.T) *analyzer {
+func loadAnalyzer(t *testing.T, names []string) *analyzer {
 	t.Helper()
-	a := &analyzer{fset: token.NewFileSet(), pkgs: map[string]*pkgInfo{}, litFns: map[*ast.FuncLit]*fnInfo{}}
-	for _, name := range contractPackages {
+	a := &analyzer{names: names, fset: token.NewFileSet(), pkgs: map[string]*pkgInfo{}, litFns: map[*ast.FuncLit]*fnInfo{}}
+	for _, name := range names {
 		dir := pkgDir(name)
 		entries, err := os.ReadDir(dir)
 		if err != nil {
@@ -425,7 +426,7 @@ func (a *analyzer) run() {
 	for round := 0; round < 2; round++ {
 		a.reads = map[string]map[string]bool{}
 		var all []*fnInfo
-		for _, name := range contractPackages {
+		for _, name := range a.names {
 			p := a.pkgs[name]
 			for _, n := range sortedKeys(p.funcs) {
 				all = append(all, p.funcs[n])
@@ -1201,7 +1202,7 @@ func (c *ctx) evalCallMulti(x *ast.CallExpr) [][]av {
 		}
 		// a method: every method of that name in the contract packages
 		var out [][]av
-		for _, name := range contractPackages {
+		for _, name := range c.a.names {
 			for _, fi := range c.a.pkgs[name].methods[f.Sel.Name] {
 				for i, vs := range c.callFn(fi, x, args) {
 					for len(out) <= i {
@@ -1629,7 +1630,7 @@ var dslKind = regexp.MustCompile(`resources\.([A-Z][A-Za-z0-9]*)`)
 // scenario definitions read through `resources.<Kind>`.
 func extractReads(t *testing.T) map[string]map[string]bool {
 	t.Helper()
-	a := loadAnalyzer(t)
+	a := loadAnalyzer(t, contractPackages)
 	a.run()
 	defs, err := Definitions()
 	if err != nil {
@@ -1755,6 +1756,85 @@ func TestInputContract(t *testing.T) {
 	}
 	if len(stale) > 0 {
 		t.Errorf("docs/input-contract.md lists %d entr(ies) no engine code reads; remove them:\n%s", len(stale), strings.Join(stale, "\n"))
+	}
+}
+
+// postureCheckPackages are the packages of the posture checks (scenario-engine
+// check). They may read what the path code reads (the contract block) and
+// the posture-only fields (the checks block); the path code may not read the
+// posture-only fields (TestInputContract keeps them out of the contract
+// block).
+var postureCheckPackages = []string{"checks"}
+
+// TestPostureInputContract fails when the posture checks read an input
+// field neither block of docs/input-contract.md lists, or when the checks
+// block lists a field the checks do not read.
+func TestPostureInputContract(t *testing.T) {
+	a := loadAnalyzer(t, postureCheckPackages)
+	a.run()
+	doc := filepath.Join("..", "..", "docs", "input-contract.md")
+	shared := docEntries(t, doc, "contract")
+	own := docEntries(t, doc, "checks")
+	used := make([]bool, len(own))
+	// every value the checks read is also tested for the collector's
+	// markers; the marker reads are matched on their own so that they do
+	// not hide the field reads below them
+	plain := map[string]map[string]bool{}
+	var missing []string
+	for _, r := range sortedKeys(a.reads) {
+		if !strings.HasSuffix(r, `["$kubeseek_unknown"]`) && !strings.HasSuffix(r, `["$kubeseek_partial"]`) {
+			plain[r] = a.reads[r]
+			continue
+		}
+		covered := false
+		for i, e := range own {
+			if e.match(r) {
+				used[i], covered = true, true
+			}
+		}
+		if !covered {
+			missing = append(missing, fmt.Sprintf("  %s   <- %s", r, briefLocs(a.reads[r])))
+		}
+	}
+	deep := maximal(plain)
+	if out := os.Getenv("KUBESEEK_CONTRACT_DUMP"); out != "" {
+		b, _ := json.MarshalIndent(deep, "", "  ")
+		if err := os.WriteFile(out+".checks.json", b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, d := range []string{"snapshot", "supplement", "properties"} {
+		found := false
+		for r := range deep {
+			found = found || strings.HasPrefix(r, d+":")
+		}
+		if !found {
+			t.Errorf("extractor found no %s reads in the checks (analysis broken?)", d)
+		}
+	}
+	for _, r := range sortedKeys(deep) {
+		covered := false
+		for i, e := range own {
+			if e.match(r) {
+				used[i] = true
+				covered = true
+			}
+		}
+		for _, e := range shared {
+			covered = covered || e.match(r)
+		}
+		if !covered {
+			missing = append(missing, fmt.Sprintf("  %s   <- %s", r, briefLocs(a.reads[r])))
+		}
+	}
+	if len(missing) > 0 {
+		t.Errorf("the checks read %d input field(s) outside docs/input-contract.md (2.10 or the contract block):\n%s",
+			len(missing), strings.Join(missing, "\n"))
+	}
+	for i, e := range own {
+		if !used[i] {
+			t.Errorf("docs/input-contract.md 2.10 lists %s, which the checks do not read", e.text)
+		}
 	}
 }
 

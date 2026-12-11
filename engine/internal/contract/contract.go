@@ -108,6 +108,13 @@ func Policy(name string) ([]byte, error) {
 	return scenarios.Files().ReadFile("policy/" + name)
 }
 
+// CheckCatalogFile is the built-in posture check catalog, pinned by the
+// source lock like the scenario definitions.
+const CheckCatalogFile = "checks/catalog.yaml"
+
+// CheckCatalog returns the built-in posture check catalog bytes.
+func CheckCatalog() ([]byte, error) { return scenarios.Files().ReadFile(CheckCatalogFile) }
+
 // File returns an embedded top-level contract file.
 func File(name string) ([]byte, error) {
 	if name == "observed-report-fields.json" {

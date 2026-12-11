@@ -3,7 +3,7 @@ package scenarios
 
 import "embed"
 
-//go:embed definitions/*.yaml schemas/*.json policy/*.json source-lock.json
+//go:embed definitions/*.yaml schemas/*.json policy/*.json checks/*.yaml source-lock.json
 var files embed.FS
 
 // Files returns an immutable view of the embedded product definitions.

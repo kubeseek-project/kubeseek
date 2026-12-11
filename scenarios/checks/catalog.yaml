@@ -1,0 +1,332 @@
+# Posture check catalog (docs/posture-checks-design.md 6.1).
+# The engine copies titles, descriptions, remediations, group names and
+# reason names into checks.json (labels); engine/internal/checks has one Go
+# function per check id. The texts are our own; the Pod Security Standards
+# page (kubernetes.io, CC BY 4.0) is the basis and is linked, not quoted.
+format: kubeseek.checks-catalog.v1
+
+labels:
+  groups:
+    pod-security: {ko: Pod 보안, en: Pod security}
+    resources: {ko: 리소스, en: Resources}
+    network: {ko: 네트워크, en: Network}
+    rbac: {ko: 인증·권한, en: Authentication and authorization}
+    service-account: {ko: 서비스 계정, en: Service accounts}
+    image: {ko: 이미지, en: Images}
+    secrets: {ko: 비밀 정보, en: Secrets}
+  reasons:
+    NOT_COLLECTED: {ko: 수집하지 않음, en: Not collected}
+    WITHHELD: {ko: 가림, en: Withheld}
+    VERSION_UNSUPPORTED: {ko: 지원하지 않는 Kubernetes 버전, en: Unsupported Kubernetes version}
+    TARGETS_INCOMPLETE: {ko: 대상 목록을 다 수집하지 못함, en: Target list not fully collected}
+    NO_OBJECTS: {ko: 대상 없음, en: No targets}
+
+checks:
+  # ---- PSS baseline ----
+  - id: pod.windows-hostprocess
+    aliases: []
+    group: pod-security
+    level: baseline
+    severity: HIGH
+    target: Pod
+    title: {ko: Windows HostProcess 컨테이너, en: Windows HostProcess containers}
+    description:
+      ko: Windows HostProcess 컨테이너는 노드의 호스트 프로세스로 실행되어 노드 전체에 접근한다. Pod나 컨테이너의 windowsOptions.hostProcess가 true면 실패다.
+      en: A Windows HostProcess container runs as a process of the node and reaches the whole node. It fails when windowsOptions.hostProcess is true on the Pod or a container.
+    remediation:
+      ko: windowsOptions.hostProcess를 지우거나 false로 둔다. 노드 관리 작업이 꼭 필요하면 전용 네임스페이스로 격리한다.
+      en: Remove windowsOptions.hostProcess or set it to false. Isolate node management workloads in a dedicated namespace when they are required.
+    basis:
+      - {source: pss, control: HostProcess, url: "https://kubernetes.io/docs/concepts/security/pod-security-standards/#baseline"}
+
+  - id: pod.host-namespaces
+    aliases: []
+    group: pod-security
+    level: baseline
+    severity: HIGH
+    target: Pod
+    title: {ko: 호스트 네임스페이스 공유, en: Host namespaces}
+    description:
+      ko: hostNetwork, hostPID, hostIPC를 켜면 Pod가 노드의 네트워크, 프로세스, IPC를 함께 쓴다. 셋 중 하나라도 true면 실패다.
+      en: With hostNetwork, hostPID or hostIPC the Pod shares the node's network, processes or IPC. It fails when any of them is true.
+    remediation:
+      ko: hostNetwork, hostPID, hostIPC를 지우거나 false로 둔다. 노드 포트가 필요하면 Service로 노출한다.
+      en: Remove hostNetwork, hostPID and hostIPC or set them to false. Expose node ports through a Service instead.
+    basis:
+      - {source: pss, control: Host Namespaces, url: "https://kubernetes.io/docs/concepts/security/pod-security-standards/#baseline"}
+
+  - id: pod.privileged
+    aliases: []
+    group: pod-security
+    level: baseline
+    severity: HIGH
+    target: Pod
+    title: {ko: 특권 컨테이너, en: Privileged containers}
+    description:
+      ko: 특권 컨테이너는 노드의 장치와 커널 기능을 거의 그대로 쓴다. 컨테이너의 securityContext.privileged가 true면 실패다.
+      en: A privileged container uses almost all devices and kernel features of the node. It fails when a container sets securityContext.privileged to true.
+    remediation:
+      ko: privileged를 지우거나 false로 두고, 필요한 기능만 capabilities로 준다.
+      en: Remove privileged or set it to false, and grant only the capabilities the container needs.
+    basis:
+      - {source: pss, control: Privileged Containers, url: "https://kubernetes.io/docs/concepts/security/pod-security-standards/#baseline"}
+      - {source: nsa-cisa, section: Kubernetes Pod security}
+
+  - id: pod.capabilities-added
+    aliases: []
+    group: pod-security
+    level: baseline
+    severity: HIGH
+    target: Pod
+    title: {ko: 기본 밖의 capabilities 추가, en: Capabilities beyond the default set}
+    description:
+      ko: 컨테이너 런타임 기본 목록 밖의 capability(SYS_ADMIN, NET_ADMIN 등)를 더하면 노드 탈출에 쓰일 수 있다. PSS baseline 허용 목록 밖의 capabilities.add가 있으면 실패다.
+      en: Capabilities outside the runtime default set, such as SYS_ADMIN or NET_ADMIN, can be used to escape to the node. It fails when capabilities.add names one outside the PSS baseline list.
+    remediation:
+      ko: capabilities.add에서 기본 목록 밖의 항목을 뺀다. 꼭 필요한 워크로드는 전용 노드 등으로 격리한다.
+      en: Drop the entries outside the default set from capabilities.add. Isolate a workload that really needs one, for example on dedicated nodes.
+    basis:
+      - {source: pss, control: Capabilities, url: "https://kubernetes.io/docs/concepts/security/pod-security-standards/#baseline"}
+
+  - id: pod.hostpath-volume
+    aliases: []
+    group: pod-security
+    level: baseline
+    severity: HIGH
+    target: Pod
+    title: {ko: HostPath 볼륨, en: HostPath volumes}
+    description:
+      ko: HostPath 볼륨은 노드의 파일과 디렉터리를 Pod에 연다. 볼륨에 hostPath가 있으면 실패다.
+      en: A HostPath volume opens files and directories of the node to the Pod. It fails when a volume uses hostPath.
+    remediation:
+      ko: hostPath 대신 PersistentVolumeClaim, emptyDir, ConfigMap 같은 볼륨을 쓴다.
+      en: Use PersistentVolumeClaim, emptyDir, ConfigMap or similar volumes instead of hostPath.
+    basis:
+      - {source: pss, control: HostPath Volumes, url: "https://kubernetes.io/docs/concepts/security/pod-security-standards/#baseline"}
+
+  - id: pod.host-ports
+    aliases: []
+    group: pod-security
+    level: baseline
+    severity: MEDIUM
+    target: Pod
+    title: {ko: 호스트 포트, en: Host ports}
+    description:
+      ko: hostPort는 노드의 포트를 컨테이너로 직접 연결해 네트워크 정책을 우회할 수 있다. 0이 아닌 hostPort가 있으면 실패다. hostNetwork Pod는 API 서버가 hostPort를 containerPort와 같게 채운다.
+      en: A hostPort binds a node port straight to the container and can bypass network policies. It fails on any non-zero hostPort. On a hostNetwork Pod the API server fills hostPort with the containerPort.
+    remediation:
+      ko: hostPort를 지우고 Service(NodePort, LoadBalancer)나 Ingress로 노출한다.
+      en: Remove hostPort and expose the port through a Service (NodePort, LoadBalancer) or an Ingress.
+    basis:
+      - {source: pss, control: Host Ports, url: "https://kubernetes.io/docs/concepts/security/pod-security-standards/#baseline"}
+
+  - id: pod.apparmor-unconfined
+    aliases: []
+    group: pod-security
+    level: baseline
+    severity: MEDIUM
+    target: Pod
+    title: {ko: AppArmor 해제, en: AppArmor disabled}
+    description:
+      ko: AppArmor 프로필을 Unconfined로 두면 런타임 기본 보호가 꺼진다. Pod나 컨테이너의 appArmorProfile.type이 RuntimeDefault나 Localhost가 아니면 실패다. 옛 주석 방식(container.apparmor.security.beta.kubernetes.io)은 수집하지 않아 보지 못한다.
+      en: An Unconfined AppArmor profile turns off the runtime's default protection. It fails when appArmorProfile.type on the Pod or a container is neither RuntimeDefault nor Localhost. The legacy annotations (container.apparmor.security.beta.kubernetes.io) are not collected and not judged.
+    remediation:
+      ko: appArmorProfile.type을 지우거나 RuntimeDefault 또는 Localhost로 둔다.
+      en: Remove appArmorProfile.type or set it to RuntimeDefault or Localhost.
+    basis:
+      - {source: pss, control: AppArmor, url: "https://kubernetes.io/docs/concepts/security/pod-security-standards/#baseline"}
+
+  - id: pod.selinux
+    aliases: []
+    group: pod-security
+    level: baseline
+    severity: MEDIUM
+    target: Pod
+    title: {ko: SELinux 사용자 지정, en: Custom SELinux options}
+    description:
+      ko: SELinux 유형을 바꾸거나 사용자·역할을 지정하면 컨테이너 격리가 풀릴 수 있다. seLinuxOptions.type이 container_t, container_init_t, container_kvm_t, container_engine_t가 아니거나, user 또는 role이 있으면 실패다.
+      en: Changing the SELinux type or setting a user or role can weaken container isolation. It fails when seLinuxOptions.type is not container_t, container_init_t, container_kvm_t or container_engine_t, or when user or role is set.
+    remediation:
+      ko: seLinuxOptions의 user와 role을 지우고, type은 지우거나 허용된 값으로 둔다.
+      en: Remove user and role from seLinuxOptions, and remove type or set it to an allowed value.
+    basis:
+      - {source: pss, control: SELinux, url: "https://kubernetes.io/docs/concepts/security/pod-security-standards/#baseline"}
+
+  - id: pod.proc-mount
+    aliases: []
+    group: pod-security
+    level: baseline
+    severity: MEDIUM
+    target: Pod
+    title: {ko: /proc 마스킹 해제, en: Unmasked /proc}
+    description:
+      ko: procMount를 Unmasked로 두면 /proc의 민감한 경로가 가려지지 않는다. 컨테이너의 procMount가 Default가 아니면 실패다. Kubernetes 1.35부터는 hostUsers가 false인(사용자 네임스페이스를 쓰는) Pod에 허용된다.
+      en: An Unmasked procMount leaves sensitive /proc paths visible. It fails when a container's procMount is not Default. From Kubernetes 1.35 it is allowed on Pods with hostUsers false (user namespaces).
+    remediation:
+      ko: procMount를 지우거나 Default로 둔다.
+      en: Remove procMount or set it to Default.
+    basis:
+      - {source: pss, control: /proc Mount Type, url: "https://kubernetes.io/docs/concepts/security/pod-security-standards/#baseline"}
+
+  - id: pod.seccomp-unconfined
+    aliases: []
+    group: pod-security
+    level: baseline
+    severity: MEDIUM
+    target: Pod
+    title: {ko: Seccomp 해제, en: Seccomp disabled}
+    description:
+      ko: Seccomp 프로필을 Unconfined로 두면 시스템 호출 제한이 꺼진다. Pod나 컨테이너의 seccompProfile.type이 Unconfined면 실패다.
+      en: An Unconfined seccomp profile turns off system call filtering. It fails when seccompProfile.type on the Pod or a container is Unconfined.
+    remediation:
+      ko: seccompProfile.type을 RuntimeDefault 또는 Localhost로 둔다.
+      en: Set seccompProfile.type to RuntimeDefault or Localhost.
+    basis:
+      - {source: pss, control: Seccomp, url: "https://kubernetes.io/docs/concepts/security/pod-security-standards/#baseline"}
+
+  - id: pod.unsafe-sysctls
+    aliases: []
+    group: pod-security
+    level: baseline
+    severity: MEDIUM
+    target: Pod
+    title: {ko: 안전 목록 밖의 sysctl, en: Unsafe sysctls}
+    description:
+      ko: 안전하지 않은 sysctl은 같은 노드의 다른 Pod나 노드 자체에 영향을 줄 수 있다. Pod의 securityContext.sysctls에 클러스터 버전의 PSS 안전 목록 밖의 이름이 있으면 실패다.
+      en: An unsafe sysctl can affect other Pods on the node or the node itself. It fails when the Pod's securityContext.sysctls names one outside the PSS safe list of the cluster version.
+    remediation:
+      ko: 안전 목록 밖의 sysctl을 빼거나, 필요한 노드에서만 허용하고 전용 노드로 격리한다.
+      en: Remove the unsafe sysctls, or allow them only on dedicated nodes that isolate the workload.
+    basis:
+      - {source: pss, control: Sysctls, url: "https://kubernetes.io/docs/concepts/security/pod-security-standards/#baseline"}
+
+  - id: pod.host-probes
+    aliases: []
+    group: pod-security
+    level: baseline
+    severity: MEDIUM
+    target: Pod
+    title: {ko: 프로브·라이프사이클 훅의 host 지정, en: Host in probes and lifecycle hooks}
+    description:
+      ko: 프로브나 라이프사이클 훅에 host를 적으면 kubelet이 그 주소로 요청을 보낸다. 다른 호스트나 내부 주소로 요청을 보내는 데 쓰일 수 있다. Kubernetes 1.34부터 httpGet.host나 tcpSocket.host가 비어 있지 않으면 실패다.
+      en: A host in a probe or lifecycle hook makes the kubelet send requests to that address, which can reach other hosts or internal addresses. From Kubernetes 1.34 it fails when httpGet.host or tcpSocket.host is not empty.
+    remediation:
+      ko: host를 지워 Pod 자신의 IP로 요청하게 한다.
+      en: Remove host so that the request goes to the Pod's own IP.
+    basis:
+      - {source: pss, control: Host Probes / Lifecycle Hooks, url: "https://kubernetes.io/docs/concepts/security/pod-security-standards/#baseline"}
+
+  # ---- PSS restricted ----
+  - id: pod.volume-types
+    aliases: []
+    group: pod-security
+    level: restricted
+    severity: LOW
+    target: Pod
+    title: {ko: 허용 밖의 볼륨 종류, en: Volume types outside the restricted list}
+    description:
+      ko: restricted는 configMap, csi, downwardAPI, emptyDir, ephemeral, image, persistentVolumeClaim, projected, secret 볼륨만 허용한다. 그 밖의 종류(hostPath, nfs, 클라우드 디스크 등)가 있으면 실패다. image는 PSS 문서 표에는 없지만 Pod Security Admission이 허용한다.
+      en: Restricted allows only configMap, csi, downwardAPI, emptyDir, ephemeral, image, persistentVolumeClaim, projected and secret volumes. It fails on any other type (hostPath, nfs, cloud disks and so on). image is missing from the PSS page table but Pod Security Admission allows it.
+    remediation:
+      ko: 다른 종류의 볼륨은 PersistentVolumeClaim으로 바꾼다.
+      en: Replace other volume types with a PersistentVolumeClaim.
+    basis:
+      - {source: pss, control: Volume Types, url: "https://kubernetes.io/docs/concepts/security/pod-security-standards/#restricted"}
+
+  - id: pod.privilege-escalation
+    aliases: []
+    group: pod-security
+    level: restricted
+    severity: MEDIUM
+    target: Pod
+    title: {ko: 권한 상승 허용, en: Privilege escalation allowed}
+    description:
+      ko: allowPrivilegeEscalation이 false가 아니면 setuid 프로그램 등으로 프로세스가 권한을 높일 수 있다. 컨테이너마다 false로 두지 않으면 실패다. Windows Pod(spec.os.name이 windows)에는 적용하지 않는다.
+      en: Unless allowPrivilegeEscalation is false, a process can gain privileges, for example through setuid binaries. It fails when a container does not set it to false. It does not apply to Windows Pods (spec.os.name windows).
+    remediation:
+      ko: 모든 컨테이너의 securityContext.allowPrivilegeEscalation을 false로 둔다.
+      en: Set securityContext.allowPrivilegeEscalation to false on every container.
+    basis:
+      - {source: pss, control: Privilege Escalation, url: "https://kubernetes.io/docs/concepts/security/pod-security-standards/#restricted"}
+
+  - id: pod.run-as-non-root
+    aliases: []
+    group: pod-security
+    level: restricted
+    severity: MEDIUM
+    target: Pod
+    title: {ko: root 실행 금지 미설정, en: runAsNonRoot not set}
+    description:
+      ko: runAsNonRoot가 true면 kubelet이 root로 시작하는 컨테이너를 막는다. Pod 수준에서 true이거나 모든 컨테이너가 true여야 하고, false가 있으면 실패다. Kubernetes 1.35부터는 hostUsers가 false인 Pod에 적용하지 않는다.
+      en: With runAsNonRoot true the kubelet refuses containers that start as root. It must be true at the Pod level or on every container, and fails on any false. From Kubernetes 1.35 it does not apply to Pods with hostUsers false.
+    remediation:
+      ko: Pod의 securityContext.runAsNonRoot를 true로 두고, root가 아닌 사용자로 실행되는 이미지를 쓴다.
+      en: Set securityContext.runAsNonRoot to true on the Pod and use images that run as a non-root user.
+    basis:
+      - {source: pss, control: Running as Non-root, url: "https://kubernetes.io/docs/concepts/security/pod-security-standards/#restricted"}
+      - {source: nsa-cisa, section: Kubernetes Pod security}
+
+  - id: pod.run-as-root-user
+    aliases: []
+    group: pod-security
+    level: restricted
+    severity: MEDIUM
+    target: Pod
+    title: {ko: root 사용자 지정, en: runAsUser set to root}
+    description:
+      ko: runAsUser가 0이면 컨테이너가 root로 실행된다. Pod나 컨테이너에 runAsUser 0이 있으면 실패다. Kubernetes 1.35부터는 hostUsers가 false인 Pod에 적용하지 않는다.
+      en: runAsUser 0 runs the container as root. It fails when the Pod or a container sets runAsUser to 0. From Kubernetes 1.35 it does not apply to Pods with hostUsers false.
+    remediation:
+      ko: runAsUser를 지우거나 0이 아닌 값으로 둔다.
+      en: Remove runAsUser or set it to a non-zero value.
+    basis:
+      - {source: pss, control: Running as Non-root user, url: "https://kubernetes.io/docs/concepts/security/pod-security-standards/#restricted"}
+      - {source: nsa-cisa, section: Kubernetes Pod security}
+
+  - id: pod.seccomp-required
+    aliases: []
+    group: pod-security
+    level: restricted
+    severity: LOW
+    target: Pod
+    title: {ko: Seccomp 프로필 미지정, en: Seccomp profile not set}
+    description:
+      ko: restricted는 Seccomp 프로필을 명시하도록 요구한다. Pod 수준이나 모든 컨테이너의 seccompProfile.type이 RuntimeDefault나 Localhost가 아니면 실패다. Windows Pod에는 적용하지 않는다.
+      en: Restricted requires an explicit seccomp profile. It fails unless seccompProfile.type is RuntimeDefault or Localhost at the Pod level or on every container. It does not apply to Windows Pods.
+    remediation:
+      ko: Pod의 securityContext.seccompProfile.type을 RuntimeDefault로 둔다.
+      en: Set securityContext.seccompProfile.type to RuntimeDefault on the Pod.
+    basis:
+      - {source: pss, control: Seccomp, url: "https://kubernetes.io/docs/concepts/security/pod-security-standards/#restricted"}
+
+  - id: pod.capabilities-not-dropped
+    aliases: []
+    group: pod-security
+    level: restricted
+    severity: LOW
+    target: Pod
+    title: {ko: capabilities 전체 제거 안 함, en: Capabilities not dropped}
+    description:
+      ko: restricted는 모든 capability를 빼고 필요한 것만 다시 더하도록 요구한다. 컨테이너의 capabilities.drop에 ALL이 없거나, NET_BIND_SERVICE 밖의 capabilities.add가 있으면 실패다. Windows Pod에는 적용하지 않는다.
+      en: Restricted requires dropping every capability and adding back only what is needed. It fails when a container's capabilities.drop lacks ALL, or capabilities.add names anything but NET_BIND_SERVICE. It does not apply to Windows Pods.
+    remediation:
+      ko: 모든 컨테이너에 capabilities.drop [ALL]을 두고, 필요하면 NET_BIND_SERVICE만 더한다.
+      en: Set capabilities.drop to [ALL] on every container and add only NET_BIND_SERVICE when needed.
+    basis:
+      - {source: pss, control: Capabilities, url: "https://kubernetes.io/docs/concepts/security/pod-security-standards/#restricted"}
+
+  - id: pod.proc-mount-restricted
+    aliases: []
+    group: pod-security
+    level: restricted
+    severity: MEDIUM
+    target: Pod
+    title: {ko: /proc 마스킹 해제 (restricted), en: Unmasked /proc (restricted)}
+    description:
+      ko: restricted는 사용자 네임스페이스를 쓰는 Pod에도 /proc 마스킹 해제를 허용하지 않는다. 컨테이너의 procMount가 Default가 아니면 실패다. baseline 점검(pod.proc-mount)과 결과가 다른 경우는 Kubernetes 1.35부터 hostUsers가 false인 Pod뿐이다.
+      en: Restricted does not allow an unmasked /proc even on Pods that use user namespaces. It fails when a container's procMount is not Default. It differs from the baseline check (pod.proc-mount) only on Pods with hostUsers false from Kubernetes 1.35.
+    remediation:
+      ko: procMount를 지우거나 Default로 둔다.
+      en: Remove procMount or set it to Default.
+    basis:
+      - {source: pss, control: /proc Mount Type, url: "https://kubernetes.io/docs/concepts/security/pod-security-standards/#restricted"}

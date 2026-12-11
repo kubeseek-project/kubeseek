@@ -392,17 +392,21 @@ inventory 행 `properties`(API 객체 필드)다. 엔진은 kind를 가리지 �
 
 - 이 칸은 `<!-- checks -->` 표시로 2.7과 나눈다. 수집기 시험 `TestContractPropertiesCovered`는 두 칸을 모두 대조한다. 그래서 수집기에서 빠지면 실패한다.
 - 엔진 시험 `TestInputContract`는 경로 판정 패키지만 보므로 이 칸을 읽지 않는다. 그래서 경로 판정 코드가 이 경로를 읽기 시작하면 2.7에 없는 읽기로 실패한다. 경로 결과가 이 필드로 바뀌지 않는다는 보장이다.
-- 점검 코드(K2)가 들어오면 그 패키지의 읽기를 이 칸과 대조하는 시험을 더하고, 사용처 열을 채운다.
+- 엔진 시험 `TestPostureInputContract`는 점검 패키지(`engine/internal/checks`)의 읽기를 2.7과 이 칸에 대조한다. 두 칸 밖의 읽기가 있거나, 이 칸의 항목을 점검이 읽지 않으면 실패한다.
+- 점검은 2.7의 경로(securityContext, hostNetwork, volumes.hostPath 등)도 읽는다. 그 행의 사용처 열은 경로 판정 코드만 적는다.
 
 <!-- checks:begin -->
 
 | 계약 항목 | 사용처 (파일:함수) | 현재 출처 |
 |---|---|---|
-| `properties:spec.{containers,initContainers,ephemeralContainers}.ports.hostPort` | 설정 점검 `pod.host-ports` (K2) | API 원본 (컨테이너 포트. `hostNetwork` Pod는 API 서버가 `containerPort`와 같은 값으로 채운다) |
-| `properties:spec.volumes.{emptyDir,downwardAPI,gitRepo,nfs,fc,glusterfs,quobyte,photonPersistentDisk,flocker,image}` | 설정 점검 `pod.volume-types` (K2) | API 원본 (볼륨 종류 존재만 `{}`. 내용은 남기지 않는다) |
-| `properties:spec.os.name` | 설정 점검 `pod.privilege-escalation`·`pod.seccomp-required`·`pod.capabilities-not-dropped` (K2) | API 원본 (Pod OS. `windows`면 세 항목이 적용되지 않는다) |
-| `properties:spec.{containers,initContainers,ephemeralContainers}.{livenessProbe,readinessProbe,startupProbe}.{httpGet,tcpSocket}.host` | 설정 점검 `pod.host-probes` (K2) | API 원본 (프로브 대상 호스트만. exec 명령·경로·헤더는 남기지 않는다) |
-| `properties:spec.{containers,initContainers,ephemeralContainers}.lifecycle.{postStart,preStop}.{httpGet,tcpSocket}.host` | 설정 점검 `pod.host-probes` (K2) | API 원본 (훅 대상 호스트만) |
+| `properties:spec.{containers,initContainers,ephemeralContainers}.ports.hostPort` | `checks/pod.go:judgeHostPorts` | API 원본 (컨테이너 포트. `hostNetwork` Pod는 API 서버가 `containerPort`와 같은 값으로 채운다) |
+| `properties:spec.volumes.{emptyDir,downwardAPI,gitRepo,nfs,fc,glusterfs,quobyte,photonPersistentDisk,flocker,image}` | `checks/pod.go:judgeVolumeTypes` | API 원본 (볼륨 종류 존재만 `{}`. 내용은 남기지 않는다) |
+| `properties:spec.volumes.{azureFile,cephfs,cinder,configMap,csi,ephemeral,flexVolume,iscsi,persistentVolumeClaim,projected,rbd,scaleIO,secret,storageos}` | `checks/pod.go:judgeVolumeTypes` | API 원본 (종류 키가 있는지만 본다. 2.7의 경로로 이미 남는 키다) |
+| `properties:spec.os.name` | `checks/pod.go:windows` (`pod.privilege-escalation`·`pod.seccomp-required`·`pod.capabilities-not-dropped`) | API 원본 (Pod OS. `windows`면 세 항목이 적용되지 않는다) |
+| `properties:spec.{containers,initContainers,ephemeralContainers}.{livenessProbe,readinessProbe,startupProbe}.{httpGet,tcpSocket}.host` | `checks/pod.go:judgeHostProbes` | API 원본 (프로브 대상 호스트만. exec 명령·경로·헤더는 남기지 않는다) |
+| `properties:spec.{containers,initContainers,ephemeralContainers}.lifecycle.{postStart,preStop}.{httpGet,tcpSocket}.host` | `checks/pod.go:judgeHostProbes` | API 원본 (훅 대상 호스트만) |
+| `properties:**.{$kubeseek_unknown,$kubeseek_partial}` | `checks/pod.go:withheld` | 수집기 표시 (가린 값. 점검은 판단 불가 `WITHHELD`로 본다) |
+| `snapshot:collector.posture_fields` | `checks/evaluate.go:Evaluate` | 수집기 표시 (`kubeseek-posture-fields/v1`. 아래 설명) |
 
 <!-- checks:end -->
 
