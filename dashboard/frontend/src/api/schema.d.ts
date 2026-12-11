@@ -464,13 +464,226 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/evaluations/{id}/checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["EvaluationID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Posture checks of a succeeded evaluation
+         * @description The checks scenario-engine check judged (checks.json,
+         *     contracts/report/checks-results-v1.json) without their objects, the
+         *     summary, and the frameworks whose controls the engine decided. The
+         *     server copies and counts the engine's results; it decides none.
+         *     404 no_checks when the evaluation has no checks (an older one, or the
+         *     check step failed: see its warnings).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["EvaluationID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChecksHead"] & {
+                            summary: components["schemas"]["ChecksSummary"];
+                            checks: components["schemas"]["CheckRow"][];
+                            frameworks: {
+                                id: string;
+                                version: string;
+                                title: components["schemas"]["LocalizedText"];
+                                summary: components["schemas"]["FrameworkTally"];
+                            }[];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/evaluations/{id}/checks/{check}": {
+        parameters: {
+            query?: {
+                result?: "PASS" | "FAIL" | "UNKNOWN";
+                /** @description Objects of this namespace; empty for cluster-scoped objects */
+                ns?: string;
+                /** @description Text in the kind */
+                q?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["EvaluationID"];
+                /** @description Check id or one of its aliases */
+                check: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One check and a page of its objects
+         * @description Failing objects first, those on a TRUE path before the others.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    result?: "PASS" | "FAIL" | "UNKNOWN";
+                    /** @description Objects of this namespace; empty for cluster-scoped objects */
+                    ns?: string;
+                    /** @description Text in the kind */
+                    q?: string;
+                    limit?: number;
+                    offset?: number;
+                };
+                header?: never;
+                path: {
+                    id: components["parameters"]["EvaluationID"];
+                    /** @description Check id or one of its aliases */
+                    check: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChecksHead"] & {
+                            check: components["schemas"]["CheckRow"];
+                            objects: components["schemas"]["CheckObject"][];
+                            /** @description Objects that match the filters */
+                            total: number;
+                            offset: number;
+                            /** @description Namespaces of all the check's objects */
+                            namespaces: string[];
+                            /** @description Framework id to the controls that link this check */
+                            controls: {
+                                [key: string]: {
+                                    id: string;
+                                    title: components["schemas"]["LocalizedText"];
+                                    result: components["schemas"]["ControlResult"];
+                                }[];
+                            };
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/evaluations/{id}/checks/frameworks/{fid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["EvaluationID"];
+                fid: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Control results of one framework
+         * @description As the engine decided them (NOT_ASSESSED = no check links the
+         *     control: the tool does not judge it). 404 no_framework when the
+         *     engine decided no controls of that framework.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["EvaluationID"];
+                    fid: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChecksHead"] & {
+                            framework: {
+                                id: string;
+                                version: string;
+                                title: components["schemas"]["LocalizedText"];
+                                mapping_sha256: string;
+                                summary: components["schemas"]["FrameworkTally"];
+                                controls: {
+                                    id: string;
+                                    title: components["schemas"]["LocalizedText"];
+                                    result: components["schemas"]["ControlResult"];
+                                    checks: string[];
+                                }[];
+                            };
+                            /** @description Check id to its title and result, for every check a control links */
+                            checks: {
+                                [key: string]: {
+                                    title: components["schemas"]["LocalizedText"];
+                                    result: components["schemas"]["CheckResult"];
+                                    severity: components["schemas"]["CheckSeverity"];
+                                    group: string;
+                                };
+                            };
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/evaluations/{id}/files/{name}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 id: components["parameters"]["EvaluationID"];
-                name: "report.json" | "report.json.summary.txt" | "report.json.progress.jsonl" | "report.html" | "digest.json" | "connections.json" | "action-recommendations.json" | "runner.json" | "snapshot.json" | "supplement.json";
+                name: "report.json" | "report.json.summary.txt" | "report.json.progress.jsonl" | "report.html" | "digest.json" | "connections.json" | "action-recommendations.json" | "checks.json" | "runner.json" | "snapshot.json" | "supplement.json";
             };
             cookie?: never;
         };
@@ -487,7 +700,7 @@ export interface paths {
                 header?: never;
                 path: {
                     id: components["parameters"]["EvaluationID"];
-                    name: "report.json" | "report.json.summary.txt" | "report.json.progress.jsonl" | "report.html" | "digest.json" | "connections.json" | "action-recommendations.json" | "runner.json" | "snapshot.json" | "supplement.json";
+                    name: "report.json" | "report.json.summary.txt" | "report.json.progress.jsonl" | "report.html" | "digest.json" | "connections.json" | "action-recommendations.json" | "checks.json" | "runner.json" | "snapshot.json" | "supplement.json";
                 };
                 cookie?: never;
             };
@@ -709,6 +922,12 @@ export interface paths {
                             settings_available: boolean;
                             /** @description As the collector projected it */
                             properties?: Record<string, never>;
+                            /**
+                             * @description Posture checks the object, or the top-level owner the
+                             *     engine judged it under, fails or could not be judged on;
+                             *     failing first. Absent when the evaluation has no checks.
+                             */
+                            check_failures?: components["schemas"]["CheckFailure"][];
                         };
                     };
                 };
@@ -1229,7 +1448,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        phase?: "input" | "engine" | "digest" | "recommend" | "upload";
+                        phase?: "input" | "engine" | "checks" | "digest" | "recommend" | "upload";
                         error?: string;
                         progress?: components["schemas"]["EngineProgress"];
                     };
@@ -1268,12 +1487,14 @@ export interface paths {
          * @description One multipart/form-data part per file, named by the file. Required:
          *     report.json, digest.json, connections.json, runner.json. Optional:
          *     report.json.summary.txt, report.json.progress.jsonl, report.html,
-         *     action-recommendations.json. The server refuses (422 invalid_result)
+         *     action-recommendations.json, checks.json. The server refuses (422 invalid_result)
          *     unknown or repeated parts, files over the size limits, a report or
          *     recommendation whose snapshot_sha256 / supplement_sha256 is not the
          *     sealed input's, a recommendation whose report_sha256 is not the
-         *     uploaded report file's SHA-256, and a digest whose object names do
-         *     not come from the sealed snapshot.
+         *     uploaded report file's SHA-256, a digest whose object names do
+         *     not come from the sealed snapshot, and a checks.json that does not
+         *     keep its contract (contracts/checks Parse) or is not bound to the
+         *     sealed input and the uploaded report (report_sha256 required).
          */
         put: {
             parameters: {
@@ -1368,6 +1589,8 @@ export interface components {
                  * @example evaluation_finished
                  * @example no_result
                  * @example no_recommendations
+                 * @example no_checks
+                 * @example no_framework
                  * @example invalid_result
                  * @example cross_origin
                  * @example unauthorized
@@ -1429,6 +1652,158 @@ export interface components {
             recommendations: boolean;
             /** @description Objects in the snapshot, Events left out; absent for evaluations stored before it was counted */
             assets?: number;
+            /** @description Absent when the evaluation has no posture checks */
+            checks?: components["schemas"]["ChecksSummary"];
+        };
+        /** @description Screen text in Korean and English as the engine wrote it; one may be empty (show the other) */
+        LocalizedText: {
+            ko: string;
+            en: string;
+        };
+        /**
+         * @description The engine's result of a check (not a path value; PASS is the good side)
+         * @enum {string}
+         */
+        CheckResult: "PASS" | "FAIL" | "UNKNOWN" | "NOT_APPLICABLE";
+        /**
+         * @description NOT_ASSESSED - no check links the control; left out of the pass rate
+         * @enum {string}
+         */
+        ControlResult: "PASS" | "FAIL" | "UNKNOWN" | "NOT_APPLICABLE" | "NOT_ASSESSED";
+        /** @enum {string} */
+        CheckSeverity: "HIGH" | "MEDIUM" | "LOW";
+        CheckTally: {
+            pass: number;
+            fail: number;
+            unknown: number;
+            not_applicable: number;
+        };
+        ObjectTally: {
+            pass: number;
+            fail: number;
+            unknown: number;
+        };
+        FrameworkTally: {
+            pass: number;
+            fail: number;
+            unknown: number;
+            not_applicable: number;
+            not_assessed: number;
+        };
+        /** @description The engine's counts and the server's tallies of them; no result is decided here */
+        ChecksSummary: {
+            checks: components["schemas"]["CheckTally"];
+            /** @description Check × object pairs */
+            objects: components["schemas"]["ObjectTally"];
+            /** @description Failing checks by severity */
+            fail_by_severity: {
+                [key: string]: number;
+            };
+            /** @description Failing checks with a failing object on a TRUE path */
+            linked: number;
+            groups: (components["schemas"]["CheckTally"] & {
+                id: string;
+            })[];
+            frameworks: {
+                id: string;
+                version: string;
+                summary: components["schemas"]["FrameworkTally"];
+            }[];
+            cluster_version: string | null;
+            pss_version: string | null;
+            catalog_sha256: string;
+        };
+        ChecksHead: {
+            evaluation: components["schemas"]["EvaluationID"];
+            engine_version: string;
+            cluster_version: string | null;
+            pss_version: string | null;
+            catalog_sha256: string;
+            labels: {
+                groups: {
+                    [key: string]: components["schemas"]["LocalizedText"];
+                };
+                reasons: {
+                    [key: string]: components["schemas"]["LocalizedText"];
+                };
+            };
+        };
+        CheckRow: {
+            /** @example pod.privileged */
+            id: string;
+            aliases: string[];
+            title: components["schemas"]["LocalizedText"];
+            description: components["schemas"]["LocalizedText"];
+            remediation: components["schemas"]["LocalizedText"];
+            group: string;
+            /** @enum {string|null} */
+            level: "baseline" | "restricted" | null;
+            severity: components["schemas"]["CheckSeverity"];
+            basis: {
+                /**
+                 * @example pss
+                 * @example nsa-cisa
+                 */
+                source: string;
+                control?: string;
+                section?: string;
+                url?: string;
+            }[];
+            result: components["schemas"]["CheckResult"];
+            /** @description A labels.reasons code when UNKNOWN or NOT_APPLICABLE */
+            reason: string | null;
+            counts: components["schemas"]["ObjectTally"];
+            /** @description Framework id to the control ids it relates to */
+            mappings: {
+                [key: string]: string[];
+            };
+            /** @description TRUE paths (scenario/path) a failing object lies on */
+            paths: string[];
+            /** @description Failing objects the engine marked as node infrastructure */
+            infrastructure: number;
+        };
+        CheckObject: {
+            uid: string;
+            kind: string;
+            namespace: string | null;
+            name: string;
+            /** @enum {string} */
+            result: "PASS" | "FAIL" | "UNKNOWN";
+            reason: string | null;
+            pods: {
+                total: number;
+                fail: number;
+            } | null;
+            /** @description Judged from the workload template; no Pods ran */
+            from_template: boolean;
+            /** @enum {string|null} */
+            infrastructure: "daemonset_host_access" | "control_plane" | null;
+            evidence: {
+                container: string | null;
+                field: string;
+                /** @description The projected value as the engine read it */
+                observed: unknown;
+                /** @enum {string} */
+                value_state: "OBSERVED" | "ABSENT" | "WITHHELD" | "NOT_COLLECTED";
+            }[];
+            paths: string[];
+        };
+        CheckFailure: {
+            id: string;
+            title: components["schemas"]["LocalizedText"];
+            severity: components["schemas"]["CheckSeverity"];
+            group: string;
+            /** @enum {string} */
+            result: "FAIL" | "UNKNOWN";
+            /** @description TRUE paths the judged object lies on */
+            paths: number;
+            /** @description The owner the engine judged, when it is not the object itself (a Pod's Deployment) */
+            via?: {
+                uid: string;
+                kind: string;
+                namespace: string | null;
+                name: string;
+            };
         };
         /**
          * @description A PUT replaces all three values; a request without one of them is

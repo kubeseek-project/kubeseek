@@ -14,6 +14,7 @@ import "@/styles/typography.css";
 import "@/styles/navigation.css";
 import "@/styles/kubeseek.css";
 import "@/styles/theme.css";
+import "@/styles/checks.css";
 
 applyTheme(savedTheme());
 

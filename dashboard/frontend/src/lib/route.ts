@@ -8,6 +8,10 @@
 //   #/evaluations/{id}/paths/{scenario}/{path}?value=&scenario=&q=
 //                                           the same, one path's detail open
 //   #/evaluations/{id}/recommendations      action recommendation
+//   #/checks                                posture checks of the latest evaluation that has them
+//   #/evaluations/{id}/checks?result=&group=&level=&severity=&q=&linked=&fw=
+//                                           posture checks of one evaluation (fw: a framework's mapping view)
+//   #/evaluations/{id}/checks/{check}?...   the same, one check's detail open
 //   #/settings                              automatic evaluation and audit
 //   #/assets?tab=&evaluation=&uid=&kind=    asset structure and inventory
 //   #/reports                               reports and exports
@@ -21,6 +25,8 @@ export type PathFilter = {value?: string; scenario?: string; q?: string; project
 export type AssetTab = "overview" | "resources";
 export type OperationsTab = "projects" | "exceptions" | "compare" | "schedules" | "audit" | "exposure";
 export type RecommendationsTab = "candidates" | "paths" | "unranked";
+/** linked: "1" keeps the checks with a failing object on a TRUE path. fw: a framework id shows its mapping view. */
+export type CheckFilter = {result?: string; group?: string; level?: string; severity?: string; q?: string; linked?: string; fw?: string};
 export type Route =
   | {name: "overview"}
   | {name: "assets"; tab?: AssetTab; evaluation?: string; uid?: string; kind?: string}
@@ -32,6 +38,8 @@ export type Route =
   | {name: "record"; id: string}
   | {name: "evaluation"; id: string; filter: PathFilter}
   | {name: "recommendations"; id: string; criterion?: string; tab?: RecommendationsTab}
+  | {name: "latest-checks"}
+  | {name: "checks"; id: string; filter: CheckFilter; check?: string}
   | {name: "path"; id: string; scenario: string; path: string; filter: PathFilter}
   | {name: "settings"}
   | {name: "not-found"; hash: string};
@@ -69,6 +77,7 @@ export function parseRoute(hash: string): Route {
   }
   if (p.length === 1 && p[0] === "graph") return {name: "graph"};
   if (p.length === 1 && p[0] === "recommendations") return {name: "latest-recommendations"};
+  if (p.length === 1 && p[0] === "checks") return {name: "latest-checks"};
   if (p[0] !== "evaluations") return {name: "not-found", hash};
   if (p.length === 1) return {name: "evaluations"};
   const id = p[1];
@@ -76,6 +85,9 @@ export function parseRoute(hash: string): Route {
   if (p.length === 3 && p[2] === "record") return {name: "record", id};
   if (p.length === 3 && p[2] === "recommendations") return {name: "recommendations", id, criterion: opt("criterion"), tab: RECOMMENDATIONS_TABS.includes(opt("tab") as RecommendationsTab) ? (opt("tab") as RecommendationsTab) : undefined};
   if (p.length === 5 && p[2] === "paths") return {name: "path", id, scenario: p[3], path: p[4], filter: filter()};
+  const checkFilter = (): CheckFilter => ({result: opt("result"), group: opt("group"), level: opt("level"), severity: opt("severity"), q: opt("q"), linked: opt("linked"), fw: opt("fw")});
+  if (p.length === 3 && p[2] === "checks") return {name: "checks", id, filter: checkFilter()};
+  if (p.length === 4 && p[2] === "checks") return {name: "checks", id, filter: checkFilter(), check: p[3]};
   return {name: "not-found", hash};
 }
 
@@ -93,6 +105,8 @@ export function href(route: Route): string {
     case "overview": return "#/";
     case "graph": return "#/graph";
     case "latest-recommendations": return "#/recommendations";
+    case "latest-checks": return "#/checks";
+    case "checks": return withQuery(`#/evaluations/${seg(route.id)}/checks${route.check ? "/" + seg(route.check) : ""}`, route.filter);
     case "evaluations": return "#/evaluations";
     case "record": return `#/evaluations/${seg(route.id)}/record`;
     case "evaluation": return withQuery(`#/evaluations/${seg(route.id)}`, route.filter);

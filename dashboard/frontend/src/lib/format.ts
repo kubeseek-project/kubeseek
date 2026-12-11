@@ -47,6 +47,7 @@ export const PHASE_LABEL: Record<string, string> = {
   input: "입력 불러오는 중",
   engine: "경로 평가 중",
   digest: "결과 정리 중",
+  checks: "설정 점검 중",
   recommend: "조치 추천 계산 중",
   upload: "결과 업로드 중",
 };

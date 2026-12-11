@@ -19,6 +19,7 @@ import {useGraphFullscreen} from "@/lib/use-graph-fullscreen";
 import {useLoad} from "@/lib/use-load";
 import {href} from "@/lib/route";
 import {FieldSelect, PageIntro, ValueBadge} from "@/components/common";
+import {pick, SEVERITY_LABEL} from "@/lib/checks";
 
 const SYSTEM_NAMESPACES = ["kube-system", "kube-public", "kube-node-lease", "calico-system", "calico-apiserver", "tigera-operator"];
 const LIMIT = 120;
@@ -111,7 +112,9 @@ export function AssetSheet({graph, evaluation, selectedId, onSelect, paths, sett
   const [tab, setTab] = useState("overview");
   useEffect(() => { setTab("overview"); }, [selectedId]);
   const uid = selected?.asset?.uid;
-  const detail = useLoad(signal => (tab === "configuration" && uid && settingsAvailable ? api.asset(evaluation, uid, signal) : Promise.resolve(null)), [evaluation, uid ?? "", tab, settingsAvailable]);
+  // the object's detail: its settings (when allowed) and the posture checks it fails
+  const detail = useLoad(signal => (uid ? api.asset(evaluation, uid, signal) : Promise.resolve(null)), [evaluation, uid ?? ""]);
+  const failures = detail.data?.check_failures;
   const related = selected ? paths.get(selected.id) ?? [] : [];
   const relations: {label: string; node: AssetNode}[] = [];
   if (selected) {
@@ -165,6 +168,25 @@ export function AssetSheet({graph, evaluation, selectedId, onSelect, paths, sett
                         <span className="mono">{p.scenario}/{p.path}<ChevronRight size={13} /></span>
                       </a>
                     )) : <p>이 평가의 경로 연결에 이 자산이 없습니다. 경로가 없다는 것이 모든 점검을 통과했다는 뜻은 아닙니다.</p>}
+                    {failures && (
+                      <>
+                        <h3>실패한 설정 점검</h3>
+                        {failures.length ? (
+                          <ul className="ck-asset-list">
+                            {failures.map(f => (
+                              <li key={f.id}>
+                                <a href={href({name: "checks", id: evaluation, filter: {}, check: f.id})}>
+                                  <span className={`ck-result ${f.result.toLowerCase()}`}>{f.result === "FAIL" ? "실패" : "판단 불가"}</span>
+                                  <span className={`ck-sev ${f.severity.toLowerCase()}`}>{SEVERITY_LABEL[f.severity] ?? f.severity}</span>
+                                  <b>{pick(f.title)}</b>
+                                  <small title="이 객체의 실패가 단계로 들어간 성립 경로 수">{f.via ? `${f.via.kind} ${f.via.name} 기준` : ""}{f.paths > 0 ? `${f.via ? " · " : ""}성립 경로 ${f.paths}개에 걸림` : ""}</small>
+                                </a>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : <p>이 자산(또는 판정 대상인 소유 워크로드)에 실패하거나 판단 불가인 설정 점검이 없습니다.</p>}
+                      </>
+                    )}
                     <h3>소속 경로</h3>
                     <p>{[...ancestors(selected.id, graph.parent).reverse().map(id => graph.byId.get(id)?.name), selected.name].filter(Boolean).join(" / ")}</p>
                     {a && Object.keys(a.labels).length > 0 && <><h3>라벨</h3><pre>{Object.entries(a.labels).map(([k, v]) => `${k}=${v}`).join("\n")}</pre></>}

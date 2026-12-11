@@ -1,0 +1,514 @@
+import {useEffect, useMemo, useRef, useState} from "react";
+import {ChevronRight, ExternalLink, GitBranch, ListChecks, RotateCcw, ShieldCheck} from "lucide-react";
+import {api} from "@/api";
+import {ApiError, type CheckRow, type ChecksList, type Evaluation} from "@/api/client";
+import {ErrorNote, FieldSelect, Loading, NoData} from "@/components/common";
+import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from "@/components/ui/select";
+import {Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle} from "@/components/ui/sheet";
+import {
+  coverage, filterChecks, FRAMEWORK_NAME, groupRank, judgedControls, LEVEL_LABEL, linked, passRate, percent, pick,
+  RESULT_LABEL, SEVERITY_LABEL, sortChecks, tally,
+} from "@/lib/checks";
+import {dateTime, finished} from "@/lib/format";
+import {href, type CheckFilter} from "@/lib/route";
+import {refreshAll, useLoad} from "@/lib/use-load";
+
+const go = (id: string, filter: CheckFilter, check?: string) => { window.location.hash = href({name: "checks", id, filter, check}); };
+
+function ResultBadge({result}: {result: string}) {
+  return <span className={`ck-result ${result.toLowerCase()}`}>{RESULT_LABEL[result as keyof typeof RESULT_LABEL] ?? result}</span>;
+}
+
+function SeverityBadge({severity}: {severity: string}) {
+  return <span className={`ck-sev ${severity.toLowerCase()}`}>{SEVERITY_LABEL[severity] ?? severity}</span>;
+}
+
+function PathMark() {
+  return <span className="ck-path-mark" title="실패한 객체가 성립 경로의 한 단계입니다"><GitBranch size={12} />경로 있음</span>;
+}
+
+/** Picks another evaluation that has posture checks. */
+function CheckEvaluationPicker({id}: {id: string}) {
+  const list = useLoad(signal => api.evaluations({limit: 30}, signal), []);
+  const ids = (list.data?.evaluations ?? []).filter(e => e.state === "SUCCEEDED" && e.summary?.checks);
+  if (!ids.some(e => e.id === id)) return null;
+  return (
+    <div className="attack-scenario-picker attack-eval-picker">
+      <span>평가</span>
+      <Select value={id} onValueChange={v => go(v, {})}>
+        <SelectTrigger aria-label="설정 점검 평가" className="attack-scenario-trigger"><SelectValue /></SelectTrigger>
+        <SelectContent className="attack-scenario-menu attack-eval-menu" position="popper" align="start" sideOffset={6}>
+          {ids.map(e => <SelectItem key={e.id} value={e.id}>{e.finished_at ? `${dateTime(e.finished_at)} · ${e.id.slice(-6)}` : e.id}</SelectItem>)}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
+/** 실패 · 판단 불가 · 통과율과 판정 범위 side by side, by check or by object. */
+function SummaryLine({data}: {data: ChecksList}) {
+  const [byObject, setByObject] = useState(false);
+  const s = data.summary;
+  const t = byObject ? {...s.objects, not_applicable: s.checks.not_applicable} : s.checks;
+  const unit = byObject ? "객체" : "점검";
+  return (
+    <section className="panel ck-summary" aria-label="설정 점검 요약">
+      <div className="ck-summary-head">
+        <div className="ck-unit" role="group" aria-label="세는 단위">
+          <button aria-pressed={!byObject} onClick={() => setByObject(false)}>점검 단위</button>
+          <button aria-pressed={byObject} onClick={() => setByObject(true)} title="점검 × 객체 쌍을 셉니다">객체 단위</button>
+        </div>
+        <span className="ck-basis">PSS {data.pss_version ?? "버전 모름"} · 클러스터 {data.cluster_version ?? "버전 모름"} 기준</span>
+      </div>
+      <div className="ck-stats">
+        <div className="ck-stat fail">
+          <span>실패 {unit}</span>
+          <strong>{t.fail.toLocaleString()}</strong>
+          {!byObject && <small>{s.linked > 0 ? <>경로 있음 <b>{s.linked}</b></> : "경로에 걸린 실패 없음"}</small>}
+        </div>
+        <div className="ck-stat unknown">
+          <span>판단 불가</span>
+          <strong>{t.unknown.toLocaleString()}</strong>
+          <small>통과로 세지 않습니다</small>
+        </div>
+        <div className="ck-stat rate">
+          <span>통과율 · 판정 범위</span>
+          <strong>{percent(passRate(t))}<em> · {percent(coverage(t))}</em></strong>
+          <small title="통과율 = 통과 ÷ (통과 + 실패). 판정 범위 = (통과 + 실패) ÷ (통과 + 실패 + 판단 불가).">통과 {t.pass.toLocaleString()} ÷ 판정 {(t.pass + t.fail).toLocaleString()}</small>
+        </div>
+        <div className="ck-stat minor">
+          <span>통과 · 해당 없음</span>
+          <strong>{t.pass.toLocaleString()}{!byObject && <em> · {t.not_applicable}</em>}</strong>
+          {!byObject && <small>실패 심각도: 높음 {s.fail_by_severity.HIGH ?? 0} · 중간 {s.fail_by_severity.MEDIUM ?? 0} · 낮음 {s.fail_by_severity.LOW ?? 0}</small>}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** One stacked bar per group; a row narrows the table to that group. */
+function GroupBars({id, data, filter}: {id: string; data: ChecksList; filter: CheckFilter}) {
+  const groups = [...data.summary.groups].sort((a, b) => groupRank(a.id) - groupRank(b.id));
+  const reasonOf = (g: string) => {
+    const unknown = data.checks.filter(c => c.group === g && c.result === "UNKNOWN" && c.reason);
+    return unknown.length ? pick(data.labels.reasons[unknown[0].reason!]) : "";
+  };
+  return (
+    <section className="panel ck-groups" aria-labelledby="ck-groups-title">
+      <div className="panel-heading">
+        <h2 id="ck-groups-title">묶음별 결과</h2>
+        {filter.group && <button className="text-button" onClick={() => go(id, {...filter, group: undefined})}>전체 묶음 보기</button>}
+      </div>
+      <ul className="ck-group-list">
+        {groups.map(g => {
+          const total = g.pass + g.fail + g.unknown + g.not_applicable;
+          const mostlyUnknown = total > 0 && g.unknown * 2 > total;
+          return (
+            <li key={g.id}>
+              <button className={filter.group === g.id ? "ck-group active" : "ck-group"} aria-pressed={filter.group === g.id}
+                onClick={() => go(id, {...filter, group: filter.group === g.id ? undefined : g.id})}>
+                <span className="ck-group-name">{pick(data.labels.groups[g.id]) || g.id}</span>
+                <span className="ck-stack" role="img" aria-label={`실패 ${g.fail}, 판단 불가 ${g.unknown}, 통과 ${g.pass}, 해당 없음 ${g.not_applicable}`}>
+                  {(["fail", "unknown", "pass", "not_applicable"] as const).map(k => g[k] > 0 && <i key={k} className={k} style={{flexGrow: g[k]}} />)}
+                </span>
+                <span className="ck-group-n">
+                  {g.fail > 0 && <b className="fail">실패 {g.fail}</b>}
+                  {g.unknown > 0 && <b className="unknown">판단 불가 {g.unknown}</b>}
+                  <span>통과 {g.pass}{g.not_applicable > 0 && ` · 해당 없음 ${g.not_applicable}`}</span>
+                </span>
+                {mostlyUnknown && <small className="ck-group-reason">{reasonOf(g.id)}</small>}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function CheckTable({id, data, filter, open}: {id: string; data: ChecksList; filter: CheckFilter; open?: string}) {
+  const rows = useMemo(() => sortChecks(filterChecks(data.checks, filter)), [data, filter]);
+  const counts = tally(rows);
+  const buttons = useRef(new Map<string, HTMLButtonElement>());
+  const [q, setQ] = useState(filter.q ?? "");
+  useEffect(() => setQ(filter.q ?? ""), [filter.q]);
+  const timer = useRef<number>(undefined);
+  const typed = (v: string) => {
+    setQ(v);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => go(id, {...filter, q: v || undefined}, open), 250);
+  };
+  const groups = [...new Set(data.checks.map(c => c.group))].sort((a, b) => groupRank(a) - groupRank(b));
+  const set = (k: keyof CheckFilter) => (v: string) => go(id, {...filter, [k]: v === "all" ? undefined : v});
+  const openRow = open ? data.checks.find(c => c.id === open || c.aliases.includes(open)) : undefined;
+  return (
+    <>
+      <div className="attack-filters">
+        <CheckEvaluationPicker id={id} />
+        <label>
+          결과
+          <FieldSelect label="설정 점검 결과" value={filter.result ?? "all"} onChange={set("result")} options={[
+            {value: "all", label: "전체 결과"},
+            ...(["FAIL", "UNKNOWN", "PASS", "NOT_APPLICABLE"] as const).map(r => ({value: r, label: RESULT_LABEL[r]})),
+          ]} />
+        </label>
+        <label>
+          묶음
+          <FieldSelect label="설정 점검 묶음" value={filter.group ?? "all"} onChange={set("group")}
+            options={[{value: "all", label: "전체 묶음"}, ...groups.map(g => ({value: g, label: pick(data.labels.groups[g]) || g}))]} />
+        </label>
+        <label>
+          수준
+          <FieldSelect label="PSS 수준" value={filter.level ?? "all"} onChange={set("level")}
+            options={[{value: "all", label: "전체"}, {value: "baseline", label: "Baseline"}, {value: "restricted", label: "Restricted"}]} />
+        </label>
+        <label>
+          심각도
+          <FieldSelect label="설정 점검 심각도" value={filter.severity ?? "all"} onChange={set("severity")}
+            options={[{value: "all", label: "전체"}, ...["HIGH", "MEDIUM", "LOW"].map(s => ({value: s, label: SEVERITY_LABEL[s]}))]} />
+        </label>
+        <label>
+          검색
+          <input className="ks-filter-input" type="search" placeholder="점검 ID, 이름" value={q} onChange={ev => typed(ev.target.value)} aria-label="설정 점검 검색" />
+        </label>
+        <label className="ck-check">
+          <input type="checkbox" checked={!!filter.linked} onChange={ev => go(id, {...filter, linked: ev.target.checked ? "1" : undefined})} />
+          경로 있음만
+        </label>
+        <div className="attack-result-count"><ListChecks size={16} />점검 <b>{rows.length}</b>개</div>
+      </div>
+      <div className="attack-path-list">
+        <div className="attack-table-scroll" role="region" aria-label="설정 점검 목록" tabIndex={0}>
+          <table className="attack-path-table ck-table" aria-label="설정 점검 목록">
+            <colgroup>{[34, 11, 10, 9, 12, 13, 11].map((w, i) => <col key={i} style={{width: `${w}%`}} />)}</colgroup>
+            <thead>
+              <tr><th>점검</th><th>묶음</th><th>수준</th><th>심각도</th><th>결과</th><th>걸린 객체</th><th>경로</th></tr>
+            </thead>
+            <tbody>
+              {rows.map(r => {
+                const show = () => go(id, filter, r.id);
+                const target = r.counts.pass + r.counts.fail + r.counts.unknown;
+                return (
+                  <tr key={r.id} className={openRow?.id === r.id ? "selected" : undefined} onClick={show}>
+                    <td>
+                      <button ref={el => { if (el) buttons.current.set(r.id, el); else buttons.current.delete(r.id); }}
+                        className="attack-path-open" aria-label={`${r.id} 점검 상세 열기`} onClick={ev => { ev.stopPropagation(); show(); }}>
+                        <span className="attack-clip"><span>{pick(r.title)}</span></span>
+                        <small className="mono">{r.id}</small>
+                      </button>
+                    </td>
+                    <td>{pick(data.labels.groups[r.group]) || r.group}</td>
+                    <td>{r.level ? LEVEL_LABEL[r.level] : "—"}</td>
+                    <td><SeverityBadge severity={r.severity} /></td>
+                    <td>
+                      <ResultBadge result={r.result} />
+                      {r.reason && <small className="ck-reason">{pick(data.labels.reasons[r.reason]) || r.reason}</small>}
+                    </td>
+                    <td>{target ? <>{r.counts.fail > 0 ? <b className="ck-fail-n">실패 {r.counts.fail}</b> : r.counts.unknown > 0 ? <b className="ck-unk-n">판단 불가 {r.counts.unknown}</b> : "실패 0"}<small> / 대상 {target}</small></> : "—"}</td>
+                    <td>{linked(r) ? <PathMark /> : "—"}{r.paths.length > 1 && <small> {r.paths.length}개</small>}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {!rows.length && (
+          <div className="attack-list-empty">
+            <ListChecks size={32} />
+            <h3>표시할 점검이 없습니다</h3>
+            <p>선택한 결과·묶음·수준·심각도와 검색어에 맞는 점검이 없습니다.</p>
+          </div>
+        )}
+      </div>
+      <div className="attack-list-footer">
+        <div className="attack-list-summary">
+          <span>표시 {rows.length}개: 실패 {counts.fail} · 판단 불가 {counts.unknown} · 통과 {counts.pass} · 해당 없음 {counts.not_applicable}</span>
+          <span>이 평가 전체 {data.checks.length}개 점검</span>
+        </div>
+      </div>
+      {open && !openRow && <p className="ks-error">이 평가에 {open} 점검이 없습니다.</p>}
+      <CheckSheet id={id} data={data} row={openRow} onClose={() => go(id, filter)} restoreFocus={() => { if (openRow) buttons.current.get(openRow.id)?.focus(); }} />
+    </>
+  );
+}
+
+const PAGE = 50;
+
+function CheckSheet({id, data, row, onClose, restoreFocus}: {id: string; data: ChecksList; row?: CheckRow; onClose: () => void; restoreFocus: () => void}) {
+  const [result, setResult] = useState<"" | "FAIL" | "UNKNOWN" | "PASS">("");
+  const [ns, setNs] = useState<string | undefined>();
+  const [page, setPage] = useState(0);
+  const key = row?.id ?? "";
+  useEffect(() => { setResult(row && row.counts.fail ? "FAIL" : ""); setNs(undefined); setPage(0); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const detail = useLoad(signal => (row ? api.check(id, row.id, {result: result || undefined, ns, limit: PAGE, offset: page * PAGE}, signal) : Promise.resolve(null)), [id, key, result, ns ?? "\u0000", page]);
+  const d = detail.data;
+  // names of the TRUE paths the check's failing objects lie on
+  const hasPaths = !!row && row.paths.length > 0;
+  const pathNames = useLoad(signal => (hasPaths ? api.paths(id, {value: "TRUE"}, signal) : Promise.resolve(null)), [id, hasPaths]);
+  const nameOf = new Map((pathNames.data?.paths ?? []).map(p => [`${p.scenario}/${p.path}`, p.name]));
+  const pages = d ? Math.max(1, Math.ceil(d.total / PAGE)) : 1;
+  const controls = d ? Object.entries(d.controls) : [];
+  return (
+    <Sheet open={!!row} onOpenChange={o => { if (!o) onClose(); }}>
+      <SheetContent className="attack-detail-sheet ck-sheet" onCloseAutoFocus={event => { event.preventDefault(); restoreFocus(); }}>
+        <SheetHeader className="attack-detail-header">
+          <span>설정 점검 상세</span>
+          <SheetTitle>{row && <>{pick(row.title)} <ResultBadge result={row.result} /> <SeverityBadge severity={row.severity} />{linked(row) && <> <PathMark /></>}</>}</SheetTitle>
+          <SheetDescription>{row && `${row.id}${row.aliases.length ? ` (예전 ID ${row.aliases.join(", ")})` : ""} · ${pick(data.labels.groups[row.group]) || row.group}${row.level ? ` · PSS ${LEVEL_LABEL[row.level]}` : ""}`}</SheetDescription>
+        </SheetHeader>
+        {row && (
+          <div className="ck-sheet-body">
+            <div className="ck-sheet-main">
+              <h3>무엇을 보는지</h3>
+              <p>{pick(row.description)}</p>
+              {row.reason && <p className="ck-why"><b>{RESULT_LABEL[row.result]} 이유</b> {pick(data.labels.reasons[row.reason]) || row.reason}</p>}
+              <h3>판정 근거</h3>
+              <ul className="ck-basis-list">
+                {row.basis.map((b, i) => (
+                  <li key={i}>
+                    <b>{b.source === "pss" ? "Pod Security Standards" : b.source === "nsa-cisa" ? "NSA/CISA Kubernetes Hardening Guide" : b.source}</b>
+                    {(b.control || b.section) && <span> · {b.control ?? b.section}</span>}
+                    {b.url && <a className="table-link" href={b.url} target="_blank" rel="noreferrer noopener">원문<ExternalLink size={12} /></a>}
+                  </li>
+                ))}
+              </ul>
+              <div className="ck-objects-head">
+                <h3>걸린 객체</h3>
+                <FieldSelect label="객체 결과" value={result || "all"} onChange={v => { setResult(v === "all" ? "" : v as "FAIL"); setPage(0); }} options={[
+                  {value: "all", label: `전체 (${row.counts.pass + row.counts.fail + row.counts.unknown})`},
+                  {value: "FAIL", label: `실패 (${row.counts.fail})`},
+                  {value: "UNKNOWN", label: `판단 불가 (${row.counts.unknown})`},
+                  {value: "PASS", label: `통과 (${row.counts.pass})`},
+                ]} />
+                {d && d.namespaces.length > 1 && (
+                  <FieldSelect label="객체 네임스페이스" value={ns === undefined ? "all" : ns || "(cluster)"} onChange={v => { setNs(v === "all" ? undefined : v === "(cluster)" ? "" : v); setPage(0); }}
+                    options={[{value: "all", label: "전체 네임스페이스"}, {value: "(cluster)", label: "클러스터 범위"}, ...d.namespaces.map(n => ({value: n, label: n}))]} />
+                )}
+              </div>
+              <ErrorNote error={detail.error}>객체 목록을 읽지 못했습니다.</ErrorNote>
+              {!d ? <Loading /> : !d.objects.length ? <p className="ks-muted">조건에 맞는 객체가 없습니다.</p> : (
+                <ul className="ck-object-list">
+                  {d.objects.map(o => (
+                    <li key={o.uid} className={o.result.toLowerCase()}>
+                      <div className="ck-object-name">
+                        <ResultBadge result={o.result} />
+                        <a className="table-link" href={href({name: "assets", evaluation: id, uid: o.uid})} title="자산 화면에서 보기">{o.kind} <b>{o.namespace ? `${o.namespace}/` : ""}{o.name}</b></a>
+                        {o.pods && <small>Pod {o.pods.total}개 중 {o.pods.fail}개 실패</small>}
+                        {o.from_template && <small title="실행 중인 Pod가 없어 워크로드 템플릿으로 판정했습니다">템플릿 기준</small>}
+                        {o.infrastructure && <small className="infra-tag" title={o.infrastructure === "control_plane" ? "컨트롤 플레인 구성 요소" : "호스트 접근 설정이 있는 DaemonSet"}>노드 인프라</small>}
+                        {o.paths.length > 0 && <PathMark />}
+                      </div>
+                      {o.reason && <p className="ck-why">{pick(data.labels.reasons[o.reason]) || o.reason}</p>}
+                      {o.evidence.length > 0 && (
+                        <ul className="ck-evidence">
+                          {o.evidence.map((ev, i) => (
+                            <li key={i}>
+                              {ev.container && <span className="ck-container">{ev.container}</span>}
+                              <code>{ev.field}</code>
+                              <span>= {ev.value_state === "OBSERVED" ? <code>{JSON.stringify(ev.observed)}</code> : ev.value_state === "ABSENT" ? "없음" : ev.value_state === "WITHHELD" ? "가림" : "수집하지 않음"}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {d && d.total > PAGE && (
+                <div className="ck-pager">
+                  <button aria-label="이전 객체 페이지" disabled={page === 0} onClick={() => setPage(page - 1)}>‹</button>
+                  <span>{page + 1} / {pages} · {d.total}개</span>
+                  <button aria-label="다음 객체 페이지" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>›</button>
+                </div>
+              )}
+            </div>
+            <aside className="ck-sheet-side">
+              <h3>조치</h3>
+              <p>{pick(row.remediation)}</p>
+              {row.paths.length > 0 && (
+                <>
+                  <h3>연결된 성립 경로</h3>
+                  <ul className="ck-paths">
+                    {row.paths.map(p => {
+                      const [scenario, path] = p.split("/");
+                      return <li key={p}><a href={href({name: "path", id, scenario, path, filter: {}})}><b>{nameOf.get(p) ?? p}</b><small className="mono">{p}</small><ChevronRight size={13} /></a></li>;
+                    })}
+                  </ul>
+                  <p className="ks-muted">경로 등급은 바꾸지 않습니다. 이 점검을 고치면 경로의 한 단계가 끊길 수 있습니다.</p>
+                </>
+              )}
+              {controls.length > 0 && (
+                <>
+                  <h3>관련 근거</h3>
+                  {controls.map(([fid, list]) => (
+                    <div key={fid} className="ck-related">
+                      <span>{FRAMEWORK_NAME[fid] ?? fid}</span>
+                      <p>{list.map(c => c.id).join(", ")}</p>
+                    </div>
+                  ))}
+                  <p className="ks-muted">통제 항목과 연결만 보여 줍니다. 통제 항목 자체를 판정한 것은 아닙니다.</p>
+                </>
+              )}
+            </aside>
+          </div>
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+/** One framework's controls as the engine decided them; NOT_ASSESSED counted apart, out of the rate. */
+function FrameworkView({id, data, fid}: {id: string; data: ChecksList; fid: string}) {
+  const fw = useLoad(signal => api.framework(id, fid, signal), [id, fid]);
+  const [openCtl, setOpenCtl] = useState<string | null>(null);
+  const [showNA, setShowNA] = useState(false);
+  const f = fw.data?.framework;
+  if (fw.error) return <ErrorNote error={fw.error}>기준 매핑을 읽지 못했습니다.</ErrorNote>;
+  if (!f || !fw.data) return <Loading />;
+  const s = f.summary;
+  const order: Record<string, number> = {FAIL: 0, UNKNOWN: 1, PASS: 2, NOT_APPLICABLE: 3};
+  const assessed = f.controls.filter(c => c.result !== "NOT_ASSESSED").sort((a, b) => (order[a.result] ?? 9) - (order[b.result] ?? 9) || a.id.localeCompare(b.id, undefined, {numeric: true}));
+  const notAssessed = f.controls.filter(c => c.result === "NOT_ASSESSED");
+  const checks = fw.data.checks;
+  return (
+    <>
+      <section className="panel ck-summary" aria-label={`${pick(f.title)} 요약`}>
+        <p className="ck-fw-note">통제 항목 판정이 아니라, 이 도구가 보는 설정 점검과의 연결입니다. 통제 결과는 엔진이 연결된 점검 결과로 정했습니다.</p>
+        <div className="ck-stats">
+          <div className="ck-stat fail"><span>실패 통제</span><strong>{s.fail}</strong><small>{FRAMEWORK_NAME[f.id] ?? pick(f.title)} {f.version}</small></div>
+          <div className="ck-stat unknown"><span>판단 불가</span><strong>{s.unknown}</strong></div>
+          <div className="ck-stat rate">
+            <span>통과율 · 판정 범위</span>
+            <strong>{percent(passRate(s))}<em> · {percent(coverage(s))}</em></strong>
+            <small>연결된 통제 {judgedControls(s)}개 기준</small>
+          </div>
+          <div className="ck-stat minor">
+            <span>도구로 판정하지 않음</span>
+            <strong className="ck-na-n">{s.not_assessed}</strong>
+            <small>분모에 넣지 않습니다{s.not_applicable > 0 && ` · 해당 없음 ${s.not_applicable}`}</small>
+          </div>
+        </div>
+      </section>
+      <section className="panel" aria-labelledby="ck-controls-title">
+        <div className="panel-heading"><h2 id="ck-controls-title">관련 근거: 점검이 연결된 통제 {assessed.length}개</h2></div>
+        <ul className="ck-controls">
+          {assessed.map(c => {
+            const isOpen = openCtl === c.id;
+            const n = tally(c.checks.map(k => ({result: (checks[k]?.result ?? "NOT_APPLICABLE") as CheckRow["result"]})));
+            return (
+              <li key={c.id}>
+                <button className="ck-control" aria-expanded={isOpen} onClick={() => setOpenCtl(isOpen ? null : c.id)}>
+                  <ChevronRight size={14} className={isOpen ? "open" : undefined} />
+                  <b className="mono">{c.id}</b>
+                  <span className="ck-control-title">{pick(c.title)}</span>
+                  <ResultBadge result={c.result} />
+                  <small>점검 {c.checks.length}개{n.fail ? ` · 실패 ${n.fail}` : ""}{n.unknown ? ` · 판단 불가 ${n.unknown}` : ""}</small>
+                </button>
+                {isOpen && (
+                  <ul className="ck-control-checks">
+                    {c.checks.map(k => (
+                      <li key={k}>
+                        <a href={href({name: "checks", id, filter: {}, check: k})}>
+                          <ResultBadge result={checks[k]?.result ?? "UNKNOWN"} />
+                          <span>{pick(checks[k]?.title) || k}</span>
+                          <small className="mono">{k}</small>
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        {notAssessed.length > 0 && (
+          <details className="inventory-details ck-na" open={showNA} onToggle={ev => setShowNA((ev.target as HTMLDetailsElement).open)}>
+            <summary>도구로 판정하지 않음 {notAssessed.length}개 (이 도구의 설정 점검이 연결되지 않은 통제)</summary>
+            {showNA && <p className="ck-na-list">{notAssessed.map(c => `${c.id}${pick(c.title) ? ` ${pick(c.title)}` : ""}`).join(" · ")}</p>}
+          </details>
+        )}
+      </section>
+      {data.frameworks.length === 0 && <p className="ks-muted">이 평가에는 기준 매핑 결과가 없습니다.</p>}
+    </>
+  );
+}
+
+/** The latest evaluation that has posture checks; #/checks goes there. */
+export function LatestChecks() {
+  const list = useLoad(signal => api.evaluations({limit: 30}, signal), []);
+  const found = list.data?.evaluations.find(e => e.state === "SUCCEEDED" && e.summary?.checks);
+  const any = list.data?.evaluations.find(e => e.state === "SUCCEEDED");
+  useEffect(() => {
+    if (found) window.location.replace(href({name: "checks", id: found.id, filter: {}}));
+  }, [found]);
+  if (list.error) return <ErrorNote error={list.error}>평가 목록을 읽지 못했습니다.</ErrorNote>;
+  if (!list.data || found) return <Loading />;
+  return (
+    <div className="attack-page">
+      <div className="page-intro"><div><h1>설정 점검</h1></div></div>
+      <NoData title="설정 점검 결과가 있는 평가가 없습니다" icon={ShieldCheck}>
+        {any ? "설정 점검이 들어간 뒤의 평가부터 나옵니다. “지금 평가”로 다시 평가하세요." : "“지금 평가”로 평가를 시작하세요. 평가가 성공하면 설정 점검 결과가 여기에 표시됩니다."}
+      </NoData>
+    </div>
+  );
+}
+
+/** Posture checks of one evaluation: the summary, the groups, the checks or one framework's controls. */
+export function ChecksView({id, filter, check}: {id: string; filter: CheckFilter; check?: string}) {
+  const ev = useLoad(signal => api.evaluation(id, signal), [id]);
+  const e: Evaluation | undefined = ev.data;
+  const ready = e?.state === "SUCCEEDED";
+  const list = useLoad(signal => (ready ? api.checks(id, signal) : Promise.resolve(null)), [id, ready]);
+  const none = list.error instanceof ApiError && list.error.code === "no_checks";
+  const data = list.data;
+  const fid = filter.fw && data?.frameworks.some(f => f.id === filter.fw) ? filter.fw : undefined;
+  return (
+    <div className="attack-page ck-page">
+      <div className="attack-page-header">
+        <div className="page-intro">
+          <div>
+            <h1>설정 점검</h1>
+            <p>Pod Security Standards와 NSA/CISA 가이드 기준으로 엔진이 판정한 설정입니다.{e && <> <span className="nowrap">수집 {dateTime(e.collected_at)} 기준.</span></>}</p>
+          </div>
+          <div className="ks-actions">
+            {ready && <a className="ex-button" href={href({name: "evaluation", id, filter: {}})}><GitBranch size={15} />보안 그래프</a>}
+            <button className="ex-button" onClick={refreshAll}><RotateCcw size={15} />새로고침</button>
+          </div>
+        </div>
+      </div>
+      <ErrorNote error={ev.error}>평가를 읽지 못했습니다.</ErrorNote>
+      {e && !ready && (
+        <NoData title={finished(e.state) ? "결과가 없는 평가입니다" : "평가가 아직 끝나지 않았습니다"} icon={ShieldCheck}>
+          <a className="table-link" href={href({name: "record", id})}>평가 기록 보기</a>
+        </NoData>
+      )}
+      {none && (
+        <NoData title="이 평가에는 설정 점검 결과가 없습니다" icon={ShieldCheck}>
+          설정 점검이 들어간 뒤의 평가부터 나옵니다. 점검 단계가 실패했다면 평가 기록의 경고에 이유가 남습니다.
+          {" "}<a className="table-link" href={href({name: "record", id})}>평가 기록</a>
+        </NoData>
+      )}
+      {list.error && !none && <ErrorNote error={list.error}>설정 점검 결과를 읽지 못했습니다.</ErrorNote>}
+      {ready && !data && !list.error && <Loading />}
+      {data && (
+        <>
+          <div className="ck-views" role="tablist" aria-label="설정 점검 보기">
+            <button role="tab" aria-selected={!fid} onClick={() => go(id, {...filter, fw: undefined})}>점검</button>
+            {data.frameworks.map(f => (
+              <button key={f.id} role="tab" aria-selected={fid === f.id} onClick={() => go(id, {fw: f.id})}>
+                {FRAMEWORK_NAME[f.id] ?? pick(f.title)} 관련 근거
+              </button>
+            ))}
+          </div>
+          {fid ? <FrameworkView id={id} data={data} fid={fid} /> : (
+            <>
+              <SummaryLine data={data} />
+              <GroupBars id={id} data={data} filter={filter} />
+              <CheckTable id={id} data={data} filter={filter} open={check} />
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

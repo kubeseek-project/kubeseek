@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState, type CSSProperties, type MouseEvent} from "react";
-import {Activity, Boxes, FileText, FolderKanban, GitBranch, History, Info, LayoutDashboard, Wrench} from "lucide-react";
+import {Activity, Boxes, FileText, FolderKanban, GitBranch, History, Info, LayoutDashboard, ShieldCheck, Wrench} from "lucide-react";
 import {Toaster} from "sonner";
 import {SidebarInset, SidebarProvider} from "@/components/ui/sidebar";
 import {api} from "@/api";
@@ -23,6 +23,7 @@ import {SettingsView} from "@/screens/settings";
 import {AssetsView, incompleteKinds, incompleteText} from "@/screens/assets";
 import {ReportsView} from "@/screens/reports";
 import {OperationsView} from "@/screens/operations";
+import {ChecksView, LatestChecks} from "@/screens/checks";
 
 const SOURCE_LABEL: Record<string, string> = {
   files: "파일 입력 · 고정 스냅샷",
@@ -69,6 +70,8 @@ function Screen({route}: {route: Route}) {
     case "evaluation": return <EvaluationView key={route.id} id={route.id} filter={route.filter} />;
     case "path": return <EvaluationView key={route.id} id={route.id} filter={route.filter} open={{scenario: route.scenario, path: route.path}} />;
     case "recommendations": return <RecommendationsView id={route.id} criterion={route.criterion} tab={route.tab} />;
+    case "latest-checks": return <LatestChecks />;
+    case "checks": return <ChecksView key={route.id} id={route.id} filter={route.filter} check={route.check} />;
     case "settings": return <SettingsView />;
     case "not-found": return <NoData title="페이지를 찾을 수 없습니다"><a className="table-link" href={href({name: "overview"})}>대시보드로 이동</a></NoData>;
   }
@@ -78,6 +81,7 @@ function activeNav(route: Route): string {
   switch (route.name) {
     case "graph": case "evaluation": case "path": return "graph";
     case "latest-recommendations": case "recommendations": return "recommendations";
+    case "latest-checks": case "checks": return "checks";
     case "evaluations": case "record": return "evaluations";
     case "settings": return "settings";
     case "assets": return "assets";
@@ -95,6 +99,8 @@ const TITLE: Record<Route["name"], string> = {
   "path": "경로 상세",
   "latest-recommendations": "조치 추천",
   "recommendations": "조치 추천",
+  "latest-checks": "설정 점검",
+  "checks": "설정 점검",
   "reports": "보고서",
   "operations": "프로젝트·운영",
   "evaluations": "평가 기록",
@@ -176,6 +182,7 @@ export function App() {
     // TRUE paths still open: an approved exception that accepts a whole path takes it off the count
     {id: "graph", label: "보안 그래프", icon: GitBranch, href: href({name: "graph"}), counter: done?.summary ? Math.max(0, done.summary.paths.TRUE - (accepted.data ?? 0)) : null},
     {id: "recommendations", label: "조치 추천", icon: Wrench, href: href({name: "latest-recommendations"})},
+    {id: "checks", label: "설정 점검", icon: ShieldCheck, href: href({name: "latest-checks"})},
     {id: "reports", label: "보고서", icon: FileText, href: href({name: "reports"})},
     {id: "operations", label: "프로젝트·운영", icon: FolderKanban, href: href({name: "operations"})},
     {id: "evaluations", label: "평가 기록", icon: History, href: href({name: "evaluations"})},

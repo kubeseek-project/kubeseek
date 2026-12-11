@@ -14,6 +14,8 @@ import {assumedSentence, assumptionText, byCategory, pathAssumptions, restsOnVul
 import {pathStory, scenarioParts} from "./story.ts";
 import {comparisonRule, pathReason, reasonsLine, reasonText, selectionReasons} from "./selection.ts";
 import {acceptanceNote, acceptanceOf, connectionRefs, countAcceptance, endRef, matchLines} from "./exceptions.ts";
+import {coverage as checkCoverage, filterChecks, linked, passRate, percent, pick, sortChecks, tally} from "./checks.ts";
+import type {CheckRow} from "../api/client.ts";
 import {CLUSTER_SCOPE, composition, concentration, coverage, gains, pathTrend, reasonLabel, remediationProgress, starts, unserved} from "./posture.ts";
 
 test("routes round-trip", () => {
@@ -746,4 +748,44 @@ test("node infrastructure paths: listed apart, ranked without them", () => {
   assert.equal(severityLine(doc.path_results.filter(r => infra.has(r.path_id.toLowerCase()))), "Critical 1 · Medium 1");
   assert.deepEqual([...topCounts(doc, "RISK", r => !infra.has(r.path_id.toLowerCase()))], [["rb", 1]]);
   assert.deepEqual([...topCounts(doc, "RISK")], [["ds", 2], ["rb", 1]]);
+});
+
+test("checks routes round-trip", () => {
+  const routes: Route[] = [
+    {name: "latest-checks"},
+    {name: "checks", id: "20261207T080245Z-5cf991", filter: {result: "FAIL", group: "pod-security", level: undefined, severity: "HIGH", q: "priv", linked: "1", fw: undefined}},
+    {name: "checks", id: "20261207T080245Z-5cf991", filter: {result: undefined, group: undefined, level: undefined, severity: undefined, q: undefined, linked: undefined, fw: "isms-p"}, check: "pod.privileged"},
+  ];
+  for (const r of routes) assert.deepEqual(parseRoute(href(r)), r);
+});
+
+function row(id: string, result: CheckRow["result"], over: Partial<CheckRow> = {}): CheckRow {
+  return {id, aliases: [], title: {ko: id, en: id}, description: {ko: "", en: ""}, remediation: {ko: "", en: ""}, group: "pod-security",
+    level: null, severity: "MEDIUM", basis: [], result, reason: null, counts: {pass: 0, fail: 0, unknown: 0}, mappings: {}, paths: [], infrastructure: 0, ...over};
+}
+
+test("checks: the engine's words, rates and order, no judging", () => {
+  assert.equal(pick({ko: "", en: "Least Privilege"}), "Least Privilege");
+  assert.equal(pick({ko: "최소 권한", en: "Least Privilege"}), "최소 권한");
+  // pass rate leaves unknown out; coverage shows how much was judged
+  assert.equal(passRate({pass: 3, fail: 1}), 0.75);
+  assert.equal(checkCoverage({pass: 3, fail: 1, unknown: 4}), 0.5);
+  assert.equal(passRate({pass: 0, fail: 0}), null);
+  assert.equal(percent(null), "—");
+  const rows = [
+    row("a", "PASS"),
+    row("b", "FAIL", {severity: "LOW", counts: {pass: 0, fail: 9, unknown: 0}}),
+    row("c", "FAIL", {severity: "HIGH", counts: {pass: 0, fail: 1, unknown: 0}}),
+    row("d", "FAIL", {severity: "LOW", paths: ["KubeSeek-012/p003"], counts: {pass: 0, fail: 1, unknown: 0}}),
+    row("e", "UNKNOWN", {reason: "NOT_COLLECTED"}),
+    row("f", "NOT_APPLICABLE", {reason: "NO_OBJECTS", aliases: ["old.f"]}),
+  ];
+  // on a path first, then severity, then failing objects; unknown after the failures
+  assert.deepEqual(sortChecks(rows).map(r => r.id), ["d", "c", "b", "e", "a", "f"]);
+  assert.equal(linked(rows[3]), true);
+  assert.equal(linked(row("x", "PASS", {paths: ["p"]})), false);
+  assert.deepEqual(filterChecks(rows, {linked: "1"}).map(r => r.id), ["d"]);
+  assert.deepEqual(filterChecks(rows, {q: "OLD.F"}).map(r => r.id), ["f"]);
+  assert.deepEqual(filterChecks(rows, {result: "FAIL", severity: "LOW"}).map(r => r.id), ["b", "d"]);
+  assert.deepEqual(tally(rows), {pass: 1, fail: 3, unknown: 1, not_applicable: 1});
 });

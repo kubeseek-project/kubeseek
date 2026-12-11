@@ -72,6 +72,7 @@ export function EvaluationTable({evaluations, onCancel, onDelete}: {evaluations:
           <TableHead>시작</TableHead>
           <TableHead>걸린 시간</TableHead>
           <TableHead>경로 (성립·판단 불가)</TableHead>
+          <TableHead>설정 점검 실패</TableHead>
           {actions && <TableHead className="text-right">작업</TableHead>}
         </TableRow>
       </TableHeader>
@@ -84,6 +85,9 @@ export function EvaluationTable({evaluations, onCancel, onDelete}: {evaluations:
             <TableCell className="whitespace-nowrap">{dateTime(e.started_at ?? e.created_at)}</TableCell>
             <TableCell>{duration(e.started_at, e.finished_at)}</TableCell>
             <TableCell><Counts summary={e.summary} /></TableCell>
+            <TableCell>{e.summary?.checks
+              ? <a className="table-link" href={href({name: "checks", id: e.id, filter: {result: "FAIL"}})}>{e.summary.checks.checks.fail}개{e.summary.checks.linked > 0 && <small className="ks-muted"> · 경로 있음 {e.summary.checks.linked}</small>}</a>
+              : <span className="ks-muted">—</span>}</TableCell>
             {actions && (
               <TableCell className="text-right">
                 <div className="ks-row-actions">

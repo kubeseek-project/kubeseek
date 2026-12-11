@@ -32,7 +32,7 @@ export function ValueBadge({value}: {value: Value}) {
 }
 
 /** Phases that come after the engine has evaluated every path. */
-const AFTER_ENGINE = new Set(["digest", "recommend", "upload"]);
+const AFTER_ENGINE = new Set(["checks", "digest", "recommend", "upload"]);
 
 /**
  * A running evaluation's progress as a bar: it fills with the engine's path count, stays

@@ -27,12 +27,25 @@ export type ExceptionMatch = Schemas["ExceptionMatch"];
 export type ExceptionRef = Schemas["ExceptionRef"];
 export type PathAcceptance = Schemas["PathAcceptance"];
 export type Remediation = Schemas["Remediation"];
+export type ChecksSummary = Schemas["ChecksSummary"];
+export type CheckRow = Schemas["CheckRow"];
+export type CheckObject = Schemas["CheckObject"];
+export type CheckFailure = Schemas["CheckFailure"];
+export type LocalizedText = Schemas["LocalizedText"];
+export type CheckResult = Schemas["CheckResult"];
+export type ControlResult = Schemas["ControlResult"];
+export type CheckTally = Schemas["CheckTally"];
+export type FrameworkTally = Schemas["FrameworkTally"];
+export type ChecksList = paths["/api/v1/evaluations/{id}/checks"]["get"]["responses"]["200"]["content"]["application/json"];
+export type CheckDetail = paths["/api/v1/evaluations/{id}/checks/{check}"]["get"]["responses"]["200"]["content"]["application/json"];
+export type FrameworkView = paths["/api/v1/evaluations/{id}/checks/frameworks/{fid}"]["get"]["responses"]["200"]["content"]["application/json"];
+export type CheckObjectQuery = {result?: "PASS" | "FAIL" | "UNKNOWN"; ns?: string; q?: string; limit?: number; offset?: number};
 export type ExportFormat = "ocsf" | "asff";
 export type AsffTarget = {aws_account_id: string; region: string; product_arn: string};
 
 export const FILES = [
   "report.html", "report.json", "report.json.summary.txt", "digest.json", "connections.json",
-  "action-recommendations.json", "runner.json", "report.json.progress.jsonl", "snapshot.json", "supplement.json",
+  "action-recommendations.json", "checks.json", "runner.json", "report.json.progress.jsonl", "snapshot.json", "supplement.json",
 ] as const;
 export type FileName = (typeof FILES)[number];
 
@@ -107,6 +120,11 @@ export function createClient(base = "api/v1/", fetcher: Fetch = (input, init) =>
       request<PathDetail>("GET", `evaluations/${seg(id)}/paths/${seg(scenario)}/${seg(path)}`, undefined, signal),
     recommendations: (id: string, signal?: AbortSignal) =>
       request<unknown>("GET", `evaluations/${seg(id)}/recommendations`, undefined, signal),
+    checks: (id: string, signal?: AbortSignal) => request<ChecksList>("GET", `evaluations/${seg(id)}/checks`, undefined, signal),
+    check: (id: string, check: string, opts: CheckObjectQuery = {}, signal?: AbortSignal) =>
+      request<CheckDetail>("GET", `evaluations/${seg(id)}/checks/${seg(check)}` + query(opts), undefined, signal),
+    framework: (id: string, fid: string, signal?: AbortSignal) =>
+      request<FrameworkView>("GET", `evaluations/${seg(id)}/checks/frameworks/${seg(fid)}`, undefined, signal),
     settings: (signal?: AbortSignal) => request<Settings>("GET", "settings", undefined, signal),
     saveSettings: (settings: Settings) => request<Settings>("PUT", "settings", settings),
     audit: (opts: {limit?: number; before?: number} = {}, signal?: AbortSignal) =>
