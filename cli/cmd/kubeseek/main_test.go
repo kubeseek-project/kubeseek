@@ -332,7 +332,7 @@ func TestScanAnalyzeReport(t *testing.T) {
 	}
 
 	// one line per step, on stderr
-	for _, s := range []string{"[1/3] Collect", "[2/3] Evaluate", "[3/3] Report", "report.json, report.html"} {
+	for _, s := range []string{"[1/4] Collect", "[2/4] Evaluate", "[3/4] Check", "[4/4] Report", "report.json, checks.json, report.html"} {
 		if !strings.Contains(r.stderr, s) {
 			t.Errorf("scan stderr lacks %q:\n%s", s, r.stderr)
 		}
@@ -364,7 +364,7 @@ func TestScanAnalyzeReport(t *testing.T) {
 	if !exists(filepath.Join(other, reportFile)) || exists(filepath.Join(other, snapshotFile)) {
 		t.Errorf("scan DIR -o: report not written to %s alone", other)
 	}
-	if !strings.Contains(r.stderr, "[1/2] Evaluate") {
+	if !strings.Contains(r.stderr, "[1/3] Evaluate") {
 		t.Errorf("scan DIR steps:\n%s", r.stderr)
 	}
 	// analyze is the hidden former name of scan DIR
@@ -439,7 +439,7 @@ func TestRecommend(t *testing.T) {
 	if r.code != exitOK || !exists(filepath.Join(out, recommendFile)) {
 		t.Fatalf("scan: exit %d, %s written: %v\n%s", r.code, recommendFile, exists(filepath.Join(out, recommendFile)), r.stderr)
 	}
-	contains("scan stderr", r.stderr, "report.json, action-recommendations.json")
+	contains("scan stderr", r.stderr, "report.json, checks.json, action-recommendations.json")
 	if strings.Contains(r.stderr, "T 경로") || strings.Contains(r.stderr, "Warning") {
 		t.Errorf("the tool's summary line or a warning on stderr:\n%s", r.stderr)
 	}

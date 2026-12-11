@@ -158,6 +158,7 @@ func (a *app) shellIntro() {
 	t := &table{}
 	t.add(a.e(cCyan, "scan"), a.t("start_scan"))
 	t.add(a.e(cCyan, "report"), a.t("shell_report"))
+	t.add(a.e(cCyan, "checks"), a.t("shell_checks"))
 	t.add(a.e(cCyan, "scenarios"), a.t("start_scenarios"))
 	t.add(a.e(cCyan, "install"), a.t("start_install"))
 	t.add(a.e(cCyan, "help"), a.t("shell_help"))

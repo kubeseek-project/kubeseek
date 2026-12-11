@@ -104,7 +104,14 @@ func (a *app) reportCmd() *cobra.Command {
 				if out == "" {
 					out = filepath.Join(filepath.Dir(path), htmlFile)
 				}
-				st, err := a.writeHTML(path, filepath.Join(filepath.Dir(path), snapshotFile), dirs, out, only)
+				// the chapter of this folder's checks, when they are of the same snapshot
+				chk := ""
+				if _, err := a.loadChecks(filepath.Dir(path)); err == nil {
+					chk = filepath.Join(filepath.Dir(path), checksFile)
+				} else if !errors.Is(err, errNoChecks) {
+					fmt.Fprintln(a.stderr, a.e(cYellow, a.t("warning")+":")+" "+err.Error())
+				}
+				st, err := a.writeHTML(path, filepath.Join(filepath.Dir(path), snapshotFile), dirs, out, only, chk)
 				if err != nil {
 					return err
 				}
@@ -184,7 +191,11 @@ func (a *app) reportOutput(w io.Writer, format, path string, dirs, only []string
 	shown := rec.shown
 	switch format {
 	case "text":
-		_, err := a.summary(w, summaryIn{report: path, snapshot: filepath.Join(filepath.Dir(path), snapshotFile), dirs: dirs, only: only, shown: shown, color: color, rec: rec, exc: exc})
+		var chk chkIn
+		if len(only) == 0 { // one scenario: no posture check block
+			chk = a.summaryChecks(filepath.Dir(path), rec.infra)
+		}
+		_, err := a.summary(w, summaryIn{report: path, snapshot: filepath.Join(filepath.Dir(path), snapshotFile), dirs: dirs, only: only, shown: shown, color: color, rec: rec, exc: exc, chk: chk})
 		return err
 	default: // json
 		if len(only) == 0 {
@@ -226,11 +237,14 @@ type htmlStats struct {
 
 // writeHTML runs `scenario-engine html`: report.html from the report and,
 // for object names, the snapshot it was computed from.
-func (a *app) writeHTML(reportPath, snapshotPath string, dirs []string, out string, only []string) (htmlStats, error) {
+func (a *app) writeHTML(reportPath, snapshotPath string, dirs []string, out string, only []string, checksPath string) (htmlStats, error) {
 	st := htmlStats{}
 	args := []string{"html", "--report", reportPath, "--out", out}
 	if snapshotPath != "" && exists(snapshotPath) {
 		args = append(args, "--snapshot", snapshotPath)
+	}
+	if checksPath != "" {
+		args = append(args, "--checks", checksPath) // the posture check chapter
 	}
 	for _, id := range only {
 		args = append(args, "--definition", id)

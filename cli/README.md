@@ -3,13 +3,14 @@
 Go 모듈 `github.com/kubeseek-project/kubeseek/cli`.
 
 - 계산기가 아니다. 엔진(`scenario-engine`), 수집기(`kubeseek-collector`), 조치 추천(`action-recommendation`)을 **프로세스로 실행**하고, 그 출력 파일을 읽는다. 그 패키지들은 import 하지 않는다. 외부 의존성은 cobra, pflag, mousetrap뿐이다.
-- 명령: `scan [DIR]`, `collect`, `report`, `diff [OLD NEW]`, `scenarios [ID]`, `install`, `dashboard`, `results [pull]`, `uninstall`, `version` (숨김: `analyze`, `probe admission`, `debug`).
+- 명령: `scan [DIR]`, `collect`, `report`, `checks [DIR] [ID]`, `diff [OLD NEW]`, `scenarios [ID]`, `install`, `dashboard`, `results [pull]`, `uninstall`, `version` (숨김: `analyze`, `probe admission`, `debug`).
 - 실행파일 찾는 순서: `KUBESEEK_ENGINE` / `KUBESEEK_COLLECTOR` / `KUBESEEK_RECOMMEND` / `KUBESEEK_KUBECTL` → `kubeseek` 실행파일과 같은 폴더 → PATH.
 - `install`은 `deploy/`의 매니페스트(내장 복사본)를 만들어 kubectl로 적용한다. `--dashboard`(주지 않으면 물음)면 대시보드 서버도 띄우고, `kubeseek dashboard`가 kubectl port-forward로 그것을 127.0.0.1에 연다. `--exclude-self`는 KubeSeek 자신의 객체를 결과에서 빼고, `--storage-class`는 볼륨의 StorageClass를 고른다. 클러스터에 쓰는 것은 kubectl뿐이고, `scan`·`collect`는 GET만 쓴다. 매니페스트와 직접 적용하는 방법은 [`deploy/README.md`](../deploy/README.md)에 있다.
 - `scan`은 보고서 뒤에 `action-recommendations.json`도 만든다(`--no-recommend`로 끔). 추천 실행파일이 없거나 실패하면 보고서는 남기고 경고만 낸다. 사용자가 준 `--criteria` 파일이나 `--criterion`이 잘못됐으면 종료 코드 2로 끝난다. 기준 파일은 수집 전에 `action-recommendation --check-criteria`로 검사한다.
 - `scan`·`report`의 `--exceptions FILE`은 위험 수용 파일(`kubeseek.exceptions.v1`)을 판정 뒤에 적용한다. 경로는 숨기지 않고 수용으로 표시하며, `--fail-on-paths`는 수용되지 않은 경로만 센다. `scan`은 결과 폴더에 `exceptions.yaml` 사본을 남기고 `report DIR`은 그 사본을 쓴다. 형식은 아래 [위험 수용 파일](#위험-수용-파일-exceptionsyaml)에 있다.
 - `report DIR --path 시나리오/경로`는 경로 하나를 대시보드의 경로 요약·분석 근거처럼 보인다: 무엇인지, 시작에서 도달까지, 성립 근거, 끊을 수 있는 지점, 기준별 조치 추천과 위험한 이유. 요약의 위험도 기준 1순위에도 위험한 이유 한 줄이 붙는다.
 - 요약의 성립 경로 목록과 조치 추천은 노드 인프라 구성 요소(호스트 접근 DaemonSet, 컨트롤 플레인 Pod)에서만 시작하는 경로를 빼고 그 개수·등급을 한 줄로 보인다. `--include-infra`면 따로 묶어 보인다. 점수, 평가 개수, `--fail-on-paths`는 그대로다.
+- `scan`은 평가 뒤에 `scenario-engine check`로 설정 점검(`checks.json`)도 만든다(`--no-checks`로 끔). 판정은 엔진이 하고 CLI는 세어 보여 준다. 요약에 "설정 점검" 묶음(실패·판단 불가 개수, 통과율과 판정 범위, 실패 점검 5개)이 붙고, `--fail-on-checks high|medium|low`는 그 등급 이상 점검에 실패한 객체가 있으면 exit 1이다(판단 불가는 세지 않음). `kubeseek checks [DIR] [ID]`는 목록·걸러 보기(`--result`, `--group`, `--level`, `-n`, `--severity`)·항목 상세·`--framework isms-p|nist-800-53`(관련 근거, 준수 판정 아님)·`--format csv|json`을, `checks DIR --run`은 점검 없는 옛 결과에 점검을 더한다. HTML 보고서에는 엔진이 "설정 점검" 장을 넣는다.
 - `results`는 `install`로 깐 정기 스캔이 클러스터 결과 볼륨에 쌓은 결과 목록을, `results pull`은 그것을 `kubeseek-results/`로 가져온다(kubectl로 임시 Pod를 띄웠다 지움).
 - `diff [OLD NEW]`는 두 결과 폴더(인자가 없으면 같은 클러스터의 최근 둘)를 대시보드의 재평가 비교와 같은 규칙으로 비교한다. 경로 판정 변화(끊김, 새로 성립 등)와 두 스냅샷 사이에 바뀐 객체를 보이고, `--fail-on-new`는 새로 성립한 경로가 있으면 exit 1이다.
 - `kubeseek`만 실행하면 터미널에서는 `kubeseek> ` 프롬프트로 명령을 계속 받는다. `exit`나 프롬프트에서 Ctrl+C로 끝나고, 명령이 도는 중의 Ctrl+C는 그 명령만 멈춘다. 파이프·파일로 실행하면 짧은 첫 화면만 쓴다. `report`에 DIR이 없으면 그 세션의 마지막 scan 결과, 없으면 `kubeseek-results/`의 가장 최근 결과를 보인다.

@@ -196,7 +196,7 @@ func (a *app) newRoot() *cobra.Command {
 		&cobra.Group{ID: "install", Title: a.t("group_install")},
 		&cobra.Group{ID: "scenarios", Title: a.t("group_scenarios")},
 		&cobra.Group{ID: "other", Title: a.t("group_other")})
-	for _, c := range []*cobra.Command{a.scanCmd(), a.collectCmd(), a.reportCmd(), a.diffCmd()} {
+	for _, c := range []*cobra.Command{a.scanCmd(), a.collectCmd(), a.reportCmd(), a.checksCmd(), a.diffCmd()} {
 		c.GroupID = "scan"
 		root.AddCommand(c)
 	}

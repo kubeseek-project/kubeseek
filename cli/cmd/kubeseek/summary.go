@@ -89,6 +89,7 @@ type summaryIn struct {
 	color            bool
 	rec              recIn  // the action recommendation, if any
 	exc              *excIn // the risk acceptance file, if any
+	chk              chkIn  // the posture checks (empty: no block, no note)
 }
 
 // summary prints the terminal summary of a stored report and returns the
@@ -361,9 +362,20 @@ func (a *app) writeSummary(w io.Writer, d *digestDoc, in summaryIn) (int, error)
 		}
 	}
 
+	// the posture checks, after the paths: those are what this tool is for
+	if in.chk.view != nil {
+		a.writeChecksBlock(w, in.chk, c)
+	}
+
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, c(cBold, a.t("sum_notes")))
 	fmt.Fprintln(w, "  "+a.t("sum_config"))
+	if in.chk.note != "" {
+		fmt.Fprintln(w, "  "+in.chk.note)
+	}
+	if in.chk.view != nil && !in.chk.view.paths && in.chk.view.res.ReportSHA256 != nil {
+		fmt.Fprintln(w, "  "+a.t("chk_paths_untrusted"))
+	}
 	if s := d.Self; s != nil {
 		who := s.Namespace + "/" + s.ServiceAccount
 		switch {
@@ -415,6 +427,9 @@ func (a *app) writeSummary(w io.Writer, d *digestDoc, in summaryIn) (int, error)
 	}
 	if firstTrue != "" {
 		next.add(c(cCyan, "kubeseek report "+in.shown+" --path "+firstTrue), a.t("sum_next_path"))
+	}
+	if in.chk.view != nil {
+		next.add(c(cCyan, "kubeseek checks "+in.shown), a.t("sum_next_checks"))
 	}
 	next.add(c(cCyan, "kubeseek report "+in.shown+" --format json"), a.t("sum_next_json"))
 	next.print(w, "  ")

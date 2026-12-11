@@ -152,7 +152,7 @@ func (s *steps) head() string {
 		prefix = fmt.Sprintf("[%d/%d] ", s.n, s.total)
 	}
 	width := 0
-	for _, k := range []string{"step_collect", "step_probe", "step_eval", "step_report"} {
+	for _, k := range []string{"step_collect", "step_probe", "step_eval", "step_check", "step_report"} {
 		width = max(width, cellWidth(s.a.t(k)))
 	}
 	return s.a.e(cDim, prefix) + s.a.e(cBold, padRight(s.a.t(s.label), width))

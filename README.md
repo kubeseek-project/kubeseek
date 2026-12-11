@@ -145,6 +145,7 @@ kubeseek scan --html
 | `report.html` | 브라우저로 여는 보고서 (`--html`을 줄 때) |
 | `report.json` | 시나리오·경로별 판정 |
 | `action-recommendations.json` | 성립한 경로마다 먼저 고칠 지점 (`--no-recommend`로 끔) |
+| `checks.json` | 설정 점검 결과: Pod 보안·RBAC·네트워크 등 점검마다 통과·실패·판단 불가 (`--no-checks`로 끔) |
 | `snapshot.json`, `supplement.json` | 수집한 내용 |
 
 저장한 결과는 다시 계산하지 않고 볼 수 있습니다.
@@ -187,6 +188,19 @@ kubeseek diff <이전 결과 폴더> <새 결과 폴더>
 ~~~
 
 조치 전후를 비교해 끊긴 경로와 새로 성립한 경로를 봅니다. 인자 없이 `kubeseek diff`만 쓰면 한 클러스터의 가장 최근 결과 두 개를 비교합니다.
+
+### 설정 점검
+
+~~~sh
+kubeseek checks <결과 폴더>                      # 실패·판단 불가 점검 목록
+kubeseek checks <결과 폴더> pod.privileged       # 점검 하나의 걸린 객체와 조치
+kubeseek checks <결과 폴더> --framework isms-p   # ISMS-P 통제 항목에 연결한 참고
+kubeseek scan --fail-on-checks high              # HIGH 점검에 실패가 있으면 exit 1
+~~~
+
+- 점검은 PSS(Pod Security Standards)와 NSA/CISA Kubernetes Hardening Guide를 근거로 합니다. 통제 항목 연결은 참고이며 인증·준수 판정이 아닙니다.
+- 노드 인프라 구성 요소(calico-node, kube-proxy 같은 DaemonSet)의 실패는 목록에서 따로 보이고 `--include-infra`로 섞어 봅니다. 수치와 게이트는 모든 객체를 셉니다.
+- 점검 전에 만든 결과에는 `kubeseek checks <결과 폴더> --run`으로 점검만 더할 수 있습니다.
 
 ### 표준 형식으로 내보내기
 

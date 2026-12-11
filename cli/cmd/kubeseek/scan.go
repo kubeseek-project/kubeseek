@@ -33,6 +33,8 @@ type evalFlags struct {
 	includeInfra             bool   // --include-infra
 	exceptions               string // risk acceptance file (--exceptions)
 	exc                      *excIn // read by preflight
+	noChecks                 bool   // --no-checks
+	failOnChecks             string // --fail-on-checks LEVEL
 }
 
 func (a *app) addEvalFlags(c *cobra.Command, o *evalFlags) {
@@ -41,11 +43,13 @@ func (a *app) addEvalFlags(c *cobra.Command, o *evalFlags) {
 	a.own(fs, basic, "scenario", "", "f_scenario", &o.scenarios)
 	a.own(fs, basic, "html", "", "f_html", &o.html)
 	a.own(fs, basic, "fail-on-paths", "", "f_fail_on_paths", &o.failOnPaths)
+	a.own(fs, basic, "fail-on-checks", "", "f_fail_on_checks", &o.failOnChecks)
 	a.own(fs, basic, "criterion", "", "f_criterion", &o.criterion)
 	a.own(fs, basic, "exceptions", "", "f_exceptions", &o.exceptions)
 	a.own(fs, advanced, "criteria", "", "f_criteria", &o.criteria)
 	a.own(fs, advanced, "no-recommend", "", "f_no_recommend", &o.noRecommend)
 	a.own(fs, advanced, "include-infra", "", "f_include_infra", &o.includeInfra)
+	a.own(fs, advanced, "no-checks", "", "f_no_checks", &o.noChecks)
 	a.own(fs, hidden, "progress-json", "", "f_progress_json", &o.progressJSON)
 	a.addOptions(fs, engineRun)
 }
@@ -78,6 +82,9 @@ func (a *app) scanCmd() *cobra.Command {
 			a.scanBanner(o.progressJSON)
 			total := 3
 			if o.probe {
+				total++
+			}
+			if !o.noChecks {
 				total++
 			}
 			st := a.newSteps(total, o.progressJSON)
@@ -113,7 +120,7 @@ func (a *app) scanDir(fs *pflag.FlagSet, in string, o *evalFlags) error {
 	if o.output != "" {
 		out = o.output
 	} else {
-		for _, f := range []string{reportFile, recommendFile} {
+		for _, f := range []string{reportFile, recommendFile, checksFile} {
 			if exists(filepath.Join(in, f)) {
 				return withHints(usageErr(errors.New(a.tf("e_dir_not_empty", in, f))),
 					a.hint("h_view", in), a.hint("h_analyze_to", in))
@@ -133,7 +140,11 @@ func (a *app) scanDir(fs *pflag.FlagSet, in string, o *evalFlags) error {
 		return runtimeErr(err)
 	}
 	a.scanBanner(o.progressJSON)
-	return a.evaluate(fs, pl, in, out, o, a.newSteps(2, o.progressJSON))
+	total := 2
+	if !o.noChecks {
+		total++
+	}
+	return a.evaluate(fs, pl, in, out, o, a.newSteps(total, o.progressJSON))
 }
 
 func (a *app) collectCmd() *cobra.Command {
@@ -218,6 +229,14 @@ func (a *app) preflight(fs *pflag.FlagSet, o *evalFlags, output string, collecti
 		if err := a.checkRecommendFlags(o); err != nil {
 			return nil, err
 		}
+		if o.failOnChecks != "" {
+			if !validSeverity(o.failOnChecks) {
+				return nil, withHints(usageErr(errors.New(a.tf("e_flag_value", "--fail-on-checks", o.failOnChecks))), a.hint("h_values", strings.Join(severities, ", ")))
+			}
+			if o.noChecks {
+				return nil, usageErr(errors.New(a.t("e_no_checks_gate_off")))
+			}
+		}
 		if o.exceptions != "" {
 			x, err := a.readExceptions(o.exceptions, list(fs, "scenarios-dir"))
 			if err != nil {
@@ -232,7 +251,7 @@ func (a *app) preflight(fs *pflag.FlagSet, o *evalFlags, output string, collecti
 		}
 	}
 	if output != "" {
-		for _, f := range []string{reportFile, recommendFile, snapshotFile} {
+		for _, f := range []string{reportFile, recommendFile, checksFile, snapshotFile} {
 			if !collecting && f == snapshotFile {
 				continue
 			}
@@ -460,13 +479,34 @@ func (a *app) evaluate(fs *pflag.FlagSet, pl *plan, in, out string, o *evalFlags
 	}
 	st.done(a.tf("step_eval_done", ev.total, st.elapsed()))
 
+	// the posture checks: after the report, whose paths they link to
+	var chkWarn, checksPath string
+	if !o.noChecks {
+		st.begin("step_check")
+		res, warn, err := a.runChecks(snapshot, supplement, reportPath, out)
+		if err != nil {
+			st.stop()
+			return err
+		}
+		chkWarn = warn
+		if res != nil {
+			checksPath = filepath.Join(out, checksFile)
+			st.done(a.tf("step_check_done", len(res.Checks), res.Summary.Checks.Fail, st.elapsed()))
+		} else {
+			st.done(a.t("step_check_failed"))
+		}
+	}
+
 	st.begin("step_report")
 	files := []string{reportFile}
+	if checksPath != "" {
+		files = append(files, checksFile)
+	}
 	html := ""
 	dirs := list(fs, "scenarios-dir")
 	if o.html {
 		html = filepath.Join(out, htmlFile)
-		if _, err := a.writeHTML(reportPath, snapshot, dirs, html, nil); err != nil {
+		if _, err := a.writeHTML(reportPath, snapshot, dirs, html, nil, checksPath); err != nil {
 			st.stop()
 			return err
 		}
@@ -495,15 +535,23 @@ func (a *app) evaluate(fs *pflag.FlagSet, pl *plan, in, out string, o *evalFlags
 	}
 	st.done(strings.Join(files, ", "))
 	a.lastDir = out // report without DIR in the kubeseek shell
-	if warn != "" {
-		fmt.Fprintln(a.stderr, a.e(cYellow, a.t("warning")+":")+" "+warn)
+	for _, w := range []string{chkWarn, warn} {
+		if w != "" {
+			fmt.Fprintln(a.stderr, a.e(cYellow, a.t("warning")+":")+" "+w)
+		}
 	}
 	if !st.quiet {
 		fmt.Fprintln(a.stderr)
 	}
 
+	var chk chkIn
+	if o.noChecks {
+		chk = chkIn{note: a.t("chk_missing"), infra: o.includeInfra}
+	} else {
+		chk = a.summaryChecks(out, o.includeInfra)
+	}
 	holding, err := a.summary(a.stdout, summaryIn{report: reportPath, snapshot: snapshot, dirs: dirs, shown: out, html: html, color: a.color,
-		rec: recIn{file: rec, criterion: o.criterion, limit: 10, shown: out, infra: o.includeInfra}, exc: o.exc})
+		rec: recIn{file: rec, criterion: o.criterion, limit: 10, shown: out, infra: o.includeInfra}, exc: o.exc, chk: chk})
 	if err != nil {
 		return err
 	}
@@ -512,7 +560,34 @@ func (a *app) evaluate(fs *pflag.FlagSet, pl *plan, in, out string, o *evalFlags
 	if recErr != nil {
 		return recErr
 	}
-	if o.failOnPaths && holding > 0 {
+	return a.gates(o, holding, chk.view)
+}
+
+// gates applies --fail-on-paths and --fail-on-checks: exit 1 when one
+// holds, with a line on stderr for each that does when both are given.
+func (a *app) gates(o *evalFlags, holding int, v *chkView) error {
+	pathsHit := o.failOnPaths && holding > 0
+	if o.failOnChecks == "" {
+		if pathsHit {
+			return &exitError{code: exitPaths}
+		}
+		return nil
+	}
+	if v == nil {
+		return runtimeErr(errors.New(a.t("e_no_checks_gate")))
+	}
+	level := strings.ToUpper(o.failOnChecks)
+	failing, unknown := checkGate(v.res, o.failOnChecks)
+	if unknown > 0 {
+		fmt.Fprintln(a.stderr, a.tf("chk_gate_unknown", unknown))
+	}
+	if pathsHit {
+		fmt.Fprintln(a.stderr, a.tf("chk_gate_paths", holding))
+	}
+	if failing > 0 {
+		fmt.Fprintln(a.stderr, a.tf("chk_gate", level, failing))
+	}
+	if pathsHit || failing > 0 {
 		return &exitError{code: exitPaths}
 	}
 	return nil

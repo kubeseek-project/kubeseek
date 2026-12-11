@@ -73,7 +73,7 @@ func TestScanBanner(t *testing.T) {
 	for _, args := range [][]string{{"scan"}, {"scan", "--no-recommend"}} {
 		dir := t.TempDir()
 		r := runAppWith(t, "", "", term, append(args, "-o", filepath.Join(dir, "out"))...)
-		b, step := strings.Index(r.stderr, mark), strings.Index(r.stderr, "[1/3]")
+		b, step := strings.Index(r.stderr, mark), strings.Index(r.stderr, "[1/4]")
 		if r.code != exitOK || b < 0 || step < b || strings.Contains(r.stdout, mark) {
 			t.Errorf("%q on a terminal: exit %d, banner at %d, first step at %d\nstderr:\n%s", args, r.code, b, step, r.stderr)
 		}
