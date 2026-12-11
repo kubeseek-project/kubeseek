@@ -203,6 +203,7 @@ kubeseek scan --fail-on-checks high              # HIGH 점검에 실패가 있�
 - 점검 전에 만든 결과에는 `kubeseek checks <결과 폴더> --run`으로 점검만 더할 수 있습니다.
 - 받아들인 실패 객체는 예외 파일에 `check:` 항목으로 적습니다. 수치와 `--fail-on-checks`에서 빠지고 `수용됨`으로 보입니다.
 - `kubeseek diff`는 두 결과 모두 점검이 있으면 새로 실패·해결된 객체도 보입니다.
+- 점검 결과도 OCSF·ASFF로 내보낼 수 있습니다: `kubeseek checks <결과 폴더> --format asff --result all -o checks-asff.json`. 고친 객체는 통과(PASSED)로 나가 해결로 바뀝니다.
 
 ### 표준 형식으로 내보내기
 

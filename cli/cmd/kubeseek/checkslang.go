@@ -10,7 +10,7 @@ func init() {
 	}
 	for k, v := range map[string]string{
 		"f_fail_on_checks": "LEVEL", "f_checks_result": "RESULT", "f_checks_group": "GROUP", "f_checks_level": "LEVEL",
-		"f_checks_namespace": "NAMESPACE", "f_checks_severity": "LEVEL", "f_checks_framework": "ID", "f_format_checks": "text|json|csv",
+		"f_checks_namespace": "NAMESPACE", "f_checks_severity": "LEVEL", "f_checks_framework": "ID", "f_format_checks": "text|json|csv|ocsf|asff",
 	} {
 		ownArgs[k] = v
 	}
@@ -25,8 +25,8 @@ var checkMessages = map[string][2]string{
 		"저장한 결과의 설정 점검을 보여 줍니다. 기본은 실패·판단 불가 점검 목록이고, ID를 주면 그 점검의 상세, --framework를 주면 기준 통제 항목별 결과입니다.\n\n" +
 			"scan이 report.json 옆에 쓰는 DIR/checks.json을 읽습니다. DIR이 없으면 이 kubeseek 세션에서 마지막으로 한 scan의 결과를, 없으면 " + resultsBase + "에서 가장 최근 결과를 읽습니다. " +
 			"인자가 하나면 그 이름의 디렉터리가 점검 ID보다 먼저입니다. 판정은 엔진이 하고 kubeseek는 세어 보여 줄 뿐입니다. 관련 근거는 준수 판정이 아닙니다."},
-	"ex_checks": {"  # Failing and unknown checks of the last scan\n  kubeseek checks\n\n  # One check\n  kubeseek checks out/prod pod.privileged\n\n  # RBAC checks of one namespace, every result\n  kubeseek checks out/prod --group rbac -n shop --result all\n\n  # ISMS-P controls (a reference, not a certification)\n  kubeseek checks out/prod --framework isms-p\n\n  # Every check and object as CSV\n  kubeseek checks out/prod --result all --format csv -o checks.csv\n\n  # Add the checks to a result made before them\n  kubeseek checks out/old --run",
-		"  # 마지막 scan의 실패·판단 불가 점검\n  kubeseek checks\n\n  # 점검 하나\n  kubeseek checks out/prod pod.privileged\n\n  # 네임스페이스 하나의 RBAC 점검, 모든 결과\n  kubeseek checks out/prod --group rbac -n shop --result all\n\n  # ISMS-P 통제 항목 (참고이며 인증이 아님)\n  kubeseek checks out/prod --framework isms-p\n\n  # 모든 점검과 객체를 CSV로\n  kubeseek checks out/prod --result all --format csv -o checks.csv\n\n  # 점검 전에 만든 결과에 점검 더하기\n  kubeseek checks out/old --run"},
+	"ex_checks": {"  # Failing and unknown checks of the last scan\n  kubeseek checks\n\n  # One check\n  kubeseek checks out/prod pod.privileged\n\n  # RBAC checks of one namespace, every result\n  kubeseek checks out/prod --group rbac -n shop --result all\n\n  # ISMS-P controls (a reference, not a certification)\n  kubeseek checks out/prod --framework isms-p\n\n  # Every check and object as CSV\n  kubeseek checks out/prod --result all --format csv -o checks.csv\n\n  # Findings for AWS Security Hub, passing ones too (they resolve the findings fixed since)\n  kubeseek checks out/prod --result all --format asff -o checks-asff.json\n\n  # Add the checks to a result made before them\n  kubeseek checks out/old --run",
+		"  # 마지막 scan의 실패·판단 불가 점검\n  kubeseek checks\n\n  # 점검 하나\n  kubeseek checks out/prod pod.privileged\n\n  # 네임스페이스 하나의 RBAC 점검, 모든 결과\n  kubeseek checks out/prod --group rbac -n shop --result all\n\n  # ISMS-P 통제 항목 (참고이며 인증이 아님)\n  kubeseek checks out/prod --framework isms-p\n\n  # 모든 점검과 객체를 CSV로\n  kubeseek checks out/prod --result all --format csv -o checks.csv\n\n  # AWS Security Hub용 결과, 통과도 포함 (그사이 고친 결과를 해결로 바꿈)\n  kubeseek checks out/prod --result all --format asff -o checks-asff.json\n\n  # 점검 전에 만든 결과에 점검 더하기\n  kubeseek checks out/old --run"},
 	"shell_checks": {"Posture checks of the last scan", "마지막 scan의 설정 점검"},
 
 	// flags
@@ -38,7 +38,7 @@ var checkMessages = map[string][2]string{
 	"f_checks_namespace":     {"count the objects of this namespace only", "이 네임스페이스의 객체만 세기"},
 	"f_checks_severity":      {"severities to list: high, medium, low", "보일 등급: high, medium, low"},
 	"f_checks_framework":     {"show a framework's controls: isms-p, nist-800-53 (a reference, not a compliance verdict)", "기준 통제 항목 보기: isms-p, nist-800-53 (참고이며 준수 판정이 아님)"},
-	"f_format_checks":        {"output format: text, json (checks.json as it is) or csv (one row per check and object)", "출력 형식: text, json(checks.json 그대로), csv(점검×객체 한 줄)"},
+	"f_format_checks":        {"output format: text, json (checks.json as it is), csv (one row per check and object), ocsf or asff (one finding per check and object; --result picks them, default fail, accepted and unknown)", "출력 형식: text, json(checks.json 그대로), csv(점검×객체 한 줄), ocsf·asff(점검×객체 한 건. --result로 고름, 기본 실패·수용·판단 불가)"},
 	"f_checks_include_infra": {"also list node infrastructure objects with the others", "노드 인프라 객체도 목록에 섞어 보기"},
 	"f_checks_run":           {"add the posture checks to a result without checks.json", "checks.json이 없는 결과에 설정 점검 더하기"},
 

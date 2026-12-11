@@ -263,11 +263,19 @@ func (x *excIn) accepted(p *exceptions.PathResult) *accepted {
 	if x == nil || p == nil || p.State != exceptions.Accepted {
 		return nil
 	}
+	return x.acceptedIDs(p.Exceptions)
+}
+
+// acceptedIDs is what an export says of what exceptions ids accept.
+func (x *excIn) acceptedIDs(ids []string) *accepted {
+	if x == nil {
+		return nil
+	}
 	byID := map[string]*exceptions.Exception{}
 	for i := range x.set.Exceptions {
 		byID[x.set.Exceptions[i].ID] = &x.set.Exceptions[i]
 	}
-	out := &accepted{ids: append([]string(nil), p.Exceptions...)}
+	out := &accepted{ids: append([]string(nil), ids...)}
 	sort.Strings(out.ids)
 	for _, id := range out.ids {
 		e := byID[id]

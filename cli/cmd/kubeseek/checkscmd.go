@@ -30,6 +30,7 @@ type chkFlags struct {
 	includeInfra, run              bool
 	format, output                 string
 	exceptions                     string // --exceptions FILE
+	aws                            asffTarget
 }
 
 // filtered: a list filter is given.
@@ -65,6 +66,9 @@ func (a *app) checksCmd() *cobra.Command {
 	a.own(fs, basic, "format", "", "f_format_checks", &o.format)
 	a.own(fs, basic, "output", "o", "f_output_file", &o.output)
 	a.own(fs, basic, "exceptions", "", "f_checks_exceptions", &o.exceptions)
+	a.own(fs, advanced, "aws-account-id", "", "f_aws_account", &o.aws.account)
+	a.own(fs, advanced, "aws-region", "", "f_aws_region", &o.aws.region)
+	a.own(fs, advanced, "aws-product-arn", "", "f_aws_product", &o.aws.product)
 	a.own(fs, advanced, "include-infra", "", "f_checks_include_infra", &o.includeInfra)
 	a.own(fs, advanced, "run", "", "f_checks_run", &o.run)
 	return c
@@ -88,9 +92,12 @@ func (a *app) lowerAll(flag string, vs []string, allowed []string) ([]string, er
 
 func (a *app) checks(o *chkFlags, args []string) error {
 	switch o.format {
-	case "text", "json", "csv":
+	case "text", "json", "csv", "ocsf", "asff":
 	default:
-		return withHints(usageErr(errors.New(a.tf("e_format", o.format))), a.hint("h_values", "text, json, csv"))
+		return withHints(usageErr(errors.New(a.tf("e_format", o.format))), a.hint("h_values", "text, json, csv, ocsf, asff"))
+	}
+	if o.format != "asff" && !o.aws.empty() {
+		return usageErr(errors.New(a.tf("e_flag_format", "--aws-*", o.format)))
 	}
 	var err error
 	if o.result, err = a.lowerAll("--result", o.result, []string{"fail", "unknown", "pass", "na", "accepted", "all"}); err != nil {
@@ -133,7 +140,7 @@ func (a *app) checks(o *chkFlags, args []string) error {
 		return usageErr(errors.New(a.t("e_framework_with")))
 	case o.framework != "" && o.format != "text":
 		return usageErr(errors.New(a.tf("e_flag_format", "--framework", o.format)))
-	case id != "" && o.format == "csv":
+	case id != "" && (o.format == "csv" || o.format == "ocsf" || o.format == "asff"):
 		return usageErr(errors.New(a.tf("e_flag_format", "ID", o.format)))
 	}
 	if dir == "" {
@@ -194,6 +201,11 @@ func (a *app) checks(o *chkFlags, args []string) error {
 			a.accept(v, x, snapshotCluster(dir))
 		}
 	}
+	if o.format == "asff" { // asked only once the results read
+		if o.aws, err = a.resolveASFF(o.aws); err != nil {
+			return err
+		}
+	}
 
 	toFile := o.output != "" && o.output != "-"
 	color := a.color && !toFile
@@ -211,7 +223,11 @@ func (a *app) checks(o *chkFlags, args []string) error {
 		}
 	default:
 		rows, nsCluster := a.filterRows(v, o)
-		if o.format == "csv" {
+		if o.format == "ocsf" || o.format == "asff" {
+			if err := a.checksExport(&buf, o.format, dir, v, rows, o.result, o.aws); err != nil {
+				return runtimeErr(err)
+			}
+		} else if o.format == "csv" {
 			if toFile {
 				buf.WriteString("\uFEFF")
 			}
