@@ -188,6 +188,30 @@ func TestParseRejects(t *testing.T) {
 	}
 }
 
+// A check whose listed objects all pass may be UNKNOWN when the engine could
+// not list every target; with a failing or unknown object it may not.
+func TestUnknownTargets(t *testing.T) {
+	toUnknown := func(m map[string]any) {
+		c := checkByID(m, "rbac.wildcard")
+		c["result"], c["reason"] = "UNKNOWN", "NOT_COLLECTED"
+		sum := m["summary"].(map[string]any)["checks"].(map[string]any)
+		sum["pass"] = sum["pass"].(float64) - 1
+		sum["unknown"] = sum["unknown"].(float64) + 1
+		m["frameworks"] = []any{}
+	}
+	if err := mutate(t, toUnknown); err != nil {
+		t.Fatalf("all-pass check read as UNKNOWN: %v", err)
+	}
+	err := mutate(t, func(m map[string]any) {
+		toUnknown(m)
+		c := checkByID(m, "pod.privileged")
+		c["result"], c["reason"] = "UNKNOWN", "NOT_COLLECTED"
+	})
+	if err == nil || !strings.Contains(err.Error(), "the objects give FAIL") {
+		t.Fatalf("a failing check read as UNKNOWN: %v", err)
+	}
+}
+
 func TestControlResult(t *testing.T) {
 	for _, tc := range []struct {
 		in   []string

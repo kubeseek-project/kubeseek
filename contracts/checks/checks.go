@@ -228,7 +228,8 @@ func Parse(data []byte) (*Results, error) {
 // one object fails, else UNKNOWN when one is unknown, else PASS when there
 // are objects. With no objects it is NOT_APPLICABLE, or UNKNOWN when the
 // engine could not list the targets; ok is false only for an empty list,
-// where both are allowed.
+// where both are allowed. A check whose objects all pass may also be
+// UNKNOWN when the engine could not list every target (CheckReferences).
 func CheckResult(objects []Object) (result string, ok bool) {
 	t := tallyObjects(objects)
 	switch {
@@ -361,7 +362,10 @@ func checkOne(r *Results, c *Check) error {
 	if t := tallyObjects(c.Objects); t != c.Counts {
 		return fmt.Errorf("counts %+v do not match the objects %+v", c.Counts, t)
 	}
-	if want, ok := CheckResult(c.Objects); ok && want != c.Result {
+	// all listed objects pass, but the engine could not list every target
+	// (an incomplete collection): the check is UNKNOWN, its reason says why
+	targetsUnknown := c.Result == Unknown && c.Counts.Fail == 0 && c.Counts.Unknown == 0
+	if want, ok := CheckResult(c.Objects); ok && want != c.Result && !targetsUnknown {
 		return fmt.Errorf("result %s, the objects give %s", c.Result, want)
 	} else if !ok && c.Result != NotApplicable && c.Result != Unknown {
 		return fmt.Errorf("result %s with no objects", c.Result)
