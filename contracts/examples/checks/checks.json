@@ -1,0 +1,782 @@
+{
+  "schema": "kubeseek.checks.v1",
+  "engine_version": "0.0.0-example",
+  "snapshot_sha256": "aa7f4b1ec83042e7bb0e76eda9c9e5584ab6fa57d85bdd029086ad853cac454f",
+  "supplement_sha256": null,
+  "report_sha256": "516526168c9db5ac931c32a123961447764af7969871c1b18de940ec1638f910",
+  "cluster_version": "v1.33.4",
+  "pss_version": "v1.33",
+  "catalog_sha256": "8d72c2ac10f57b6dff6fba031bac93349fe4114fabe24c8251729614667e3349",
+  "labels": {
+    "groups": {
+      "pod-security": {
+        "ko": "Pod 보안",
+        "en": "Pod security"
+      },
+      "resources": {
+        "ko": "리소스",
+        "en": "Resources"
+      },
+      "network": {
+        "ko": "네트워크",
+        "en": "Network"
+      },
+      "rbac": {
+        "ko": "인증·권한",
+        "en": "Authentication and authorization"
+      },
+      "service-account": {
+        "ko": "서비스 계정",
+        "en": "Service accounts"
+      },
+      "image": {
+        "ko": "이미지",
+        "en": "Images"
+      },
+      "secrets": {
+        "ko": "비밀 정보",
+        "en": "Secrets"
+      }
+    },
+    "reasons": {
+      "NOT_COLLECTED": {
+        "ko": "수집하지 않음",
+        "en": "Not collected"
+      },
+      "WITHHELD": {
+        "ko": "가림",
+        "en": "Withheld"
+      },
+      "VERSION_UNSUPPORTED": {
+        "ko": "지원하지 않는 버전",
+        "en": "Unsupported version"
+      },
+      "NO_OBJECTS": {
+        "ko": "대상 객체 없음",
+        "en": "No target objects"
+      }
+    }
+  },
+  "summary": {
+    "checks": {
+      "pass": 2,
+      "fail": 3,
+      "unknown": 1,
+      "not_applicable": 1
+    },
+    "objects": {
+      "pass": 6,
+      "fail": 5,
+      "unknown": 3
+    }
+  },
+  "checks": [
+    {
+      "id": "pod.privileged",
+      "aliases": [],
+      "title": {
+        "ko": "특권 컨테이너",
+        "en": "Privileged containers"
+      },
+      "description": {
+        "ko": "컨테이너가 특권 모드로 실행되는지 본다. 특권 컨테이너는 노드의 거의 모든 권한을 갖는다.",
+        "en": "Checks whether containers run privileged. A privileged container holds nearly every power of its node."
+      },
+      "remediation": {
+        "ko": "securityContext.privileged를 지우거나 false로 둔다.",
+        "en": "Remove securityContext.privileged or set it to false."
+      },
+      "group": "pod-security",
+      "level": "baseline",
+      "severity": "HIGH",
+      "basis": [
+        {
+          "source": "pss",
+          "control": "Privileged Containers",
+          "url": "https://kubernetes.io/docs/concepts/security/pod-security-standards/"
+        },
+        {
+          "source": "nsa-cisa",
+          "section": "Kubernetes Pod security"
+        }
+      ],
+      "counts": {
+        "pass": 1,
+        "fail": 3,
+        "unknown": 0
+      },
+      "objects": [
+        {
+          "uid": "00000000-0000-4000-8000-000000000001",
+          "kind": "Deployment",
+          "namespace": "shop",
+          "name": "api",
+          "result": "FAIL",
+          "reason": null,
+          "pods": {
+            "total": 3,
+            "fail": 3
+          },
+          "from_template": false,
+          "infrastructure": null,
+          "evidence": [
+            {
+              "container": "sidecar",
+              "field": "securityContext.privileged",
+              "observed": true,
+              "value_state": "OBSERVED"
+            }
+          ],
+          "paths": [
+            "CUSTOM-900/p001"
+          ]
+        },
+        {
+          "uid": "00000000-0000-4000-8000-000000000003",
+          "kind": "DaemonSet",
+          "namespace": "kube-system",
+          "name": "calico-node",
+          "result": "FAIL",
+          "reason": null,
+          "pods": {
+            "total": 2,
+            "fail": 2
+          },
+          "from_template": false,
+          "infrastructure": "daemonset_host_access",
+          "evidence": [
+            {
+              "container": "calico-node",
+              "field": "securityContext.privileged",
+              "observed": true,
+              "value_state": "OBSERVED"
+            }
+          ],
+          "paths": []
+        },
+        {
+          "uid": "00000000-0000-4000-8000-000000000004",
+          "kind": "CronJob",
+          "namespace": "batch",
+          "name": "cleanup",
+          "result": "FAIL",
+          "reason": null,
+          "pods": null,
+          "from_template": true,
+          "infrastructure": null,
+          "evidence": [
+            {
+              "container": "job",
+              "field": "securityContext.privileged",
+              "observed": true,
+              "value_state": "OBSERVED"
+            }
+          ],
+          "paths": []
+        },
+        {
+          "uid": "00000000-0000-4000-8000-000000000002",
+          "kind": "Deployment",
+          "namespace": "shop",
+          "name": "web",
+          "result": "PASS",
+          "reason": null,
+          "pods": {
+            "total": 2,
+            "fail": 0
+          },
+          "from_template": false,
+          "infrastructure": null,
+          "evidence": [],
+          "paths": []
+        }
+      ],
+      "mappings": {
+        "isms-p": [
+          "2.5.5"
+        ],
+        "nist-800-53": [
+          "AC-6",
+          "CM-6"
+        ]
+      },
+      "result": "FAIL",
+      "reason": null
+    },
+    {
+      "id": "pod.host-ports",
+      "aliases": [],
+      "title": {
+        "ko": "호스트 포트",
+        "en": "Host ports"
+      },
+      "description": {
+        "ko": "컨테이너가 노드의 포트(hostPort)를 여는지 본다.",
+        "en": "Checks whether containers open ports on the node (hostPort)."
+      },
+      "remediation": {
+        "ko": "hostPort를 지우고 Service로 노출한다.",
+        "en": "Remove hostPort and expose the container through a Service."
+      },
+      "group": "pod-security",
+      "level": "baseline",
+      "severity": "HIGH",
+      "basis": [
+        {
+          "source": "pss",
+          "control": "Host Ports",
+          "url": "https://kubernetes.io/docs/concepts/security/pod-security-standards/"
+        }
+      ],
+      "counts": {
+        "pass": 0,
+        "fail": 0,
+        "unknown": 2
+      },
+      "objects": [
+        {
+          "uid": "00000000-0000-4000-8000-000000000001",
+          "kind": "Deployment",
+          "namespace": "shop",
+          "name": "api",
+          "result": "UNKNOWN",
+          "reason": "NOT_COLLECTED",
+          "pods": {
+            "total": 3,
+            "fail": 0
+          },
+          "from_template": false,
+          "infrastructure": null,
+          "evidence": [
+            {
+              "container": "app",
+              "field": "ports.hostPort",
+              "observed": null,
+              "value_state": "NOT_COLLECTED"
+            }
+          ],
+          "paths": []
+        },
+        {
+          "uid": "00000000-0000-4000-8000-000000000002",
+          "kind": "Deployment",
+          "namespace": "shop",
+          "name": "web",
+          "result": "UNKNOWN",
+          "reason": "NOT_COLLECTED",
+          "pods": {
+            "total": 2,
+            "fail": 0
+          },
+          "from_template": false,
+          "infrastructure": null,
+          "evidence": [
+            {
+              "container": "web",
+              "field": "ports.hostPort",
+              "observed": null,
+              "value_state": "NOT_COLLECTED"
+            }
+          ],
+          "paths": []
+        }
+      ],
+      "mappings": {
+        "nist-800-53": [
+          "CM-7",
+          "SC-7"
+        ]
+      },
+      "result": "UNKNOWN",
+      "reason": "NOT_COLLECTED"
+    },
+    {
+      "id": "pod.run-as-non-root",
+      "aliases": [
+        "pod.run-as-nonroot"
+      ],
+      "title": {
+        "ko": "root가 아닌 실행",
+        "en": "Running as non-root"
+      },
+      "description": {
+        "ko": "컨테이너가 runAsNonRoot: true로 root 실행을 막는지 본다.",
+        "en": "Checks whether containers set runAsNonRoot: true."
+      },
+      "remediation": {
+        "ko": "Pod 또는 컨테이너 securityContext에 runAsNonRoot: true를 둔다.",
+        "en": "Set runAsNonRoot: true in the Pod or container securityContext."
+      },
+      "group": "pod-security",
+      "level": "restricted",
+      "severity": "MEDIUM",
+      "basis": [
+        {
+          "source": "pss",
+          "control": "Running as Non-root",
+          "url": "https://kubernetes.io/docs/concepts/security/pod-security-standards/"
+        }
+      ],
+      "counts": {
+        "pass": 0,
+        "fail": 1,
+        "unknown": 1
+      },
+      "objects": [
+        {
+          "uid": "00000000-0000-4000-8000-000000000001",
+          "kind": "Deployment",
+          "namespace": "shop",
+          "name": "api",
+          "result": "FAIL",
+          "reason": null,
+          "pods": {
+            "total": 3,
+            "fail": 3
+          },
+          "from_template": false,
+          "infrastructure": null,
+          "evidence": [
+            {
+              "container": "app",
+              "field": "securityContext.runAsNonRoot",
+              "observed": null,
+              "value_state": "ABSENT"
+            }
+          ],
+          "paths": []
+        },
+        {
+          "uid": "00000000-0000-4000-8000-000000000002",
+          "kind": "Deployment",
+          "namespace": "shop",
+          "name": "web",
+          "result": "UNKNOWN",
+          "reason": "WITHHELD",
+          "pods": {
+            "total": 2,
+            "fail": 0
+          },
+          "from_template": false,
+          "infrastructure": null,
+          "evidence": [
+            {
+              "container": "web",
+              "field": "securityContext.runAsNonRoot",
+              "observed": null,
+              "value_state": "WITHHELD"
+            }
+          ],
+          "paths": []
+        }
+      ],
+      "mappings": {
+        "nist-800-53": [
+          "CM-6"
+        ]
+      },
+      "result": "FAIL",
+      "reason": null
+    },
+    {
+      "id": "ns.no-network-policy",
+      "aliases": [],
+      "title": {
+        "ko": "NetworkPolicy 없는 네임스페이스",
+        "en": "Namespaces without a NetworkPolicy"
+      },
+      "description": {
+        "ko": "네임스페이스에 NetworkPolicy가 하나라도 있는지 본다.",
+        "en": "Checks whether a namespace has at least one NetworkPolicy."
+      },
+      "remediation": {
+        "ko": "기본 거부 정책부터 두고 필요한 흐름만 연다.",
+        "en": "Start with a default-deny policy and allow the flows you need."
+      },
+      "group": "network",
+      "level": null,
+      "severity": "MEDIUM",
+      "basis": [
+        {
+          "source": "nsa-cisa",
+          "section": "Network separation and hardening"
+        }
+      ],
+      "counts": {
+        "pass": 1,
+        "fail": 1,
+        "unknown": 0
+      },
+      "objects": [
+        {
+          "uid": "00000000-0000-4000-8000-000000000005",
+          "kind": "Namespace",
+          "namespace": null,
+          "name": "shop",
+          "result": "FAIL",
+          "reason": null,
+          "pods": null,
+          "from_template": false,
+          "infrastructure": null,
+          "evidence": [
+            {
+              "container": null,
+              "field": "networkpolicies",
+              "observed": 0,
+              "value_state": "OBSERVED"
+            }
+          ],
+          "paths": []
+        },
+        {
+          "uid": "00000000-0000-4000-8000-000000000006",
+          "kind": "Namespace",
+          "namespace": null,
+          "name": "batch",
+          "result": "PASS",
+          "reason": null,
+          "pods": null,
+          "from_template": false,
+          "infrastructure": null,
+          "evidence": [],
+          "paths": []
+        }
+      ],
+      "mappings": {
+        "isms-p": [
+          "2.6.1"
+        ],
+        "nist-800-53": [
+          "SC-7"
+        ]
+      },
+      "result": "FAIL",
+      "reason": null
+    },
+    {
+      "id": "rbac.wildcard",
+      "aliases": [],
+      "title": {
+        "ko": "와일드카드 권한",
+        "en": "Wildcard permissions"
+      },
+      "description": {
+        "ko": "Role·ClusterRole 규칙의 동사나 리소스에 *가 있는지 본다.",
+        "en": "Checks whether Role and ClusterRole rules use * for verbs or resources."
+      },
+      "remediation": {
+        "ko": "필요한 동사와 리소스만 적는다.",
+        "en": "List only the verbs and resources needed."
+      },
+      "group": "rbac",
+      "level": null,
+      "severity": "HIGH",
+      "basis": [
+        {
+          "source": "nsa-cisa",
+          "section": "Authentication and authorization"
+        }
+      ],
+      "counts": {
+        "pass": 2,
+        "fail": 0,
+        "unknown": 0
+      },
+      "objects": [
+        {
+          "uid": "00000000-0000-4000-8000-000000000007",
+          "kind": "ClusterRole",
+          "namespace": null,
+          "name": "shop-view",
+          "result": "PASS",
+          "reason": null,
+          "pods": null,
+          "from_template": false,
+          "infrastructure": null,
+          "evidence": [],
+          "paths": []
+        },
+        {
+          "uid": "00000000-0000-4000-8000-000000000008",
+          "kind": "ClusterRole",
+          "namespace": null,
+          "name": "ops-reader",
+          "result": "PASS",
+          "reason": null,
+          "pods": null,
+          "from_template": false,
+          "infrastructure": null,
+          "evidence": [],
+          "paths": []
+        }
+      ],
+      "mappings": {
+        "isms-p": [
+          "2.5.5"
+        ],
+        "nist-800-53": [
+          "AC-6"
+        ]
+      },
+      "result": "PASS",
+      "reason": null
+    },
+    {
+      "id": "image.unpinned-tag",
+      "aliases": [],
+      "title": {
+        "ko": "고정되지 않은 이미지",
+        "en": "Unpinned images"
+      },
+      "description": {
+        "ko": "이미지가 latest 태그이거나 태그 없이 digest 고정 없이 쓰이는지 본다.",
+        "en": "Checks whether images use latest or no tag without a digest."
+      },
+      "remediation": {
+        "ko": "버전 태그나 digest로 이미지를 고정한다.",
+        "en": "Pin images by a version tag or a digest."
+      },
+      "group": "image",
+      "level": null,
+      "severity": "LOW",
+      "basis": [
+        {
+          "source": "nsa-cisa",
+          "section": "Kubernetes Pod security"
+        }
+      ],
+      "counts": {
+        "pass": 2,
+        "fail": 0,
+        "unknown": 0
+      },
+      "objects": [
+        {
+          "uid": "00000000-0000-4000-8000-000000000001",
+          "kind": "Deployment",
+          "namespace": "shop",
+          "name": "api",
+          "result": "PASS",
+          "reason": null,
+          "pods": {
+            "total": 3,
+            "fail": 0
+          },
+          "from_template": false,
+          "infrastructure": null,
+          "evidence": [],
+          "paths": []
+        },
+        {
+          "uid": "00000000-0000-4000-8000-000000000002",
+          "kind": "Deployment",
+          "namespace": "shop",
+          "name": "web",
+          "result": "PASS",
+          "reason": null,
+          "pods": {
+            "total": 2,
+            "fail": 0
+          },
+          "from_template": false,
+          "infrastructure": null,
+          "evidence": [],
+          "paths": []
+        }
+      ],
+      "mappings": {
+        "nist-800-53": [
+          "CM-2"
+        ]
+      },
+      "result": "PASS",
+      "reason": null
+    },
+    {
+      "id": "secret.env-injection",
+      "aliases": [],
+      "title": {
+        "ko": "환경 변수로 넣은 Secret",
+        "en": "Secrets in environment variables"
+      },
+      "description": {
+        "ko": "Secret을 환경 변수로 주입하는지 본다.",
+        "en": "Checks whether Secrets are injected as environment variables."
+      },
+      "remediation": {
+        "ko": "Secret은 볼륨으로 마운트한다.",
+        "en": "Mount Secrets as volumes."
+      },
+      "group": "secrets",
+      "level": null,
+      "severity": "LOW",
+      "basis": [
+        {
+          "source": "nsa-cisa",
+          "section": "Kubernetes Pod security"
+        }
+      ],
+      "counts": {
+        "pass": 0,
+        "fail": 0,
+        "unknown": 0
+      },
+      "objects": [],
+      "mappings": {
+        "nist-800-53": [
+          "IA-5"
+        ]
+      },
+      "result": "NOT_APPLICABLE",
+      "reason": "NO_OBJECTS"
+    }
+  ],
+  "frameworks": [
+    {
+      "id": "isms-p",
+      "version": "example",
+      "title": {
+        "ko": "ISMS-P",
+        "en": "ISMS-P"
+      },
+      "mapping_sha256": "0227ad0a036f332b5f22778ca561fe3c373484a44de14759f3792c21d4927300",
+      "summary": {
+        "pass": 0,
+        "fail": 2,
+        "unknown": 0,
+        "not_applicable": 0,
+        "not_assessed": 1
+      },
+      "controls": [
+        {
+          "id": "1.1.1",
+          "title": {
+            "ko": "(예시) 관리체계 통제 1",
+            "en": "(example) management control 1"
+          },
+          "result": "NOT_ASSESSED",
+          "checks": []
+        },
+        {
+          "id": "2.5.5",
+          "title": {
+            "ko": "(예시) 권한 통제",
+            "en": "(example) privilege control"
+          },
+          "result": "FAIL",
+          "checks": [
+            "pod.privileged",
+            "rbac.wildcard"
+          ]
+        },
+        {
+          "id": "2.6.1",
+          "title": {
+            "ko": "(예시) 네트워크 통제",
+            "en": "(example) network control"
+          },
+          "result": "FAIL",
+          "checks": [
+            "ns.no-network-policy"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nist-800-53",
+      "version": "Rev. 5",
+      "title": {
+        "ko": "NIST SP 800-53",
+        "en": "NIST SP 800-53"
+      },
+      "mapping_sha256": "a2d3993b9dbd15e8e2f14f6973f261e158a8507780673690f9196e4d8e1c0655",
+      "summary": {
+        "pass": 1,
+        "fail": 3,
+        "unknown": 1,
+        "not_applicable": 1,
+        "not_assessed": 1
+      },
+      "controls": [
+        {
+          "id": "AC-6",
+          "title": {
+            "ko": "최소 권한",
+            "en": "Least Privilege"
+          },
+          "result": "FAIL",
+          "checks": [
+            "pod.privileged",
+            "rbac.wildcard"
+          ]
+        },
+        {
+          "id": "AT-2",
+          "title": {
+            "ko": "교육과 인식",
+            "en": "Literacy Training and Awareness"
+          },
+          "result": "NOT_ASSESSED",
+          "checks": []
+        },
+        {
+          "id": "CM-2",
+          "title": {
+            "ko": "기준 구성",
+            "en": "Baseline Configuration"
+          },
+          "result": "PASS",
+          "checks": [
+            "image.unpinned-tag"
+          ]
+        },
+        {
+          "id": "CM-6",
+          "title": {
+            "ko": "구성 설정",
+            "en": "Configuration Settings"
+          },
+          "result": "FAIL",
+          "checks": [
+            "pod.privileged",
+            "pod.run-as-non-root"
+          ]
+        },
+        {
+          "id": "CM-7",
+          "title": {
+            "ko": "최소 기능",
+            "en": "Least Functionality"
+          },
+          "result": "UNKNOWN",
+          "checks": [
+            "pod.host-ports"
+          ]
+        },
+        {
+          "id": "IA-5",
+          "title": {
+            "ko": "인증 수단 관리",
+            "en": "Authenticator Management"
+          },
+          "result": "NOT_APPLICABLE",
+          "checks": [
+            "secret.env-injection"
+          ]
+        },
+        {
+          "id": "SC-7",
+          "title": {
+            "ko": "경계 보호",
+            "en": "Boundary Protection"
+          },
+          "result": "FAIL",
+          "checks": [
+            "pod.host-ports",
+            "ns.no-network-policy"
+          ]
+        }
+      ]
+    }
+  ]
+}

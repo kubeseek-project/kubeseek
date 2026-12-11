@@ -33,13 +33,16 @@ const (
 	// SchemaExceptions is report/: the risk acceptance file (package
 	// github.com/kubeseek-project/kubeseek/contracts/exceptions)
 	SchemaExceptions = "exceptions-v1.json"
+	// SchemaChecks is report/: posture check results, checks.json (package
+	// github.com/kubeseek-project/kubeseek/contracts/checks)
+	SchemaChecks = "checks-results-v1.json"
 )
 
 var dirs = []string{"collector", "native"}
 
 // reportSchemas are the JSON Schemas among report/ (the directory also
 // holds files that are not schemas, and schemas other modules check).
-var reportSchemas = []string{SchemaFixPoints, SchemaExceptions}
+var reportSchemas = []string{SchemaFixPoints, SchemaExceptions, SchemaChecks}
 
 var (
 	compileOnce sync.Once

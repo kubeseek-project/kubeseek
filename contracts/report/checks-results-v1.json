@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "KubeSeek posture check results v1",
+  "description": "Output of scenario-engine check (checks.json). The engine alone judges: readers (CLI, server, dashboard) show, count, filter and compare these values and never judge the snapshot themselves. Every check lists all of its target objects (PASS objects too, without evidence), grouped by top-level owner. Rules a schema cannot state (counts and results agree with the objects, the summary with the checks, control results with the checks they list, check mappings with the selected frameworks, every group and reason code has a label, aliases are unique and are not ids, paths only on FAIL objects and only when a report was given) are checked by contracts/checks.CheckReferences.",
+  "type": "object",
+  "required": ["schema", "engine_version", "snapshot_sha256", "supplement_sha256", "report_sha256", "cluster_version", "pss_version",
+    "catalog_sha256", "labels", "summary", "checks", "frameworks"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {"const": "kubeseek.checks.v1"},
+    "engine_version": {"type": "string", "minLength": 1},
+    "snapshot_sha256": {"$ref": "#/$defs/sha256", "description": "same binding value as report.json"},
+    "supplement_sha256": {"oneOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}]},
+    "report_sha256": {"oneOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}], "description": "SHA-256 of the report.json file read with --report to link failing objects to TRUE paths; null when no report was given (then no object has paths)"},
+    "cluster_version": {"type": ["string", "null"], "description": "Kubernetes version of the snapshot as observed; null when unknown"},
+    "pss_version": {"type": ["string", "null"], "description": "Pod Security Standards version the PSS checks used (for example v1.33); null when none applied (version unknown or outside the supported range)"},
+    "catalog_sha256": {"$ref": "#/$defs/sha256", "description": "digest of the check definitions used"},
+    "labels": {
+      "type": "object",
+      "required": ["groups", "reasons"],
+      "additionalProperties": false,
+      "properties": {
+        "groups": {"type": "object", "propertyNames": {"$ref": "#/$defs/group"}, "additionalProperties": {"$ref": "#/$defs/text"}},
+        "reasons": {"type": "object", "propertyNames": {"$ref": "#/$defs/reason"}, "additionalProperties": {"$ref": "#/$defs/text"}}
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": ["checks", "objects"],
+      "additionalProperties": false,
+      "properties": {
+        "checks": {"$ref": "#/$defs/checkTally", "description": "checks by result"},
+        "objects": {"$ref": "#/$defs/objectTally", "description": "check × object pairs by result: the sum of every check's counts"}
+      }
+    },
+    "checks": {"type": "array", "items": {"$ref": "#/$defs/check"}},
+    "frameworks": {"type": "array", "items": {"$ref": "#/$defs/framework"}, "description": "only the frameworks selected with --frameworks"}
+  },
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "count": {"type": "integer", "minimum": 0},
+    "checkId": {"type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$", "maxLength": 128},
+    "group": {"type": "string", "pattern": "^[a-z0-9-]+$", "maxLength": 64},
+    "reason": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "maxLength": 64},
+    "frameworkId": {"type": "string", "pattern": "^[a-z0-9-]+$", "maxLength": 64},
+    "pathRef": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*/p[0-9]+$", "description": "<scenario id>/<path id> of a TRUE path in the linked report"},
+    "text": {
+      "type": "object",
+      "required": ["ko", "en"],
+      "additionalProperties": false,
+      "properties": {"ko": {"type": "string"}, "en": {"type": "string"}},
+      "description": "screen text in Korean and English; readers fall back to the other language when one is empty"
+    },
+    "checkTally": {
+      "type": "object",
+      "required": ["pass", "fail", "unknown", "not_applicable"],
+      "additionalProperties": false,
+      "properties": {"pass": {"$ref": "#/$defs/count"}, "fail": {"$ref": "#/$defs/count"}, "unknown": {"$ref": "#/$defs/count"}, "not_applicable": {"$ref": "#/$defs/count"}}
+    },
+    "objectTally": {
+      "type": "object",
+      "required": ["pass", "fail", "unknown"],
+      "additionalProperties": false,
+      "properties": {"pass": {"$ref": "#/$defs/count"}, "fail": {"$ref": "#/$defs/count"}, "unknown": {"$ref": "#/$defs/count"}}
+    },
+    "check": {
+      "type": "object",
+      "required": ["id", "aliases", "title", "description", "remediation", "group", "level", "severity", "basis", "result", "reason", "counts", "objects", "mappings"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/checkId", "description": "never changes once published; a renamed check keeps its old ids in aliases"},
+        "aliases": {"type": "array", "items": {"$ref": "#/$defs/checkId"}, "uniqueItems": true},
+        "title": {"$ref": "#/$defs/text"},
+        "description": {"$ref": "#/$defs/text"},
+        "remediation": {"$ref": "#/$defs/text"},
+        "group": {"$ref": "#/$defs/group"},
+        "level": {"enum": ["baseline", "restricted", null], "description": "PSS level for PSS checks, null otherwise"},
+        "severity": {"enum": ["HIGH", "MEDIUM", "LOW"], "description": "fixed per check; a failure on a TRUE path is marked by its objects' paths, not by a higher severity"},
+        "basis": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/basis"}},
+        "result": {"enum": ["PASS", "FAIL", "UNKNOWN", "NOT_APPLICABLE"]},
+        "reason": {"oneOf": [{"$ref": "#/$defs/reason"}, {"type": "null"}], "description": "set when the result is UNKNOWN or NOT_APPLICABLE, null otherwise"},
+        "counts": {"$ref": "#/$defs/objectTally", "description": "this check's objects by result"},
+        "objects": {"type": "array", "items": {"$ref": "#/$defs/object"}},
+        "mappings": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/frameworkId"},
+          "additionalProperties": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 64}},
+          "description": "related controls by framework (a reference, not a compliance verdict); a framework without controls is left out"
+        }
+      }
+    },
+    "basis": {
+      "type": "object",
+      "required": ["source"],
+      "additionalProperties": false,
+      "properties": {
+        "source": {"enum": ["pss", "nsa-cisa"]},
+        "control": {"type": "string", "minLength": 1, "description": "PSS control name"},
+        "section": {"type": "string", "minLength": 1, "description": "guide section"},
+        "url": {"type": "string", "pattern": "^https://"}
+      }
+    },
+    "object": {
+      "type": "object",
+      "required": ["uid", "kind", "namespace", "name", "result", "reason", "pods", "from_template", "infrastructure", "evidence", "paths"],
+      "additionalProperties": false,
+      "properties": {
+        "uid": {"type": "string", "minLength": 1},
+        "kind": {"type": "string", "minLength": 1},
+        "namespace": {"type": ["string", "null"], "description": "null for cluster-scoped objects"},
+        "name": {"type": "string", "minLength": 1},
+        "result": {"enum": ["PASS", "FAIL", "UNKNOWN"]},
+        "reason": {"oneOf": [{"$ref": "#/$defs/reason"}, {"type": "null"}], "description": "set when the result is UNKNOWN, null otherwise"},
+        "pods": {
+          "oneOf": [
+            {"type": "object", "required": ["total", "fail"], "additionalProperties": false,
+              "properties": {"total": {"$ref": "#/$defs/count"}, "fail": {"$ref": "#/$defs/count"}}},
+            {"type": "null"}
+          ],
+          "description": "Pods judged under this owner; null for objects that are not workloads and for workloads judged from their template"
+        },
+        "from_template": {"type": "boolean", "description": "judged from the Pod template because the workload has no Pod"},
+        "infrastructure": {"enum": ["daemonset_host_access", "control_plane", null], "description": "node infrastructure mark, the same classes as action recommendations; views show these apart, counts and gates do not"},
+        "evidence": {"type": "array", "items": {"$ref": "#/$defs/evidence"}},
+        "paths": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/pathRef"}, "description": "TRUE paths of the linked report with this object (or one of its Pods) as a step; only on FAIL objects"}
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "required": ["container", "field", "observed", "value_state"],
+      "additionalProperties": false,
+      "properties": {
+        "container": {"type": ["string", "null"], "description": "container name for container fields, null otherwise"},
+        "field": {"type": "string", "minLength": 1, "description": "projected field path"},
+        "observed": {"description": "the projected value; null when the field is absent, withheld or not collected"},
+        "value_state": {"enum": ["OBSERVED", "ABSENT", "WITHHELD", "NOT_COLLECTED"]}
+      }
+    },
+    "framework": {
+      "type": "object",
+      "required": ["id", "version", "title", "mapping_sha256", "summary", "controls"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/frameworkId"},
+        "version": {"type": "string", "minLength": 1},
+        "title": {"$ref": "#/$defs/text"},
+        "mapping_sha256": {"$ref": "#/$defs/sha256", "description": "digest of the mapping table used"},
+        "summary": {
+          "type": "object",
+          "required": ["pass", "fail", "unknown", "not_applicable", "not_assessed"],
+          "additionalProperties": false,
+          "properties": {"pass": {"$ref": "#/$defs/count"}, "fail": {"$ref": "#/$defs/count"}, "unknown": {"$ref": "#/$defs/count"},
+            "not_applicable": {"$ref": "#/$defs/count"}, "not_assessed": {"$ref": "#/$defs/count"}}
+        },
+        "controls": {"type": "array", "items": {"$ref": "#/$defs/control"}, "description": "every control of the framework, those without linked checks too"}
+      }
+    },
+    "control": {
+      "type": "object",
+      "required": ["id", "title", "result", "checks"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 64},
+        "title": {"$ref": "#/$defs/text", "description": "the control's name as the framework states it, nothing more"},
+        "result": {"enum": ["PASS", "FAIL", "UNKNOWN", "NOT_APPLICABLE", "NOT_ASSESSED"], "description": "decided by the engine from the linked checks; NOT_ASSESSED when no check is linked"},
+        "checks": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/checkId"}}
+      }
+    }
+  }
+}
