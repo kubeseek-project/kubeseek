@@ -36,6 +36,7 @@ func run(args []string, stderr io.Writer) error {
 	workers := fs.Int("workers", 0, "scenario-engine --workers (0: its default)")
 	stdinStop := fs.Bool("stop-on-stdin-close", false, "stop when stdin closes (set by kubeseek-server's local runner)")
 	report := fs.String("report", "", "use this scenario-engine report instead of running the engine (set by kubeseek-server import)")
+	checksFile := fs.String("checks", "", "use this checks.json instead of running scenario-engine check (set by kubeseek-server import)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -56,5 +57,5 @@ func run(args []string, stderr io.Writer) error {
 		}()
 	}
 	return runner.Run(ctx, runner.Config{Server: strings.TrimRight(*server, "/"), EvaluationID: *id, Token: token,
-		Work: *work, Timeout: *timeout, Workers: *workers, Report: *report, Log: stderr})
+		Work: *work, Timeout: *timeout, Workers: *workers, Report: *report, Checks: *checksFile, Log: stderr})
 }

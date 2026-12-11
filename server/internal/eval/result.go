@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/kubeseek-project/kubeseek/contracts/checks"
 	"github.com/kubeseek-project/kubeseek/server/internal/bundle"
 	"github.com/kubeseek-project/kubeseek/server/internal/snapshot"
 	"github.com/kubeseek-project/kubeseek/server/internal/source"
@@ -107,6 +108,21 @@ func (m *Manager) Complete(id string, mr *multipart.Reader) error {
 	if !dg.ObjectNames || dg.SnapshotMismatch {
 		return invalid("%s: object names are not from the evaluation's snapshot", bundle.Digest)
 	}
+	// the posture checks are computed from the same input and linked to the
+	// uploaded report
+	var chk *checks.Results
+	if _, ok := sums[bundle.Checks]; ok {
+		b, err := os.ReadFile(filepath.Join(tmp, bundle.Checks))
+		if err != nil {
+			return err
+		}
+		if chk, err = checks.Parse(b); err != nil {
+			return invalid("%s: %v", bundle.Checks, err)
+		}
+		if err := checksBound(chk, e, sums[bundle.Report]); err != nil {
+			return invalid("%s: %v", bundle.Checks, err)
+		}
+	}
 	var info bundle.Info
 	if b, err := os.ReadFile(filepath.Join(tmp, bundle.RunnerInfo)); err != nil {
 		return err
@@ -115,6 +131,9 @@ func (m *Manager) Complete(id string, mr *multipart.Reader) error {
 	}
 
 	summary := summarize(dg, sums[bundle.Recommendations] != "")
+	if chk != nil {
+		summary.Checks = SummarizeChecks(chk)
+	}
 	// the asset count for the dashboard's trend; a snapshot that does not
 	// read only leaves it out
 	if snap, err := snapshot.Read(filepath.Join(dir, source.SnapshotFile), m.limits.MaxFileBytes); err == nil {
@@ -287,6 +306,7 @@ type Summary struct {
 	Scenarios       int            `json:"scenarios"`
 	Recommendations bool           `json:"recommendations"`
 	Assets          *int           `json:"assets,omitempty"` // objects in the snapshot, Events left out
+	Checks          *ChecksSummary `json:"checks,omitempty"` // posture checks, when checks.json came
 }
 
 func summarize(d *Digest, rec bool) Summary {

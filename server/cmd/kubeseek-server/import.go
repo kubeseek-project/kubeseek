@@ -27,7 +27,8 @@ import (
 // the input is sealed into the data directory and a runner uploads the
 // result through the internal API, which checks it as usual.
 // The runner takes the given report instead of running the engine and still
-// runs digest, connections, html and action-recommendation.
+// runs check (unless --checks gives its result), digest, connections, html
+// and action-recommendation.
 func runImport(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("kubeseek-server import", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -35,6 +36,7 @@ func runImport(args []string, stdout, stderr io.Writer) error {
 	snapshot := fs.String("snapshot", "", "the snapshot the report was computed from; required")
 	supplement := fs.String("supplement", "", "the supplement the report was computed with")
 	report := fs.String("report", "", "scenario-engine report (report.json); required")
+	checksFile := fs.String("checks", "", "posture check results (checks.json) of the same input and report; without it scenario-engine check runs")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -69,6 +71,14 @@ func runImport(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	chk, err := abs(*checksFile)
+	if err != nil {
+		return err
+	}
+	runnerArgs := []string{"--report", rep}
+	if chk != "" {
+		runnerArgs = append(runnerArgs, "--checks", chk)
+	}
 
 	st, err := store.Open(*data)
 	if err != nil {
@@ -91,7 +101,7 @@ func runImport(args []string, stdout, stderr io.Writer) error {
 	lg := log.New(stderr, "", log.LstdFlags)
 	m, err := eval.New(eval.Config{Store: st, Source: source.Files{Snapshot: snap, Supplement: sup},
 		ServerURL: "http://" + ln.Addr().String(), Log: lg,
-		Launcher: launch.Local{Args: []string{"--report", rep}}})
+		Launcher: launch.Local{Args: runnerArgs}})
 	if err != nil {
 		ln.Close()
 		return err

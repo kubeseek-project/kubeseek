@@ -127,6 +127,14 @@ func (s *server) asset(w http.ResponseWriter, r *http.Request) {
 			if s.AllowSnapshotDownload {
 				out["properties"] = a.Properties()
 			}
+			// the posture checks it fails, when the evaluation has them
+			if e.State == store.Succeeded {
+				if res, err := s.loadChecks(e); err == nil {
+					out["check_failures"] = checkFailures(res, snap, a.UID)
+				} else if !os.IsNotExist(err) {
+					s.Log.Printf("checks of %s: %v", e.ID, err)
+				}
+			}
 			writeJSON(w, http.StatusOK, out)
 			return
 		}

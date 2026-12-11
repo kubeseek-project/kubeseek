@@ -40,17 +40,22 @@ type Config struct {
 	// an import makes the HTML report and the recommendation with
 	// scenario-engine and action-recommendation themselves.
 	Report string
+	// Checks is an existing checks.json to use instead of running
+	// scenario-engine check (kubeseek-server import --checks). It must be
+	// bound to the same input and report; the server checks that.
+	Checks string
 	Tools  tools.Finder
 	Client *http.Client
 	Log    io.Writer // tool output; nil discards it
 }
 
 // Phases the runner reports. An evaluation goes input, engine (kubeseek
-// scan: the engine, the HTML report and the recommendation), digest, upload;
-// an import also reports recommend.
+// scan: the engine, the HTML report and the recommendation), checks, digest,
+// upload; an import also reports recommend.
 const (
 	PhaseInput     = "input"
 	PhaseEngine    = "engine"
+	PhaseChecks    = "checks"
 	PhaseDigest    = "digest"
 	PhaseRecommend = "recommend"
 	PhaseUpload    = "upload"
@@ -207,6 +212,16 @@ func Run(ctx context.Context, c Config) (err error) {
 		}
 	}
 
+	if err := c.post(ctx, Event{Phase: PhaseChecks}); err != nil {
+		return err
+	}
+	_ = step(PhaseChecks, func() error {
+		if w := c.checks(ctx, dir, report, snapshot, supplement, hasSupplement); w != "" {
+			info.Warnings = append(info.Warnings, w)
+		}
+		return nil
+	})
+
 	if err := c.post(ctx, Event{Phase: PhaseDigest}); err != nil {
 		return err
 	}
@@ -255,6 +270,39 @@ func Run(ctx context.Context, c Config) (err error) {
 		return err
 	}
 	return c.upload(ctx, dir)
+}
+
+// Frameworks are the frameworks whose controls the engine decides for the
+// dashboard' mapping view (server/docs/design.md 12.5.6).
+var Frameworks = "isms-p,nist-800-53"
+
+// checks writes checks.json into dir: the given file of an import, or
+// scenario-engine check on the evaluation's input and report. The runner
+// runs the engine itself even when kubeseek scan wrote a checks.json,
+// since the server needs the framework results scan does not ask for.
+// A failure leaves the evaluation standing without checks, as a failed
+// recommendation does (12.2); the returned warning says why.
+func (c Config) checks(ctx context.Context, dir, report, snapshot, supplement string, hasSupplement bool) string {
+	out := filepath.Join(dir, bundle.Checks)
+	_ = os.Remove(out)
+	if c.Checks != "" {
+		if err := copyFile(c.Checks, out); err != nil {
+			return "no posture checks: " + err.Error()
+		}
+		return "imported posture checks: scenario-engine check was not run for this evaluation"
+	}
+	args := []string{"check", "--snapshot", snapshot, "--report", report, "--frameworks", Frameworks, "--out", out}
+	if hasSupplement {
+		args = append(args, "--supplement", supplement)
+	}
+	if err := c.Tools.Run(ctx, tools.Engine, args, nil, c.Log); err != nil {
+		_ = os.Remove(out)
+		if ctx.Err() != nil {
+			return ""
+		}
+		return "no posture checks: " + err.Error()
+	}
+	return ""
 }
 
 var errNoInput = errors.New("no such input")

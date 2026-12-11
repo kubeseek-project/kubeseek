@@ -201,6 +201,154 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
         "409": {$ref: "#/components/responses/Error"}
 
+  /api/v1/evaluations/{id}/checks:
+    parameters:
+      - $ref: "#/components/parameters/EvaluationID"
+    get:
+      tags: [public]
+      summary: Posture checks of a succeeded evaluation
+      description: |
+        The checks scenario-engine check judged (checks.json,
+        contracts/report/checks-results-v1.json) without their objects, the
+        summary, and the frameworks whose controls the engine decided. The
+        server copies and counts the engine's results; it decides none.
+        404 no_checks when the evaluation has no checks (an older one, or the
+        check step failed: see its warnings).
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ChecksHead"
+                  - type: object
+                    required: [summary, checks, frameworks]
+                    properties:
+                      summary: {$ref: "#/components/schemas/ChecksSummary"}
+                      checks:
+                        type: array
+                        items: {$ref: "#/components/schemas/CheckRow"}
+                      frameworks:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, version, title, summary]
+                          properties:
+                            id: {type: string}
+                            version: {type: string}
+                            title: {$ref: "#/components/schemas/LocalizedText"}
+                            summary: {$ref: "#/components/schemas/FrameworkTally"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+
+  /api/v1/evaluations/{id}/checks/{check}:
+    parameters:
+      - $ref: "#/components/parameters/EvaluationID"
+      - {name: check, in: path, required: true, schema: {type: string}, description: Check id or one of its aliases}
+      - {name: result, in: query, schema: {type: string, enum: [PASS, FAIL, UNKNOWN]}}
+      - {name: ns, in: query, schema: {type: string}, description: "Objects of this namespace; empty for cluster-scoped objects"}
+      - {name: q, in: query, schema: {type: string}, description: Text in the kind, namespace or name}
+      - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 1000, default: 100}}
+      - {name: offset, in: query, schema: {type: integer, minimum: 0, default: 0}}
+    get:
+      tags: [public]
+      summary: One check and a page of its objects
+      description: Failing objects first, those on a TRUE path before the others.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ChecksHead"
+                  - type: object
+                    required: [check, objects, total, offset, namespaces, controls]
+                    properties:
+                      check: {$ref: "#/components/schemas/CheckRow"}
+                      objects:
+                        type: array
+                        items: {$ref: "#/components/schemas/CheckObject"}
+                      total: {type: integer, description: Objects that match the filters}
+                      offset: {type: integer}
+                      namespaces:
+                        type: array
+                        items: {type: string}
+                        description: Namespaces of all the check's objects
+                      controls:
+                        type: object
+                        description: Framework id to the controls that link this check
+                        additionalProperties:
+                          type: array
+                          items:
+                            type: object
+                            required: [id, title, result]
+                            properties:
+                              id: {type: string}
+                              title: {$ref: "#/components/schemas/LocalizedText"}
+                              result: {$ref: "#/components/schemas/ControlResult"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+
+  /api/v1/evaluations/{id}/checks/frameworks/{fid}:
+    parameters:
+      - $ref: "#/components/parameters/EvaluationID"
+      - {name: fid, in: path, required: true, schema: {type: string, examples: [isms-p, nist-800-53]}}
+    get:
+      tags: [public]
+      summary: Control results of one framework
+      description: |
+        As the engine decided them (NOT_ASSESSED = no check links the
+        control: the tool does not judge it). 404 no_framework when the
+        engine decided no controls of that framework.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ChecksHead"
+                  - type: object
+                    required: [framework, checks]
+                    properties:
+                      framework:
+                        type: object
+                        required: [id, version, title, mapping_sha256, summary, controls]
+                        properties:
+                          id: {type: string}
+                          version: {type: string}
+                          title: {$ref: "#/components/schemas/LocalizedText"}
+                          mapping_sha256: {type: string}
+                          summary: {$ref: "#/components/schemas/FrameworkTally"}
+                          controls:
+                            type: array
+                            items:
+                              type: object
+                              required: [id, title, result, checks]
+                              properties:
+                                id: {type: string}
+                                title: {$ref: "#/components/schemas/LocalizedText"}
+                                result: {$ref: "#/components/schemas/ControlResult"}
+                                checks:
+                                  type: array
+                                  items: {type: string}
+                      checks:
+                        type: object
+                        description: Check id to its title and result, for every check a control links
+                        additionalProperties:
+                          type: object
+                          required: [title, result, severity, group]
+                          properties:
+                            title: {$ref: "#/components/schemas/LocalizedText"}
+                            result: {$ref: "#/components/schemas/CheckResult"}
+                            severity: {$ref: "#/components/schemas/CheckSeverity"}
+                            group: {type: string}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+
   /api/v1/evaluations/{id}/files/{name}:
     parameters:
       - $ref: "#/components/parameters/EvaluationID"
@@ -210,7 +358,7 @@ paths:
         schema:
           type: string
           enum: [report.json, report.json.summary.txt, report.json.progress.jsonl, report.html, digest.json,
-                 connections.json, action-recommendations.json, runner.json, snapshot.json, supplement.json]
+                 connections.json, action-recommendations.json, checks.json, runner.json, snapshot.json, supplement.json]
     get:
       tags: [public]
       summary: A file of the evaluation
@@ -315,6 +463,13 @@ paths:
                   asset: {$ref: "#/components/schemas/Asset"}
                   settings_available: {type: boolean}
                   properties: {type: object, description: As the collector projected it}
+                  check_failures:
+                    type: array
+                    description: |
+                      Posture checks the object, or the top-level owner the
+                      engine judged it under, fails or could not be judged on;
+                      failing first. Absent when the evaluation has no checks.
+                    items: {$ref: "#/components/schemas/CheckFailure"}
         "404": {$ref: "#/components/responses/Error"}
 
   /api/v1/evaluations/{id}/export/{format}:
@@ -559,7 +714,7 @@ paths:
             schema:
               type: object
               properties:
-                phase: {type: string, enum: [input, engine, digest, recommend, upload]}
+                phase: {type: string, enum: [input, engine, checks, digest, recommend, upload]}
                 error: {type: string, maxLength: 4096}
                 progress: {$ref: "#/components/schemas/EngineProgress"}
       responses:
@@ -577,12 +732,14 @@ paths:
         One multipart/form-data part per file, named by the file. Required:
         report.json, digest.json, connections.json, runner.json. Optional:
         report.json.summary.txt, report.json.progress.jsonl, report.html,
-        action-recommendations.json. The server refuses (422 invalid_result)
+        action-recommendations.json, checks.json. The server refuses (422 invalid_result)
         unknown or repeated parts, files over the size limits, a report or
         recommendation whose snapshot_sha256 / supplement_sha256 is not the
         sealed input's, a recommendation whose report_sha256 is not the
-        uploaded report file's SHA-256, and a digest whose object names do
-        not come from the sealed snapshot.
+        uploaded report file's SHA-256, a digest whose object names do
+        not come from the sealed snapshot, and a checks.json that does not
+        keep its contract (contracts/checks Parse) or is not bound to the
+        sealed input and the uploaded report (report_sha256 required).
       security: [{runnerToken: []}]
       requestBody:
         required: true
@@ -651,7 +808,7 @@ components:
           properties:
             code:
               type: string
-              examples: [not_found, bad_request, evaluation_running, evaluation_finished, no_result, no_recommendations,
+              examples: [not_found, bad_request, evaluation_running, evaluation_finished, no_result, no_recommendations, no_checks, no_framework,
                          invalid_result, cross_origin, unauthorized, download_disabled, no_snapshot, exception_state, internal]
             message: {type: string}
 
@@ -711,6 +868,203 @@ components:
         scenarios: {type: integer}
         recommendations: {type: boolean}
         assets: {type: integer, description: "Objects in the snapshot, Events left out; absent for evaluations stored before it was counted"}
+        checks:
+          $ref: "#/components/schemas/ChecksSummary"
+          description: Absent when the evaluation has no posture checks
+
+    LocalizedText:
+      type: object
+      required: [ko, en]
+      description: Screen text in Korean and English as the engine wrote it; one may be empty (show the other)
+      properties:
+        ko: {type: string}
+        en: {type: string}
+
+    CheckResult:
+      type: string
+      enum: [PASS, FAIL, UNKNOWN, NOT_APPLICABLE]
+      description: The engine's result of a check (not a path value; PASS is the good side)
+
+    ControlResult:
+      type: string
+      enum: [PASS, FAIL, UNKNOWN, NOT_APPLICABLE, NOT_ASSESSED]
+      description: NOT_ASSESSED - no check links the control; left out of the pass rate
+
+    CheckSeverity:
+      type: string
+      enum: [HIGH, MEDIUM, LOW]
+
+    CheckTally:
+      type: object
+      required: [pass, fail, unknown, not_applicable]
+      properties:
+        pass: {type: integer}
+        fail: {type: integer}
+        unknown: {type: integer}
+        not_applicable: {type: integer}
+
+    ObjectTally:
+      type: object
+      required: [pass, fail, unknown]
+      properties:
+        pass: {type: integer}
+        fail: {type: integer}
+        unknown: {type: integer}
+
+    FrameworkTally:
+      type: object
+      required: [pass, fail, unknown, not_applicable, not_assessed]
+      properties:
+        pass: {type: integer}
+        fail: {type: integer}
+        unknown: {type: integer}
+        not_applicable: {type: integer}
+        not_assessed: {type: integer}
+
+    ChecksSummary:
+      type: object
+      description: The engine's counts and the server's tallies of them; no result is decided here
+      required: [checks, objects, fail_by_severity, linked, groups, frameworks, cluster_version, pss_version, catalog_sha256]
+      properties:
+        checks: {$ref: "#/components/schemas/CheckTally"}
+        objects: {$ref: "#/components/schemas/ObjectTally", description: Check × object pairs}
+        fail_by_severity:
+          type: object
+          additionalProperties: {type: integer}
+          description: Failing checks by severity
+        linked: {type: integer, description: Failing checks with a failing object on a TRUE path}
+        groups:
+          type: array
+          items:
+            allOf:
+              - $ref: "#/components/schemas/CheckTally"
+              - type: object
+                required: [id]
+                properties:
+                  id: {type: string}
+        frameworks:
+          type: array
+          items:
+            type: object
+            required: [id, version, summary]
+            properties:
+              id: {type: string}
+              version: {type: string}
+              summary: {$ref: "#/components/schemas/FrameworkTally"}
+        cluster_version: {type: [string, "null"]}
+        pss_version: {type: [string, "null"]}
+        catalog_sha256: {type: string}
+
+    ChecksHead:
+      type: object
+      required: [evaluation, engine_version, cluster_version, pss_version, catalog_sha256, labels]
+      properties:
+        evaluation: {$ref: "#/components/schemas/EvaluationID"}
+        engine_version: {type: string}
+        cluster_version: {type: [string, "null"]}
+        pss_version: {type: [string, "null"]}
+        catalog_sha256: {type: string}
+        labels:
+          type: object
+          required: [groups, reasons]
+          properties:
+            groups:
+              type: object
+              additionalProperties: {$ref: "#/components/schemas/LocalizedText"}
+            reasons:
+              type: object
+              additionalProperties: {$ref: "#/components/schemas/LocalizedText"}
+
+    CheckRow:
+      type: object
+      required: [id, aliases, title, description, remediation, group, level, severity, basis, result, reason, counts, mappings, paths, infrastructure]
+      properties:
+        id: {type: string, examples: [pod.privileged]}
+        aliases:
+          type: array
+          items: {type: string}
+        title: {$ref: "#/components/schemas/LocalizedText"}
+        description: {$ref: "#/components/schemas/LocalizedText"}
+        remediation: {$ref: "#/components/schemas/LocalizedText"}
+        group: {type: string}
+        level: {type: [string, "null"], enum: [baseline, restricted, null]}
+        severity: {$ref: "#/components/schemas/CheckSeverity"}
+        basis:
+          type: array
+          items:
+            type: object
+            required: [source]
+            properties:
+              source: {type: string, examples: [pss, nsa-cisa]}
+              control: {type: string}
+              section: {type: string}
+              url: {type: string}
+        result: {$ref: "#/components/schemas/CheckResult"}
+        reason: {type: [string, "null"], description: A labels.reasons code when UNKNOWN or NOT_APPLICABLE}
+        counts: {$ref: "#/components/schemas/ObjectTally"}
+        mappings:
+          type: object
+          additionalProperties:
+            type: array
+            items: {type: string}
+          description: Framework id to the control ids it relates to
+        paths:
+          type: array
+          items: {type: string}
+          description: TRUE paths (scenario/path) a failing object lies on
+        infrastructure: {type: integer, description: Failing objects the engine marked as node infrastructure}
+
+    CheckObject:
+      type: object
+      required: [uid, kind, namespace, name, result, reason, pods, from_template, infrastructure, evidence, paths]
+      properties:
+        uid: {type: string}
+        kind: {type: string}
+        namespace: {type: [string, "null"]}
+        name: {type: string}
+        result: {type: string, enum: [PASS, FAIL, UNKNOWN]}
+        reason: {type: [string, "null"]}
+        pods:
+          type: [object, "null"]
+          required: [total, fail]
+          properties:
+            total: {type: integer}
+            fail: {type: integer}
+        from_template: {type: boolean, description: Judged from the workload template; no Pods ran}
+        infrastructure: {type: [string, "null"], enum: [daemonset_host_access, control_plane, null]}
+        evidence:
+          type: array
+          items:
+            type: object
+            required: [container, field, observed, value_state]
+            properties:
+              container: {type: [string, "null"]}
+              field: {type: string}
+              observed: {description: The projected value as the engine read it}
+              value_state: {type: string, enum: [OBSERVED, ABSENT, WITHHELD, NOT_COLLECTED]}
+        paths:
+          type: array
+          items: {type: string}
+
+    CheckFailure:
+      type: object
+      required: [id, title, severity, group, result, paths]
+      properties:
+        id: {type: string}
+        title: {$ref: "#/components/schemas/LocalizedText"}
+        severity: {$ref: "#/components/schemas/CheckSeverity"}
+        group: {type: string}
+        result: {type: string, enum: [FAIL, UNKNOWN]}
+        paths: {type: integer, description: TRUE paths the judged object lies on}
+        via:
+          type: object
+          description: The owner the engine judged, when it is not the object itself (a Pod's Deployment)
+          required: [uid, kind, namespace, name]
+          properties:
+            uid: {type: string}
+            kind: {type: string}
+            namespace: {type: [string, "null"]}
+            name: {type: string}
 
     Settings:
       type: object

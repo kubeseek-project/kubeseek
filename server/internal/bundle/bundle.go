@@ -10,6 +10,7 @@ const (
 	Digest          = "digest.json"
 	Connections     = "connections.json"
 	Recommendations = "action-recommendations.json"
+	Checks          = "checks.json" // posture checks (scenario-engine check)
 	RunnerInfo      = "runner.json"
 )
 
@@ -17,7 +18,7 @@ const (
 var Required = []string{Report, Digest, Connections, RunnerInfo}
 
 // Optional files of a result.
-var Optional = []string{Summary, Progress, HTML, Recommendations}
+var Optional = []string{Summary, Progress, HTML, Recommendations, Checks}
 
 // Known reports whether name is a result file.
 func Known(name string) bool {

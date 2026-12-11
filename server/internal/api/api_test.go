@@ -18,9 +18,11 @@ import (
 // action-recommendation when fakeEnv is set: the runner and the server run
 // it as a process, as they would run the real tools.
 const (
-	fakeEnv     = "KUBESEEK_SERVER_TEST_FAKE" // "ok", or what to break
-	sampleSnap  = "../../../validation/sample/snapshot.json"
-	clusterName = "fixture:offline"
+	fakeEnv    = "KUBESEEK_SERVER_TEST_FAKE" // "ok", or what to break
+	sampleSnap = "../../../validation/sample/snapshot.json"
+	// sampleChecks is the format sample of checks.json, bound to sampleSnap
+	sampleChecks = "../../../contracts/examples/checks/checks.json"
+	clusterName  = "fixture:offline"
 )
 
 func TestMain(m *testing.M) {
@@ -195,6 +197,31 @@ func fake(mode string, args []string) int {
 		b, _ := json.Marshal(d)
 		os.Stdout.Write(b)
 		return 0
+	case "check":
+		// the format sample, bound to this input and report
+		if mode == "check-fails" {
+			fmt.Fprintln(os.Stderr, "error: the check broke")
+			return 1
+		}
+		if flagValue(args, "--frameworks") == "" {
+			fmt.Fprintln(os.Stderr, "error: the server asks for the framework results")
+			return 2
+		}
+		var doc map[string]any
+		b, err := os.ReadFile(sampleChecks)
+		if err != nil {
+			return code(err)
+		}
+		if err := json.Unmarshal(b, &doc); err != nil {
+			return code(err)
+		}
+		snap, sup := bind(flagValue(args, "--snapshot"), flagValue(args, "--supplement"))
+		if mode == "wrong-checks" {
+			snap = strings.Repeat("2", 64)
+		}
+		doc["snapshot_sha256"], doc["supplement_sha256"] = snap, sup
+		doc["report_sha256"] = fileSHA(flagValue(args, "--report"))
+		return code(writeJSON(flagValue(args, "--out"), doc))
 	case "connections":
 		return code(writeJSON(flagValue(args, "--out"), map[string]any{"connections": []any{}}))
 	case "html":

@@ -56,6 +56,7 @@ type server struct {
 	catalog     []byte
 	catalogErr  error
 	snaps       snapshots
+	chks        checkFiles
 }
 
 // New returns the server's handler.
@@ -134,6 +135,9 @@ func (s *server) routes() []route {
 		{"GET /api/v1/evaluations/{id}/paths", s.paths},
 		{"GET /api/v1/evaluations/{id}/paths/{scenario}/{path}", s.path},
 		{"GET /api/v1/evaluations/{id}/recommendations", s.recommendations},
+		{"GET /api/v1/evaluations/{id}/checks", s.listChecks},
+		{"GET /api/v1/evaluations/{id}/checks/frameworks/{fid}", s.framework},
+		{"GET /api/v1/evaluations/{id}/checks/{check}", s.getCheck},
 		{"GET /api/v1/evaluations/{id}/files/{name}", s.file},
 		{"GET /api/v1/evaluations/{id}/assets", s.assets},
 		{"GET /api/v1/evaluations/{id}/assets/{uid}", s.asset},
@@ -420,6 +424,7 @@ func (s *server) deleteEvaluation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.snaps.drop(e.ID)
+	s.chks.drop(e.ID)
 	s.record(r, "evaluation.delete", e.ID, "")
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -592,6 +597,7 @@ var downloadable = map[string]string{
 	bundle.Digest:          jsonType,
 	bundle.Connections:     jsonType,
 	bundle.Recommendations: jsonType,
+	bundle.Checks:          jsonType,
 	bundle.RunnerInfo:      jsonType,
 }
 
