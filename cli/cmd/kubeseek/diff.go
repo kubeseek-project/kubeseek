@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kubeseek-project/kubeseek/contracts/checks"
 	"github.com/spf13/cobra"
 )
 
@@ -83,6 +84,16 @@ var diffMessages = map[string][2]string{
 	"as_RECREATED":       {"recreated", "재생성"},
 	"diff_incomplete":    {"The %s snapshot was not collected completely (%s): verdicts may have changed for that reason.", "%s 스냅샷은 다 수집되지 않았습니다(%s). 판정 변화가 그 때문일 수 있습니다."},
 	"diff_note_proof":    {"A fix is confirmed by Resolved here, not by marking it done.", "조치 확인은 완료 표시가 아니라 여기의 '끊김'으로 합니다."},
+	"diff_checks":        {"Posture check changes", "설정 점검 변화"},
+	"diff_checks_skip":   {"not compared: %s has no %s", "비교하지 않음: %s에 %s가 없습니다"},
+	"diff_chk_new":       {"Newly failing", "새로 실패"},
+	"diff_chk_resolved":  {"Resolved", "해결됨"},
+	"diff_chk_decided":   {"Decided", "판정됨"},
+	"diff_chk_unknown":   {"Became unknown", "판단 불가가 됨"},
+	"diff_chk_gone":      {"Gone", "사라짐"},
+	"diff_chk_none":      {"No object's check result changed.", "점검 결과가 바뀐 객체가 없습니다."},
+	"diff_chk_absent":    {"absent", "없음"},
+	"diff_chk_catalog":   {"The check definitions differ between the two (catalog): a check change may come from a definition, not the cluster.", "두 결과의 점검 정의가 다릅니다. 점검 변화가 클러스터가 아니라 정의 때문일 수 있습니다."},
 	"diff_note_objects":  {"Changed objects are the path's objects that changed between the two; they are shown with the change, not judged as its cause. status alone is not a change.", "바뀐 객체는 경로에 나오는 객체 중 두 결과 사이에 바뀐 것입니다. 원인을 판정한 것이 아니라 같은 객체의 변경을 함께 보여 줄 뿐이며, status만 바뀐 것은 변경으로 세지 않습니다."},
 	"diff_next_json":     {"every change as JSON", "모든 변화를 JSON으로"},
 }
@@ -163,18 +174,41 @@ type diffAssets struct {
 // diffDoc is the comparison as `--format json` writes it: the server's
 // GET /api/v1/comparisons with results directories for evaluation ids.
 type diffDoc struct {
-	Base     diffSide       `json:"base"`
-	Head     diffSide       `json:"head"`
-	Counts   map[string]int `json:"counts"`
-	Paths    []pathChange   `json:"paths"`
-	Assets   *diffAssets    `json:"assets"` // null: a side has no snapshot
-	Warnings []string       `json:"warnings"`
+	Base   diffSide       `json:"base"`
+	Head   diffSide       `json:"head"`
+	Counts map[string]int `json:"counts"`
+	Paths  []pathChange   `json:"paths"`
+	Assets *diffAssets    `json:"assets"` // null: a side has no snapshot
+	// Checks: the posture checks compared (null: a side has no checks.json)
+	Checks   *checks.Comparison `json:"checks"`
+	Warnings []string           `json:"warnings"`
 
 	// for the text: the paths on each side, the incomplete kinds and the
-	// side without a snapshot
+	// side without a snapshot or checks.json
 	sides      [2]*digestDoc
 	incomplete [2][]string
 	noSnapshot string
+	noChecks   string
+}
+
+// compareChecks compares the checks.json of two results directories; a
+// side without one (or with one that does not read) leaves it out.
+func (a *app) compareChecks(doc *diffDoc, dirs [2]string) {
+	var res [2]*checks.Results
+	for i, dir := range dirs {
+		v, err := a.loadChecks(dir)
+		if err != nil {
+			doc.noChecks = dir
+			msg := "checks not compared: " + dir + " has no " + checksFile
+			if !errors.Is(err, errNoChecks) {
+				msg = "checks not compared: " + err.Error()
+			}
+			doc.Warnings = append(doc.Warnings, msg)
+			return
+		}
+		res[i] = v.res
+	}
+	doc.Checks = checks.Compare(res[0], res[1])
 }
 
 // ---- snapshot: the objects, as the server reads them ----
@@ -656,6 +690,7 @@ func (a *app) diffCmd() *cobra.Command {
 			if noSnap != "" {
 				doc.Warnings = append(doc.Warnings, "assets not compared: "+noSnap+" has no "+snapshotFile)
 			}
+			a.compareChecks(doc, shown)
 			for i, d := range digests {
 				s := diffSide{Dir: shown[i], ClusterID: d.ClusterID, CollectedAt: d.CollectedAt}
 				if i == 0 {
@@ -845,9 +880,14 @@ func (a *app) writeDiff(w io.Writer, doc *diffDoc, color bool) {
 		}
 	}
 
+	a.writeDiffChecks(w, doc, c)
+
 	// notes
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, c(cBold, a.t("sum_notes")))
+	if doc.Checks != nil && doc.Checks.CatalogChanged {
+		fmt.Fprintln(w, "  "+c(cYellow, a.t("diff_chk_catalog")))
+	}
 	for i, key := range []string{"diff_old", "diff_new"} {
 		if inc := doc.incomplete[i]; len(inc) > 0 {
 			fmt.Fprintln(w, "  "+c(cYellow, a.tf("diff_incomplete", a.t(key), strings.Join(inc, ", "))))
@@ -861,6 +901,64 @@ func (a *app) writeDiff(w io.Writer, doc *diffDoc, color bool) {
 	next := &table{}
 	next.add(c(cCyan, "kubeseek diff "+doc.Base.Dir+" "+doc.Head.Dir+" --format json"), a.t("diff_next_json"))
 	next.print(w, "  ")
+}
+
+// writeDiffChecks is the posture check comparison:
+//
+//	설정 점검 변화  새로 실패 2 · 해결됨 3 · 판정됨 0 · 판단 불가가 됨 1 · 사라짐 0
+//	  새로 실패  pod.privileged  Deployment shop/api  통과 → 실패
+func (a *app) writeDiffChecks(w io.Writer, doc *diffDoc, c func(string, string) string) {
+	fmt.Fprintln(w)
+	cmp := doc.Checks
+	if cmp == nil {
+		fmt.Fprintln(w, c(cBold, a.t("diff_checks"))+"  "+c(cDim, a.tf("diff_checks_skip", doc.noChecks, checksFile)))
+		return
+	}
+	groups := []struct {
+		key, code string
+		changes   []checks.Change
+	}{
+		{"diff_chk_new", cRed, cmp.NewlyFailing},
+		{"diff_chk_resolved", cGreen, cmp.Resolved},
+		{"diff_chk_decided", "", cmp.Decided},
+		{"diff_chk_unknown", cYellow, cmp.BecameUnknown},
+		{"diff_chk_gone", cDim, cmp.Gone},
+	}
+	var counts []string
+	total := 0
+	for _, g := range groups {
+		counts = append(counts, a.t(g.key)+" "+fmt.Sprint(len(g.changes)))
+		total += len(g.changes)
+	}
+	fmt.Fprintln(w, c(cBold, a.t("diff_checks"))+"  "+c(cDim, strings.Join(counts, " · ")))
+	if total == 0 {
+		fmt.Fprintln(w, "  "+a.t("diff_chk_none"))
+		return
+	}
+	const shown = 10
+	t := &table{} // one table, so the groups line up
+	for _, g := range groups {
+		for i, ch := range g.changes {
+			if i == shown {
+				t.add(c(cDim, a.tf("diff_more", len(g.changes)-shown)))
+				break
+			}
+			name := ch.Kind + " " + ch.Name
+			if ch.Namespace != "" {
+				name = ch.Kind + " " + ch.Namespace + "/" + ch.Name
+			}
+			t.add(c(g.code, a.t(g.key)), ch.Check, name, c(cDim, a.checkResultText(ch.Old)+" → "+a.checkResultText(ch.New)))
+		}
+	}
+	t.print(w, "  ")
+}
+
+// checkResultText is an object's result in a comparison; "" is absent.
+func (a *app) checkResultText(r string) string {
+	if r == "" {
+		return a.t("diff_chk_absent")
+	}
+	return a.resultLabel(r)
 }
 
 // writeDiffPath is one changed path: its scenario, its verdicts when they

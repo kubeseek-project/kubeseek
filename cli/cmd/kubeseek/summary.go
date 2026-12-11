@@ -364,6 +364,7 @@ func (a *app) writeSummary(w io.Writer, d *digestDoc, in summaryIn) (int, error)
 
 	// the posture checks, after the paths: those are what this tool is for
 	if in.chk.view != nil {
+		a.accept(in.chk.view, in.exc, d.ClusterID)
 		a.writeChecksBlock(w, in.chk, c)
 	}
 
@@ -375,6 +376,9 @@ func (a *app) writeSummary(w io.Writer, d *digestDoc, in summaryIn) (int, error)
 	}
 	if in.chk.view != nil && !in.chk.view.paths && in.chk.view.res.ReportSHA256 != nil {
 		fmt.Fprintln(w, "  "+a.t("chk_paths_untrusted"))
+	}
+	for _, n := range a.excNotes(in.chk.view) {
+		fmt.Fprintln(w, "  "+n)
 	}
 	if s := d.Self; s != nil {
 		who := s.Namespace + "/" + s.ServiceAccount

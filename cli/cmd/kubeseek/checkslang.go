@@ -32,7 +32,7 @@ var checkMessages = map[string][2]string{
 	// flags
 	"f_no_checks":            {"do not run the posture checks (checks.json)", "설정 점검(checks.json)을 하지 않음"},
 	"f_fail_on_checks":       {"exit 1 when a check of this severity or higher fails (high, medium, low)", "이 등급 이상의 점검이 실패하면 exit 1 (high, medium, low)"},
-	"f_checks_result":        {"results to list: fail, unknown, pass, na, all (default fail,unknown)", "보일 결과: fail, unknown, pass, na, all (기본 fail,unknown)"},
+	"f_checks_result":        {"results to list: fail, unknown, pass, na, accepted, all (default fail,unknown)", "보일 결과: fail, unknown, pass, na, accepted, all (기본 fail,unknown)"},
 	"f_checks_group":         {"check groups to list (pod-security, rbac, network, ...)", "보일 점검 묶음(pod-security, rbac, network 등)"},
 	"f_checks_level":         {"Pod Security Standards level: baseline, restricted (other checks are left out)", "PSS 수준: baseline, restricted (PSS가 아닌 점검은 빠짐)"},
 	"f_checks_namespace":     {"count the objects of this namespace only", "이 네임스페이스의 객체만 세기"},
@@ -136,6 +136,23 @@ var checkMessages = map[string][2]string{
 	"chk_run_done":   {"Added checks.json to %s (%s)", "%s에 checks.json을 더했습니다 (%s)"},
 	"e_checks_exist": {"%s already has checks.json: a new scan makes new ones", "%s에 이미 점검 결과가 있습니다. 새로 만들려면 새로 scan하세요"},
 	"h_checks_run":   {"Add the checks:\tkubeseek checks %s --run", "점검 더하기:\tkubeseek checks %s --run"},
+
+	// check exceptions
+	"f_checks_exceptions": {"risk acceptance file (kubeseek.exceptions.v1): failing objects it covers are shown accepted (default: " + exceptionsFile + " in the results directory)",
+		"위험 수용 파일(kubeseek.exceptions.v1). 덮는 실패 객체를 수용으로 표시 (기본: 결과 폴더의 " + exceptionsFile + ")"},
+	"chk_res_accepted":    {"Accepted", "수용됨"},
+	"chk_accepted":        {"· %d accepted", "· 수용 %d개"},
+	"chk_accepted_n":      {"(%d accepted)", "(수용 %d)"},
+	"chk_hidden_acc":      {"%d accepted are hidden: --result accepted", "수용 %d개는 숨겼습니다. 보기: --result accepted"},
+	"chk_exc":             {"accepted: %s", "수용: %s"},
+	"chk_exc_until":       {"%s (until %s)", "%s (%s까지)"},
+	"chk_exc_whole":       {"%d exceptions cover a whole check: %s", "점검 전체 예외 %d개: %s"},
+	"chk_exc_other":       {"Check exceptions for another cluster, not applied: %s", "다른 클러스터용이라 적용하지 않은 점검 예외: %s"},
+	"chk_exc_unknown":     {"Check exceptions naming a check this result does not have, not applied: %s", "이 결과에 없는 점검을 적어 적용하지 않은 예외: %s"},
+	"chk_exc_unused":      {"Check exceptions that cover no failing object (to clean up): %s", "실패 객체를 하나도 덮지 않은 점검 예외(정리 대상): %s"},
+	"chk_fw_no_exc":       {"Exceptions are not applied to control results.", "통제 결과에는 예외를 반영하지 않습니다."},
+	"e_exc_check_unknown": {"exceptions file %s: exception %s names check %q, which does not exist", "예외 파일 %s: 예외 %s의 점검 %q가 없습니다"},
+	"w_exc_check_alias":   {"exception %s: %s is now %s", "예외 %s: %s는 이제 %s입니다"},
 
 	// errors and hints
 	"e_no_checks":          {"%s has no checks.json", "%s에 checks.json이 없습니다"},

@@ -242,6 +242,15 @@ func (a *app) preflight(fs *pflag.FlagSet, o *evalFlags, output string, collecti
 			if err != nil {
 				return nil, err
 			}
+			if x.hasChecks() { // the check ids, before anything is collected
+				names, err := a.checkNames()
+				if err != nil {
+					return nil, err
+				}
+				if err := a.resolveCheckExc(x, names); err != nil {
+					return nil, err
+				}
+			}
 			o.exc = x
 		}
 	}
@@ -577,7 +586,7 @@ func (a *app) gates(o *evalFlags, holding int, v *chkView) error {
 		return runtimeErr(errors.New(a.t("e_no_checks_gate")))
 	}
 	level := strings.ToUpper(o.failOnChecks)
-	failing, unknown := checkGate(v.res, o.failOnChecks)
+	failing, unknown := checkGate(v, o.failOnChecks)
 	if unknown > 0 {
 		fmt.Fprintln(a.stderr, a.tf("chk_gate_unknown", unknown))
 	}

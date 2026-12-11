@@ -7,8 +7,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kubeseek-project/kubeseek/contracts/checks"
+	"github.com/kubeseek-project/kubeseek/contracts/exceptions"
 )
 
 // exampleChecks is a results directory holding the contract's example
@@ -57,36 +59,78 @@ func TestCheckRates(t *testing.T) {
 			t.Errorf("pct(%d, %d) = %s, want %s", c.n, c.d, got, c.want)
 		}
 	}
-	if r, n, d := passRate(3, 1); r != "75%" || n != 3 || d != 4 {
-		t.Errorf("passRate(3, 1) = %s %d/%d", r, n, d)
-	}
-	if r, n, d := coverage(3, 1, 4); r != "50%" || n != 4 || d != 8 {
-		t.Errorf("coverage(3, 1, 4) = %s %d/%d", r, n, d)
+	tl := exceptions.Tally{Pass: 3, Fail: 1, Unknown: 4, Accepted: 2}
+	if got := (&app{lang: "en"}).rateLine(tl); got != "pass rate 75% (3/4) · coverage 60% (6/10)" {
+		t.Errorf("rateLine(%+v) = %s", tl, got)
 	}
 }
 
-// TestCheckCounts: without filters kubeseek's counts are the file's
-// summary, with node infrastructure objects set apart or not.
+// checkExc is an exceptions file for the example: one object of
+// pod.privileged, the whole of pod.run-as-non-root (by its alias), an
+// expired one and one that covers nothing.
+const checkExc = `format: kubeseek.exceptions.v1
+exceptions:
+  - id: api-privileged
+    check: pod.privileged
+    match: {kind: Deployment, namespace: shop, name: api}
+    reason: the sidecar needs it
+    expires: 2027-06-30
+  - id: nonroot-all
+    check: pod.run-as-nonroot
+    reason: legacy images
+    expires: 2027-06-30
+  - id: old
+    check: ns.no-network-policy
+    reason: expired
+    expires: 2026-01-01
+  - id: unused
+    check: rbac.wildcard
+    reason: nothing fails
+    expires: 2027-06-30
+`
+
+func writeExc(t *testing.T, dir, body string) string {
+	t.Helper()
+	p := filepath.Join(dir, "exc.yaml")
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// TestCheckCounts: without filters kubeseek's counts are the shared
+// Tallies (the file's summary without exceptions), with node
+// infrastructure objects set apart or not; the gate leaves out what the
+// exceptions accept.
 func TestCheckCounts(t *testing.T) {
-	a := &app{lang: "en"}
-	v, err := a.loadChecks(exampleChecks(t))
+	a := &app{lang: "en", now: func() time.Time { return time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC) }}
+	dir := exampleChecks(t)
+	v, err := a.loadChecks(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !v.paths {
 		t.Error("the example's path links are not trusted")
 	}
-	for _, infra := range []bool{false, true} {
-		got := tally(v.rows(infra))
-		if got.checks != v.res.Summary.Checks || got.objects != v.res.Summary.Objects {
-			t.Errorf("include-infra %v: counts %+v, the file says %+v", infra, got, v.res.Summary)
+	same := func(what string) {
+		t.Helper()
+		wc, wo := exceptions.Tallies(v.res, v.exc)
+		for _, infra := range []bool{false, true} {
+			c, o, na := tally(v.rows(infra))
+			if c != wc || o != wo || na != v.res.Summary.Checks.NotApplicable {
+				t.Errorf("%s, include-infra %v: counts %+v %+v, Tallies %+v %+v", what, infra, c, o, wc, wo)
+			}
 		}
 	}
+	same("no exceptions")
+	if c, _ := exceptions.Tallies(v.res, nil); c.Fail != v.res.Summary.Checks.Fail {
+		t.Errorf("Tallies without exceptions %+v, summary %+v", c, v.res.Summary.Checks)
+	}
 	// the gate counts every failing object, node infrastructure too
-	if f, u := checkGate(v.res, "high"); f != 3 || u != 1 {
+	if f, u := checkGate(v, "high"); f != 3 || u != 1 {
 		t.Errorf("gate high: %d failing, %d unknown; want 3, 1", f, u)
 	}
-	if f, u := checkGate(v.res, "medium"); f != 5 || u != 1 {
+	if f, u := checkGate(v, "medium"); f != 5 || u != 1 {
 		t.Errorf("gate medium: %d failing, %d unknown; want 5, 1", f, u)
 	}
 	// sorted: failing with a path first, then by severity
@@ -95,8 +139,69 @@ func TestCheckCounts(t *testing.T) {
 	if rows[0].c.ID != "pod.privileged" || rows[len(rows)-1].result != checks.NotApplicable {
 		t.Errorf("order: first %s, last %s", rows[0].c.ID, rows[len(rows)-1].c.ID)
 	}
+
+	var errb bytes.Buffer
+	a.stderr = &errb
+	x, err := a.parseExceptions(writeExc(t, dir, checkExc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.accept(v, x, "")
+	same("with exceptions")
+	c, o := exceptions.Tallies(v.res, v.exc)
+	if c.Fail != 2 || c.Accepted != 1 || o.Fail != 3 || o.Accepted != 2 {
+		t.Errorf("with exceptions: %+v %+v", c, o)
+	}
+	if f, _ := checkGate(v, "high"); f != 2 {
+		t.Errorf("gate high with exceptions: %d failing, want 2", f)
+	}
+	if f, _ := checkGate(v, "medium"); f != 3 {
+		t.Errorf("gate medium with exceptions: %d failing, want 3", f)
+	}
+	if !strings.Contains(errb.String(), "old") {
+		t.Errorf("no warning about the expired exception: %q", errb.String())
+	}
 }
 
+func TestChecksExceptions(t *testing.T) {
+	dir := exampleChecks(t)
+	exc := writeExc(t, t.TempDir(), checkExc)
+	r := runApp(t, "", "checks", dir, "--exceptions", exc)
+	if r.code != exitOK {
+		t.Fatalf("checks --exceptions: exit %d\n%s", r.code, r.stderr)
+	}
+	wantIn(t, "list", r.stdout, "2 fail · 1 unknown · 2 pass · 1 not applicable · 1 accepted",
+		"pass rate 50% (2/4) · coverage 83% (5/6)", "pass rate 66% (6/9) · coverage 78% (11/14)",
+		"(1 accepted)", "1 accepted are hidden: --result accepted", "2 exceptions cover a whole check: nonroot-all, unused",
+		"Check exceptions that cover no failing object (to clean up): unused")
+	wantIn(t, "stderr", r.stderr, "exception nonroot-all: pod.run-as-nonroot is now pod.run-as-non-root", "old")
+
+	r = runApp(t, "", "checks", dir, "--exceptions", exc, "--result", "accepted")
+	wantIn(t, "--result accepted", r.stdout, "pod.run-as-non-root", "Accepted")
+	wantNot(t, "--result accepted", r.stdout, "pod.privileged ")
+
+	r = runApp(t, "", "checks", dir, "pod.privileged", "--exceptions", exc)
+	wantIn(t, "detail", r.stdout, "(1 accepted)", "accepted: api-privileged (until 2027-06-30)")
+
+	out := filepath.Join(t.TempDir(), "c.csv")
+	runApp(t, "", "checks", dir, "--exceptions", exc, "--format", "csv", "-o", out)
+	b, _ := os.ReadFile(out)
+	wantIn(t, "csv", string(b), `"exception"`, `"accepted: api-privileged"`)
+
+	// the copy in the results directory is used without --exceptions
+	if err := os.WriteFile(filepath.Join(dir, exceptionsFile), []byte(checkExc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wantIn(t, "folder exceptions", runApp(t, "", "checks", dir).stdout, "· 1 accepted")
+
+	bad := writeExc(t, t.TempDir(), "format: kubeseek.exceptions.v1\nexceptions:\n  - id: x\n    check: pod.nope\n    reason: r\n    expires: 2027-01-01\n")
+	if r := runApp(t, "", "checks", dir, "--exceptions", bad); r.code != exitUsage || !strings.Contains(r.stderr, `names check "pod.nope"`) {
+		t.Errorf("unknown check in exceptions: exit %d\n%s", r.code, r.stderr)
+	}
+	if r := runApp(t, "", "checks", dir, "--exceptions", exc, "--format", "json"); r.code != exitUsage {
+		t.Errorf("--format json --exceptions: exit %d", r.code)
+	}
+}
 func TestChecksList(t *testing.T) {
 	dir := exampleChecks(t)
 	r := runApp(t, "", "checks", dir)
@@ -255,8 +360,8 @@ func TestChecksScan(t *testing.T) {
 		t.Errorf("checks.json: %d frameworks, report linked %v", len(res.Frameworks), res.ReportSHA256 != nil)
 	}
 	s := res.Summary.Checks
-	rate, _, _ := passRate(s.Pass, s.Fail)
-	cov, _, _ := coverage(s.Pass, s.Fail, s.Unknown)
+	rate := pct(s.Pass, s.Pass+s.Fail)
+	cov := pct(s.Pass+s.Fail, s.Pass+s.Fail+s.Unknown)
 	wantIn(t, "scan stderr", r.stderr, "[3/4] Check", "checks · "+strconv.Itoa(s.Fail)+" fail")
 	wantIn(t, "scan summary", r.stdout, "Posture checks\n", strconv.Itoa(s.Fail)+" fail · "+strconv.Itoa(s.Unknown)+" unknown · pass rate "+rate+" (coverage "+cov+")",
 		"kubeseek checks "+out)
@@ -269,7 +374,7 @@ func TestChecksScan(t *testing.T) {
 	wantNot(t, "report --scenario", runApp(t, "", "report", out, "--scenario", scenario).stdout, "Posture checks\n")
 
 	// the gate counts every failing object of that severity or higher
-	failing, _ := checkGate(res, "low")
+	failing, _ := checkGate(&chkView{res: res}, "low")
 	r = runApp(t, "", "scan", out, "-o", t.TempDir(), "--scenario", scenario, "--fail-on-checks", "LOW")
 	if want := failing > 0; (r.code == exitPaths) != want || r.code > exitPaths {
 		t.Errorf("--fail-on-checks low with %d failing objects: exit %d\n%s", failing, r.code, r.stderr)
@@ -277,6 +382,26 @@ func TestChecksScan(t *testing.T) {
 	if failing > 0 {
 		wantIn(t, "gate", r.stderr, "Gate: LOW or higher checks fail on "+strconv.Itoa(failing)+" objects")
 	}
+	// exceptions accepting every failing check: the gate has nothing left
+	var all strings.Builder
+	all.WriteString("format: kubeseek.exceptions.v1\nexceptions:\n")
+	for _, c := range res.Checks {
+		if c.Counts.Fail > 0 {
+			all.WriteString("  - id: all-" + strings.ReplaceAll(c.ID, ".", "-") + "\n    check: " + c.ID + "\n    reason: test\n    expires: 2027-06-30\n")
+		}
+	}
+	if failing > 0 {
+		r = runApp(t, "", "scan", out, "-o", t.TempDir(), "--scenario", scenario, "--fail-on-checks", "low",
+			"--exceptions", writeExc(t, t.TempDir(), all.String()))
+		if r.code != exitOK || !strings.Contains(r.stdout, "accepted") {
+			t.Errorf("--fail-on-checks low with every failure accepted: exit %d\n%s\n%s", r.code, r.stdout, r.stderr)
+		}
+	}
+	bad := writeExc(t, t.TempDir(), "format: kubeseek.exceptions.v1\nexceptions:\n  - id: x\n    check: pod.nope\n    reason: r\n    expires: 2027-01-01\n")
+	if r := runApp(t, "", "scan", "-o", filepath.Join(t.TempDir(), "o"), "--exceptions", bad); r.code != exitUsage || !strings.Contains(r.stderr, `names check "pod.nope"`) || strings.Contains(r.stderr, "Collect") {
+		t.Errorf("scan with an unknown check exception: exit %d\n%s", r.code, r.stderr)
+	}
+
 	for _, args := range [][]string{{"--fail-on-checks", "urgent"}, {"--fail-on-checks", "high", "--no-checks"}} {
 		if r := runApp(t, "", append([]string{"scan", out, "-o", t.TempDir()}, args...)...); r.code != exitUsage {
 			t.Errorf("scan %q: exit %d, want 2\n%s", args, r.code, r.stderr)

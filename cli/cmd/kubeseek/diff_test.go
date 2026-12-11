@@ -1,12 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/kubeseek-project/kubeseek/contracts/checks"
 )
 
 // TestCompareResults: the verdict changes, connections compared by name
@@ -191,7 +194,8 @@ func TestDiff(t *testing.T) {
 
 	r := runApp(t, "", "diff", old, cur)
 	if r.code != exitOK || !strings.Contains(r.stdout, "KubeSeek comparison") || !strings.Contains(r.stdout, "added 0 · removed 0 · changed 0 · recreated 0") ||
-		!strings.Contains(r.stdout, "Still holds") {
+		!strings.Contains(r.stdout, "Still holds") || !strings.Contains(r.stdout, "Posture check changes  Newly failing 0 · Resolved 0") ||
+		!strings.Contains(r.stdout, "No object's check result changed.") {
 		t.Errorf("diff: exit %d\n%s\n%s", r.code, r.stdout, r.stderr)
 	}
 	r = runApp(t, "", "diff", old, filepath.Join(cur, reportFile), "--format", "json", "--fail-on-new")
@@ -200,7 +204,8 @@ func TestDiff(t *testing.T) {
 		t.Fatalf("diff --format json: exit %d, %v\n%s", r.code, err, r.stderr)
 	}
 	if doc.Counts[changeNew] != 0 || doc.Counts[changeResolved] != 0 || doc.Counts[changeKept] == 0 || doc.Assets == nil ||
-		len(doc.Assets.Changes) != 0 || doc.Base.Dir != old || doc.Head.Dir != cur || doc.Base.ClusterID == "" {
+		len(doc.Assets.Changes) != 0 || doc.Base.Dir != old || doc.Head.Dir != cur || doc.Base.ClusterID == "" ||
+		doc.Checks == nil || len(doc.Checks.NewlyFailing)+len(doc.Checks.Resolved) != 0 {
 		t.Errorf("diff json: %+v", doc)
 	}
 
@@ -211,6 +216,16 @@ func TestDiff(t *testing.T) {
 	}
 	if r := runApp(t, "", "diff", old, alone); r.code != exitOK || !strings.Contains(r.stdout, "Assets not compared: "+alone) {
 		t.Errorf("diff against a report alone: exit %d\n%s\n%s", r.code, r.stdout, r.stderr)
+	}
+	// a side without checks.json: no check comparison, said so
+	os.Remove(filepath.Join(alone, checksFile))
+	if r := runApp(t, "", "diff", old, alone); r.code != exitOK || !strings.Contains(r.stdout, "Posture check changes  not compared: "+alone+" has no checks.json") {
+		t.Errorf("diff against a result without checks: exit %d\n%s\n%s", r.code, r.stdout, r.stderr)
+	}
+	r = runApp(t, "", "diff", old, alone, "--format", "json")
+	doc = diffDoc{}
+	if err := json.Unmarshal([]byte(r.stdout), &doc); err != nil || doc.Checks != nil || !strings.Contains(strings.Join(doc.Warnings, "\n"), "checks not compared") {
+		t.Errorf("diff json without checks: %v %+v", err, doc)
 	}
 
 	for _, c := range []struct {
@@ -257,5 +272,39 @@ func TestDiff(t *testing.T) {
 	}
 	if doc.Base.Dir != filepath.Join(resultsBase, "c-20261207-101500") || doc.Head.Dir != filepath.Join(resultsBase, "c-20261207-101500-2") {
 		t.Errorf("diff picked %s and %s", doc.Base.Dir, doc.Head.Dir)
+	}
+}
+
+// TestDiffChecks: the check comparison as the text shows it.
+func TestDiffChecks(t *testing.T) {
+	dir := exampleChecks(t)
+	older, err := readChecks(filepath.Join(dir, checksFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	newer, _ := readChecks(filepath.Join(dir, checksFile))
+	for i := range newer.Checks {
+		c := &newer.Checks[i]
+		if c.ID != "pod.privileged" {
+			continue
+		}
+		for j := range c.Objects {
+			switch o := &c.Objects[j]; o.Name {
+			case "web":
+				o.Result = checks.Fail
+			case "api":
+				o.Result = checks.Pass
+			}
+		}
+	}
+	newer.CatalogSHA256 = "other"
+	doc := &diffDoc{Checks: checks.Compare(older, newer)}
+	var b bytes.Buffer
+	a := &app{lang: "en"}
+	a.writeDiffChecks(&b, doc, func(_, s string) string { return s })
+	wantIn(t, "check changes", b.String(), "Newly failing 1 · Resolved 1 · Decided 0 · Became unknown 0 · Gone 0",
+		"Newly failing  pod.privileged  Deployment shop/web  Pass → Fail", "Resolved       pod.privileged  Deployment shop/api  Fail → Pass")
+	if !doc.Checks.CatalogChanged {
+		t.Error("catalog change not seen")
 	}
 }

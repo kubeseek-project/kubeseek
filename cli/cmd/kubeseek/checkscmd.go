@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/kubeseek-project/kubeseek/contracts/checks"
+	"github.com/kubeseek-project/kubeseek/contracts/exceptions"
 	"github.com/spf13/cobra"
 )
 
@@ -28,9 +29,19 @@ type chkFlags struct {
 	namespace, framework           string
 	includeInfra, run              bool
 	format, output                 string
+	exceptions                     string // --exceptions FILE
 }
 
-var resultValues = map[string]string{"fail": checks.Fail, "unknown": checks.Unknown, "pass": checks.Pass, "na": checks.NotApplicable}
+// filtered: a list filter is given.
+func (o *chkFlags) filtered() bool { return len(o.result) > 0 || o.narrowed() }
+
+// narrowed: a filter that leaves out checks or objects, so the counts are
+// made again (--result only picks the rows shown).
+func (o *chkFlags) narrowed() bool {
+	return len(o.group) > 0 || len(o.level) > 0 || len(o.severity) > 0 || o.namespace != ""
+}
+
+var resultValues = map[string]string{"fail": checks.Fail, "unknown": checks.Unknown, "pass": checks.Pass, "na": checks.NotApplicable, "accepted": resAccepted}
 
 func (a *app) checksCmd() *cobra.Command {
 	o := &chkFlags{format: "text"}
@@ -53,6 +64,7 @@ func (a *app) checksCmd() *cobra.Command {
 	a.own(fs, basic, "framework", "", "f_checks_framework", &o.framework)
 	a.own(fs, basic, "format", "", "f_format_checks", &o.format)
 	a.own(fs, basic, "output", "o", "f_output_file", &o.output)
+	a.own(fs, basic, "exceptions", "", "f_checks_exceptions", &o.exceptions)
 	a.own(fs, advanced, "include-infra", "", "f_checks_include_infra", &o.includeInfra)
 	a.own(fs, advanced, "run", "", "f_checks_run", &o.run)
 	return c
@@ -81,7 +93,7 @@ func (a *app) checks(o *chkFlags, args []string) error {
 		return withHints(usageErr(errors.New(a.tf("e_format", o.format))), a.hint("h_values", "text, json, csv"))
 	}
 	var err error
-	if o.result, err = a.lowerAll("--result", o.result, []string{"fail", "unknown", "pass", "na", "all"}); err != nil {
+	if o.result, err = a.lowerAll("--result", o.result, []string{"fail", "unknown", "pass", "na", "accepted", "all"}); err != nil {
 		return err
 	}
 	if o.level, err = a.lowerAll("--level", o.level, []string{"baseline", "restricted"}); err != nil {
@@ -97,7 +109,7 @@ func (a *app) checks(o *chkFlags, args []string) error {
 	if o.framework != "" && !contains(checkFrameworks, o.framework) {
 		return withHints(usageErr(errors.New(a.tf("e_flag_value", "--framework", o.framework))), a.hint("h_values", strings.Join(checkFrameworks, ", ")))
 	}
-	filtered := len(o.result) > 0 || len(o.group) > 0 || len(o.level) > 0 || len(o.severity) > 0 || o.namespace != ""
+	filtered := o.filtered()
 
 	// DIR and ID: one argument is a directory when it exists, else an id
 	dir, id := "", ""
@@ -115,7 +127,7 @@ func (a *app) checks(o *chkFlags, args []string) error {
 		}
 	}
 	switch {
-	case o.format == "json" && (filtered || id != "" || o.framework != ""):
+	case o.format == "json" && (filtered || id != "" || o.framework != "" || o.exceptions != ""):
 		return usageErr(errors.New(a.t("e_checks_json_filter")))
 	case o.framework != "" && (filtered || id != ""):
 		return usageErr(errors.New(a.t("e_framework_with")))
@@ -164,6 +176,23 @@ func (a *app) checks(o *chkFlags, args []string) error {
 	}
 	if err != nil {
 		return runtimeErr(err)
+	}
+	// exceptions: --exceptions, else the copy scan kept in the directory
+	if o.format != "json" {
+		file := o.exceptions
+		if file == "" && exists(filepath.Join(dir, exceptionsFile)) {
+			file = filepath.Join(dir, exceptionsFile)
+		}
+		if file != "" {
+			x, err := a.parseExceptions(file)
+			if err != nil {
+				return err
+			}
+			if err := a.resolveCheckExc(x, exceptions.NamesOf(v.res)); err != nil {
+				return err
+			}
+			a.accept(v, x, snapshotCluster(dir))
+		}
 	}
 
 	toFile := o.output != "" && o.output != "-"
@@ -275,14 +304,14 @@ func (a *app) filterRows(v *chkView, o *chkFlags) (rows []*chkRow, nsCluster int
 			}
 			objs, result = kept, r
 		}
-		rows = append(rows, rowOf(c, objs, result, o.includeInfra, v.paths))
+		rows = append(rows, rowOf(c, objs, result, o.includeInfra, v))
 	}
 	sortRows(rows)
 	return rows, nsCluster
 }
 
 // wanted: the rows --result shows (default fail and unknown).
-func wanted(rows []*chkRow, results []string) (shown []*chkRow, hiddenPass, hiddenNA int) {
+func wanted(rows []*chkRow, results []string) (shown []*chkRow, hiddenPass, hiddenNA, hiddenAcc int) {
 	want := map[string]bool{checks.Fail: true, checks.Unknown: true}
 	if len(results) > 0 {
 		want = map[string]bool{}
@@ -296,20 +325,22 @@ func wanted(rows []*chkRow, results []string) (shown []*chkRow, hiddenPass, hidd
 		}
 	}
 	for _, r := range rows {
-		if want[r.result] {
+		if want[r.shown()] {
 			shown = append(shown, r)
 			continue
 		}
 		if len(results) == 0 {
-			switch r.result {
+			switch r.shown() {
 			case checks.Pass:
 				hiddenPass++
 			case checks.NotApplicable:
 				hiddenNA++
+			case resAccepted:
+				hiddenAcc++
 			}
 		}
 	}
-	return shown, hiddenPass, hiddenNA
+	return shown, hiddenPass, hiddenNA, hiddenAcc
 }
 
 // ---- list ----
@@ -324,19 +355,22 @@ func (a *app) checksList(w io.Writer, v *chkView, dir string, o *chkFlags, rows 
 	if conds := a.filterConds(v, o); conds != "" {
 		fmt.Fprintln(w, c(cDim, a.tf("chk_filtered", conds)))
 	}
-	t := tally(rows)
-	fmt.Fprintln(w, a.tf("chk_counts", t.checks.Fail, t.checks.Unknown, t.checks.Pass, t.checks.NotApplicable))
+	byCheck, byObject, na := tally(rows)
+	if !o.narrowed() {
+		byCheck, byObject = exceptions.Tallies(v.res, v.exc) // the server's count
+	}
+	counts := a.tf("chk_counts", byCheck.Fail, byCheck.Unknown, byCheck.Pass, na)
+	if byCheck.Accepted > 0 {
+		counts += " " + a.tf("chk_accepted", byCheck.Accepted)
+	}
+	fmt.Fprintln(w, counts)
 	rate := &table{}
-	r1, n1, d1 := passRate(t.checks.Pass, t.checks.Fail)
-	c1, m1, e1 := coverage(t.checks.Pass, t.checks.Fail, t.checks.Unknown)
-	rate.add(a.tf("chk_rates", r1, n1, d1, c1, m1, e1), c(cDim, a.t("chk_by_checks")))
-	r2, n2, d2 := passRate(t.objects.Pass, t.objects.Fail)
-	c2, m2, e2 := coverage(t.objects.Pass, t.objects.Fail, t.objects.Unknown)
-	rate.add(a.tf("chk_rates", r2, n2, d2, c2, m2, e2), c(cDim, a.t("chk_by_objects")))
+	rate.add(a.rateLine(byCheck), c(cDim, a.t("chk_by_checks")))
+	rate.add(a.rateLine(byObject), c(cDim, a.t("chk_by_objects")))
 	rate.print(w, "")
 	fmt.Fprintln(w)
 
-	shown, hidPass, hidNA := wanted(rows, o.result)
+	shown, hidPass, hidNA, hidAcc := wanted(rows, o.result)
 	tb := &table{right: map[int]bool{3: true}}
 	tb.add(c(cDim, "ID"), c(cDim, a.t("col_severity")), c(cDim, a.t("col_result")), c(cDim, a.t("col_objects")), c(cDim, a.t("col_path")), c(cDim, a.t("col_check")))
 	infraObjs, infraChecks := 0, 0
@@ -374,7 +408,10 @@ func (a *app) checksList(w io.Writer, v *chkView, dir string, o *chkFlags, rows 
 		if r.infraFail > 0 && !o.includeInfra {
 			name += "  " + c(cDim, a.tf("chk_infra_n", r.infraFail))
 		}
-		tb.add(r.c.ID, strings.ToUpper(r.c.Severity), c(resultColor(r.result), a.resultLabel(r.result)), objs, path, name)
+		if r.accepted > 0 && r.shown() != resAccepted {
+			name += "  " + c(cDim, a.tf("chk_accepted_n", r.accepted))
+		}
+		tb.add(r.c.ID, strings.ToUpper(r.c.Severity), c(resultColor(r.shown()), a.resultLabel(r.shown())), objs, path, name)
 	}
 	if len(shown) > 0 {
 		tb.print(w, "")
@@ -383,6 +420,12 @@ func (a *app) checksList(w io.Writer, v *chkView, dir string, o *chkFlags, rows 
 	}
 	if hidPass+hidNA > 0 {
 		fmt.Fprintln(w, c(cDim, a.tf("chk_hidden", hidPass, hidNA)))
+	}
+	if hidAcc > 0 {
+		fmt.Fprintln(w, c(cDim, a.tf("chk_hidden_acc", hidAcc)))
+	}
+	for _, n := range a.excNotes(v) {
+		fmt.Fprintln(w, c(cDim, n))
 	}
 	if infraObjs > 0 && !o.includeInfra {
 		fmt.Fprintln(w, c(cDim, a.tf("chk_infra_left", infraObjs, infraChecks)))
@@ -548,7 +591,7 @@ func (a *app) checkDetail(w io.Writer, v *chkView, dir, id string, includeInfra,
 	if alias {
 		fmt.Fprintln(a.stderr, a.tf("chk_alias", id, ck.ID))
 	}
-	r := rowOf(ck, ck.Objects, ck.Result, includeInfra, v.paths)
+	r := rowOf(ck, ck.Objects, ck.Result, includeInfra, v)
 	total := len(ck.Objects)
 
 	fmt.Fprintln(w, c(cBold, ck.ID)+"  "+c(cBold, a.title(ck)))
@@ -559,9 +602,12 @@ func (a *app) checkDetail(w io.Writer, v *chkView, dir, id string, includeInfra,
 	if g, ok := v.res.Labels.Groups[ck.Group]; ok && g.Pick(a.lang) != "" {
 		meta = append(meta, g.Pick(a.lang))
 	}
-	res := c(resultColor(ck.Result), a.resultLabel(ck.Result))
+	res := c(resultColor(r.shown()), a.resultLabel(r.shown()))
 	if ck.Result == checks.Fail {
 		res += " (" + a.tf("chk_objs_of", ck.Counts.Fail, total) + ")"
+	}
+	if r.accepted > 0 && r.shown() != resAccepted {
+		res += " " + a.tf("chk_accepted_n", r.accepted)
 	}
 	meta = append(meta, a.tf("chk_result_is", res))
 	fmt.Fprintln(w, strings.Join(meta, " · "))
@@ -596,6 +642,10 @@ func (a *app) checkDetail(w io.Writer, v *chkView, dir, id string, includeInfra,
 	firstPath := ""
 	writeObjs := func(objs []checks.Object, limit int) {
 		sort.SliceStable(objs, func(i, j int) bool {
+			x, y := len(v.acceptedBy(ck.ID, objs[i].UID)) > 0, len(v.acceptedBy(ck.ID, objs[j].UID)) > 0
+			if x != y {
+				return y // the accepted ones last
+			}
 			p, q := v.paths && len(objs[i].Paths) > 0, v.paths && len(objs[j].Paths) > 0
 			if p != q {
 				return p
@@ -631,6 +681,9 @@ func (a *app) checkDetail(w io.Writer, v *chkView, dir, id string, includeInfra,
 			name := objName(ob)
 			if ob.Infrastructure != nil && includeInfra {
 				name += " " + c(cDim, a.t("chk_infra_tag"))
+			}
+			if acc := v.acceptedBy(ck.ID, ob.UID); len(acc) > 0 {
+				paths = c(cDim, a.tf("chk_exc", a.excUntil(v.x, acc)))
 			}
 			tb.add(name, c(cDim, pods), paths)
 			var ev []string
@@ -740,11 +793,12 @@ func (a *app) frameworkView(w io.Writer, v *chkView, fid string, color bool) err
 	}
 	fmt.Fprintln(w, c(cBold, a.tf("chk_fw_head", name))+"  "+c(cDim, f.Version))
 	fmt.Fprintln(w, c(cYellow, a.t("chk_fw_note")))
+	if v.exc != nil {
+		fmt.Fprintln(w, c(cDim, a.t("chk_fw_no_exc")))
+	}
 	s := f.Summary
 	fmt.Fprintln(w, a.tf("chk_counts", s.Fail, s.Unknown, s.Pass, s.NotApplicable))
-	r, n, d := passRate(s.Pass, s.Fail)
-	cv, m, e := coverage(s.Pass, s.Fail, s.Unknown)
-	fmt.Fprintln(w, a.tf("chk_rates", r, n, d, cv, m, e))
+	fmt.Fprintln(w, a.rateLine(exceptions.Tally{Pass: s.Pass, Fail: s.Fail, Unknown: s.Unknown}))
 	fmt.Fprintln(w)
 	order := map[string]int{checks.Fail: 0, checks.Unknown: 1, checks.Pass: 2, checks.NotApplicable: 3}
 	var ctls []checks.Control
@@ -772,8 +826,12 @@ func (a *app) frameworkView(w io.Writer, v *chkView, fid string, color bool) err
 // checksCSV is one row per check and object (cli-design 3-12, 4); a check
 // without objects is one row with the object cells empty.
 func (a *app) checksCSV(w io.Writer, v *chkView, rows []*chkRow) {
+	withExc := v.exc != nil
 	head := []string{"check", "title", "group", "level", "severity", "check_result", "kind", "namespace", "name", "object_result",
 		"pods_total", "pods_fail", "from_template", "evidence", "reason", "paths", "basis", "isms_p", "nist_800_53"}
+	if withExc {
+		head = append(head, "exception")
+	}
 	out := [][]string{head}
 	order := map[string]int{checks.Fail: 0, checks.Unknown: 1, checks.Pass: 2}
 	for _, r := range rows {
@@ -786,7 +844,7 @@ func (a *app) checksCSV(w io.Writer, v *chkView, rows []*chkRow) {
 		for _, b := range ck.Basis {
 			basis = append(basis, basisLabel(b))
 		}
-		base := []string{ck.ID, a.title(ck), ck.Group, level, strings.ToUpper(ck.Severity), r.result}
+		base := []string{ck.ID, a.title(ck), ck.Group, level, strings.ToUpper(ck.Severity), r.shown()}
 		tail := func(reason *string, paths []string) []string {
 			ps := ""
 			if v.paths {
@@ -800,6 +858,9 @@ func (a *app) checksCSV(w io.Writer, v *chkView, rows []*chkRow) {
 		}
 		if len(r.objects) == 0 {
 			row := append(append(append([]string{}, base...), "", "", "", "", "", "", "", ""), tail(ck.Reason, nil)...)
+			if withExc {
+				row = append(row, "")
+			}
 			out = append(out, row)
 			continue
 		}
@@ -828,7 +889,15 @@ func (a *app) checksCSV(w io.Writer, v *chkView, rows []*chkRow) {
 				ev = append(ev, l)
 			}
 			row := append(append([]string{}, base...), ob.Kind, ns, ob.Name, ob.Result, total, failN, fmt.Sprint(ob.FromTemplate), strings.Join(ev, "; "))
-			out = append(out, append(row, tail(ob.Reason, ob.Paths)...))
+			row = append(row, tail(ob.Reason, ob.Paths)...)
+			if withExc {
+				cell := ""
+				if acc := v.acceptedBy(ck.ID, ob.UID); len(acc) > 0 {
+					cell = string(exceptions.Accepted) + ": " + strings.Join(acc, ", ")
+				}
+				row = append(row, cell)
+			}
+			out = append(out, row)
 		}
 	}
 	var b strings.Builder

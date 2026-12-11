@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kubeseek-project/kubeseek/contracts/checks"
 	"github.com/kubeseek-project/kubeseek/contracts/exceptions"
 )
 
@@ -60,15 +62,12 @@ type excIn struct {
 // be read or parsed, or an exception naming a scenario or path the catalog
 // does not have, is a usage error (as a bad --criteria file).
 func (a *app) readExceptions(file string, dirs []string) (*excIn, error) {
-	raw, err := os.ReadFile(file)
+	x, err := a.parseExceptions(file)
 	if err != nil {
-		return nil, usageErr(errors.New(a.tf("e_exceptions", file, err)))
+		return nil, err
 	}
-	set, err := exceptions.Parse(raw)
-	if err != nil {
-		return nil, usageErr(errors.New(a.tf("e_exceptions", file, err)))
-	}
-	if len(set.Exceptions) > 0 {
+	set := x.set
+	if len(set.Scenarios()) > 0 {
 		cat, err := a.catalog(dirs)
 		if err != nil {
 			return nil, err
@@ -81,6 +80,9 @@ func (a *app) readExceptions(file string, dirs []string) (*excIn, error) {
 			}
 		}
 		for _, e := range set.Exceptions {
+			if e.IsCheck() { // checked against the check ids (resolveCheckExc)
+				continue
+			}
 			ps, ok := paths[e.Scenario]
 			if !ok {
 				return nil, withHints(usageErr(errors.New(a.tf("e_exc_scenario", file, e.ID, e.Scenario))), a.hint("h_list"))
@@ -90,7 +92,104 @@ func (a *app) readExceptions(file string, dirs []string) (*excIn, error) {
 			}
 		}
 	}
+	return x, nil
+}
+
+// parseExceptions reads an exceptions file and checks its form only (checks
+// DIR: the path exceptions do not matter there).
+func (a *app) parseExceptions(file string) (*excIn, error) {
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		return nil, usageErr(errors.New(a.tf("e_exceptions", file, err)))
+	}
+	set, err := exceptions.Parse(raw)
+	if err != nil {
+		return nil, usageErr(errors.New(a.tf("e_exceptions", file, err)))
+	}
 	return &excIn{file: file, raw: raw, set: set}, nil
+}
+
+// hasChecks: the file has posture check exceptions.
+func (x *excIn) hasChecks() bool { return x != nil && len(x.set.Checks()) > 0 }
+
+// resolveCheckExc checks the check exceptions against the check ids and
+// aliases of names: an unknown check is a usage error, an alias a warning.
+func (a *app) resolveCheckExc(x *excIn, names exceptions.CheckNames) error {
+	if !x.hasChecks() {
+		return nil
+	}
+	renamed, err := x.set.ResolveChecks(names)
+	var ue *exceptions.UnknownCheckError
+	if errors.As(err, &ue) {
+		return usageErr(errors.New(a.tf("e_exc_check_unknown", x.file, ue.Exception, ue.Check)))
+	}
+	if err != nil {
+		return usageErr(errors.New(a.tf("e_exceptions", x.file, err)))
+	}
+	for _, r := range renamed {
+		fmt.Fprintln(a.stderr, a.e(cYellow, a.t("warning")+":")+" "+a.tf("w_exc_check_alias", r.Exception, r.Alias, r.Check))
+	}
+	return nil
+}
+
+// checkNames are the ids and aliases of the engine's checks (check --list),
+// for checking an exceptions file before anything is collected.
+func (a *app) checkNames() (exceptions.CheckNames, error) {
+	out, err := a.engine("check", "--list")
+	if err != nil {
+		return nil, toolFailed(err, nil)
+	}
+	var doc struct {
+		Checks []struct {
+			ID      string   `json:"id"`
+			Aliases []string `json:"aliases"`
+		} `json:"checks"`
+	}
+	if err := json.Unmarshal(out, &doc); err != nil {
+		return nil, runtimeErr(fmt.Errorf("%s check --list: %v", engineTool, err))
+	}
+	n := exceptions.CheckNames{}
+	for _, c := range doc.Checks {
+		n[c.ID] = c.ID
+		for _, al := range c.Aliases {
+			n[al] = c.ID
+		}
+	}
+	return n, nil
+}
+
+// applyCheckExc applies the check exceptions to a checks file of cluster
+// clusterID; nil without a file. It warns about expired exceptions.
+func (a *app) applyCheckExc(x *excIn, res *checks.Results, clusterID string) *exceptions.ChecksResult {
+	if x == nil || res == nil {
+		return nil
+	}
+	now := time.Now()
+	if a.now != nil {
+		now = a.now()
+	}
+	r := exceptions.ApplyChecks(x.set, res, clusterID, now)
+	if len(r.Expired) > 0 && a.stderr != nil {
+		fmt.Fprintln(a.stderr, a.e(cYellow, a.t("warning")+":")+" "+a.tf("w_exc_expired", strings.Join(r.Expired, ", ")))
+	}
+	return r
+}
+
+// excUntil is "id (until YYYY-MM-DD)" for exception ids of x.
+func (a *app) excUntil(x *excIn, ids []string) string {
+	var out []string
+	for _, id := range ids {
+		s := id
+		if x != nil {
+			for i := range x.set.Exceptions {
+				if e := &x.set.Exceptions[i]; e.ID == id {
+					s = a.tf("chk_exc_until", id, e.Expires) // as the file writes it
+				}
+			}
+		}
+		out = append(out, s)
+	}
+	return strings.Join(out, ", ")
 }
 
 // keep writes the copy of the file into the results directory dir.

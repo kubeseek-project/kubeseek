@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/kubeseek-project/kubeseek/contracts/exceptions"
 	"github.com/spf13/cobra"
 )
 
@@ -96,6 +97,12 @@ func (a *app) reportCmd() *cobra.Command {
 				if file != "" {
 					if exc, err = a.readExceptions(file, dirs); err != nil {
 						return err
+					}
+					// check exceptions: against the checks of this folder
+					if v, err := a.loadChecks(filepath.Dir(path)); err == nil {
+						if err := a.resolveCheckExc(exc, exceptions.NamesOf(v.res)); err != nil {
+							return err
+						}
 					}
 				}
 			}

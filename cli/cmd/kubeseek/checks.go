@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/kubeseek-project/kubeseek/contracts/checks"
+	"github.com/kubeseek-project/kubeseek/contracts/exceptions"
 )
 
 // The posture checks (cli-design 3-12): scenario-engine check judges and
@@ -95,6 +96,26 @@ type chkView struct {
 	raw []byte
 	// paths: the path links are from this folder's report.json
 	paths bool
+	// x, exc: the exceptions file and its check exceptions applied (nil:
+	// none)
+	x   *excIn
+	exc *exceptions.ChecksResult
+}
+
+// accept applies the check exceptions of x for cluster clusterID.
+func (a *app) accept(v *chkView, x *excIn, clusterID string) {
+	if v == nil || x == nil {
+		return
+	}
+	v.x, v.exc = x, a.applyCheckExc(x, v.res, clusterID)
+}
+
+// acceptedBy are the exceptions that accept an object of a check.
+func (v *chkView) acceptedBy(check, uid string) []string {
+	if v.exc == nil {
+		return nil
+	}
+	return v.exc.ObjectExceptions(check, uid)
 }
 
 // errNoChecks: the results directory has no checks.json.
@@ -132,6 +153,21 @@ func (a *app) loadChecks(dir string) (*chkView, error) {
 	return &chkView{res: res, raw: raw, paths: res.ReportSHA256 != nil && *res.ReportSHA256 == b.file}, nil
 }
 
+// snapshotCluster is the cluster_id of dir's snapshot ("" without one), the
+// cluster check exceptions are matched against, as for paths.
+func snapshotCluster(dir string) string {
+	f, err := os.Open(filepath.Join(dir, snapshotFile))
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	var s struct {
+		ClusterID string `json:"cluster_id"`
+	}
+	json.NewDecoder(f).Decode(&s)
+	return s.ClusterID
+}
+
 func sameRef(a, b *string) bool {
 	if a == nil || b == nil {
 		return a == b
@@ -167,22 +203,37 @@ func readBinding(report string) (binding, error) {
 
 // ---- counting ----
 
+// resAccepted is the result shown for a failing check whose failing
+// objects exceptions all accept; checks.json still says FAIL.
+const resAccepted = "ACCEPTED"
+
 // chkRow is one check as the screen counts it: its objects after the
 // filters, the result they give, and the failing objects shown first.
 type chkRow struct {
 	c       *checks.Check
 	objects []checks.Object
-	result  string
+	result  string // the engine's, or decided again by --namespace
 	counts  checks.ObjectTally
-	// shown failing objects (node infrastructure ones apart unless
-	// --include-infra), and of them the ones whose paths hold
+	// accepted: failing objects an exception accepts
+	accepted int
+	// failing objects no exception accepts: shown, and those of node
+	// infrastructure set apart (unless --include-infra); hasPath: a shown
+	// one has a path that holds
 	failShown, infraFail int
 	hasPath              bool
 }
 
+// shown is the result on screen.
+func (r *chkRow) shown() string {
+	if r.result == checks.Fail && r.counts.Fail > 0 && r.accepted == r.counts.Fail {
+		return resAccepted
+	}
+	return r.result
+}
+
 // rowOf counts check c with objects objs (the check's own, or those a
 // filter left).
-func rowOf(c *checks.Check, objs []checks.Object, result string, includeInfra, paths bool) *chkRow {
+func rowOf(c *checks.Check, objs []checks.Object, result string, includeInfra bool, v *chkView) *chkRow {
 	r := &chkRow{c: c, objects: objs, result: result}
 	for _, o := range objs {
 		switch o.Result {
@@ -190,13 +241,16 @@ func rowOf(c *checks.Check, objs []checks.Object, result string, includeInfra, p
 			r.counts.Pass++
 		case checks.Fail:
 			r.counts.Fail++
-			if o.Infrastructure != nil && !includeInfra {
+			switch {
+			case len(v.acceptedBy(c.ID, o.UID)) > 0:
+				r.accepted++
+			case o.Infrastructure != nil && !includeInfra:
 				r.infraFail++
-				continue
-			}
-			r.failShown++
-			if paths && len(o.Paths) > 0 {
-				r.hasPath = true
+			default:
+				r.failShown++
+				if v.paths && len(o.Paths) > 0 {
+					r.hasPath = true
+				}
 			}
 		case checks.Unknown:
 			r.counts.Unknown++
@@ -205,15 +259,16 @@ func rowOf(c *checks.Check, objs []checks.Object, result string, includeInfra, p
 	return r
 }
 
-// sortRows: failing first, then unknown, pass, not applicable; among
-// failing ones those with a path that holds, then by severity, by failing
-// objects and by id (cli-design 3-12, 2).
+var shownOrder = map[string]int{checks.Fail: 0, checks.Unknown: 1, resAccepted: 2, checks.Pass: 3, checks.NotApplicable: 4}
+
+// sortRows: failing first, then unknown, accepted, pass, not applicable;
+// among failing ones those with a path that holds, then by severity, by
+// failing objects and by id (cli-design 3-12, 2).
 func sortRows(rows []*chkRow) {
-	order := map[string]int{checks.Fail: 0, checks.Unknown: 1, checks.Pass: 2, checks.NotApplicable: 3}
 	sort.SliceStable(rows, func(i, j int) bool {
 		p, q := rows[i], rows[j]
-		if order[p.result] != order[q.result] {
-			return order[p.result] < order[q.result]
+		if shownOrder[p.shown()] != shownOrder[q.shown()] {
+			return shownOrder[p.shown()] < shownOrder[q.shown()]
 		}
 		if p.hasPath != q.hasPath {
 			return p.hasPath
@@ -228,30 +283,29 @@ func sortRows(rows []*chkRow) {
 	})
 }
 
-// chkTally counts checks and objects by result.
-type chkTally struct {
-	checks  checks.CheckTally
-	objects checks.ObjectTally
-}
-
-func tally(rows []*chkRow) chkTally {
-	var t chkTally
+// tally counts rows as exceptions.Tallies counts a whole file: a check
+// whose failing objects are all accepted is accepted, accepted objects are
+// out of the failures. na counts the checks not applicable.
+func tally(rows []*chkRow) (byCheck, byObject exceptions.Tally, na int) {
 	for _, r := range rows {
-		switch r.result {
+		switch r.shown() {
 		case checks.Pass:
-			t.checks.Pass++
+			byCheck.Pass++
 		case checks.Fail:
-			t.checks.Fail++
+			byCheck.Fail++
 		case checks.Unknown:
-			t.checks.Unknown++
+			byCheck.Unknown++
+		case resAccepted:
+			byCheck.Accepted++
 		case checks.NotApplicable:
-			t.checks.NotApplicable++
+			na++
 		}
-		t.objects.Pass += r.counts.Pass
-		t.objects.Fail += r.counts.Fail
-		t.objects.Unknown += r.counts.Unknown
+		byObject.Pass += r.counts.Pass
+		byObject.Fail += r.counts.Fail - r.accepted
+		byObject.Unknown += r.counts.Unknown
+		byObject.Accepted += r.accepted
 	}
-	return t
+	return byCheck, byObject, na
 }
 
 // pct is n of d in whole percent, rounded down so one failure never shows
@@ -263,11 +317,13 @@ func pct(n, d int) string {
 	return fmt.Sprintf("%d%%", n*100/d)
 }
 
-// passRate is pass ÷ (pass + fail); coverage is (pass + fail) ÷ (pass +
-// fail + unknown). Not applicable counts in neither.
-func passRate(pass, fail int) (string, int, int) { return pct(pass, pass+fail), pass, pass + fail }
-func coverage(pass, fail, unknown int) (string, int, int) {
-	return pct(pass+fail, pass+fail+unknown), pass + fail, pass + fail + unknown
+// rateLine is "pass rate R (n/d) · coverage C (n/d)" of a tally: pass ÷
+// (pass + fail), and (pass + fail + accepted) ÷ (that + unknown); not
+// applicable counts in neither.
+func (a *app) rateLine(t exceptions.Tally) string {
+	n, d := t.PassRate()
+	m, e := t.Coverage()
+	return a.tf("chk_rates", pct(n, d), n, d, pct(m, e), m, e)
 }
 
 // rows are the checks of a result as they are.
@@ -275,7 +331,7 @@ func (v *chkView) rows(includeInfra bool) []*chkRow {
 	var out []*chkRow
 	for i := range v.res.Checks {
 		c := &v.res.Checks[i]
-		out = append(out, rowOf(c, c.Objects, c.Result, includeInfra, v.paths))
+		out = append(out, rowOf(c, c.Objects, c.Result, includeInfra, v))
 	}
 	return out
 }
@@ -294,6 +350,8 @@ func (a *app) resultLabel(r string) string {
 		return a.t("chk_res_na")
 	case checks.NotAssessed:
 		return a.t("chk_res_not_assessed")
+	case resAccepted:
+		return a.t("chk_res_accepted")
 	}
 	return r
 }
@@ -352,19 +410,23 @@ func (a *app) summaryChecks(dir string, includeInfra bool) chkIn {
 // writeChecksBlock is the posture check block of the summary:
 //
 //	설정 점검
-//	  실패 12개 · 판단 불가 3개 · 통과율 78% (판정 범위 95%)
+//	  실패 12개 · 판단 불가 3개 · 통과율 78% (판정 범위 95%) · 수용 2개
 //	  HIGH    pod.privileged   특권 컨테이너   객체 3개   경로 있음
 //	  ... 외 실패 점검 7개
 func (a *app) writeChecksBlock(w io.Writer, in chkIn, c func(string, string) string) {
 	v := in.view
 	rows := v.rows(in.infra)
-	t := tally(rows)
 	sortRows(rows)
-	rate, _, _ := passRate(t.checks.Pass, t.checks.Fail)
-	cov, _, _ := coverage(t.checks.Pass, t.checks.Fail, t.checks.Unknown)
+	t, _ := exceptions.Tallies(v.res, v.exc) // the server counts the same way
+	n, d := t.PassRate()
+	m, e := t.Coverage()
+	line := a.tf("chk_line", t.Fail, t.Unknown, pct(n, d), pct(m, e))
+	if t.Accepted > 0 {
+		line += " " + a.tf("chk_accepted", t.Accepted)
+	}
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, c(cBold, a.t("chk_title")))
-	fmt.Fprintln(w, "  "+a.tf("chk_line", t.checks.Fail, t.checks.Unknown, rate, cov))
+	fmt.Fprintln(w, "  "+line)
 	var failing []*chkRow
 	infraObjs, infraChecks := 0, 0
 	for _, r := range rows {
@@ -372,7 +434,7 @@ func (a *app) writeChecksBlock(w io.Writer, in chkIn, c func(string, string) str
 			infraObjs += r.infraFail
 			infraChecks++
 		}
-		if r.result == checks.Fail && r.failShown > 0 {
+		if r.shown() == checks.Fail && r.failShown > 0 {
 			failing = append(failing, r)
 		}
 	}
@@ -400,18 +462,46 @@ func (a *app) writeChecksBlock(w io.Writer, in chkIn, c func(string, string) str
 	}
 }
 
+// excNotes are the notes of the check exceptions: whole-check exceptions,
+// those for another cluster, for no check of the result, or covering
+// nothing.
+func (a *app) excNotes(v *chkView) []string {
+	if v == nil || v.exc == nil {
+		return nil
+	}
+	var out []string
+	r := v.exc
+	if len(r.WholeCheck) > 0 {
+		out = append(out, a.tf("chk_exc_whole", len(r.WholeCheck), strings.Join(r.WholeCheck, ", ")))
+	}
+	for _, n := range []struct {
+		key string
+		ids []string
+	}{{"chk_exc_other", r.OtherCluster}, {"chk_exc_unknown", r.Unknown}, {"chk_exc_unused", r.Unused}} {
+		if len(n.ids) > 0 {
+			out = append(out, a.tf(n.key, strings.Join(n.ids, ", ")))
+		}
+	}
+	return out
+}
+
 // ---- gate ----
 
-// checkGate counts the failing objects of checks of severity level or
-// higher (every object: what the screen sets apart still counts) and the
-// unknown checks the gate leaves out (C4).
-func checkGate(res *checks.Results, level string) (failing, unknown int) {
+// checkGate counts the failing objects no exception accepts of checks of
+// severity level or higher (every object: what the screen sets apart still
+// counts) and the unknown checks the gate leaves out (C4).
+func checkGate(v *chkView, level string) (failing, unknown int) {
 	min := sevRank(level)
-	for _, c := range res.Checks {
+	for _, c := range v.res.Checks {
 		if sevRank(c.Severity) < min {
 			continue
 		}
 		failing += c.Counts.Fail
+		if v.exc != nil {
+			if r := v.exc.Check(c.ID); r != nil {
+				failing -= r.Accepted
+			}
+		}
 		if c.Result == checks.Unknown {
 			unknown++
 		}
