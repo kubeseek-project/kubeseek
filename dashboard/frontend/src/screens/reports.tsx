@@ -63,8 +63,11 @@ export function ReportsView() {
   const exports = useExportLog();
   const [asff, setAsff] = useState<AsffTarget>({aws_account_id: "", region: "", product_arn: ""});
   const [busy, setBusy] = useState("");
-  // the evaluation whose JSON_ASFF was asked for before the three values were filled in
-  const [asffFor, setAsffFor] = useState<Evaluation | null>(null);
+  // the evaluation and export (paths or checks) whose JSON_ASFF was asked for before the three values were filled in
+  const [asffFor, setAsffFor] = useState<{e: Evaluation; format: ExportFormat} | null>(null);
+  // the dialog's title keeps its export while it closes
+  const asffKind = useRef<ExportFormat>("asff");
+  if (asffFor) asffKind.current = asffFor.format;
   const asffReady = ASFF_ACCOUNT.test(asff.aws_account_id.trim()) && ASFF_REGION.test(asff.region.trim()) && ASFF_ARN.test(asff.product_arn.trim());
   const succeeded = evaluations.data?.evaluations.filter(e => e.state === "SUCCEEDED") ?? [];
   const approved = exceptions.data?.exceptions.filter(x => x.effective_status === "APPROVED").length;
@@ -83,10 +86,11 @@ export function ReportsView() {
   }
   const standard = (e: Evaluation, format: ExportFormat) => run(`${e.id}:${format}`, async () => {
     const name = `kubeseek-${e.id}-${format}.json`;
-    const target = format === "asff" ? {aws_account_id: asff.aws_account_id.trim(), region: asff.region.trim(), product_arn: asff.product_arn.trim()} : undefined;
+    const target = format.endsWith("asff") ? {aws_account_id: asff.aws_account_id.trim(), region: asff.region.trim(), product_arn: asff.product_arn.trim()} : undefined;
     await fetchDownload(api.exportURL(e.id, format, target), name);
     return name;
-  }, `JSON_${format.toUpperCase()}`);
+  }, format.endsWith("asff") ? "JSON_ASFF" : "JSON_OCSF");
+  const asffExport = (e: Evaluation, format: ExportFormat) => { if (asffReady) void standard(e, format); else setAsffFor({e, format}); };
   const pathsFile = (e: Evaluation) => run(`${e.id}:csv`, async () => {
     const name = `kubeseek-${e.id}-paths.csv`;
     download(name, await pathsCSV(e.id), "text/csv;charset=utf-8");
@@ -148,7 +152,8 @@ export function ReportsView() {
         </section>
         <section className="panel workflow-pad report-export">
         <h2>표준 형식 내보내기</h2>
-        <p>성립(TRUE) 경로 1건을 보안 항목(finding) 1건으로 변환합니다. 불성립·판단 불가 경로는 개수만 헤더에 기록하며, 승인된 예외가 있는 경로는 억제(Suppressed) 상태로 내보냅니다.</p>
+        <p>경로는 성립(TRUE) 경로 1건을 보안 항목(finding) 1건으로, 설정 점검은 점검 × 객체 1건을 1건으로 바꿉니다. 양호한 점검도 해소(Resolved)로 함께 내보내고, 승인된 예외가 수용한 항목은 억제(Suppressed)로 내보냅니다.</p>
+        <p className="report-export-note">Security Hub는 이미 받은 항목을 다시 받으면 처리 상태를 바꾸지 않습니다. 이전에 내보낸 뒤 예외로 수용한 항목은 Security Hub에서 억제로 바뀌지 않을 수 있습니다.</p>
         <div className="workflow-form report-export-form">
           <AsffFields value={asff} onChange={setAsff} />
           <small>ASFF는 실제 Security Hub 제품 등록값이 필요합니다. 입력값은 이 화면에만 유지되며 저장되지 않습니다. 아래 평가 목록의 ASFF 내보내기에서 이 값을 사용하며, 비어 있으면 내보내기 시 입력을 요청합니다.</small>
@@ -180,14 +185,23 @@ export function ReportsView() {
                     </div>
                   </div>
                   <div className="saved-report-group">
-                    <span>내보내기</span>
-                    <div className="ks-seg" role="group" aria-label="평가 내보내기">
-                      <button type="button" disabled={busy === `${e.id}:csv`} onClick={() => void pathsFile(e)} title="경로 목록 CSV">경로 CSV</button>
-                      {e.summary?.checks && <a href={api.checksCsvURL(e.id)} download onClick={() => recordExport(`${e.id}-checks.csv`, "CSV")} title="설정 점검 × 객체 CSV, 승인된 점검 예외 표시 포함">점검 CSV</a>}
-                      <button type="button" disabled={busy === `${e.id}:ocsf`} onClick={() => void standard(e, "ocsf")} title="JSON_OCSF">OCSF</button>
-                      <button type="button" disabled={busy === `${e.id}:asff`} onClick={() => { if (asffReady) void standard(e, "asff"); else setAsffFor(e); }} title="JSON_ASFF (AWS Security Hub)">ASFF</button>
+                    <span>경로</span>
+                    <div className="ks-seg" role="group" aria-label="경로 내보내기">
+                      <button type="button" disabled={busy === `${e.id}:csv`} onClick={() => void pathsFile(e)} title="경로 목록 CSV">CSV</button>
+                      <button type="button" disabled={busy === `${e.id}:ocsf`} onClick={() => void standard(e, "ocsf")} title="성립 경로, JSON_OCSF">OCSF</button>
+                      <button type="button" disabled={busy === `${e.id}:asff`} onClick={() => asffExport(e, "asff")} title="성립 경로, JSON_ASFF (AWS Security Hub)">ASFF</button>
                     </div>
                   </div>
+                  {e.summary?.checks && (
+                    <div className="saved-report-group">
+                      <span>점검</span>
+                      <div className="ks-seg" role="group" aria-label="설정 점검 내보내기">
+                        <a href={api.checksCsvURL(e.id)} download onClick={() => recordExport(`${e.id}-checks.csv`, "CSV")} title="설정 점검 × 객체 CSV, 승인된 점검 예외 표시 포함">CSV</a>
+                        <button type="button" disabled={busy === `${e.id}:checks-ocsf`} onClick={() => void standard(e, "checks-ocsf")} title="설정 점검 × 객체, JSON_OCSF (Compliance Finding)">OCSF</button>
+                        <button type="button" disabled={busy === `${e.id}:checks-asff`} onClick={() => asffExport(e, "checks-asff")} title="설정 점검 × 객체, JSON_ASFF (AWS Security Hub)">ASFF</button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             ))}
@@ -197,10 +211,10 @@ export function ReportsView() {
       <Dialog open={!!asffFor} onOpenChange={open => { if (!open) setAsffFor(null); }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>ASFF (JSON) 형식으로 내보내기</DialogTitle>
+            <DialogTitle>{asffKind.current === "checks-asff" ? "설정 점검을 " : "성립 경로를 "}ASFF (JSON) 형식으로 내보내기</DialogTitle>
             <DialogDescription>AWS Security Hub용 결과에는 계정 ID, 리전, 등록된 제품 ARN이 필요합니다. 입력값은 이 화면에만 유지되며 저장되지 않습니다.</DialogDescription>
           </DialogHeader>
-          <form className="workflow-form" id="asff-form" onSubmit={event => { event.preventDefault(); if (!asffFor || !asffReady) return; const e = asffFor; setAsffFor(null); void standard(e, "asff"); }}>
+          <form className="workflow-form" id="asff-form" onSubmit={event => { event.preventDefault(); if (!asffFor || !asffReady) return; const {e, format} = asffFor; setAsffFor(null); void standard(e, format); }}>
             <AsffFields value={asff} onChange={setAsff} />
           </form>
           <DialogFooter>

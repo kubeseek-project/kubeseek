@@ -500,20 +500,30 @@ paths:
   /api/v1/evaluations/{id}/export/{format}:
     parameters:
       - $ref: "#/components/parameters/EvaluationID"
-      - {name: format, in: path, required: true, schema: {type: string, enum: [ocsf, asff, checks-csv]}}
-      - {name: lang, in: query, schema: {type: string, enum: [ko, en], default: ko}, description: "checks-csv only: the language of the check titles"}
-      - {name: aws_account_id, in: query, schema: {type: string, pattern: "^[0-9]{12}$"}, description: "asff only, required there"}
-      - {name: region, in: query, schema: {type: string}, description: "asff only, required there"}
-      - {name: product_arn, in: query, schema: {type: string}, description: "asff only, required there: arn:aws:securityhub:REGION:ACCOUNT:product/…"}
+      - {name: format, in: path, required: true, schema: {type: string, enum: [ocsf, asff, checks-csv, checks-ocsf, checks-asff]}}
+      - {name: lang, in: query, schema: {type: string, enum: [ko, en], default: ko}, description: "checks-csv only: the language of the check titles (the findings' texts are English)"}
+      - {name: aws_account_id, in: query, schema: {type: string, pattern: "^[0-9]{12}$"}, description: "asff and checks-asff only, required there"}
+      - {name: region, in: query, schema: {type: string}, description: "asff and checks-asff only, required there"}
+      - {name: product_arn, in: query, schema: {type: string}, description: "asff and checks-asff only, required there: arn:aws:securityhub:REGION:ACCOUNT:product/…"}
     get:
       tags: [public]
-      summary: Established paths as standard findings, or the posture checks as CSV
+      summary: Established paths or the posture checks as standard findings, or the posture checks as CSV
       description: |
         checks-csv: the posture checks as kubeseek checks DIR --format csv
         --result all writes them, one row per check and object, with a byte
         order mark; the approved check exceptions that name a check of the
         evaluation fill its exception column. 404 no_checks when the
         evaluation has none.
+
+        checks-ocsf, checks-asff: the posture checks as kubeseek checks DIR
+        --format ocsf|asff --result all writes them (ChecksExport), one
+        finding per check and object, passing ones included so a fixed
+        finding resolves (OCSF 1.3 Compliance Finding, or ASFF in
+        `Findings`). The approved check exceptions that name a check of the
+        evaluation suppress the findings they accept. 404 no_checks as for
+        checks-csv. Security Hub keeps the Workflow of a finding it already
+        has, so one accepted after an earlier import may stay unsuppressed
+        there.
 
         ocsf, asff:
         One TRUE path = one finding (OCSF 1.3 Detection Finding, or ASFF
@@ -526,7 +536,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: "#/components/schemas/Export"}
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Export"
+                  - $ref: "#/components/schemas/ChecksExport"
             text/csv:
               schema: {type: string}
         "400": {$ref: "#/components/responses/Error"}
@@ -1329,6 +1342,25 @@ components:
             UNKNOWN: {type: integer}
         ocsf_version: {type: string}
         findings: {type: array, items: {type: object}, description: OCSF Detection Findings (ocsf)}
+        Findings: {type: array, items: {type: object}, description: ASFF findings for BatchImportFindings (asff)}
+
+    ChecksExport:
+      type: object
+      description: The posture checks as findings, as kubeseek checks --format ocsf|asff writes them
+      required: [format, evaluation, cluster_id, scope, results, exported, suppressed, checks_sha256]
+      properties:
+        format: {type: string, enum: [kubeseek.ocsf-checks-export.v1, kubeseek.asff-checks-export.v1]}
+        evaluation: {type: string}
+        cluster_id: {type: string}
+        scope: {type: string}
+        results: {type: array, items: {type: string}, description: The object results exported (the server asks for all)}
+        exported: {type: integer}
+        suppressed: {type: integer}
+        checks_sha256: {type: string}
+        exceptions_sha256: {type: string, description: Hash of the approved check exceptions the export applied}
+        related_requirements_truncated: {type: integer, description: "asff: findings whose RelatedRequirements were cut to 32"}
+        ocsf_version: {type: string}
+        findings: {type: array, items: {type: object}, description: OCSF Compliance Findings (ocsf)}
         Findings: {type: array, items: {type: object}, description: ASFF findings for BatchImportFindings (asff)}
 
     AssetChange:

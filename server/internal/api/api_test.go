@@ -137,10 +137,29 @@ func fakeCLI(mode string, args []string) int {
 		os.Stdout.Write(b)
 		return 0
 	case "checks":
-		// a CSV of its arguments and the ids of the exceptions file
-		if _, err := os.Stat(filepath.Join(args[1], "checks.json")); err != nil || flagValue(args, "--format") != "csv" {
-			fmt.Fprintln(os.Stderr, "Error: checks DIR --format csv expected, got", args)
+		// csv: a CSV of its arguments and the ids of the exceptions file;
+		// ocsf and asff: a JSON object of the same
+		format := flagValue(args, "--format")
+		if _, err := os.Stat(filepath.Join(args[1], "checks.json")); err != nil || (format != "csv" && format != "ocsf" && format != "asff") {
+			fmt.Fprintln(os.Stderr, "Error: checks DIR --format csv|ocsf|asff expected, got", args)
 			return 2
+		}
+		if format != "csv" {
+			ids := []string{}
+			if f := flagValue(args, "--exceptions"); f != "" {
+				b, _ := os.ReadFile(f)
+				var set struct {
+					Exceptions []struct {
+						ID string `json:"id"`
+					} `json:"exceptions"`
+				}
+				_ = json.Unmarshal(b, &set)
+				for _, x := range set.Exceptions {
+					ids = append(ids, x.ID)
+				}
+			}
+			_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"format": "kubeseek." + format + "-checks-export.v1", "args": strings.Join(args[2:], " "), "exceptions": ids})
+			return 0
 		}
 		fmt.Fprintf(os.Stdout, "args,%s\n", strings.Join(args[2:], " "))
 		if f := flagValue(args, "--exceptions"); f != "" {

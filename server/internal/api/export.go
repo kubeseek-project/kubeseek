@@ -102,23 +102,22 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	format := r.PathValue("format")
-	if format == "checks-csv" {
-		s.exportChecksCSV(w, r, e)
+	switch format {
+	case "checks-csv", "checks-ocsf", "checks-asff":
+		s.exportChecks(w, r, e, format)
 		return
 	}
-	q := r.URL.Query()
-	account, region, product := q.Get("aws_account_id"), q.Get("region"), q.Get("product_arn")
 	args := []string{"report", filepath.Join(s.Store.Dir(e.ID), bundle.Report), "--format", format}
 	switch format {
 	case "ocsf":
 	case "asff":
-		if !awsAccountRE.MatchString(account) || !awsRegionRE.MatchString(region) || !productArnRE.MatchString(product) {
-			badRequest(w, "asff needs aws_account_id (12 digits), region and product_arn (arn:aws:securityhub:…:product/…)")
+		aws, ok := awsTarget(w, r)
+		if !ok {
 			return
 		}
-		args = append(args, "--aws-account-id", account, "--aws-region", region, "--aws-product-arn", product)
+		args = append(args, aws...)
 	default:
-		writeError(w, http.StatusNotFound, "not_found", "export format is ocsf, asff or checks-csv")
+		writeError(w, http.StatusNotFound, "not_found", "export format is ocsf, asff, checks-csv, checks-ocsf or checks-asff")
 		return
 	}
 	d, err := s.readDigest(e)
@@ -147,13 +146,30 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(out.Bytes())
 }
 
-// exportChecksCSV is the posture checks of an evaluation as CSV, one row per
-// check and object: `kubeseek checks DIR --format csv --result all` on the
-// evaluation's directory, so the file is the one the CLI writes. The
-// approved check exceptions go with --exceptions and fill its exception
-// column; the results stay the engine's. lang (ko, the default, or en) is
-// the language of the titles.
-func (s *server) exportChecksCSV(w http.ResponseWriter, r *http.Request, e *store.Evaluation) {
+// awsTarget is the Security Hub target an ASFF export needs, as CLI flags;
+// false after answering 400 when one is missing or malformed.
+func awsTarget(w http.ResponseWriter, r *http.Request) ([]string, bool) {
+	q := r.URL.Query()
+	account, region, product := q.Get("aws_account_id"), q.Get("region"), q.Get("product_arn")
+	if !awsAccountRE.MatchString(account) || !awsRegionRE.MatchString(region) || !productArnRE.MatchString(product) {
+		badRequest(w, "asff needs aws_account_id (12 digits), region and product_arn (arn:aws:securityhub:…:product/…)")
+		return nil, false
+	}
+	return []string{"--aws-account-id", account, "--aws-region", region, "--aws-product-arn", product}, true
+}
+
+// exportChecks is the posture checks of an evaluation as a file the CLI
+// writes: `kubeseek checks DIR --format csv|ocsf|asff --result all` on the
+// evaluation's directory. checks-csv is one row per check and object;
+// checks-ocsf and checks-asff one finding per check and object, passing ones
+// included so a fixed finding resolves. The approved check exceptions go
+// with --exceptions: they fill the CSV's exception column and suppress the
+// findings they accept; the results stay the engine's. lang (ko, the
+// default, or en) is the language of the CSV's titles; the findings' texts
+// are English as the CLI writes them. checks-asff takes the Security Hub
+// target as the path ASFF export does.
+func (s *server) exportChecks(w http.ResponseWriter, r *http.Request, e *store.Evaluation, format string) {
+	kind := format[len("checks-"):]
 	lang := r.URL.Query().Get("lang")
 	switch lang {
 	case "":
@@ -162,6 +178,17 @@ func (s *server) exportChecksCSV(w http.ResponseWriter, r *http.Request, e *stor
 	default:
 		badRequest(w, "lang must be ko or en")
 		return
+	}
+	args := []string{"checks", s.Store.Dir(e.ID), "--format", kind, "--result", "all"}
+	if kind == "csv" {
+		args = append(args, "--lang", lang)
+	}
+	if kind == "asff" {
+		aws, ok := awsTarget(w, r)
+		if !ok {
+			return
+		}
+		args = append(args, aws...)
 	}
 	res, err := s.loadChecks(e)
 	if os.IsNotExist(err) {
@@ -172,7 +199,6 @@ func (s *server) exportChecksCSV(w http.ResponseWriter, r *http.Request, e *stor
 		s.fail(w, err)
 		return
 	}
-	args := []string{"checks", s.Store.Dir(e.ID), "--format", "csv", "--result", "all", "--lang", lang}
 	exc, err := s.checkExceptionsFile(res)
 	if err != nil {
 		s.fail(w, err)
@@ -187,7 +213,14 @@ func (s *server) exportChecksCSV(w http.ResponseWriter, r *http.Request, e *stor
 		s.fail(w, err)
 		return
 	}
-	s.record(r, "export.checks-csv", e.ID, "")
+	s.record(r, "export."+format, e.ID, "")
+	if kind != "csv" {
+		w.Header().Set("Content-Type", jsonType)
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": e.ID + "-" + format + ".json"}))
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(out.Bytes())
+		return
+	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": e.ID + "-checks.csv"}))
 	w.WriteHeader(http.StatusOK)

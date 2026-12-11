@@ -190,3 +190,6 @@ table, .summary-card strong { font-variant-numeric: tabular-nums; }
 
 /* A menu opened inside a detail sheet (z-index 100) draws above it; Radix gives the content's z-index to its wrapper */
 [data-slot="select-content"] { z-index: 120; }
+
+/* reports: the Security Hub re-import note under the standard export text */
+.report-export .report-export-note { margin-top: 6px; font-size: 12px; color: var(--k-ink-3); }

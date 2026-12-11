@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"encoding/json"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -277,6 +278,27 @@ func TestCheckExceptions(t *testing.T) {
 	if resp, _ := e.do("GET", "/api/v1/evaluations/"+ev.ID+"/export/checks-csv?lang=fr", nil); resp.StatusCode != 400 {
 		t.Errorf("checks csv lang fr: %d", resp.StatusCode)
 	}
+	// the checks as findings: the same exceptions, every result, the Security Hub target for ASFF
+	var found struct {
+		Format     string   `json:"format"`
+		Args       string   `json:"args"`
+		Exceptions []string `json:"exceptions"`
+	}
+	resp, b = e.do("GET", "/api/v1/evaluations/"+ev.ID+"/export/checks-ocsf", nil)
+	if err := json.Unmarshal(b, &found); err != nil || resp.StatusCode != 200 || found.Format != "kubeseek.ocsf-checks-export.v1" ||
+		!strings.HasPrefix(found.Args, "--format ocsf --result all --exceptions ") || strings.Join(found.Exceptions, ",") != strings.Join(sortedIDs(one.ID, whole.ID), ",") ||
+		!strings.Contains(resp.Header.Get("Content-Disposition"), ev.ID+"-checks-ocsf.json") {
+		t.Errorf("checks ocsf: %d %s %s", resp.StatusCode, resp.Header.Get("Content-Disposition"), b)
+	}
+	if resp, _ := e.do("GET", "/api/v1/evaluations/"+ev.ID+"/export/checks-asff", nil); resp.StatusCode != 400 {
+		t.Errorf("checks asff without a target: %d", resp.StatusCode)
+	}
+	target := "aws_account_id=123456789012&region=ap-northeast-2&product_arn=arn:aws:securityhub:ap-northeast-2:123456789012:product/123456789012/default"
+	resp, b = e.do("GET", "/api/v1/evaluations/"+ev.ID+"/export/checks-asff?"+target, nil)
+	if err := json.Unmarshal(b, &found); err != nil || resp.StatusCode != 200 || found.Format != "kubeseek.asff-checks-export.v1" ||
+		!strings.HasPrefix(found.Args, "--format asff --result all --aws-account-id 123456789012 --aws-region ap-northeast-2 --aws-product-arn arn:aws:securityhub:") {
+		t.Errorf("checks asff: %d %s", resp.StatusCode, b)
+	}
 
 	// a comparison has the check changes (the same checks: none)
 	ev2 := e.succeed()
@@ -291,4 +313,10 @@ func TestCheckExceptions(t *testing.T) {
 	if cmp.Checks == nil || cmp.Checks.Counts["newly_failing"] != 0 || cmp.Checks.Counts["resolved"] != 0 || cmp.Checks.CatalogChanged {
 		t.Errorf("comparison checks %+v", cmp.Checks)
 	}
+}
+
+// sortedIDs is ids in the order the exceptions file lists them.
+func sortedIDs(ids ...string) []string {
+	sort.Strings(ids)
+	return ids
 }

@@ -43,7 +43,8 @@ export type ChecksList = paths["/api/v1/evaluations/{id}/checks"]["get"]["respon
 export type CheckDetail = paths["/api/v1/evaluations/{id}/checks/{check}"]["get"]["responses"]["200"]["content"]["application/json"];
 export type FrameworkView = paths["/api/v1/evaluations/{id}/checks/frameworks/{fid}"]["get"]["responses"]["200"]["content"]["application/json"];
 export type CheckObjectQuery = {result?: "PASS" | "FAIL" | "UNKNOWN"; ns?: string; q?: string; limit?: number; offset?: number};
-export type ExportFormat = "ocsf" | "asff";
+/** Paths (ocsf, asff) or posture checks (checks-ocsf, checks-asff) as standard findings. */
+export type ExportFormat = "ocsf" | "asff" | "checks-ocsf" | "checks-asff";
 export type AsffTarget = {aws_account_id: string; region: string; product_arn: string};
 
 export const FILES = [
@@ -137,7 +138,7 @@ export function createClient(base = "api/v1/", fetcher: Fetch = (input, init) =>
     asset: (id: string, uid: string, signal?: AbortSignal) =>
       request<AssetDetail>("GET", `evaluations/${seg(id)}/assets/${seg(uid)}`, undefined, signal),
     exportURL: (id: string, format: ExportFormat, asff?: AsffTarget) =>
-      `${base}evaluations/${seg(id)}/export/${format}` + (format === "asff" && asff ? query(asff) : ""),
+      `${base}evaluations/${seg(id)}/export/${format}` + (format.endsWith("asff") && asff ? query(asff) : ""),
     /** The posture checks as the CLI writes them in CSV, with the approved check exceptions. */
     checksCsvURL: (id: string, lang: "ko" | "en" = "ko") => `${base}evaluations/${seg(id)}/export/checks-csv` + query({lang}),
     comparison: (baseID: string, head: string, signal?: AbortSignal) =>

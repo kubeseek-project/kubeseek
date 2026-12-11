@@ -973,29 +973,39 @@ export interface paths {
     "/api/v1/evaluations/{id}/export/{format}": {
         parameters: {
             query?: {
-                /** @description checks-csv only: the language of the check titles */
+                /** @description checks-csv only: the language of the check titles (the findings' texts are English) */
                 lang?: "ko" | "en";
-                /** @description asff only, required there */
+                /** @description asff and checks-asff only, required there */
                 aws_account_id?: string;
-                /** @description asff only, required there */
+                /** @description asff and checks-asff only, required there */
                 region?: string;
-                /** @description asff only, required there: arn:aws:securityhub:REGION:ACCOUNT:product/… */
+                /** @description asff and checks-asff only, required there: arn:aws:securityhub:REGION:ACCOUNT:product/… */
                 product_arn?: string;
             };
             header?: never;
             path: {
                 id: components["parameters"]["EvaluationID"];
-                format: "ocsf" | "asff" | "checks-csv";
+                format: "ocsf" | "asff" | "checks-csv" | "checks-ocsf" | "checks-asff";
             };
             cookie?: never;
         };
         /**
-         * Established paths as standard findings, or the posture checks as CSV
+         * Established paths or the posture checks as standard findings, or the posture checks as CSV
          * @description checks-csv: the posture checks as kubeseek checks DIR --format csv
          *     --result all writes them, one row per check and object, with a byte
          *     order mark; the approved check exceptions that name a check of the
          *     evaluation fill its exception column. 404 no_checks when the
          *     evaluation has none.
+         *
+         *     checks-ocsf, checks-asff: the posture checks as kubeseek checks DIR
+         *     --format ocsf|asff --result all writes them (ChecksExport), one
+         *     finding per check and object, passing ones included so a fixed
+         *     finding resolves (OCSF 1.3 Compliance Finding, or ASFF in
+         *     `Findings`). The approved check exceptions that name a check of the
+         *     evaluation suppress the findings they accept. 404 no_checks as for
+         *     checks-csv. Security Hub keeps the Workflow of a finding it already
+         *     has, so one accepted after an earlier import may stay unsuppressed
+         *     there.
          *
          *     ocsf, asff:
          *     One TRUE path = one finding (OCSF 1.3 Detection Finding, or ASFF
@@ -1007,19 +1017,19 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    /** @description checks-csv only: the language of the check titles */
+                    /** @description checks-csv only: the language of the check titles (the findings' texts are English) */
                     lang?: "ko" | "en";
-                    /** @description asff only, required there */
+                    /** @description asff and checks-asff only, required there */
                     aws_account_id?: string;
-                    /** @description asff only, required there */
+                    /** @description asff and checks-asff only, required there */
                     region?: string;
-                    /** @description asff only, required there: arn:aws:securityhub:REGION:ACCOUNT:product/… */
+                    /** @description asff and checks-asff only, required there: arn:aws:securityhub:REGION:ACCOUNT:product/… */
                     product_arn?: string;
                 };
                 header?: never;
                 path: {
                     id: components["parameters"]["EvaluationID"];
-                    format: "ocsf" | "asff" | "checks-csv";
+                    format: "ocsf" | "asff" | "checks-csv" | "checks-ocsf" | "checks-asff";
                 };
                 cookie?: never;
             };
@@ -1031,7 +1041,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Export"];
+                        "application/json": components["schemas"]["Export"] | components["schemas"]["ChecksExport"];
                         "text/csv": string;
                     };
                 };
@@ -2032,6 +2042,28 @@ export interface components {
             };
             ocsf_version?: string;
             /** @description OCSF Detection Findings (ocsf) */
+            findings?: Record<string, never>[];
+            /** @description ASFF findings for BatchImportFindings (asff) */
+            Findings?: Record<string, never>[];
+        };
+        /** @description The posture checks as findings, as kubeseek checks --format ocsf|asff writes them */
+        ChecksExport: {
+            /** @enum {string} */
+            format: "kubeseek.ocsf-checks-export.v1" | "kubeseek.asff-checks-export.v1";
+            evaluation: string;
+            cluster_id: string;
+            scope: string;
+            /** @description The object results exported (the server asks for all) */
+            results: string[];
+            exported: number;
+            suppressed: number;
+            checks_sha256: string;
+            /** @description Hash of the approved check exceptions the export applied */
+            exceptions_sha256?: string;
+            /** @description asff: findings whose RelatedRequirements were cut to 32 */
+            related_requirements_truncated?: number;
+            ocsf_version?: string;
+            /** @description OCSF Compliance Findings (ocsf) */
             findings?: Record<string, never>[];
             /** @description ASFF findings for BatchImportFindings (asff) */
             Findings?: Record<string, never>[];
