@@ -33,7 +33,7 @@ func podOf(t *testing.T, tc podCase) *podView {
 		Ref:        observation.ResourceRef{APIVersion: "v1", Kind: "Pod", Namespace: "ns", Name: "p", UID: "u1"},
 		Properties: map[string]any{"spec": spec},
 	}
-	return newPodView(r, tc.posture, tc.minor)
+	return newPodView(r, testEnv(tc.posture, tc.minor))
 }
 
 func runCases(t *testing.T, id string, cases []podCase) {
@@ -288,15 +288,30 @@ func TestEveryJudgeTested(t *testing.T) {
 		"pod.proc-mount": true, "pod.proc-mount-restricted": true, "pod.seccomp-unconfined": true, "pod.unsafe-sysctls": true,
 		"pod.host-probes": true, "pod.volume-types": true, "pod.privilege-escalation": true, "pod.run-as-non-root": true,
 		"pod.run-as-root-user": true, "pod.seccomp-required": true, "pod.capabilities-not-dropped": true,
+		// nsa_test.go
+		"pod.writable-root-fs": true, "pod.resource-limits": true, "sa.token-automount": true, "sa.default-account": true,
+		"image.unpinned-tag": true, "secret.env-injection": true,
+		"ns.pod-security-label": true, "ns.resource-quota": true, "ns.no-network-policy": true, "ns.no-default-deny": true,
+		"svc.unrestricted-exposure": true, "rbac.cluster-admin-binding": true, "rbac.wildcard": true, "rbac.secret-read": true,
+		"rbac.pod-create-exec": true, "rbac.escalation-verbs": true, "rbac.nodes-proxy": true, "rbac.anonymous-binding": true,
 	}
-	for id := range judges {
+	all := keys(judges)
+	for id := range objectJudges {
+		all[id] = true
+	}
+	for id := range all {
 		if !tested[id] {
 			t.Errorf("judge %s has no test", id)
 		}
 	}
-	if len(tested) != len(judges) {
-		t.Errorf("%d tested ids, %d judges", len(tested), len(judges))
+	if len(tested) != len(all) {
+		t.Errorf("%d tested ids, %d judges", len(tested), len(all))
 	}
+}
+
+// testEnv is an environment with no other objects.
+func testEnv(posture bool, minor int) *env {
+	return newEnv(&observation.Snapshot{ByUID: map[string]*observation.Resource{}, Collections: map[string]*observation.Collection{}}, posture, minor)
 }
 
 func TestBlockedPod(t *testing.T) {
@@ -308,7 +323,7 @@ func TestBlockedPod(t *testing.T) {
 		{map[string]any{"spec": map[string]any{"$kubeseek_unknown": true}}, ch.Withheld},
 		{map[string]any{"spec": map[string]any{"containers": map[string]any{"$kubeseek_unknown": true}}}, ch.Withheld},
 	} {
-		p := newPodView(&observation.Resource{Properties: tc.props}, true, 36)
+		p := newPodView(&observation.Resource{Properties: tc.props}, testEnv(true, 36))
 		if p.blockedState != tc.state {
 			t.Errorf("%v: blocked %q %q, want state %s", tc.props, p.blocked, p.blockedState, tc.state)
 		}

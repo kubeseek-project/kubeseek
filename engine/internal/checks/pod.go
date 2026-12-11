@@ -4,6 +4,7 @@ import (
 	ch "github.com/kubeseek-project/kubeseek/contracts/checks"
 	"github.com/kubeseek-project/kubeseek/contracts/observation"
 	"github.com/kubeseek-project/kubeseek/contracts/wire"
+	"github.com/kubeseek-project/kubeseek/contracts/workload"
 )
 
 // The Pod Security Standards judges. The rules follow the PSS page
@@ -50,11 +51,16 @@ const (
 	pssMaxMinor = 37
 )
 
-// podView is one Pod as the judges read it.
+// podView is one Pod, or the Pod template of a workload without Pods, as
+// the judges read it.
 type podView struct {
+	env *env
+	// res is the Pod, or the workload of a template
 	res        *observation.Resource
 	spec       map[string]any
 	containers []containerView
+	// mirror: the API copy of a static Pod (no service account applies)
+	mirror bool
 	// posture: the snapshot's collector keeps the posture-only fields, so
 	// their absence is a confirmed absence
 	posture bool
@@ -69,6 +75,8 @@ type podView struct {
 type containerView struct {
 	name string
 	m    map[string]any
+	// list is the spec field that holds the container
+	list string
 }
 
 // judgement is the result of one check on one Pod.
@@ -106,36 +114,55 @@ var judges = map[string]judge{
 // containerLists are the Pod spec fields that hold containers.
 var containerLists = []string{"initContainers", "containers", "ephemeralContainers"}
 
-func newPodView(r *observation.Resource, posture bool, minor int) *podView {
-	p := &podView{res: r, posture: posture, minor: minor}
+func newPodView(r *observation.Resource, e *env) *podView {
+	p := &podView{env: e, res: r, posture: e.posture, minor: e.minor}
 	spec := get(r.Properties, "spec")
 	if withheld(spec) {
 		p.blocked, p.blockedState = "spec", ch.Withheld
 		return p
 	}
 	p.spec, _ = spec.(map[string]any)
-	if p.spec == nil {
-		p.blocked, p.blockedState = "spec", ch.NotCollected
+	p.readContainers("spec")
+	return p
+}
+
+// newTemplateView reads the Pod template of a workload.
+func newTemplateView(w *observation.Resource, e *env) *podView {
+	p := &podView{env: e, res: w, posture: e.posture, minor: e.minor}
+	t := workload.PodTemplate(w.Properties)
+	spec := get(t, "spec")
+	if withheld(t) || withheld(spec) {
+		p.blocked, p.blockedState = "template.spec", ch.Withheld
 		return p
+	}
+	p.spec, _ = spec.(map[string]any)
+	p.readContainers("template.spec")
+	return p
+}
+
+// readContainers takes the containers of the spec; field names the spec.
+func (p *podView) readContainers(field string) {
+	if p.spec == nil {
+		p.blocked, p.blockedState = field, ch.NotCollected
+		return
 	}
 	for _, key := range containerLists {
 		list := get(p.spec, key)
 		if withheld(list) {
-			p.blocked, p.blockedState = "spec."+key, ch.Withheld
-			return p
+			p.blocked, p.blockedState = field+"."+key, ch.Withheld
+			return
 		}
 		items, _ := list.([]any)
 		for _, c := range items {
 			m, _ := c.(map[string]any)
 			if m == nil || withheld(m) {
-				p.blocked, p.blockedState = "spec."+key, ch.Withheld
-				return p
+				p.blocked, p.blockedState = field+"."+key, ch.Withheld
+				return
 			}
 			name, _ := get(m, "name").(string)
-			p.containers = append(p.containers, containerView{name: name, m: m})
+			p.containers = append(p.containers, containerView{name: name, m: m, list: key})
 		}
 	}
-	return p
 }
 
 // ---- reading helpers ----------------------------------------------------------

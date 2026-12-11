@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "KubeSeek posture check catalog v1",
-  "description": "scenarios/checks/catalog.yaml: the built-in posture checks, their screen texts and the labels of groups and reason codes. engine/internal/checks has one judge function per id and copies the texts into checks.json. Rules the schema cannot state (unique ids, aliases not ids and not repeated, every group labelled, a level exactly on PSS checks, a judge for every id and none extra) are checked by the engine when it loads the catalog.",
+  "description": "scenarios/checks/catalog.yaml: the built-in posture checks, their screen texts and the labels of groups and reason codes. engine/internal/checks has one judge function per id and copies the texts into checks.json. Rules the schema cannot state (unique ids, aliases not ids and not repeated, every group labelled, a level exactly on PSS checks, a judge for every id and none extra, a Pod judge exactly for target [Pod]) are checked by the engine when it loads the catalog.",
   "type": "object",
   "required": ["format", "labels", "checks"],
   "additionalProperties": false,
@@ -36,7 +36,11 @@
         "group": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
         "level": {"enum": ["baseline", "restricted", null]},
         "severity": {"enum": ["HIGH", "MEDIUM", "LOW"]},
-        "target": {"enum": ["Pod", "Namespace", "Service", "Role", "ClusterRole", "RoleBinding", "ClusterRoleBinding"]},
+        "target": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": {"enum": ["Pod", "Namespace", "Service", "Role", "ClusterRole", "RoleBinding", "ClusterRoleBinding"]},
+          "description": "the kinds the check judges. [Pod] alone: the Pods, reported by top-level owner, and the built-in workloads without Pods judged from their template; Pod is not combined with other kinds"
+        },
         "title": {"$ref": "#/$defs/text"},
         "description": {"$ref": "#/$defs/text"},
         "remediation": {"$ref": "#/$defs/text"},

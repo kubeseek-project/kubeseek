@@ -32,7 +32,7 @@ type Def struct {
 	Group       string     `json:"group"`
 	Level       *string    `json:"level"`
 	Severity    string     `json:"severity"`
-	Target      string     `json:"target"`
+	Target      []string   `json:"target"`
 	Title       ch.Text    `json:"title"`
 	Description ch.Text    `json:"description"`
 	Remediation ch.Text    `json:"remediation"`
@@ -116,13 +116,26 @@ func (c *Catalog) index() error {
 		if pss != (d.Level != nil) {
 			return fmt.Errorf("check %s: level is set exactly for checks based on PSS", d.ID)
 		}
-		if judges[d.ID] == nil {
+		// a Pod check has a Pod judge; any other target an object judge
+		// and a collection
+		pod := len(d.Target) == 1 && d.Target[0] == "Pod"
+		switch {
+		case judges[d.ID] == nil && objectJudges[d.ID] == nil:
 			return fmt.Errorf("check %s: no judge", d.ID)
+		case pod != (judges[d.ID] != nil):
+			return fmt.Errorf("check %s: target %v does not fit its judge", d.ID, d.Target)
+		}
+		for _, k := range d.Target {
+			if !pod && targetCollections[k] == "" {
+				return fmt.Errorf("check %s: target %s is not an object kind", d.ID, k)
+			}
 		}
 	}
-	for id := range judges {
-		if d := c.byID[id]; d == nil || d.ID != id {
-			return fmt.Errorf("judge %s: not in the catalog", id)
+	for _, m := range []map[string]bool{keys(judges), keys(objectJudges)} {
+		for id := range m {
+			if d := c.byID[id]; d == nil || d.ID != id {
+				return fmt.Errorf("judge %s: not in the catalog", id)
+			}
 		}
 	}
 	for _, code := range reasonCodes {
@@ -131,6 +144,14 @@ func (c *Catalog) index() error {
 		}
 	}
 	return nil
+}
+
+func keys[V any](m map[string]V) map[string]bool {
+	out := make(map[string]bool, len(m))
+	for k := range m {
+		out[k] = true
+	}
+	return out
 }
 
 // Lookup returns the check of an id or alias.

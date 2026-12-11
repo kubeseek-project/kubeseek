@@ -405,11 +405,18 @@ inventory 행 `properties`(API 객체 필드)다. 엔진은 kind를 가리지 �
 | `properties:spec.os.name` | `checks/pod.go:windows` (`pod.privilege-escalation`·`pod.seccomp-required`·`pod.capabilities-not-dropped`) | API 원본 (Pod OS. `windows`면 세 항목이 적용되지 않는다) |
 | `properties:spec.{containers,initContainers,ephemeralContainers}.{livenessProbe,readinessProbe,startupProbe}.{httpGet,tcpSocket}.host` | `checks/pod.go:judgeHostProbes` | API 원본 (프로브 대상 호스트만. exec 명령·경로·헤더는 남기지 않는다) |
 | `properties:spec.{containers,initContainers,ephemeralContainers}.lifecycle.{postStart,preStop}.{httpGet,tcpSocket}.host` | `checks/pod.go:judgeHostProbes` | API 원본 (훅 대상 호스트만) |
+| `properties:spec.{containers,initContainers,ephemeralContainers}.resources.limits.{cpu,memory}` | `checks/nsa.go:judgeResourceLimits` | API 원본 (컨테이너 limit. ephemeral 컨테이너는 API가 resources를 받지 않아 점검이 건너뛴다) |
+| `properties:spec.resources.limits.{cpu,memory}` | `checks/nsa.go:judgeResourceLimits` | API 원본 (Pod 수준 limit) |
+| `properties:spec.{containers,initContainers,ephemeralContainers}.env.name` | `checks/nsa.go:judgeSecretEnv` | API 원본 (환경 변수 이름. 값은 남기지 않는다) |
+| `properties:spec.{initContainers,ephemeralContainers}.image` | `checks/nsa.go:judgeUnpinnedImage` | API 원본 (이미지 이름. 일반 컨테이너는 2.7) |
+| `properties:spec.ingress.from` | `checks/nsa.go:judgeDefaultDeny` | API 원본 (NetworkPolicy 규칙에 피어가 있는지만 본다) |
+| `properties:spec.egress.to` | `checks/nsa.go:judgeDefaultDeny` | API 원본 (NetworkPolicy 규칙에 피어가 있는지만 본다) |
 | `properties:**.{$kubeseek_unknown,$kubeseek_partial}` | `checks/pod.go:withheld` | 수집기 표시 (가린 값. 점검은 판단 불가 `WITHHELD`로 본다) |
 | `snapshot:collector.posture_fields` | `checks/evaluate.go:Evaluate` | 수집기 표시 (`kubeseek-posture-fields/v1`. 아래 설명) |
 
 <!-- checks:end -->
 
+- 점검은 `properties` 밖에서도 읽는다. 인벤토리 행의 라벨(Namespace의 `pod-security.kubernetes.io/enforce`, RBAC 객체의 `kubernetes.io/bootstrapping`, 컨트롤 플레인 Pod의 `tier`·`component`)과 소유자 참조(`owner_references`, `contracts/workload`가 읽음)다. 둘 다 모든 kind의 행에 남는 값이라 이 표의 대조 대상이 아니다.
 - 이 칸의 필드를 남기는 수집기는 스냅샷 `collector.posture_fields`에 `kubeseek-posture-fields/v1`을 적는다. 이 표시가 없는 스냅샷에서는 이 필드가 없어도 "없음"이 아니라 "수집하지 않음"이다.
 - 나머지 볼륨 종류(secret, configMap, persistentVolumeClaim, projected, csi, hostPath, ephemeral, azureFile, cephfs·cinder·flexVolume·iscsi·rbd·scaleIO·storageos, 클라우드 디스크)는 2.7의 경로로 이미 키가 남는다. 그래서 수집한 볼륨은 모두 종류 키를 하나 갖는다. 종류 키가 없는 볼륨은 이 수집기 이전의 스냅샷이거나 수집기가 모르는 새 종류다. 점검은 이를 판단 불가로 본다.
 - Pod·템플릿 경로(`spec.template.spec.…`, `spec.jobTemplate.spec.template.spec.…`)도 같은 투영을 쓴다. 표에는 Pod 경로만 적는다.

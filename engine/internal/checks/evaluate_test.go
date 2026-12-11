@@ -15,8 +15,8 @@ func TestCatalogLoads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cat.Checks) != len(judges) {
-		t.Fatalf("%d checks, %d judges", len(cat.Checks), len(judges))
+	if len(cat.Checks) != len(judges)+len(objectJudges) {
+		t.Fatalf("%d checks, %d judges", len(cat.Checks), len(judges)+len(objectJudges))
 	}
 	l := cat.List()
 	if l.Format != ListFormat || len(l.Checks) != len(cat.Checks) || len(l.Frameworks) != 0 {
@@ -77,6 +77,10 @@ func ctxOf(t *testing.T, specs map[string]string, status string, posture bool, v
 	}
 	if status != "" {
 		snap.Collections[podCollection] = &observation.Collection{Key: podCollection, Status: status}
+		// the workloads that would be judged from their template: none
+		for _, k := range templateWorkloads {
+			snap.Collections[k] = &observation.Collection{Key: k, Status: observation.CollectionComplete}
+		}
 	}
 	ctx := &observation.Context{Snapshot: snap, SnapshotSHA: strings.Repeat("a", 64)}
 	if version != "" {
@@ -112,7 +116,7 @@ func TestEvaluate(t *testing.T) {
 	if *r.PSSVersion != "v1.36" || *r.ClusterVersion != "v1.36.2" || r.SupplementSHA256 == nil {
 		t.Fatalf("versions %v %v", r.PSSVersion, r.ClusterVersion)
 	}
-	if len(r.Checks) != len(judges) {
+	if len(r.Checks) != len(judges)+len(objectJudges) {
 		t.Fatalf("%d checks", len(r.Checks))
 	}
 	byID := map[string]ch.Check{}

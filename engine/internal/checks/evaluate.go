@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strings"
 
 	ch "github.com/kubeseek-project/kubeseek/contracts/checks"
 	"github.com/kubeseek-project/kubeseek/contracts/observation"
@@ -16,9 +17,6 @@ import (
 // the Pod OS and probe hosts; engine/docs/input-contract.md 2.10). Without
 // it their absence reads as not collected.
 const PostureFieldsMarker = "kubeseek-posture-fields/v1"
-
-// podCollection is the collection key of Pods.
-const podCollection = "K8S::core::Pod"
 
 // SelectionError is a --checks entry that names no check (an input error).
 type SelectionError struct{ ID string }
@@ -33,6 +31,8 @@ type Input struct {
 	Only []string
 	// EngineVersion is engine_version (the report engine id)
 	EngineVersion string
+	// Links are the paths of a linked report (nil without --report)
+	Links *Links
 }
 
 // Select resolves ids and aliases to catalog checks in catalog order,
@@ -90,27 +90,7 @@ func Evaluate(in Input) (*ch.Results, error) {
 		pssVersion = strp(fmt.Sprintf("v1.%d", minor))
 	}
 	posture := get(snap.Doc, "collector", "posture_fields") == PostureFieldsMarker
-
-	var pods []*podView
-	for _, r := range snap.Resources {
-		if r.Ref.Kind == "Pod" && r.Ref.APIVersion == "v1" {
-			pods = append(pods, newPodView(r, posture, minor))
-		}
-	}
-	sort.Slice(pods, func(i, j int) bool {
-		a, b := pods[i].res.Ref, pods[j].res.Ref
-		if a.Namespace != b.Namespace {
-			return a.Namespace < b.Namespace
-		}
-		if a.Name != b.Name {
-			return a.Name < b.Name
-		}
-		return a.UID < b.UID
-	})
-	complete := false
-	if col := snap.Collections[podCollection]; col != nil {
-		complete, _ = col.Decided(func() int { return snap.ObjectsOf(podCollection) })
-	}
+	e := newEnv(snap, posture, minor)
 
 	res := &ch.Results{
 		Schema:         ch.Format,
@@ -126,8 +106,26 @@ func Evaluate(in Input) (*ch.Results, error) {
 	if in.Ctx.SupplementSHA != "" {
 		res.SupplementSHA256 = strp(in.Ctx.SupplementSHA)
 	}
+	if in.Links != nil {
+		res.ReportSHA256 = strp(in.Links.SHA256)
+	}
+	var units []*unit
+	podsComplete := false
 	for _, d := range defs {
-		c := checkOf(d, pods, judges[d.ID], complete)
+		var objects []ch.Object
+		var complete bool
+		if j := judges[d.ID]; j != nil {
+			if units == nil {
+				units, podsComplete = e.podUnits(), e.podTargetsComplete()
+			}
+			complete = podsComplete
+			for _, u := range units {
+				objects = append(objects, in.Links.link(judgeUnit(u, j), u.uids))
+			}
+		} else {
+			objects, complete = objectTargets(e, d, objectJudges[d.ID], in.Links)
+		}
+		c := checkOf(d, objects, complete)
 		res.Checks = append(res.Checks, c)
 		switch c.Result {
 		case ch.Pass:
@@ -146,7 +144,37 @@ func Evaluate(in Input) (*ch.Results, error) {
 	return res, nil
 }
 
-func checkOf(d *Def, pods []*podView, j judge, complete bool) ch.Check {
+// objectTargets judges every object of the check's target kinds. RBAC
+// objects the API server reconciles (bootstrapRBAC) are not targets.
+func objectTargets(e *env, d *Def, j objectJudge, links *Links) ([]ch.Object, bool) {
+	var objects []ch.Object
+	complete := true
+	for _, kind := range d.Target {
+		key := targetCollections[kind]
+		complete = complete && e.complete(key)
+		for _, r := range e.byKey[key] {
+			if strings.HasPrefix(key, "K8S::"+rbacGroup+"::") && bootstrapRBAC(r) {
+				continue
+			}
+			jd := j(e, r)
+			o := resourceObject(r)
+			o.Result, o.Evidence = jd.result, jd.evidence
+			if o.Evidence == nil {
+				o.Evidence = []ch.Evidence{}
+			}
+			if jd.result == ch.Unknown {
+				o.Reason = strp(jd.reason)
+			}
+			objects = append(objects, links.link(o, []string{r.Ref.UID}))
+		}
+	}
+	sort.SliceStable(objects, func(i, k int) bool { return lessObject(objects[i], objects[k]) })
+	return objects, complete
+}
+
+// checkOf builds a check from its judged objects. complete says whether the
+// objects are every target (the collections were complete).
+func checkOf(d *Def, objects []ch.Object, complete bool) ch.Check {
 	c := ch.Check{
 		ID: d.ID, Aliases: append([]string{}, d.Aliases...),
 		Title: d.Title, Description: d.Description, Remediation: d.Remediation,
@@ -154,37 +182,16 @@ func checkOf(d *Def, pods []*podView, j judge, complete bool) ch.Check {
 		Basis: append([]ch.Basis{}, d.Basis...), Objects: []ch.Object{}, Mappings: map[string][]string{},
 	}
 	unknownReason := ""
-	for _, p := range pods {
-		var jd judgement
-		if p.blocked != "" {
-			reason := reasonNotCollected
-			if p.blockedState == ch.Withheld {
-				reason = reasonWithheld
-			}
-			jd = judgement{result: ch.Unknown, reason: reason, evidence: []ch.Evidence{ev("", p.blocked, nil, p.blockedState)}}
-		} else {
-			jd = j(p)
-		}
-		o := ch.Object{
-			UID: p.res.Ref.UID, Kind: "Pod", Name: p.res.Ref.Name, Result: jd.result,
-			Evidence: jd.evidence, Paths: []string{},
-		}
-		if !p.res.Ref.NamespaceAbsent && p.res.Ref.Namespace != "" {
-			o.Namespace = strp(p.res.Ref.Namespace)
-		}
-		if o.Evidence == nil {
-			o.Evidence = []ch.Evidence{}
-		}
-		switch jd.result {
+	for _, o := range objects {
+		switch o.Result {
 		case ch.Pass:
 			c.Counts.Pass++
 		case ch.Fail:
 			c.Counts.Fail++
 		case ch.Unknown:
 			c.Counts.Unknown++
-			o.Reason = strp(jd.reason)
-			if unknownReason == "" || reasonRank[jd.reason] < reasonRank[unknownReason] {
-				unknownReason = jd.reason
+			if unknownReason == "" || reasonRank[*o.Reason] < reasonRank[unknownReason] {
+				unknownReason = *o.Reason
 			}
 		}
 		c.Objects = append(c.Objects, o)
@@ -194,7 +201,7 @@ func checkOf(d *Def, pods []*podView, j judge, complete bool) ch.Check {
 	case !ok && complete:
 		c.Result, c.Reason = ch.NotApplicable, strp(reasonNoObjects)
 	case !ok, result == ch.Pass && !complete:
-		// a Pod the collection missed may fail
+		// a target the collection missed may fail
 		c.Result, c.Reason = ch.Unknown, strp(reasonTargetsIncomplete)
 	case result == ch.Unknown:
 		c.Result, c.Reason = ch.Unknown, strp(unknownReason)

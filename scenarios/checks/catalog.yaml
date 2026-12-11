@@ -28,7 +28,7 @@ checks:
     group: pod-security
     level: baseline
     severity: HIGH
-    target: Pod
+    target: [Pod]
     title: {ko: Windows HostProcess 컨테이너, en: Windows HostProcess containers}
     description:
       ko: Windows HostProcess 컨테이너는 노드의 호스트 프로세스로 실행되어 노드 전체에 접근한다. Pod나 컨테이너의 windowsOptions.hostProcess가 true면 실패다.
@@ -44,7 +44,7 @@ checks:
     group: pod-security
     level: baseline
     severity: HIGH
-    target: Pod
+    target: [Pod]
     title: {ko: 호스트 네임스페이스 공유, en: Host namespaces}
     description:
       ko: hostNetwork, hostPID, hostIPC를 켜면 Pod가 노드의 네트워크, 프로세스, IPC를 함께 쓴다. 셋 중 하나라도 true면 실패다.
@@ -60,7 +60,7 @@ checks:
     group: pod-security
     level: baseline
     severity: HIGH
-    target: Pod
+    target: [Pod]
     title: {ko: 특권 컨테이너, en: Privileged containers}
     description:
       ko: 특권 컨테이너는 노드의 장치와 커널 기능을 거의 그대로 쓴다. 컨테이너의 securityContext.privileged가 true면 실패다.
@@ -77,7 +77,7 @@ checks:
     group: pod-security
     level: baseline
     severity: HIGH
-    target: Pod
+    target: [Pod]
     title: {ko: 기본 밖의 capabilities 추가, en: Capabilities beyond the default set}
     description:
       ko: 컨테이너 런타임 기본 목록 밖의 capability(SYS_ADMIN, NET_ADMIN 등)를 더하면 노드 탈출에 쓰일 수 있다. PSS baseline 허용 목록 밖의 capabilities.add가 있으면 실패다.
@@ -93,7 +93,7 @@ checks:
     group: pod-security
     level: baseline
     severity: HIGH
-    target: Pod
+    target: [Pod]
     title: {ko: HostPath 볼륨, en: HostPath volumes}
     description:
       ko: HostPath 볼륨은 노드의 파일과 디렉터리를 Pod에 연다. 볼륨에 hostPath가 있으면 실패다.
@@ -109,7 +109,7 @@ checks:
     group: pod-security
     level: baseline
     severity: MEDIUM
-    target: Pod
+    target: [Pod]
     title: {ko: 호스트 포트, en: Host ports}
     description:
       ko: hostPort는 노드의 포트를 컨테이너로 직접 연결해 네트워크 정책을 우회할 수 있다. 0이 아닌 hostPort가 있으면 실패다. hostNetwork Pod는 API 서버가 hostPort를 containerPort와 같게 채운다.
@@ -125,7 +125,7 @@ checks:
     group: pod-security
     level: baseline
     severity: MEDIUM
-    target: Pod
+    target: [Pod]
     title: {ko: AppArmor 해제, en: AppArmor disabled}
     description:
       ko: AppArmor 프로필을 Unconfined로 두면 런타임 기본 보호가 꺼진다. Pod나 컨테이너의 appArmorProfile.type이 RuntimeDefault나 Localhost가 아니면 실패다. 옛 주석 방식(container.apparmor.security.beta.kubernetes.io)은 수집하지 않아 보지 못한다.
@@ -141,7 +141,7 @@ checks:
     group: pod-security
     level: baseline
     severity: MEDIUM
-    target: Pod
+    target: [Pod]
     title: {ko: SELinux 사용자 지정, en: Custom SELinux options}
     description:
       ko: SELinux 유형을 바꾸거나 사용자·역할을 지정하면 컨테이너 격리가 풀릴 수 있다. seLinuxOptions.type이 container_t, container_init_t, container_kvm_t, container_engine_t가 아니거나, user 또는 role이 있으면 실패다.
@@ -157,7 +157,7 @@ checks:
     group: pod-security
     level: baseline
     severity: MEDIUM
-    target: Pod
+    target: [Pod]
     title: {ko: /proc 마스킹 해제, en: Unmasked /proc}
     description:
       ko: procMount를 Unmasked로 두면 /proc의 민감한 경로가 가려지지 않는다. 컨테이너의 procMount가 Default가 아니면 실패다. Kubernetes 1.35부터는 hostUsers가 false인(사용자 네임스페이스를 쓰는) Pod에 허용된다.
@@ -173,7 +173,7 @@ checks:
     group: pod-security
     level: baseline
     severity: MEDIUM
-    target: Pod
+    target: [Pod]
     title: {ko: Seccomp 해제, en: Seccomp disabled}
     description:
       ko: Seccomp 프로필을 Unconfined로 두면 시스템 호출 제한이 꺼진다. Pod나 컨테이너의 seccompProfile.type이 Unconfined면 실패다.
@@ -189,7 +189,7 @@ checks:
     group: pod-security
     level: baseline
     severity: MEDIUM
-    target: Pod
+    target: [Pod]
     title: {ko: 안전 목록 밖의 sysctl, en: Unsafe sysctls}
     description:
       ko: 안전하지 않은 sysctl은 같은 노드의 다른 Pod나 노드 자체에 영향을 줄 수 있다. Pod의 securityContext.sysctls에 클러스터 버전의 PSS 안전 목록 밖의 이름이 있으면 실패다.
@@ -205,7 +205,7 @@ checks:
     group: pod-security
     level: baseline
     severity: MEDIUM
-    target: Pod
+    target: [Pod]
     title: {ko: 프로브·라이프사이클 훅의 host 지정, en: Host in probes and lifecycle hooks}
     description:
       ko: 프로브나 라이프사이클 훅에 host를 적으면 kubelet이 그 주소로 요청을 보낸다. 다른 호스트나 내부 주소로 요청을 보내는 데 쓰일 수 있다. Kubernetes 1.34부터 httpGet.host나 tcpSocket.host가 비어 있지 않으면 실패다.
@@ -222,7 +222,7 @@ checks:
     group: pod-security
     level: restricted
     severity: LOW
-    target: Pod
+    target: [Pod]
     title: {ko: 허용 밖의 볼륨 종류, en: Volume types outside the restricted list}
     description:
       ko: restricted는 configMap, csi, downwardAPI, emptyDir, ephemeral, image, persistentVolumeClaim, projected, secret 볼륨만 허용한다. 그 밖의 종류(hostPath, nfs, 클라우드 디스크 등)가 있으면 실패다. image는 PSS 문서 표에는 없지만 Pod Security Admission이 허용한다.
@@ -238,7 +238,7 @@ checks:
     group: pod-security
     level: restricted
     severity: MEDIUM
-    target: Pod
+    target: [Pod]
     title: {ko: 권한 상승 허용, en: Privilege escalation allowed}
     description:
       ko: allowPrivilegeEscalation이 false가 아니면 setuid 프로그램 등으로 프로세스가 권한을 높일 수 있다. 컨테이너마다 false로 두지 않으면 실패다. Windows Pod(spec.os.name이 windows)에는 적용하지 않는다.
@@ -254,7 +254,7 @@ checks:
     group: pod-security
     level: restricted
     severity: MEDIUM
-    target: Pod
+    target: [Pod]
     title: {ko: root 실행 금지 미설정, en: runAsNonRoot not set}
     description:
       ko: runAsNonRoot가 true면 kubelet이 root로 시작하는 컨테이너를 막는다. Pod 수준에서 true이거나 모든 컨테이너가 true여야 하고, false가 있으면 실패다. Kubernetes 1.35부터는 hostUsers가 false인 Pod에 적용하지 않는다.
@@ -271,7 +271,7 @@ checks:
     group: pod-security
     level: restricted
     severity: MEDIUM
-    target: Pod
+    target: [Pod]
     title: {ko: root 사용자 지정, en: runAsUser set to root}
     description:
       ko: runAsUser가 0이면 컨테이너가 root로 실행된다. Pod나 컨테이너에 runAsUser 0이 있으면 실패다. Kubernetes 1.35부터는 hostUsers가 false인 Pod에 적용하지 않는다.
@@ -288,7 +288,7 @@ checks:
     group: pod-security
     level: restricted
     severity: LOW
-    target: Pod
+    target: [Pod]
     title: {ko: Seccomp 프로필 미지정, en: Seccomp profile not set}
     description:
       ko: restricted는 Seccomp 프로필을 명시하도록 요구한다. Pod 수준이나 모든 컨테이너의 seccompProfile.type이 RuntimeDefault나 Localhost가 아니면 실패다. Windows Pod에는 적용하지 않는다.
@@ -304,7 +304,7 @@ checks:
     group: pod-security
     level: restricted
     severity: LOW
-    target: Pod
+    target: [Pod]
     title: {ko: capabilities 전체 제거 안 함, en: Capabilities not dropped}
     description:
       ko: restricted는 모든 capability를 빼고 필요한 것만 다시 더하도록 요구한다. 컨테이너의 capabilities.drop에 ALL이 없거나, NET_BIND_SERVICE 밖의 capabilities.add가 있으면 실패다. Windows Pod에는 적용하지 않는다.
@@ -320,7 +320,7 @@ checks:
     group: pod-security
     level: restricted
     severity: MEDIUM
-    target: Pod
+    target: [Pod]
     title: {ko: /proc 마스킹 해제 (restricted), en: Unmasked /proc (restricted)}
     description:
       ko: restricted는 사용자 네임스페이스를 쓰는 Pod에도 /proc 마스킹 해제를 허용하지 않는다. 컨테이너의 procMount가 Default가 아니면 실패다. baseline 점검(pod.proc-mount)과 결과가 다른 경우는 Kubernetes 1.35부터 hostUsers가 false인 Pod뿐이다.
@@ -330,3 +330,292 @@ checks:
       en: Remove procMount or set it to Default.
     basis:
       - {source: pss, control: /proc Mount Type, url: "https://kubernetes.io/docs/concepts/security/pod-security-standards/#restricted"}
+
+  # ---- NSA/CISA Kubernetes Hardening Guide ----
+  - id: pod.writable-root-fs
+    aliases: []
+    group: pod-security
+    level: null
+    severity: LOW
+    target: [Pod]
+    title: {ko: 쓰기 가능한 루트 파일시스템, en: Writable root file system}
+    description:
+      ko: 루트 파일시스템을 읽기 전용으로 두면 침입한 프로세스가 컨테이너 안의 실행 파일과 설정을 바꾸기 어렵다. 컨테이너의 securityContext.readOnlyRootFilesystem이 true가 아니면 실패다. Windows Pod에는 이 필드를 쓸 수 없어 적용하지 않는다.
+      en: A read-only root file system keeps an intruder from changing the binaries and configuration inside the container. It fails when a container's securityContext.readOnlyRootFilesystem is not true. It does not apply to Windows Pods, which cannot set the field.
+    remediation:
+      ko: 컨테이너에 readOnlyRootFilesystem true를 두고, 쓰기가 필요한 경로는 emptyDir 볼륨으로 마운트한다.
+      en: Set readOnlyRootFilesystem to true and mount an emptyDir volume where the container must write.
+    basis:
+      - {source: nsa-cisa, section: Kubernetes Pod security}
+
+  - id: ns.pod-security-label
+    aliases: []
+    group: pod-security
+    level: null
+    severity: MEDIUM
+    target: [Namespace]
+    title: {ko: Pod Security Admission 강제 수준 없음, en: No Pod Security Admission enforce level}
+    description:
+      ko: 네임스페이스의 pod-security.kubernetes.io/enforce 라벨이 baseline이나 restricted가 아니면 실패다(라벨 없음, privileged 포함). API 서버 admission 설정의 클러스터 기본값은 수집하지 않으므로, 기본값으로 강제하는 클러스터에서도 라벨이 없으면 실패로 보인다.
+      en: It fails when the namespace's pod-security.kubernetes.io/enforce label is not baseline or restricted (no label, or privileged). The cluster-wide default of the API server admission configuration is not collected, so a namespace without the label fails even where that default enforces a level.
+    remediation:
+      ko: 네임스페이스에 pod-security.kubernetes.io/enforce를 baseline 이상으로 둔다. 먼저 warn·audit 라벨로 위반 Pod를 확인한다.
+      en: Label the namespace with pod-security.kubernetes.io/enforce set to baseline or stricter. Check the violating Pods first with the warn and audit labels.
+    basis:
+      - {source: nsa-cisa, section: Kubernetes Pod security}
+
+  - id: pod.resource-limits
+    aliases: []
+    group: resources
+    level: null
+    severity: LOW
+    target: [Pod]
+    title: {ko: CPU·메모리 limit 없음, en: No CPU or memory limit}
+    description:
+      ko: limit이 없는 컨테이너는 노드의 CPU와 메모리를 다 써서 다른 Pod를 밀어낼 수 있다. init·일반 컨테이너에 resources.limits의 cpu나 memory가 없으면 실패다. Pod 수준 limit(spec.resources.limits)이 있으면 그 자원은 통과다. Pod가 없어 템플릿으로 판정할 때는 LimitRange가 생성 때 넣을 기본값을 반영하지 않는다.
+      en: A container without limits can use up the node's CPU and memory and starve other Pods. It fails when an init or regular container has no cpu or memory in resources.limits. A Pod-level limit (spec.resources.limits) covers that resource. When a workload without Pods is judged from its template, the defaults a LimitRange would add at creation are not applied.
+    remediation:
+      ko: 컨테이너마다 resources.limits에 cpu와 memory를 둔다. 네임스페이스에 LimitRange 기본값을 두면 빠뜨린 컨테이너도 limit을 받는다.
+      en: Set cpu and memory in resources.limits of every container. A LimitRange default in the namespace gives a limit to containers that omit one.
+    basis:
+      - {source: nsa-cisa, section: Network separation and hardening}
+
+  - id: ns.resource-quota
+    aliases: []
+    group: resources
+    level: null
+    severity: LOW
+    target: [Namespace]
+    title: {ko: ResourceQuota·LimitRange 없음, en: No ResourceQuota or LimitRange}
+    description:
+      ko: 네임스페이스에 ResourceQuota도 LimitRange도 없으면 실패다. 둘 중 하나라도 있으면 통과다. 두 종류의 수집이 끝나지 않았는데 하나도 보이지 않으면 판단 불가다.
+      en: It fails when the namespace has neither a ResourceQuota nor a LimitRange; either one passes. It is unknown when none is seen and the collection of the two kinds did not complete.
+    remediation:
+      ko: 네임스페이스에 ResourceQuota로 전체 사용량 상한을 두고, LimitRange로 컨테이너 기본 limit을 둔다.
+      en: Cap the namespace's total use with a ResourceQuota and give containers default limits with a LimitRange.
+    basis:
+      - {source: nsa-cisa, section: Network separation and hardening}
+
+  - id: ns.no-network-policy
+    aliases: []
+    group: network
+    level: null
+    severity: MEDIUM
+    target: [Namespace]
+    title: {ko: NetworkPolicy 없음, en: No NetworkPolicy}
+    description:
+      ko: NetworkPolicy가 하나도 없는 네임스페이스의 Pod는 클러스터 안 어디서나 접속을 받고 어디로나 접속한다. 네임스페이스에 NetworkPolicy가 없으면 실패다. CNI 전용 정책(Calico, Cilium 등)과 CNI가 NetworkPolicy를 실제로 적용하는지는 보지 않는다.
+      en: Pods in a namespace without any NetworkPolicy accept connections from anywhere in the cluster and connect anywhere. It fails when the namespace has no NetworkPolicy. CNI-specific policies (Calico, Cilium and others) and whether the CNI enforces NetworkPolicy are not read.
+    remediation:
+      ko: 네임스페이스에 기본 거부 정책을 두고 필요한 통신만 허용하는 정책을 더한다.
+      en: Add a default deny policy to the namespace and policies that allow only the traffic it needs.
+    basis:
+      - {source: nsa-cisa, section: Network separation and hardening}
+
+  - id: ns.no-default-deny
+    aliases: []
+    group: network
+    level: null
+    severity: MEDIUM
+    target: [Namespace]
+    title: {ko: 기본 거부 NetworkPolicy 없음, en: No default deny NetworkPolicy}
+    description:
+      ko: 방향(Ingress, Egress)마다, 모든 Pod를 고르는 정책(빈 podSelector)이 그 방향을 policyTypes에 두고 피어 없는 규칙(모든 상대를 허용)을 두지 않아야 통과다. 그러면 네임스페이스의 모든 Pod가 격리되고 허용한 통신만 지나간다. 한 방향이라도 없으면 실패다.
+      en: For each direction (Ingress, Egress) it passes when a policy that selects every Pod (an empty podSelector) covers the direction in policyTypes and has no rule without peers (which admits every peer). Then every Pod of the namespace is isolated and only allowed traffic passes. It fails when either direction lacks one.
+    remediation:
+      ko: 빈 podSelector와 policyTypes [Ingress, Egress]만 둔 정책을 만들고, 필요한 통신(DNS 등)을 따로 허용한다.
+      en: Create a policy with an empty podSelector and policyTypes [Ingress, Egress] only, and allow the needed traffic (DNS and so on) in other policies.
+    basis:
+      - {source: nsa-cisa, section: Network separation and hardening}
+
+  - id: svc.unrestricted-exposure
+    aliases: []
+    group: network
+    level: null
+    severity: MEDIUM
+    target: [Service]
+    title: {ko: 접근 대역 제한 없는 외부 노출 서비스, en: Externally exposed Service without source ranges}
+    description:
+      ko: NodePort 서비스(모든 노드가 포트를 엶), loadBalancerSourceRanges가 없거나 0.0.0.0/0·::/0인 LoadBalancer 서비스, externalIPs가 있는 서비스는 실패다. 로드밸런서가 내부용인지 정하는 클라우드 주석(EKS의 aws-load-balancer-scheme 등)은 수집하지 않아 내부 로드밸런서도 실패로 보인다.
+      en: It fails for NodePort Services (every node opens the port), LoadBalancer Services without loadBalancerSourceRanges or with 0.0.0.0/0 or ::/0, and Services with externalIPs. Cloud annotations that make a load balancer internal (such as aws-load-balancer-scheme on EKS) are not collected, so internal load balancers fail too.
+    remediation:
+      ko: 외부 노출이 필요 없으면 ClusterIP로 바꾼다. 필요하면 loadBalancerSourceRanges로 접근 대역을 좁히거나 Ingress·Gateway 뒤에 둔다.
+      en: Use ClusterIP when the Service need not be exposed. Otherwise narrow the sources with loadBalancerSourceRanges or put it behind an Ingress or Gateway.
+    basis:
+      - {source: nsa-cisa, section: Network separation and hardening}
+
+  - id: rbac.cluster-admin-binding
+    aliases: []
+    group: rbac
+    level: null
+    severity: HIGH
+    target: [ClusterRoleBinding]
+    title: {ko: cluster-admin 바인딩, en: cluster-admin bindings}
+    description:
+      ko: ClusterRole cluster-admin을 system:masters·kubeadm:cluster-admins 그룹 밖의 주체에 바인딩하면 실패다. API 서버가 매번 되돌리는 기본 RBAC 객체(kubernetes.io/bootstrapping=rbac-defaults)는 대상이 아니다. EKS처럼 액세스 항목이나 aws-auth로 관리자 권한을 주는 클러스터에서는 그 권한이 RBAC 객체에 나타나지 않는다.
+      en: It fails when the ClusterRole cluster-admin is bound to a subject other than the groups system:masters and kubeadm:cluster-admins. The default RBAC objects the API server restores at every start (kubernetes.io/bootstrapping=rbac-defaults) are not targets. Where admin rights come from access entries or aws-auth, as on EKS, they do not appear in RBAC objects.
+    remediation:
+      ko: 바인딩을 지우고 필요한 권한만 담은 Role이나 ClusterRole을 바인딩한다.
+      en: Remove the binding and bind a Role or ClusterRole with only the permissions needed.
+    basis:
+      - {source: nsa-cisa, section: Authentication and authorization}
+
+  - id: rbac.wildcard
+    aliases: []
+    group: rbac
+    level: null
+    severity: HIGH
+    target: [Role, ClusterRole]
+    title: {ko: 와일드카드 권한, en: Wildcard permissions}
+    description:
+      ko: 규칙의 verbs에 *가 있거나 resources에 *가 들어 있으면 실패다. 와일드카드는 앞으로 생길 리소스와 동사까지 허용한다. 기본 RBAC 객체(kubernetes.io/bootstrapping=rbac-defaults)는 대상이 아니다.
+      en: It fails when a rule has * in verbs or a * in resources. A wildcard also allows resources and verbs added later. The default RBAC objects (kubernetes.io/bootstrapping=rbac-defaults) are not targets.
+    remediation:
+      ko: 와일드카드를 필요한 리소스와 동사 목록으로 바꾼다.
+      en: Replace the wildcard with the resources and verbs needed.
+    basis:
+      - {source: nsa-cisa, section: Authentication and authorization}
+
+  - id: rbac.secret-read
+    aliases: []
+    group: rbac
+    level: null
+    severity: HIGH
+    target: [Role, ClusterRole]
+    title: {ko: Secret 읽기 권한, en: Secret read access}
+    description:
+      ko: resourceNames 없이 secrets에 get·list·watch를 허용하는 규칙이 있으면 실패다(와일드카드 포함). resourceNames로 이름을 정한 규칙은 통과다. 기본 RBAC 객체는 대상이 아니다.
+      en: It fails when a rule allows get, list or watch on secrets without resourceNames (wildcards included). A rule that names the Secrets with resourceNames passes. The default RBAC objects are not targets.
+    remediation:
+      ko: Secret 권한을 꼭 필요한 주체에만 두고 resourceNames로 대상 Secret을 정한다.
+      en: Keep Secret access to the subjects that need it and name the Secrets with resourceNames.
+    basis:
+      - {source: nsa-cisa, section: Authentication and authorization}
+
+  - id: rbac.pod-create-exec
+    aliases: []
+    group: rbac
+    level: null
+    severity: HIGH
+    target: [Role, ClusterRole]
+    title: {ko: Pod 생성·exec 권한, en: Pod create and exec access}
+    description:
+      ko: pods, pods/exec, pods/attach 중 하나에 create를 허용하는 규칙이 있으면 실패다(와일드카드 포함). Pod 생성은 그 네임스페이스의 서비스 계정과 Secret을 쓰는 코드를 돌릴 수 있고, exec·attach는 실행 중인 컨테이너에서 명령을 돌린다. 기본 RBAC 객체는 대상이 아니다.
+      en: It fails when a rule allows create on pods, pods/exec or pods/attach (wildcards included). Creating a Pod runs code with the namespace's service accounts and Secrets, and exec or attach runs commands in a running container. The default RBAC objects are not targets.
+    remediation:
+      ko: 이 권한을 배포 도구와 운영자로 좁히고, 일반 사용자에게는 워크로드 컨트롤러를 통해서만 배포하게 한다.
+      en: Narrow these permissions to deployment tooling and operators, and let other users deploy only through workload controllers.
+    basis:
+      - {source: nsa-cisa, section: Authentication and authorization}
+
+  - id: rbac.escalation-verbs
+    aliases: []
+    group: rbac
+    level: null
+    severity: HIGH
+    target: [Role, ClusterRole]
+    title: {ko: 권한 상승 동사, en: Privilege escalation verbs}
+    description:
+      ko: roles·clusterroles의 bind나 escalate, users·groups·serviceaccounts·uids의 impersonate를 허용하는 규칙이 있으면 실패다(와일드카드 포함). 이 동사는 가진 것보다 큰 권한을 주거나 다른 주체로 행동하게 한다. 기본 RBAC 객체는 대상이 아니다.
+      en: It fails when a rule allows bind or escalate on roles or clusterroles, or impersonate on users, groups, serviceaccounts or uids (wildcards included). These verbs grant more than the holder has or act as another subject. The default RBAC objects are not targets.
+    remediation:
+      ko: 이 동사를 RBAC 관리 주체에만 두고 resourceNames로 대상을 좁힌다.
+      en: Keep these verbs to the subjects that manage RBAC and narrow them with resourceNames.
+    basis:
+      - {source: nsa-cisa, section: Authentication and authorization}
+
+  - id: rbac.nodes-proxy
+    aliases: []
+    group: rbac
+    level: null
+    severity: HIGH
+    target: [Role, ClusterRole]
+    title: {ko: nodes/proxy 권한, en: nodes/proxy access}
+    description:
+      ko: nodes/proxy에 어떤 동사든 허용하는 규칙이 있으면 실패다(와일드카드 포함). 이 권한은 API 서버를 거쳐 kubelet API에 닿아, 그 노드의 Pod에서 명령을 실행할 수 있다. 기본 RBAC 객체는 대상이 아니다.
+      en: It fails when a rule allows any verb on nodes/proxy (wildcards included). The permission reaches the kubelet API through the API server and can run commands in the node's Pods. The default RBAC objects are not targets.
+    remediation:
+      ko: nodes/proxy 권한을 지운다. 모니터링에는 nodes/metrics·nodes/stats 같은 좁은 하위 리소스를 쓴다.
+      en: Remove nodes/proxy. Use narrower subresources such as nodes/metrics and nodes/stats for monitoring.
+    basis:
+      - {source: nsa-cisa, section: Authentication and authorization}
+
+  - id: rbac.anonymous-binding
+    aliases: []
+    group: rbac
+    level: null
+    severity: HIGH
+    target: [RoleBinding, ClusterRoleBinding]
+    title: {ko: 익명 사용자 바인딩, en: Anonymous bindings}
+    description:
+      ko: 바인딩의 주체에 User system:anonymous나 Group system:unauthenticated가 있으면 실패다. 인증하지 않은 요청이 그 권한을 얻는다. 기본 RBAC 객체는 대상이 아니다.
+      en: It fails when a binding has User system:anonymous or Group system:unauthenticated as a subject. Unauthenticated requests get its permissions. The default RBAC objects are not targets.
+    remediation:
+      ko: 익명 주체를 바인딩에서 지운다. 익명 접근이 필요 없으면 API 서버에서 끈다.
+      en: Remove the anonymous subjects from the binding. Turn anonymous access off on the API server when it is not needed.
+    basis:
+      - {source: nsa-cisa, section: Authentication and authorization}
+
+  - id: sa.token-automount
+    aliases: []
+    group: service-account
+    level: null
+    severity: MEDIUM
+    target: [Pod]
+    title: {ko: 서비스 계정 토큰 자동 마운트, en: Service account token automount}
+    description:
+      ko: Pod의 automountServiceAccountToken이 true이거나, Pod에 없고 서비스 계정도 false로 두지 않았으면 실패다. Pod 값이 서비스 계정 값보다 앞선다. 정적 Pod는 서비스 계정을 쓰지 않아 통과다. API를 부르지 않는 Pod는 토큰이 필요 없다.
+      en: It fails when the Pod's automountServiceAccountToken is true, or the Pod does not set it and its service account does not set it to false. The Pod value wins over the service account's. Static Pods run without a service account and pass. A Pod that does not call the API needs no token.
+    remediation:
+      ko: API를 부르지 않는 Pod나 서비스 계정에 automountServiceAccountToken false를 둔다.
+      en: Set automountServiceAccountToken to false on Pods or service accounts that do not call the API.
+    basis:
+      - {source: nsa-cisa, section: Kubernetes Pod security}
+
+  - id: sa.default-account
+    aliases: []
+    group: service-account
+    level: null
+    severity: LOW
+    target: [Pod]
+    title: {ko: default 서비스 계정 사용, en: Default service account}
+    description:
+      ko: Pod가 default 서비스 계정으로 실행하면 실패다(serviceAccountName이 없거나 default). default에 준 권한은 그 네임스페이스의 모든 이런 Pod가 함께 받는다. 정적 Pod는 서비스 계정을 쓰지 않아 통과다.
+      en: It fails when the Pod runs as the default service account (no serviceAccountName, or default). Permissions given to default reach every such Pod of the namespace. Static Pods pass.
+    remediation:
+      ko: 워크로드마다 전용 서비스 계정을 만들어 serviceAccountName으로 지정한다.
+      en: Create a service account for each workload and set it in serviceAccountName.
+    basis:
+      - {source: nsa-cisa, section: Kubernetes Pod security}
+
+  - id: image.unpinned-tag
+    aliases: []
+    group: image
+    level: null
+    severity: LOW
+    target: [Pod]
+    title: {ko: 고정되지 않은 이미지 태그, en: Unpinned image tag}
+    description:
+      ko: 컨테이너 이미지에 digest(@sha256:…)가 없고 태그가 없거나 latest면 실패다. 같은 이름이 다른 이미지를 가리킬 수 있어 무엇이 실행되는지 확인할 수 없다. 실제 Pod는 spec의 이미지 이름으로 판정한다.
+      en: It fails when a container image has no digest (@sha256:…) and no tag or the latest tag. The same name may point to another image, so what runs cannot be verified. Real Pods are judged by the image name in their spec.
+    remediation:
+      ko: 이미지를 digest나 버전 태그로 지정하고, 레지스트리에서 태그를 바꾸지 못하게 한다.
+      en: Reference images by digest or a version tag, and make tags immutable in the registry.
+    basis:
+      - {source: nsa-cisa, section: Kubernetes Pod security}
+
+  - id: secret.env-injection
+    aliases: []
+    group: secrets
+    level: null
+    severity: LOW
+    target: [Pod]
+    title: {ko: 환경 변수로 넣은 Secret, en: Secrets in environment variables}
+    description:
+      ko: 컨테이너가 env의 valueFrom.secretKeyRef나 envFrom.secretRef로 Secret을 받으면 실패다. 환경 변수는 프로세스 목록, 로그, 크래시 덤프로 새기 쉽고 Secret이 바뀌어도 다시 시작해야 반영된다.
+      en: It fails when a container takes a Secret through env valueFrom.secretKeyRef or envFrom.secretRef. Environment variables leak easily through process listings, logs and crash dumps, and a changed Secret takes effect only after a restart.
+    remediation:
+      ko: Secret을 읽기 전용 볼륨으로 마운트해 파일로 읽는다.
+      en: Mount the Secret as a read-only volume and read it as files.
+    basis:
+      - {source: nsa-cisa, section: Network separation and hardening}
