@@ -200,13 +200,17 @@ func TestChecksExceptions(t *testing.T) {
 	}
 	for body, want := range map[string]string{
 		"  - {id: a, scenario: S, check: pod.privileged, reason: r, expires: 2027-01-01}\n": "exception a must give exactly one of scenario and check",
-		"  - {id: b, reason: r, expires: 2027-01-01}\n":                                     "exception b must give exactly one of scenario and check",
+		"  - {id: b, reason: r, expires: 2027-01-01}\n":                                     "exception b: give scenario or check",
 		"  - {id: c, check: pod.privileged, path: p001, reason: r, expires: 2027-01-01}\n":  "exception c gives a path, which is for scenario exceptions only",
 	} {
 		p := writeExc(t, t.TempDir(), "format: kubeseek.exceptions.v1\nexceptions:\n"+body)
 		if r := runApp(t, "", "checks", dir, "--exceptions", p); r.code != exitUsage || !strings.Contains(r.stderr, want) {
 			t.Errorf("%q: exit %d, want 2 and %q\n%s", body, r.code, want, r.stderr)
 		}
+	}
+	neither := writeExc(t, t.TempDir(), "format: kubeseek.exceptions.v1\nexceptions:\n  - {id: b, reason: r, expires: 2027-01-01}\n")
+	if _, err := (&app{lang: "ko"}).parseExceptions(neither); err == nil || !strings.Contains(err.Error(), "예외 b에는 scenario와 check 중 하나를 적어야 합니다") {
+		t.Errorf("neither in Korean: %v", err)
 	}
 	if r := runApp(t, "", "checks", dir, "--exceptions", exc, "--format", "json"); r.code != exitUsage {
 		t.Errorf("--format json --exceptions: exit %d", r.code)

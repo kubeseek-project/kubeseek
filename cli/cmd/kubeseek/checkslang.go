@@ -155,6 +155,8 @@ var checkMessages = map[string][2]string{
 	"w_exc_check_alias":   {"exception %s: %s is now %s", "예외 %s: %s는 이제 %s입니다"},
 	"e_exc_scenario_or_check": {"exceptions file %s: exception %s must give exactly one of scenario and check",
 		"예외 파일 %s: 예외 %s에는 scenario와 check 중 하나만 적어야 합니다"},
+	"e_exc_no_kind": {"exceptions file %s: exception %s: give scenario or check",
+		"예외 파일 %s: 예외 %s에는 scenario와 check 중 하나를 적어야 합니다"},
 	"e_exc_check_path": {"exceptions file %s: exception %s gives a path, which is for scenario exceptions only",
 		"예외 파일 %s: 예외 %s의 path는 시나리오 예외에만 쓸 수 있습니다"},
 

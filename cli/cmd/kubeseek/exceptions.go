@@ -105,9 +105,10 @@ func (a *app) parseExceptions(file string) (*excIn, error) {
 	set, err := exceptions.Parse(raw)
 	var ke *exceptions.KindError
 	if errors.As(err, &ke) { // in plain words, before the schema's
-		key := "e_exc_scenario_or_check"
-		if ke.Problem == exceptions.KindCheckPath {
-			key = "e_exc_check_path"
+		key := map[string]string{exceptions.KindBoth: "e_exc_scenario_or_check", exceptions.KindNeither: "e_exc_no_kind",
+			exceptions.KindCheckPath: "e_exc_check_path"}[ke.Problem]
+		if key == "" {
+			return nil, usageErr(errors.New(a.tf("e_exceptions", file, err)))
 		}
 		return nil, usageErr(errors.New(a.tf(key, file, ke.Exception)))
 	}
