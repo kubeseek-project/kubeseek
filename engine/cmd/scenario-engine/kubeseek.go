@@ -27,10 +27,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"sort"
 	"strings"
 	"time"
 
+	ch "github.com/kubeseek-project/kubeseek/contracts/checks"
 	"github.com/kubeseek-project/kubeseek/contracts/observation"
 	"github.com/kubeseek-project/kubeseek/contracts/wire"
 	"github.com/kubeseek-project/kubeseek/engine/internal/catalog"
@@ -111,6 +113,7 @@ func cmdHTML(args []string, stdout, stderr io.Writer) error {
 	reportPath := fs.String("report", "", "report file")
 	snapshotPath := fs.String("snapshot", "", "snapshot the report was computed from (object names)")
 	out := fs.String("out", "", "output file")
+	checksPath := fs.String("checks", "", "posture check results of the same snapshot (scenario-engine check; adds the chapter)")
 	var dirs, only multiFlag
 	fs.Var(&dirs, "scenarios", "user scenario directory (repeatable)")
 	fs.Var(&only, "definition", "show only this scenario id (repeatable)")
@@ -144,6 +147,13 @@ func cmdHTML(args []string, stdout, stderr io.Writer) error {
 		}
 	}
 	in := htmlreport.Input{Projection: proj, Catalog: cat, Generated: time.Now()}
+	if *checksPath != "" {
+		res, err := readChecks(*checksPath, stored.Doc)
+		if err != nil {
+			return err
+		}
+		in.Checks = res
+	}
 	if *snapshotPath != "" {
 		snap, err := observation.LoadSnapshot(*snapshotPath)
 		if err != nil {
@@ -569,4 +579,29 @@ func objectNames(snap map[string]any, paths []*digestPath) map[string]any {
 		names[uid] = map[string]any{"kind": rm["kind"], "namespace": rm["namespace"], "name": rm["name"]}
 	}
 	return names
+}
+
+// readChecks reads a checks file for the page and checks that it was made
+// from the report's snapshot and supplement.
+func readChecks(path string, rep map[string]any) (*ch.Results, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	res, err := ch.Parse(data)
+	if err != nil {
+		return nil, err
+	}
+	if want, _ := rep["snapshot_sha256"].(string); res.SnapshotSHA256 != want {
+		return nil, fmt.Errorf("the checks are for snapshot %q, the report for %q", res.SnapshotSHA256, want)
+	}
+	want, _ := rep["supplement_sha256"].(string)
+	got := ""
+	if res.SupplementSHA256 != nil {
+		got = *res.SupplementSHA256
+	}
+	if got != want {
+		return nil, fmt.Errorf("the checks are for supplement %q, the report for %q", got, want)
+	}
+	return res, nil
 }

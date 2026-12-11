@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	ch "github.com/kubeseek-project/kubeseek/contracts/checks"
 	"github.com/kubeseek-project/kubeseek/engine/internal/catalog"
 	"github.com/kubeseek-project/kubeseek/engine/internal/selfmark"
 )
@@ -31,6 +32,11 @@ type Input struct {
 	SnapshotSHA string
 	Catalog     *catalog.Catalog
 	Generated   time.Time
+	// Checks are the posture check results of the same snapshot (nil: the
+	// page has no "설정 점검" chapter). Their snapshot_sha256 must equal the
+	// report's; their paths are shown only when they were linked to this
+	// report file (report_sha256 = the projection's report_file_sha256).
+	Checks *ch.Results
 }
 
 // Stats counts what the page shows.
@@ -61,9 +67,10 @@ type meaning struct {
 }
 
 type projection struct {
-	SnapshotSHA string `json:"snapshot_sha256"`
-	ReportSHA   string `json:"report_sha256"`
-	Paths       map[string]struct {
+	SnapshotSHA   string `json:"snapshot_sha256"`
+	ReportSHA     string `json:"report_sha256"`
+	ReportFileSHA string `json:"report_file_sha256"`
+	Paths         map[string]struct {
 		EffectKey string `json:"effect_key"`
 		Models    map[string]struct {
 			Objects      map[string]meaning `json:"objects"`
@@ -135,6 +142,7 @@ type graphView struct {
 
 type pathView struct {
 	Key          string
+	Anchor       string // element id (pathAnchor)
 	ID           string
 	Steps        []string
 	Witness      string
@@ -171,6 +179,8 @@ type pageData struct {
 	Legend                                         []legendItem
 	Graphs                                         []graphView
 	Scenarios                                      []*scenarioView
+	Checks                                         *checksView
+	ChecksSHA                                      string
 	Data                                           template.JS
 }
 
@@ -415,6 +425,9 @@ func Render(w io.Writer, in Input) (Stats, error) {
 			return Stats{}, fmt.Errorf("snapshot: %w", err)
 		}
 	}
+	if in.Checks != nil && in.Checks.SnapshotSHA256 != proj.SnapshotSHA {
+		return Stats{}, errors.New("the checks are not from the snapshot the report was computed from")
+	}
 	res := &resolver{byUID: map[string][3]string{}}
 	for _, r := range snap.Inventory.Resources {
 		res.byUID[r.UID] = [3]string{r.Kind, r.Namespace, r.Name}
@@ -456,7 +469,7 @@ func Render(w io.Writer, in Input) (Stats, error) {
 			}
 			scen[sid] = sv
 		}
-		pv := &pathView{Key: pk, ID: pid}
+		pv := &pathView{Key: pk, ID: pid, Anchor: pathAnchor(pk)}
 		if d := defs[sid]; d != nil {
 			for _, alt := range d.Paths.Alternatives {
 				if alt.ID != pid {
@@ -599,6 +612,21 @@ func Render(w io.Writer, in Input) (Stats, error) {
 		d.ClusterID = "(스냅샷 없음)"
 	}
 	d.SelfNote = selfPageNote(self, conns)
+	if in.Checks != nil {
+		shown := map[string]bool{}
+		for _, k := range pathKeys {
+			shown[k] = true
+		}
+		links, note := false, "점검을 공격 경로 보고서와 연결하지 않고 만들어 실패 객체에 경로가 붙지 않았습니다."
+		if r := in.Checks.ReportSHA256; r != nil {
+			links, note = *r == proj.ReportFileSHA, ""
+			if !links {
+				note = "경로 연결은 다른 보고서로 만든 것이라 보이지 않습니다."
+			}
+		}
+		d.Checks = buildChecks(in.Checks, links, note, shown)
+		d.ChecksSHA = in.Checks.SHA256
+	}
 	srcs, tgts := map[*node]bool{}, map[*node]bool{}
 	effCount := map[string]int{}
 	for _, c := range conns {

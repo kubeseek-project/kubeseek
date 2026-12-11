@@ -130,6 +130,38 @@ button:hover{border-color:var(--accent);color:var(--accent)}
 .notes span::before{content:"· "}
 .cid{font-family:var(--mono);font-size:10.5px;color:var(--faint)}
 .hidden{display:none !important}
+/* posture checks */
+.chk-sum{padding:12px 16px;display:grid;gap:4px;font-size:13px}
+.chk-sum b{font-weight:650}
+.muted{color:var(--muted);font-size:12.5px}
+.groups{padding:10px 16px 12px;border-top:1px solid var(--line)}
+.grp{display:grid;grid-template-columns:150px 1fr 150px;align-items:center;gap:10px;font-size:12.5px;margin:4px 0}
+.grp .bar{display:flex;height:9px;border-radius:4px;overflow:hidden;background:var(--line)}
+.grp .bar i{display:block;height:100%}
+.r-FAIL{--rc:var(--external)} .r-UNKNOWN{--rc:var(--data)} .r-PASS{--rc:var(--workload)} .r-NOT_APPLICABLE,.r-NOT_ASSESSED{--rc:var(--faint)}
+.grp .n{color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+table.chk{width:100%;border-collapse:collapse;font-size:12.5px}
+table.chk th{text-align:left;font-weight:600;color:var(--muted);padding:7px 10px;border-bottom:1px solid var(--line2);white-space:nowrap}
+table.chk a{color:var(--ink);text-decoration:none;border-bottom:1px dotted var(--faint)}
+table.chk a:hover{color:var(--accent)}
+table.chk td{padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.chk td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+table.chk code{font-family:var(--mono);font-size:12px}
+.res{font-weight:600;color:var(--rc);white-space:nowrap}
+.sev{font-size:11px;font-weight:600;padding:0 6px;border-radius:8px;border:1px solid var(--line2)}
+.haspath{color:var(--accent);font-weight:600;white-space:nowrap}
+details.chkd{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin:0 0 8px}
+details.chkd > summary{cursor:pointer;padding:9px 14px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;font-size:13px}
+details.chkd > summary code{font-family:var(--mono);font-size:12px;color:var(--muted)}
+details.chkd .body{padding:4px 16px 12px;font-size:12.5px;border-top:1px dashed var(--line)}
+details.chkd h4{margin:10px 0 4px;font-size:12.5px}
+details.chkd p{margin:2px 0}
+.obj{padding:4px 0 4px 10px;border-left:3px solid var(--rc);margin:4px 0}
+.obj .ol{font-weight:600}
+.obj .om{color:var(--muted);margin-left:8px}
+.obj .ev{font-family:var(--mono);font-size:11.5px;color:var(--muted);word-break:break-all}
+.obj a{color:var(--accent)}
+.disclaim{margin:0 0 8px;color:var(--muted);font-size:12.5px}
 footer{margin-top:36px;color:var(--faint);font-size:12px;line-height:1.7}
 footer code{font-family:var(--mono)}
 @media (max-width:1000px){.tiles{grid-template-columns:repeat(2,1fr)}.effects{grid-column:1 / -1}.filters input{width:100%}}
@@ -192,7 +224,7 @@ footer code{font-family:var(--mono)}
 <section class="scn" data-s="{{.ID}}">
   <div class="hd"><span class="id">{{.ID}}</span><span class="nm">{{.Name}}</span><button type="button" data-s="{{.ID}}">이 시나리오 그래프</button>{{if .Overview}}<div class="ov">{{.Overview}}</div>{{end}}</div>
   {{range .Paths}}
-  <div class="path">
+  <div class="path" id="{{.Anchor}}">
     <div class="ph">
       <span class="pid">{{.ID}}</span>
       {{range .Steps}}<span class="step">{{.}}</span>{{end}}
@@ -219,9 +251,75 @@ footer code{font-family:var(--mono)}
 {{end}}
 </div>
 
+{{with .Checks}}
+<h2 id="checks">설정 점검 <small>수집한 설정을 PSS, NSA/CISA 하드닝 가이드 항목으로 점검한 결과입니다.{{if .PSS}} PSS v{{.PSS}} 기준.{{end}}</small></h2>
+<div class="panel">
+  <div class="chk-sum">
+    <div><b>실패 {{.NFail}}개 · 판단 불가 {{.NUnknown}}개</b></div>
+    <div>점검 기준: 통과율 {{.CheckRate.Rate}} · 판정 범위 {{.CheckRate.Coverage}} <span class="muted">(통과 {{.CheckRate.Pass}}, 실패 {{.CheckRate.Fail}}, 판단 불가 {{.CheckRate.Unknown}}, 해당 없음 {{.CheckRate.NA}})</span></div>
+    <div>객체 기준: 통과율 {{.ObjectRate.Rate}} · 판정 범위 {{.ObjectRate.Coverage}} <span class="muted">(통과 {{.ObjectRate.Pass}}, 실패 {{.ObjectRate.Fail}}, 판단 불가 {{.ObjectRate.Unknown}})</span></div>
+    <div class="muted">통과율 = 통과 ÷ (통과 + 실패), 판정 범위 = (통과 + 실패) ÷ (통과 + 실패 + 판단 불가). 해당 없음은 넣지 않습니다. 예외 파일은 이 장에 반영하지 않습니다.</div>
+    {{if .LinkNote}}<div class="muted">{{.LinkNote}}</div>{{end}}
+  </div>
+  <div class="groups">
+  {{range .Groups}}<div class="grp"><span>{{.Label}}</span><span class="bar"><i class="r-FAIL" style="width:{{.FailPct}}%;background:var(--rc)"></i><i class="r-UNKNOWN" style="width:{{.UnknownPct}}%;background:var(--rc)"></i><i class="r-PASS" style="width:{{.Pct}}%;background:var(--rc)"></i></span><span class="n">실패 {{.Fail}} · 불가 {{.Unknown}} · 통과 {{.Pass}}{{if .NA}} · 없음 {{.NA}}{{end}}</span></div>
+  {{end}}</div>
+</div>
+
+<div class="panel" style="margin-top:12px;overflow:auto">
+<table class="chk">
+  <thead><tr><th>ID</th><th>점검</th><th>등급</th><th>결과</th><th style="text-align:right">실패 객체</th><th>경로</th></tr></thead>
+  <tbody>
+  {{range .Checks}}<tr><td><code>{{.ID}}</code></td><td><a href="#chk-{{.ID}}">{{.Title}}</a></td><td><span class="sev">{{.Severity}}</span></td><td><span class="res r-{{.Result}}">{{.ResultLabel}}</span>{{if .Reason}} <span class="muted">({{.Reason}})</span>{{end}}</td><td class="num">{{if eq .Result "UNKNOWN" "NOT_APPLICABLE"}}—{{else}}{{.NFail}} / {{.NTotal}}{{end}}</td><td>{{if .HasPaths}}<span class="haspath">경로 있음</span>{{end}}</td></tr>
+  {{end}}</tbody>
+</table>
+</div>
+
+<h2>점검 상세 <small>항목을 누르면 펼칩니다.</small></h2>
+{{range .Checks}}
+<details class="chkd" id="chk-{{.ID}}">
+  <summary><code>{{.ID}}</code><b>{{.Title}}</b><span class="sev">{{.Severity}}</span><span class="res r-{{.Result}}">{{.ResultLabel}}</span>{{if .HasPaths}}<span class="haspath">경로 있음</span>{{end}}</summary>
+  <div class="body">
+    <p class="muted">{{.Group}}{{if .Level}} · {{.Level}}{{end}}{{if .Basis}} · 근거: {{join .Basis " · "}}{{end}}</p>
+    {{if .Mappings}}<p class="muted">관련 근거 (준수 판정이 아닙니다): {{join .Mappings " · "}}</p>{{end}}
+    <h4>무엇을 보나</h4><p>{{.Description}}</p>
+    {{if .Reason}}<p class="warn">판단 불가: {{.Reason}}</p>{{end}}
+    {{if .Failing}}<h4>실패한 객체 ({{.NFail}}개)</h4>
+    {{range .Failing}}<div class="obj r-FAIL"><span class="ol">{{.Label}}</span>{{if .Pods}}<span class="om">{{.Pods}}</span>{{end}}{{if .Infra}}<span class="om">[{{.Infra}}]</span>{{end}}
+      {{range .Evidence}}<div class="ev">{{.}}</div>{{end}}{{if .MoreEvidence}}<div class="ev">… 근거 {{.MoreEvidence}}개 더</div>{{end}}
+      {{if .Paths}}<div>성립 경로: {{range $i, $p := .Paths}}{{if $i}}, {{end}}{{if $p.Anchor}}<a href="#{{$p.Anchor}}">{{$p.Key}}</a>{{else}}{{$p.Key}}{{end}}{{end}}</div>{{end}}
+    </div>{{end}}
+    {{if .MoreFailing}}<p class="muted">… 실패 객체 {{.MoreFailing}}개 더 (checks.json에 모두 있습니다)</p>{{end}}{{end}}
+    {{if .Unknown}}<h4>판단 불가 객체</h4><p class="muted">{{join .UnknownReasons " · "}}</p>
+    {{range .Unknown}}<div class="obj r-UNKNOWN"><span class="ol">{{.Label}}</span>{{if .Pods}}<span class="om">{{.Pods}}</span>{{end}}{{if .Infra}}<span class="om">[{{.Infra}}]</span>{{end}}
+      {{range .Evidence}}<div class="ev">{{.}}</div>{{end}}
+    </div>{{end}}
+    {{if .MoreUnknown}}<p class="muted">… 판단 불가 객체 {{.MoreUnknown}}개 더</p>{{end}}{{end}}
+    {{if .NPass}}<p class="muted">통과한 객체 {{.NPass}}개</p>{{end}}
+    <h4>조치</h4><p>{{.Remediation}}</p>
+  </div>
+</details>
+{{end}}
+
+{{range .Frameworks}}
+<h2>관련 근거: {{.Title}} <small>{{.Version}}</small></h2>
+<p class="disclaim">점검 결과를 통제 항목에 연결한 참고입니다. 인증·준수 판정이 아닙니다. 통제 결과는 연결된 점검 결과에서 엔진이 정한 값입니다.</p>
+<div class="panel" style="overflow:auto">
+<table class="chk">
+  <thead><tr><th>통제</th><th>제목</th><th>결과</th><th>연결된 점검</th></tr></thead>
+  <tbody>
+  {{range .Controls}}<tr><td><code>{{.ID}}</code></td><td>{{.Title}}</td><td><span class="res r-{{.Result}}">{{.ResultLabel}}</span></td><td>{{range $i, $c := .Checks}}{{if $i}}, {{end}}<a href="#chk-{{$c}}"><code>{{$c}}</code></a>{{end}}</td></tr>
+  {{end}}</tbody>
+</table>
+</div>
+{{if .NNotAssessed}}<p class="disclaim">도구가 판정하지 않는 통제 {{.NNotAssessed}}개는 표에서 뺐습니다(연결된 점검 없음).</p>{{end}}
+{{end}}
+{{end}}
+
 <footer>
   스냅샷 SHA-256 <code>{{.SnapshotSHA}}</code><br>
   원본 보고서 SHA-256 <code>{{.ReportSHA}}</code><br>
+  {{if .ChecksSHA}}설정 점검 파일 SHA-256 <code>{{.ChecksSHA}}</code><br>{{end}}
   이 파일은 외부 리소스를 불러오지 않으며 네트워크 요청을 하지 않습니다. 클러스터 구조가 담겨 있으니 공유 범위에 주의하세요.
 </footer>
 </div>
@@ -352,6 +450,10 @@ footer code{font-family:var(--mono)}
   document.getElementById("clear").addEventListener("click", function(){ selNode = null; selConn = null; apply(); });
   document.addEventListener("keydown", function(ev){ if (ev.key === "Escape") { selNode = null; selConn = null; apply(); } });
   [q, fe, fm].forEach(function(el){ el.addEventListener("input", apply); });
+  // a link to a check opens its detail
+  function openCheck(){ var h = location.hash.slice(1); if (h.indexOf("chk-") !== 0) return; var el = document.getElementById(h); if (el && el.tagName === "DETAILS") el.open = true; }
+  window.addEventListener("hashchange", openCheck);
+  openCheck();
   scopeSel.value = scope;
   apply();
 })();
