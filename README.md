@@ -87,6 +87,7 @@ bin/kubeseek scan snap/ --html
 - **대시보드:** API 서버(`make build-server` 또는 `.\build.ps1 -Server`)와 웹 화면 빌드가 필요합니다. [`server/README.md`](server/README.md), [`dashboard/README.md`](dashboard/README.md)
 - **SIEM 탐지 룰·MCP 서버:** 공격 경로를 Sigma 룰과 Splunk·Elastic·Sentinel 쿼리, Falco 룰로 바꾸고, MCP 클라이언트(Claude Desktop 등)에 같은 기능을 도구로 제공합니다. `make build-mcp` 또는 `.\build.ps1 -Mcp`로 `bin/kubeseek-mcp`를 만듭니다. [`mcp/README.md`](mcp/README.md)
 - **CI에서 차단:** `kubeseek scan --fail-on-paths`는 성립한 공격 경로가 있으면 종료 코드 1로 끝납니다.
+- **표준 형식 내보내기:** `kubeseek report <결과 폴더> --format ocsf`(OCSF 1.3.0) 또는 `--format asff`(AWS Security Hub)로 성립한 경로를 결과(finding)로 내보냅니다. ASFF의 AWS 계정과 리전은 처음 내보낼 때 터미널에서 물어보고 저장해 두며, 다음부터는 그 값이 맞는지만 묻습니다. `--aws-account-id`, `--aws-region` 플래그나 환경 변수 `KUBESEEK_AWS_ACCOUNT_ID`, `KUBESEEK_AWS_REGION`(또는 `AWS_REGION`)으로 줄 수도 있습니다(CI처럼 묻지 못하는 곳). 제품 ARN은 주지 않으면 계정의 기본값을 씁니다.
 - **위험 수용 예외:** 알고 받아들인 경로는 `--exceptions exceptions.yaml`로 표시합니다. 판정은 바뀌지 않고 경로는 목록에 남으며, `--fail-on-paths`와 OCSF·ASFF 내보내기에서만 빠집니다. 연결 단위로 좁힐 수 있고 만료가 필수입니다. 형식: [`cli/README.md`](cli/README.md#위험-수용-파일-exceptionsyaml)
 
 ## 개발

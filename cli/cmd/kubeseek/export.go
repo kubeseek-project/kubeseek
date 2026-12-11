@@ -56,6 +56,69 @@ type asffTarget struct{ account, region, product string }
 
 func (t asffTarget) empty() bool { return t.account == "" && t.region == "" && t.product == "" }
 
+// asffEnv fills what the flags left out from the environment, so the
+// target can be kept in a shell profile: KUBESEEK_AWS_ACCOUNT_ID,
+// KUBESEEK_AWS_REGION (else AWS_REGION, AWS_DEFAULT_REGION as the AWS CLI
+// reads them) and KUBESEEK_AWS_PRODUCT_ARN. Without a product ARN it is
+// the account's own default product,
+// arn:<partition>:securityhub:REGION:ACCOUNT:product/ACCOUNT/default, the
+// one Security Hub takes findings of the account itself with.
+func (a *app) asffEnv(t asffTarget) asffTarget { return a.asffEnvOnly(t).withOwnProduct() }
+
+// asffEnvOnly is asffEnv without the account's own product.
+func (a *app) asffEnvOnly(t asffTarget) asffTarget {
+	first := func(have string, keys ...string) string {
+		for _, k := range keys {
+			if have == "" {
+				have = a.getenv(k)
+			}
+		}
+		return have
+	}
+	t.account = first(t.account, "KUBESEEK_AWS_ACCOUNT_ID")
+	t.region = first(t.region, "KUBESEEK_AWS_REGION", "AWS_REGION", "AWS_DEFAULT_REGION")
+	t.product = first(t.product, "KUBESEEK_AWS_PRODUCT_ARN")
+	return t
+}
+
+// or fills t's empty values from o.
+func (t asffTarget) or(o asffTarget) asffTarget {
+	if t.account == "" {
+		t.account = o.account
+	}
+	if t.region == "" {
+		t.region = o.region
+	}
+	if t.product == "" {
+		t.product = o.product
+	}
+	return t
+}
+
+// ownProduct is the account's own default product ARN ("" when the
+// account or the region is malformed).
+func (t asffTarget) ownProduct() string {
+	if !awsAccountRE.MatchString(t.account) || !awsRegionRE.MatchString(t.region) {
+		return ""
+	}
+	partition := "aws"
+	switch {
+	case strings.HasPrefix(t.region, "cn-"):
+		partition = "aws-cn"
+	case strings.HasPrefix(t.region, "us-gov-"):
+		partition = "aws-us-gov"
+	}
+	return fmt.Sprintf("arn:%s:securityhub:%s:%s:product/%s/default", partition, t.region, t.account, t.account)
+}
+
+// withOwnProduct gives t the account's own product when it has none.
+func (t asffTarget) withOwnProduct() asffTarget {
+	if t.product == "" {
+		t.product = t.ownProduct()
+	}
+	return t
+}
+
 // check refuses a missing or malformed value, naming the flag.
 func (a *app) checkASFF(t asffTarget) error {
 	for _, f := range []struct {
@@ -63,7 +126,7 @@ func (a *app) checkASFF(t asffTarget) error {
 		re          *regexp.Regexp
 	}{{"--aws-account-id", t.account, awsAccountRE}, {"--aws-region", t.region, awsRegionRE}, {"--aws-product-arn", t.product, productArnRE}} {
 		if !f.re.MatchString(f.value) {
-			return withHints(usageErr(errors.New(a.tf("e_asff_value", f.flag, f.value))), a.hint("h_asff"))
+			return withHints(usageErr(errors.New(a.tf("e_asff_value", f.flag, f.value))), a.hint("h_asff"), a.hint("h_asff_env"))
 		}
 	}
 	return nil

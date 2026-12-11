@@ -37,7 +37,8 @@ func (a *app) reportCmd() *cobra.Command {
 				return usageErr(errors.New(a.tf("e_flag_format", "--aws-*", format)))
 			}
 			if format == "asff" {
-				if err := a.checkASFF(aws); err != nil {
+				var err error
+				if aws, err = a.resolveASFF(aws); err != nil {
 					return err
 				}
 			}

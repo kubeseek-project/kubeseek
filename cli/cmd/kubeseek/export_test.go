@@ -125,3 +125,69 @@ func TestExport(t *testing.T) {
 		t.Errorf("good target: %v", err)
 	}
 }
+
+// TestASFFEnv: what the flags leave out comes from the environment, and
+// without a product ARN the account's own default product is used.
+func TestASFFEnv(t *testing.T) {
+	own := func(partition, region string) string {
+		return "arn:" + partition + ":securityhub:" + region + ":123456789012:product/123456789012/default"
+	}
+	for _, c := range []struct {
+		name  string
+		env   map[string]string
+		flags asffTarget
+		want  asffTarget
+	}{
+		{"nothing", nil, asffTarget{}, asffTarget{}},
+		{"kubeseek env", map[string]string{"KUBESEEK_AWS_ACCOUNT_ID": "123456789012", "KUBESEEK_AWS_REGION": "ap-northeast-2"}, asffTarget{},
+			asffTarget{"123456789012", "ap-northeast-2", own("aws", "ap-northeast-2")}},
+		{"AWS CLI region", map[string]string{"KUBESEEK_AWS_ACCOUNT_ID": "123456789012", "AWS_REGION": "eu-west-1", "AWS_DEFAULT_REGION": "us-east-1"}, asffTarget{},
+			asffTarget{"123456789012", "eu-west-1", own("aws", "eu-west-1")}},
+		{"AWS_DEFAULT_REGION", map[string]string{"KUBESEEK_AWS_ACCOUNT_ID": "123456789012", "AWS_DEFAULT_REGION": "us-east-1"}, asffTarget{},
+			asffTarget{"123456789012", "us-east-1", own("aws", "us-east-1")}},
+		{"china", map[string]string{"KUBESEEK_AWS_ACCOUNT_ID": "123456789012", "KUBESEEK_AWS_REGION": "cn-north-1"}, asffTarget{},
+			asffTarget{"123456789012", "cn-north-1", own("aws-cn", "cn-north-1")}},
+		{"gov", map[string]string{"KUBESEEK_AWS_ACCOUNT_ID": "123456789012", "KUBESEEK_AWS_REGION": "us-gov-west-1"}, asffTarget{},
+			asffTarget{"123456789012", "us-gov-west-1", own("aws-us-gov", "us-gov-west-1")}},
+		{"product env", map[string]string{"KUBESEEK_AWS_ACCOUNT_ID": "123456789012", "KUBESEEK_AWS_REGION": "ap-northeast-2",
+			"KUBESEEK_AWS_PRODUCT_ARN": "arn:aws:securityhub:ap-northeast-2:999999999999:product/vendor/x"}, asffTarget{},
+			asffTarget{"123456789012", "ap-northeast-2", "arn:aws:securityhub:ap-northeast-2:999999999999:product/vendor/x"}},
+		{"flags first", map[string]string{"KUBESEEK_AWS_ACCOUNT_ID": "111111111111", "KUBESEEK_AWS_REGION": "us-east-1"},
+			asffTarget{account: "123456789012", region: "ap-northeast-2"},
+			asffTarget{"123456789012", "ap-northeast-2", own("aws", "ap-northeast-2")}},
+		{"bad account: no product made", map[string]string{"KUBESEEK_AWS_ACCOUNT_ID": "1234", "KUBESEEK_AWS_REGION": "ap-northeast-2"}, asffTarget{},
+			asffTarget{"1234", "ap-northeast-2", ""}},
+	} {
+		a := &app{lang: "en", getenv: func(k string) string { return c.env[k] }}
+		if got := a.asffEnv(c.flags); got != c.want {
+			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
+		}
+	}
+
+	// report --format asff with the target in the environment only
+	out := filepath.Join(t.TempDir(), "out")
+	if r := runApp(t, "", "scan", collected(t), "-o", out, "--scenario", recScenario); r.code != exitOK {
+		t.Fatalf("scan: exit %d\n%s", r.code, r.stderr)
+	}
+	env := func(a *app) {
+		get := a.getenv
+		a.getenv = func(k string) string {
+			switch k {
+			case "KUBESEEK_AWS_ACCOUNT_ID":
+				return "123456789012"
+			case "AWS_REGION":
+				return "ap-northeast-2"
+			}
+			return get(k)
+		}
+	}
+	r := runAppWith(t, "", "", env, "report", out, "--format", "asff")
+	if r.code != exitOK || !strings.Contains(r.stdout, `"ProductArn": "`+own("aws", "ap-northeast-2")+`"`) {
+		t.Errorf("asff from the environment: exit %d\n%s%s", r.code, r.stdout, r.stderr)
+	}
+	// nothing anywhere: the error names the flag and both ways to give it
+	r = runApp(t, "", "report", out, "--format", "asff")
+	if r.code != exitUsage || !strings.Contains(r.stderr, "--aws-account-id") || !strings.Contains(r.stderr, "KUBESEEK_AWS_ACCOUNT_ID") {
+		t.Errorf("asff without a target: exit %d\n%s", r.code, r.stderr)
+	}
+}
