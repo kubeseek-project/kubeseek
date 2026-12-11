@@ -14,7 +14,7 @@ import {assumedSentence, assumptionText, byCategory, pathAssumptions, restsOnVul
 import {pathStory, scenarioParts} from "./story.ts";
 import {comparisonRule, pathReason, reasonsLine, reasonText, selectionReasons} from "./selection.ts";
 import {acceptanceNote, acceptanceOf, connectionRefs, countAcceptance, endRef, matchLines} from "./exceptions.ts";
-import {coverage as checkCoverage, filterChecks, linked, passRate, percent, pick, sortChecks, tally} from "./checks.ts";
+import {coverage as checkCoverage, filterChecks, linked, passRate, percent, pick, sortChecks, sortChecksBy, tally} from "./checks.ts";
 import type {CheckRow} from "../api/client.ts";
 import {CLUSTER_SCOPE, composition, concentration, coverage, gains, pathTrend, reasonLabel, remediationProgress, starts, unserved} from "./posture.ts";
 
@@ -788,4 +788,10 @@ test("checks: the engine's words, rates and order, no judging", () => {
   assert.deepEqual(filterChecks(rows, {q: "OLD.F"}).map(r => r.id), ["f"]);
   assert.deepEqual(filterChecks(rows, {result: "FAIL", severity: "LOW"}).map(r => r.id), ["b", "d"]);
   assert.deepEqual(tally(rows), {pass: 1, fail: 3, unknown: 1, not_applicable: 1});
+  // a column sort keeps the default order among ties; rows without a value go last both ways
+  assert.deepEqual(sortChecksBy(rows, null).map(r => r.id), sortChecks(rows).map(r => r.id));
+  assert.deepEqual(sortChecksBy(rows, {key: "severity", direction: "asc"}).map(r => r.id), ["c", "e", "a", "f", "d", "b"]);
+  assert.deepEqual(sortChecksBy(rows, {key: "objects", direction: "asc"}).map(r => r.id), ["b", "d", "c", "e", "a", "f"]);
+  assert.deepEqual(sortChecksBy(rows, {key: "paths", direction: "desc"}).map(r => r.id), ["d", "c", "b", "e", "a", "f"]);
+  assert.deepEqual(sortChecksBy(rows, {key: "title", direction: "desc"}).map(r => r.id), ["f", "e", "d", "c", "b", "a"]);
 });

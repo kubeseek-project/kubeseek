@@ -170,21 +170,21 @@ export function AssetSheet({graph, evaluation, selectedId, onSelect, paths, sett
                     )) : <p>이 평가의 경로 연결에 이 자산이 없습니다. 경로가 없다는 것이 모든 점검을 통과했다는 뜻은 아닙니다.</p>}
                     {failures && (
                       <>
-                        <h3>실패한 설정 점검</h3>
+                        <h3>취약한 설정 점검</h3>
                         {failures.length ? (
                           <ul className="ck-asset-list">
                             {failures.map(f => (
                               <li key={f.id}>
                                 <a href={href({name: "checks", id: evaluation, filter: {}, check: f.id})}>
-                                  <span className={`ck-result ${f.result.toLowerCase()}`}>{f.result === "FAIL" ? "실패" : "판단 불가"}</span>
+                                  <span className={`ck-result ${f.result.toLowerCase()}`}>{f.result === "FAIL" ? "취약" : "판단 불가"}</span>
                                   <span className={`ck-sev ${f.severity.toLowerCase()}`}>{SEVERITY_LABEL[f.severity] ?? f.severity}</span>
                                   <b>{pick(f.title)}</b>
-                                  <small title="이 객체의 실패가 단계로 들어간 성립 경로 수">{f.via ? `${f.via.kind} ${f.via.name} 기준` : ""}{f.paths > 0 ? `${f.via ? " · " : ""}성립 경로 ${f.paths}개에 걸림` : ""}</small>
+                                  <small title="이 객체의 취약가 단계로 들어간 성립 경로 수">{f.via ? `${f.via.kind} ${f.via.name} 기준` : ""}{f.paths > 0 ? `${f.via ? " · " : ""}성립 경로 ${f.paths}개에 걸림` : ""}</small>
                                 </a>
                               </li>
                             ))}
                           </ul>
-                        ) : <p>이 자산(또는 판정 대상인 소유 워크로드)에 실패하거나 판단 불가인 설정 점검이 없습니다.</p>}
+                        ) : <p>이 자산(또는 판정 대상인 소유 워크로드)에 취약하거나 판단 불가인 설정 점검이 없습니다.</p>}
                       </>
                     )}
                     <h3>소속 경로</h3>

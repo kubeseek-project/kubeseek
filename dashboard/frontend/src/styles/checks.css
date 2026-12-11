@@ -138,3 +138,69 @@
 .ck-views { overflow-x: auto; scrollbar-width: none; }
 .ck-views button { white-space: nowrap; flex: none; }
 :root[data-theme] .ck-table { min-width: 820px; }
+
+/* the summary and the group rings side by side */
+.ck-top { display: grid; grid-template-columns: minmax(320px, 1.4fr) minmax(0, 3.6fr); gap: 12px; align-items: stretch; margin-bottom: 12px; }
+.ck-top > .ck-summary, .ck-top > .ck-groups { margin-bottom: 0; }
+.ck-top .ck-summary { display: flex; flex-direction: column; padding: 10px 12px 12px; }
+.ck-top .ck-summary-head { margin-bottom: 8px; gap: 6px; }
+.ck-top .ck-unit button { padding: 3px 10px; font-size: 12px; }
+.ck-top .ck-basis { font-size: 11px; }
+.ck-top .ck-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; flex: 1; }
+.ck-top .ck-stat { justify-content: center; padding: 8px 10px; }
+.ck-top .ck-stat > span { font-size: 12px; }
+.ck-top .ck-stat strong { font-size: 24px; }
+.ck-top .ck-stat strong em { font-size: 16px; }
+.ck-top .ck-stat.minor strong { font-size: 20px; }
+.ck-top .ck-stat small { font-size: 11px; }
+.ck-top .ck-groups { display: flex; flex-direction: column; }
+.ck-top .ck-groups .panel-heading { padding-top: 10px; padding-bottom: 6px; }
+
+/* group rings, four to a row */
+.ck-ring-grid { list-style: none; margin: 0; padding: 4px 10px 6px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; flex: 1; align-content: start; }
+.ck-ring { display: flex; align-items: center; gap: 8px; width: 100%; height: 100%; padding: 8px 8px; border: 1px solid var(--k-line); border-radius: var(--k-radius-sm); background: var(--k-surface-2); color: var(--k-ink); font: inherit; text-align: left; cursor: pointer; }
+.ck-ring:hover { border-color: var(--k-line-strong); background: var(--k-hover); }
+.ck-ring.active { border-color: var(--k-accent); background: var(--k-accent-soft); }
+.ck-ring:focus-visible { outline: 2px solid var(--k-accent); outline-offset: 1px; }
+.ck-ring-chart { position: relative; flex: none; width: 58px; height: 58px; }
+.ck-donut { width: 100%; height: 100%; transform: rotate(0deg); }
+.ck-donut circle { fill: none; stroke-width: 5; }
+.ck-donut-track { stroke: var(--k-line); }
+.ck-donut-seg.fail { stroke: var(--k-crit); }
+.ck-donut-seg.unknown { stroke: var(--k-unk); }
+.ck-donut-seg.pass { stroke: var(--k-ok); }
+.ck-donut-seg.not_applicable { stroke: var(--k-line-strong); }
+.ck-ring-n { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; color: var(--k-ink-3); }
+.ck-ring-n b { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ck-ring-n small { margin-top: 2px; font-size: 10px; }
+.ck-ring-n.fail { color: var(--k-crit); }
+.ck-ring-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ck-ring-name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ck-ring-counts { display: flex; flex-wrap: nowrap; white-space: nowrap; gap: 2px 6px; font-size: 12px; color: var(--k-ink-2); font-variant-numeric: tabular-nums; }
+.ck-ring-counts .unknown { color: var(--k-unk); }
+.ck-ring-counts .total { color: var(--k-ink-3); }
+.ck-ring-legend { display: flex; gap: 14px; justify-content: flex-end; margin: 0; padding: 2px 14px 10px; font-size: 11px; color: var(--k-ink-3); }
+.ck-ring-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.ck-ring-legend i { width: 8px; height: 8px; border-radius: 50%; }
+.ck-ring-legend i.fail { background: var(--k-crit); }
+.ck-ring-legend i.unknown { background: var(--k-unk); }
+.ck-ring-legend i.pass { background: var(--k-ok); }
+.ck-ring-legend i.not_applicable { background: var(--k-line-strong); }
+
+@media (max-width: 1100px) {
+  .ck-top { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 700px) {
+  .ck-ring-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ck-ring { gap: 8px; padding: 6px 8px; }
+  .ck-ring-chart { width: 52px; height: 52px; }
+}
+/* when a ring cell is too narrow for the name beside the chart, put the text under it */
+.ck-top .ck-groups { container-type: inline-size; }
+@container (max-width: 940px) {
+  .ck-ring { flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 8px 6px; }
+  .ck-ring-text { align-items: center; width: 100%; }
+  .ck-ring-name { max-width: 100%; }
+  .ck-ring-counts { justify-content: center; }
+}
+.ck-sort-reset { align-self: flex-end; margin-left: auto; padding-bottom: 10px; font-size: 13px; }

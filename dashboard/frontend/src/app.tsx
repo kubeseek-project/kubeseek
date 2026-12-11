@@ -179,10 +179,10 @@ export function App() {
   const nav: NavItem[] = [
     {id: "overview", label: "대시보드", icon: LayoutDashboard, href: href({name: "overview"})},
     {id: "assets", label: "자산", icon: Boxes, href: href({name: "assets"})},
+    {id: "checks", label: "설정 점검", icon: ShieldCheck, href: href({name: "latest-checks"})},
     // TRUE paths still open: an approved exception that accepts a whole path takes it off the count
     {id: "graph", label: "보안 그래프", icon: GitBranch, href: href({name: "graph"}), counter: done?.summary ? Math.max(0, done.summary.paths.TRUE - (accepted.data ?? 0)) : null},
     {id: "recommendations", label: "조치 추천", icon: Wrench, href: href({name: "latest-recommendations"})},
-    {id: "checks", label: "설정 점검", icon: ShieldCheck, href: href({name: "latest-checks"})},
     {id: "reports", label: "보고서", icon: FileText, href: href({name: "reports"})},
     {id: "operations", label: "프로젝트·운영", icon: FolderKanban, href: href({name: "operations"})},
     {id: "evaluations", label: "평가 기록", icon: History, href: href({name: "evaluations"})},

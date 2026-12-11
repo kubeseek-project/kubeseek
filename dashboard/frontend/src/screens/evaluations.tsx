@@ -72,7 +72,7 @@ export function EvaluationTable({evaluations, onCancel, onDelete}: {evaluations:
           <TableHead>시작</TableHead>
           <TableHead>걸린 시간</TableHead>
           <TableHead>경로 (성립·판단 불가)</TableHead>
-          <TableHead>설정 점검 실패</TableHead>
+          <TableHead>설정 점검 취약</TableHead>
           {actions && <TableHead className="text-right">작업</TableHead>}
         </TableRow>
       </TableHeader>

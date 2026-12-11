@@ -11,8 +11,8 @@ export function pick(t: LocalizedText | undefined): string {
 }
 
 export const RESULT_LABEL: Record<CheckResult | ControlResult, string> = {
-  PASS: "통과",
-  FAIL: "실패",
+  PASS: "양호",
+  FAIL: "취약",
   UNKNOWN: "판단 불가",
   NOT_APPLICABLE: "해당 없음",
   NOT_ASSESSED: "도구로 판정하지 않음",
@@ -64,6 +64,36 @@ export function sortChecks(rows: CheckRow[]): CheckRow[] {
     || a.id.localeCompare(b.id));
 }
 
+export type CheckSortKey = "title" | "group" | "level" | "severity" | "result" | "objects" | "paths";
+export type CheckSort = {key: CheckSortKey; direction: "asc" | "desc"} | null;
+
+/** What a column sorts by. Ascending puts high severity, failures and the most failing objects or paths first; null sorts last either way. */
+function sortValue(r: CheckRow, key: CheckSortKey): string | number | null {
+  switch (key) {
+    case "title": return pick(r.title) || r.id;
+    case "group": return groupRank(r.group);
+    case "level": return r.level === "baseline" ? 0 : r.level === "restricted" ? 1 : null;
+    case "severity": return SEVERITY_ORDER[r.severity] ?? null;
+    case "result": return RESULT_ORDER[r.result] ?? null;
+    case "objects": return r.counts.pass + r.counts.fail + r.counts.unknown ? -(r.counts.fail * 1e6 + r.counts.unknown * 1e3 + r.counts.pass) : null;
+    case "paths": return r.paths.length ? -r.paths.length : null;
+  }
+}
+
+/** The default order (sortChecks), then by the chosen column; ties keep the default order. */
+export function sortChecksBy(rows: CheckRow[], sort: CheckSort): CheckRow[] {
+  const base = sortChecks(rows);
+  if (!sort) return base;
+  const rank = new Map(base.map((r, i) => [r.id, i]));
+  const dir = sort.direction === "asc" ? 1 : -1;
+  return [...base].sort((a, b) => {
+    const l = sortValue(a, sort.key), r = sortValue(b, sort.key);
+    if (l === null && r !== null) return 1;
+    if (r === null && l !== null) return -1;
+    const c = l === null || r === null ? 0 : typeof l === "number" && typeof r === "number" ? l - r : String(l).localeCompare(String(r), "ko", {numeric: true});
+    return c * dir || rank.get(a.id)! - rank.get(b.id)!;
+  });
+}
 /** The checks the filters keep. q matches the id, an alias or either title. */
 export function filterChecks(rows: CheckRow[], f: CheckFilter): CheckRow[] {
   const q = f.q?.trim().toLowerCase();

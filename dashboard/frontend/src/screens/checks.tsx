@@ -7,7 +7,7 @@ import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from "@/c
 import {Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle} from "@/components/ui/sheet";
 import {
   coverage, filterChecks, FRAMEWORK_NAME, groupRank, judgedControls, LEVEL_LABEL, linked, passRate, percent, pick,
-  RESULT_LABEL, SEVERITY_LABEL, sortChecks, tally,
+  RESULT_LABEL, SEVERITY_LABEL, sortChecksBy, tally, type CheckSort, type CheckSortKey,
 } from "@/lib/checks";
 import {dateTime, finished} from "@/lib/format";
 import {href, type CheckFilter} from "@/lib/route";
@@ -24,7 +24,7 @@ function SeverityBadge({severity}: {severity: string}) {
 }
 
 function PathMark() {
-  return <span className="ck-path-mark" title="실패한 객체가 성립 경로의 한 단계입니다"><GitBranch size={12} />경로 있음</span>;
+  return <span className="ck-path-mark" title="취약한 객체가 성립 경로의 한 단계입니다"><GitBranch size={12} />경로 있음</span>;
 }
 
 /** Picks another evaluation that has posture checks. */
@@ -45,7 +45,7 @@ function CheckEvaluationPicker({id}: {id: string}) {
   );
 }
 
-/** 실패 · 판단 불가 · 통과율과 판정 범위 side by side, by check or by object. */
+/** 취약 · 판단 불가 · 양호율과 판정 범위 side by side, by check or by object. */
 function SummaryLine({data}: {data: ChecksList}) {
   const [byObject, setByObject] = useState(false);
   const s = data.summary;
@@ -62,31 +62,53 @@ function SummaryLine({data}: {data: ChecksList}) {
       </div>
       <div className="ck-stats">
         <div className="ck-stat fail">
-          <span>실패 {unit}</span>
+          <span>취약 {unit}</span>
           <strong>{t.fail.toLocaleString()}</strong>
-          {!byObject && <small>{s.linked > 0 ? <>경로 있음 <b>{s.linked}</b></> : "경로에 걸린 실패 없음"}</small>}
+          {!byObject && <small>{s.linked > 0 ? <>경로 있음 <b>{s.linked}</b></> : "경로에 걸린 취약 점검 없음"}</small>}
         </div>
         <div className="ck-stat unknown">
           <span>판단 불가</span>
           <strong>{t.unknown.toLocaleString()}</strong>
-          <small>통과로 세지 않습니다</small>
+          <small>양호로 세지 않습니다</small>
         </div>
         <div className="ck-stat rate">
-          <span>통과율 · 판정 범위</span>
+          <span>양호율 · 판정 범위</span>
           <strong>{percent(passRate(t))}<em> · {percent(coverage(t))}</em></strong>
-          <small title="통과율 = 통과 ÷ (통과 + 실패). 판정 범위 = (통과 + 실패) ÷ (통과 + 실패 + 판단 불가).">통과 {t.pass.toLocaleString()} ÷ 판정 {(t.pass + t.fail).toLocaleString()}</small>
+          <small title="양호율 = 양호 ÷ (양호 + 취약). 판정 범위 = (양호 + 취약) ÷ (양호 + 취약 + 판단 불가).">양호 {t.pass.toLocaleString()} ÷ 판정 {(t.pass + t.fail).toLocaleString()}</small>
         </div>
         <div className="ck-stat minor">
-          <span>통과 · 해당 없음</span>
+          <span>양호 · 해당 없음</span>
           <strong>{t.pass.toLocaleString()}{!byObject && <em> · {t.not_applicable}</em>}</strong>
-          {!byObject && <small>실패 심각도: 높음 {s.fail_by_severity.HIGH ?? 0} · 중간 {s.fail_by_severity.MEDIUM ?? 0} · 낮음 {s.fail_by_severity.LOW ?? 0}</small>}
+          {!byObject && <small>취약 심각도: 높음 {s.fail_by_severity.HIGH ?? 0} · 중간 {s.fail_by_severity.MEDIUM ?? 0} · 낮음 {s.fail_by_severity.LOW ?? 0}</small>}
         </div>
       </div>
     </section>
   );
 }
 
-/** One stacked bar per group; a row narrows the table to that group. */
+const DONUT_PARTS = ["fail", "unknown", "pass", "not_applicable"] as const;
+
+/** A ring of one group's results: failed, unknown, passed, not applicable, clockwise from the top. */
+function Donut({tally}: {tally: Record<(typeof DONUT_PARTS)[number], number>}) {
+  const total = DONUT_PARTS.reduce((n, k) => n + tally[k], 0);
+  const gap = DONUT_PARTS.filter(k => tally[k] > 0).length > 1 ? 1.2 : 0;
+  let at = 0;
+  return (
+    <svg className="ck-donut" viewBox="0 0 42 42" aria-hidden="true">
+      <circle className="ck-donut-track" cx="21" cy="21" r="15.9155" />
+      {total > 0 && DONUT_PARTS.map(k => {
+        if (!tally[k]) return null;
+        const len = (tally[k] / total) * 100;
+        const seg = <circle key={k} className={`ck-donut-seg ${k}`} cx="21" cy="21" r="15.9155"
+          strokeDasharray={`${Math.max(len - gap, 0.5)} ${100 - Math.max(len - gap, 0.5)}`} strokeDashoffset={25 - at} />;
+        at += len;
+        return seg;
+      })}
+    </svg>
+  );
+}
+
+/** One ring per group; a ring narrows the table to that group. */
 function GroupBars({id, data, filter}: {id: string; data: ChecksList; filter: CheckFilter}) {
   const groups = [...data.summary.groups].sort((a, b) => groupRank(a.id) - groupRank(b.id));
   const reasonOf = (g: string) => {
@@ -99,35 +121,47 @@ function GroupBars({id, data, filter}: {id: string; data: ChecksList; filter: Ch
         <h2 id="ck-groups-title">묶음별 결과</h2>
         {filter.group && <button className="text-button" onClick={() => go(id, {...filter, group: undefined})}>전체 묶음 보기</button>}
       </div>
-      <ul className="ck-group-list">
+      <ul className="ck-ring-grid">
         {groups.map(g => {
           const total = g.pass + g.fail + g.unknown + g.not_applicable;
-          const mostlyUnknown = total > 0 && g.unknown * 2 > total;
+          const reason = total > 0 && g.unknown * 2 > total ? reasonOf(g.id) : "";
+          const name = pick(data.labels.groups[g.id]) || g.id;
           return (
             <li key={g.id}>
-              <button className={filter.group === g.id ? "ck-group active" : "ck-group"} aria-pressed={filter.group === g.id}
+              <button className={filter.group === g.id ? "ck-ring active" : "ck-ring"} aria-pressed={filter.group === g.id}
+                aria-label={`${name}: 점검 ${total}개 중 취약 ${g.fail}, 판단 불가 ${g.unknown}, 양호 ${g.pass}, 해당 없음 ${g.not_applicable}`}
+                title={reason || undefined}
                 onClick={() => go(id, {...filter, group: filter.group === g.id ? undefined : g.id})}>
-                <span className="ck-group-name">{pick(data.labels.groups[g.id]) || g.id}</span>
-                <span className="ck-stack" role="img" aria-label={`실패 ${g.fail}, 판단 불가 ${g.unknown}, 통과 ${g.pass}, 해당 없음 ${g.not_applicable}`}>
-                  {(["fail", "unknown", "pass", "not_applicable"] as const).map(k => g[k] > 0 && <i key={k} className={k} style={{flexGrow: g[k]}} />)}
+                <span className="ck-ring-chart">
+                  <Donut tally={g} />
+                  <span className={g.fail ? "ck-ring-n fail" : "ck-ring-n"}><b>{g.fail}</b><small>취약</small></span>
                 </span>
-                <span className="ck-group-n">
-                  {g.fail > 0 && <b className="fail">실패 {g.fail}</b>}
-                  {g.unknown > 0 && <b className="unknown">판단 불가 {g.unknown}</b>}
-                  <span>통과 {g.pass}{g.not_applicable > 0 && ` · 해당 없음 ${g.not_applicable}`}</span>
+                <span className="ck-ring-text">
+                  <span className="ck-ring-name">{name}</span>
+                  <span className="ck-ring-counts">
+                    {g.unknown > 0 && <span className="unknown">판단 불가 {g.unknown}</span>}
+                    <span>양호 {g.pass}</span>
+                    {g.not_applicable > 0 && <span>해당 없음 {g.not_applicable}</span>}
+                    <span className="total">점검 {total}개</span>
+                  </span>
                 </span>
-                {mostlyUnknown && <small className="ck-group-reason">{reasonOf(g.id)}</small>}
               </button>
             </li>
           );
         })}
       </ul>
+      <p className="ck-ring-legend" aria-hidden="true">
+        <span><i className="fail" />취약</span><span><i className="unknown" />판단 불가</span><span><i className="pass" />양호</span><span><i className="not_applicable" />해당 없음</span>
+      </p>
     </section>
   );
 }
-
 function CheckTable({id, data, filter, open}: {id: string; data: ChecksList; filter: CheckFilter; open?: string}) {
-  const rows = useMemo(() => sortChecks(filterChecks(data.checks, filter)), [data, filter]);
+  const [sort, setSort] = useState<CheckSort>(null);
+  const rows = useMemo(() => sortChecksBy(filterChecks(data.checks, filter), sort), [data, filter, sort]);
+  // ascending, descending, then back to the default order
+  const sortBy = (key: CheckSortKey) => setSort(prev => prev?.key !== key ? {key, direction: "asc"} : prev.direction === "asc" ? {key, direction: "desc"} : null);
+  const columns: [CheckSortKey, string][] = [["title", "점검"], ["group", "묶음"], ["level", "수준"], ["severity", "심각도"], ["result", "결과"], ["objects", "걸린 객체"], ["paths", "경로"]];
   const counts = tally(rows);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const [q, setQ] = useState(filter.q ?? "");
@@ -175,6 +209,7 @@ function CheckTable({id, data, filter, open}: {id: string; data: ChecksList; fil
           <input type="checkbox" checked={!!filter.linked} onChange={ev => go(id, {...filter, linked: ev.target.checked ? "1" : undefined})} />
           경로 있음만
         </label>
+        {sort && <button className="text-button ck-sort-reset" onClick={() => setSort(null)} title="경로 있음 → 심각도 → 취약 객체 수 순서">기본 순서로</button>}
         <div className="attack-result-count"><ListChecks size={16} />점검 <b>{rows.length}</b>개</div>
       </div>
       <div className="attack-path-list">
@@ -182,7 +217,13 @@ function CheckTable({id, data, filter, open}: {id: string; data: ChecksList; fil
           <table className="attack-path-table ck-table" aria-label="설정 점검 목록">
             <colgroup>{[34, 11, 10, 9, 12, 13, 11].map((w, i) => <col key={i} style={{width: `${w}%`}} />)}</colgroup>
             <thead>
-              <tr><th>점검</th><th>묶음</th><th>수준</th><th>심각도</th><th>결과</th><th>걸린 객체</th><th>경로</th></tr>
+              <tr>
+                {columns.map(([key, title]) => (
+                  <th key={key} aria-sort={sort?.key === key ? (sort.direction === "asc" ? "ascending" : "descending") : "none"}>
+                    <button className="attack-sort-button" aria-label={title + " 정렬"} onClick={() => sortBy(key)}>{title}<span aria-hidden="true">{sort?.key === key ? (sort.direction === "asc" ? "↑" : "↓") : "↕"}</span></button>
+                  </th>
+                ))}
+              </tr>
             </thead>
             <tbody>
               {rows.map(r => {
@@ -204,7 +245,7 @@ function CheckTable({id, data, filter, open}: {id: string; data: ChecksList; fil
                       <ResultBadge result={r.result} />
                       {r.reason && <small className="ck-reason">{pick(data.labels.reasons[r.reason]) || r.reason}</small>}
                     </td>
-                    <td>{target ? <>{r.counts.fail > 0 ? <b className="ck-fail-n">실패 {r.counts.fail}</b> : r.counts.unknown > 0 ? <b className="ck-unk-n">판단 불가 {r.counts.unknown}</b> : "실패 0"}<small> / 대상 {target}</small></> : "—"}</td>
+                    <td>{target ? <>{r.counts.fail > 0 ? <b className="ck-fail-n">취약 {r.counts.fail}</b> : r.counts.unknown > 0 ? <b className="ck-unk-n">판단 불가 {r.counts.unknown}</b> : "취약 0"}<small> / 대상 {target}</small></> : "—"}</td>
                     <td>{linked(r) ? <PathMark /> : "—"}{r.paths.length > 1 && <small> {r.paths.length}개</small>}</td>
                   </tr>
                 );
@@ -222,7 +263,7 @@ function CheckTable({id, data, filter, open}: {id: string; data: ChecksList; fil
       </div>
       <div className="attack-list-footer">
         <div className="attack-list-summary">
-          <span>표시 {rows.length}개: 실패 {counts.fail} · 판단 불가 {counts.unknown} · 통과 {counts.pass} · 해당 없음 {counts.not_applicable}</span>
+          <span>표시 {rows.length}개: 취약 {counts.fail} · 판단 불가 {counts.unknown} · 양호 {counts.pass} · 해당 없음 {counts.not_applicable}</span>
           <span>이 평가 전체 {data.checks.length}개 점검</span>
         </div>
       </div>
@@ -276,9 +317,9 @@ function CheckSheet({id, data, row, onClose, restoreFocus}: {id: string; data: C
                 <h3>걸린 객체</h3>
                 <FieldSelect label="객체 결과" value={result || "all"} onChange={v => { setResult(v === "all" ? "" : v as "FAIL"); setPage(0); }} options={[
                   {value: "all", label: `전체 (${row.counts.pass + row.counts.fail + row.counts.unknown})`},
-                  {value: "FAIL", label: `실패 (${row.counts.fail})`},
+                  {value: "FAIL", label: `취약 (${row.counts.fail})`},
                   {value: "UNKNOWN", label: `판단 불가 (${row.counts.unknown})`},
-                  {value: "PASS", label: `통과 (${row.counts.pass})`},
+                  {value: "PASS", label: `양호 (${row.counts.pass})`},
                 ]} />
                 {d && d.namespaces.length > 1 && (
                   <FieldSelect label="객체 네임스페이스" value={ns === undefined ? "all" : ns || "(cluster)"} onChange={v => { setNs(v === "all" ? undefined : v === "(cluster)" ? "" : v); setPage(0); }}
@@ -293,7 +334,7 @@ function CheckSheet({id, data, row, onClose, restoreFocus}: {id: string; data: C
                       <div className="ck-object-name">
                         <ResultBadge result={o.result} />
                         <a className="table-link" href={href({name: "assets", evaluation: id, uid: o.uid})} title="자산 화면에서 보기">{o.kind} <b>{o.namespace ? `${o.namespace}/` : ""}{o.name}</b></a>
-                        {o.pods && <small>Pod {o.pods.total}개 중 {o.pods.fail}개 실패</small>}
+                        {o.pods && <small>Pod {o.pods.total}개 중 {o.pods.fail}개 취약</small>}
                         {o.from_template && <small title="실행 중인 Pod가 없어 워크로드 템플릿으로 판정했습니다">템플릿 기준</small>}
                         {o.infrastructure && <small className="infra-tag" title={o.infrastructure === "control_plane" ? "컨트롤 플레인 구성 요소" : "호스트 접근 설정이 있는 DaemonSet"}>노드 인프라</small>}
                         {o.paths.length > 0 && <PathMark />}
@@ -375,10 +416,10 @@ function FrameworkView({id, data, fid}: {id: string; data: ChecksList; fid: stri
       <section className="panel ck-summary" aria-label={`${pick(f.title)} 요약`}>
         <p className="ck-fw-note">통제 항목 판정이 아니라, 이 도구가 보는 설정 점검과의 연결입니다. 통제 결과는 엔진이 연결된 점검 결과로 정했습니다.</p>
         <div className="ck-stats">
-          <div className="ck-stat fail"><span>실패 통제</span><strong>{s.fail}</strong><small>{FRAMEWORK_NAME[f.id] ?? pick(f.title)} {f.version}</small></div>
+          <div className="ck-stat fail"><span>취약 통제</span><strong>{s.fail}</strong><small>{FRAMEWORK_NAME[f.id] ?? pick(f.title)} {f.version}</small></div>
           <div className="ck-stat unknown"><span>판단 불가</span><strong>{s.unknown}</strong></div>
           <div className="ck-stat rate">
-            <span>통과율 · 판정 범위</span>
+            <span>양호율 · 판정 범위</span>
             <strong>{percent(passRate(s))}<em> · {percent(coverage(s))}</em></strong>
             <small>연결된 통제 {judgedControls(s)}개 기준</small>
           </div>
@@ -402,7 +443,7 @@ function FrameworkView({id, data, fid}: {id: string; data: ChecksList; fid: stri
                   <b className="mono">{c.id}</b>
                   <span className="ck-control-title">{pick(c.title)}</span>
                   <ResultBadge result={c.result} />
-                  <small>점검 {c.checks.length}개{n.fail ? ` · 실패 ${n.fail}` : ""}{n.unknown ? ` · 판단 불가 ${n.unknown}` : ""}</small>
+                  <small>점검 {c.checks.length}개{n.fail ? ` · 취약 ${n.fail}` : ""}{n.unknown ? ` · 판단 불가 ${n.unknown}` : ""}</small>
                 </button>
                 {isOpen && (
                   <ul className="ck-control-checks">
@@ -502,8 +543,10 @@ export function ChecksView({id, filter, check}: {id: string; filter: CheckFilter
           </div>
           {fid ? <FrameworkView id={id} data={data} fid={fid} /> : (
             <>
-              <SummaryLine data={data} />
-              <GroupBars id={id} data={data} filter={filter} />
+              <div className="ck-top">
+                <SummaryLine data={data} />
+                <GroupBars id={id} data={data} filter={filter} />
+              </div>
               <CheckTable id={id} data={data} filter={filter} open={check} />
             </>
           )}
