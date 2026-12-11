@@ -61,6 +61,11 @@ const (
 	snapshotFormat   = "kubeseek.snapshot.v1"
 	supplementFormat = "kubeseek.scenario-supplement.v2"
 	collectorProfile = "kubeseek-api-collector/v1"
+	// postureFields tells the posture checks that the projection keeps the
+	// fields only they read (container hostPort, a type key on every volume,
+	// spec.os.name, probe and lifecycle hosts): their absence is then a
+	// confirmed absence. A snapshot without it reads them as not collected.
+	postureFields = "kubeseek-posture-fields/v1"
 )
 
 type collected struct {
@@ -148,7 +153,7 @@ func Collect(ctx context.Context, g Getter, o Options) (*Result, error) {
 	rawSHA := wire.MustDigest(map[string]any{"collection_run": run, "sources": sources})
 
 	collectedAt := stamp()
-	collector := map[string]any{"profile": collectorProfile, "scope": "api-only"}
+	collector := map[string]any{"profile": collectorProfile, "scope": "api-only", "posture_fields": postureFields}
 	if self != nil {
 		collector["self"] = self
 	}

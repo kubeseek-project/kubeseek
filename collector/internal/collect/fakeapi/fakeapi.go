@@ -168,7 +168,7 @@ var Leaks = []string{
 	"ENV-LITERAL-VALUE", "hunter2-password", "CONFIGMAP-VALUE", "payments-secret-team", "// ok", "VAP-MESSAGE",
 	"LS0tCA-BUNDLE", "https://evil.example/hook", "GMSA-CREDENTIAL", "kubernetes.io/service-account-token",
 	"secret-annotation-value", "last-applied-config", "machine-id-123", "DATA-IN-SECRET", "probe-command-arg", "POLICY-RULE-TEXT",
-	"NFS-SERVER-HOST",
+	"NFS-SERVER-HOST", "PROBE-PATH-VALUE", "PROBE-HEADER-VALUE",
 }
 
 // Cluster is a small cluster with one object of most interesting kinds,
@@ -192,7 +192,7 @@ func Cluster() *API {
 			"conditions":      []any{map[string]any{"type": "Ready", "status": "True", "message": "kubelet is posting ready status"}},
 		}})
 	podSpec := map[string]any{
-		"nodeName": "n1", "serviceAccountName": "default", "tolerations": []any{map[string]any{"key": "dedicated", "operator": "Equal", "value": "web", "effect": "NoSchedule"}},
+		"nodeName": "n1", "serviceAccountName": "default", "os": map[string]any{"name": "linux"}, "tolerations": []any{map[string]any{"key": "dedicated", "operator": "Equal", "value": "web", "effect": "NoSchedule"}},
 		"securityContext": map[string]any{"windowsOptions": map[string]any{"gmsaCredentialSpec": "GMSA-CREDENTIAL"}, "runAsUser": 1000},
 		"containers": []any{map[string]any{
 			"name": "web", "image": "registry/app:1", "command": []any{"/app", "--password=hunter2-password"},
@@ -200,8 +200,12 @@ func Cluster() *API {
 			"env":           []any{map[string]any{"name": "LITERAL", "value": "ENV-LITERAL-VALUE"}, map[string]any{"name": "REF", "valueFrom": map[string]any{"secretKeyRef": map[string]any{"name": "db", "key": "pw"}}}},
 			"resources":     map[string]any{"requests": map[string]any{"cpu": "100m"}},
 			"livenessProbe": map[string]any{"exec": map[string]any{"command": []any{"probe-command-arg"}}},
-			"volumeMounts":  []any{map[string]any{"name": "tok", "mountPath": "/var/run/secrets"}},
-			"ports":         []any{map[string]any{"name": "http", "containerPort": 8080, "hostPort": 18080, "hostIP": "0.0.0.0", "protocol": "TCP"}},
+			"readinessProbe": map[string]any{"httpGet": map[string]any{"host": "10.0.0.9", "path": "/PROBE-PATH-VALUE", "port": 8080,
+				"httpHeaders": []any{map[string]any{"name": "Authorization", "value": "PROBE-HEADER-VALUE"}}}},
+			"lifecycle": map[string]any{"preStop": map[string]any{"tcpSocket": map[string]any{"host": "metadata.internal", "port": 80}},
+				"postStart": map[string]any{"exec": map[string]any{"command": []any{"probe-command-arg"}}}},
+			"volumeMounts": []any{map[string]any{"name": "tok", "mountPath": "/var/run/secrets"}},
+			"ports":        []any{map[string]any{"name": "http", "containerPort": 8080, "hostPort": 18080, "hostIP": "0.0.0.0", "protocol": "TCP"}},
 		}},
 		"volumes": []any{map[string]any{"name": "tok", "secret": map[string]any{"secretName": "db", "items": []any{}}},
 			map[string]any{"name": "scratch", "emptyDir": map[string]any{"medium": "Memory", "sizeLimit": "64Mi"}},

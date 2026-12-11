@@ -28,6 +28,11 @@ var containerPaths = []string{
 	"{name,image,restartPolicy,volumeDevices,securityContext}",
 	// hostPort is read by the posture checks (PSS baseline Host Ports)
 	"ports.{containerPort,name,protocol,hostPort}",
+	// the host of probe and lifecycle handlers, for the posture checks (PSS
+	// baseline Host Probes / Lifecycle Hooks); exec commands, paths and
+	// headers are not kept
+	"{livenessProbe,readinessProbe,startupProbe}.{httpGet,tcpSocket}.host",
+	"lifecycle.{postStart,preStop}.{httpGet,tcpSocket}.host",
 	"volumeMounts.{name,mountPath,readOnly,subPath,subPathExpr}",
 	"resources.{requests,limits}",
 	"env.name",
@@ -42,6 +47,9 @@ var podSpecPaths = append([]string{
 	// scheduler placement (the engine's placement check reads an absent
 	// field of a kept spec as no constraint)
 	"{nodeSelector,tolerations,affinity}",
+	// the Pod OS, for the posture checks (PSS restricted controls that do
+	// not apply to Windows Pods)
+	"os.name",
 	"resources.{requests,limits}",
 	"imagePullSecrets.name",
 	"volumes.name",

@@ -98,7 +98,7 @@ func TestNothingWithheldLeaks(t *testing.T) {
 			t.Errorf("output contains withheld value %q", s)
 		}
 	}
-	for _, s := range []string{"managedFields", "creationTimestamp", `"command"`, `"args"`, "livenessProbe", "images", "podCIDR", "lastState", "imageID", "messageExpression"} {
+	for _, s := range []string{"managedFields", "creationTimestamp", `"command"`, `"args"`, `"exec"`, "httpHeaders", "images", "podCIDR", "lastState", "imageID", "messageExpression"} {
 		if strings.Contains(text, s) {
 			t.Errorf("output contains unread field %q", s)
 		}
@@ -153,6 +153,15 @@ func TestReadFieldsKept(t *testing.T) {
 	// nothing of its content (emptyDir medium, NFS server, downward items)
 	if n, _ := wire.AsInt64(dig(pod, "spec.containers.0.ports.0.hostPort")); n != 18080 || dig(pod, "spec.containers.0.ports.0.hostIP") != nil {
 		t.Errorf("container port %v", dig(pod, "spec.containers.0.ports.0"))
+	}
+	// probe and lifecycle hosts and the Pod OS; the projection says so
+	c0 := "spec.containers.0."
+	if dig(pod, c0+"readinessProbe.httpGet.host") != "10.0.0.9" || dig(pod, c0+"lifecycle.preStop.tcpSocket.host") != "metadata.internal" ||
+		dig(pod, c0+"readinessProbe.httpGet.port") != nil || dig(pod, "spec.os.name") != "linux" {
+		t.Errorf("probe hosts or OS: %v %v", dig(pod, c0+"readinessProbe"), dig(pod, c0+"lifecycle"))
+	}
+	if str(get(snap.Doc, "collector", "posture_fields")) != postureFields {
+		t.Errorf("collector %v", snap.Doc["collector"])
 	}
 	for i, typ := range []string{"secret", "emptyDir", "nfs", "downwardAPI"} {
 		v, _ := dig(pod, fmt.Sprintf("spec.volumes.%d", i)).(map[string]any)

@@ -400,9 +400,13 @@ inventory 행 `properties`(API 객체 필드)다. 엔진은 kind를 가리지 �
 |---|---|---|
 | `properties:spec.{containers,initContainers,ephemeralContainers}.ports.hostPort` | 설정 점검 `pod.host-ports` (K2) | API 원본 (컨테이너 포트. `hostNetwork` Pod는 API 서버가 `containerPort`와 같은 값으로 채운다) |
 | `properties:spec.volumes.{emptyDir,downwardAPI,gitRepo,nfs,fc,glusterfs,quobyte,photonPersistentDisk,flocker,image}` | 설정 점검 `pod.volume-types` (K2) | API 원본 (볼륨 종류 존재만 `{}`. 내용은 남기지 않는다) |
+| `properties:spec.os.name` | 설정 점검 `pod.privilege-escalation`·`pod.seccomp-required`·`pod.capabilities-not-dropped` (K2) | API 원본 (Pod OS. `windows`면 세 항목이 적용되지 않는다) |
+| `properties:spec.{containers,initContainers,ephemeralContainers}.{livenessProbe,readinessProbe,startupProbe}.{httpGet,tcpSocket}.host` | 설정 점검 `pod.host-probes` (K2) | API 원본 (프로브 대상 호스트만. exec 명령·경로·헤더는 남기지 않는다) |
+| `properties:spec.{containers,initContainers,ephemeralContainers}.lifecycle.{postStart,preStop}.{httpGet,tcpSocket}.host` | 설정 점검 `pod.host-probes` (K2) | API 원본 (훅 대상 호스트만) |
 
 <!-- checks:end -->
 
+- 이 칸의 필드를 남기는 수집기는 스냅샷 `collector.posture_fields`에 `kubeseek-posture-fields/v1`을 적는다. 이 표시가 없는 스냅샷에서는 이 필드가 없어도 "없음"이 아니라 "수집하지 않음"이다.
 - 나머지 볼륨 종류(secret, configMap, persistentVolumeClaim, projected, csi, hostPath, ephemeral, azureFile, cephfs·cinder·flexVolume·iscsi·rbd·scaleIO·storageos, 클라우드 디스크)는 2.7의 경로로 이미 키가 남는다. 그래서 수집한 볼륨은 모두 종류 키를 하나 갖는다. 종류 키가 없는 볼륨은 이 수집기 이전의 스냅샷이거나 수집기가 모르는 새 종류다. 점검은 이를 판단 불가로 본다.
 - Pod·템플릿 경로(`spec.template.spec.…`, `spec.jobTemplate.spec.template.spec.…`)도 같은 투영을 쓴다. 표에는 Pod 경로만 적는다.
 
