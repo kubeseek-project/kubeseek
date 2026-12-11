@@ -1,0 +1,353 @@
+# NIST SP 800-53 Rev. 5: every base control of the catalog that is not
+# withdrawn (control enhancements are left out, docs/posture-checks-design.md
+# P11), with the posture checks linked to it. A link says the check looks
+# at a setting the control is about; it is a reference, not an assessment.
+# Controls no check is linked to are NOT_ASSESSED.
+#
+# Generated from the NIST OSCAL catalog NIST_SP-800-53_rev5_catalog-min.json (version 5.2.0,
+# last modified 2026-10-22): ids as the publication writes them and titles as the
+# catalog states them. There is no official Korean title, so ko is empty
+# and readers show the English one.
+format: kubeseek.checks-mapping.v1
+id: nist-800-53
+version: "Rev. 5.2.0"
+title: {ko: NIST SP 800-53, en: NIST SP 800-53}
+source:
+  name: NIST SP 800-53 Rev. 5.2.0 control catalog (OSCAL, NIST_SP-800-53_rev5_catalog-min.json)
+  issued: "2026-10-22"
+  url: https://github.com/usnistgov/oscal-content
+controls:
+  # Access Control
+  - {id: "AC-1", title: {ko: "", en: "Policy and Procedures"}, checks: []}
+  # account management: one shared account per namespace
+  - {id: "AC-2", title: {ko: "", en: "Account Management"}, checks: [sa.default-account]}
+  # access enforcement: RBAC grants
+  - {id: "AC-3", title: {ko: "", en: "Access Enforcement"}, checks: [rbac.wildcard, rbac.anonymous-binding]}
+  # information flow between workloads
+  - {id: "AC-4", title: {ko: "", en: "Information Flow Enforcement"}, checks: [ns.no-network-policy, ns.no-default-deny]}
+  - {id: "AC-5", title: {ko: "", en: "Separation of Duties"}, checks: []}
+  # least privilege: RBAC grants, service account tokens and container privileges
+  - {id: "AC-6", title: {ko: "", en: "Least Privilege"}, checks: [rbac.cluster-admin-binding, rbac.wildcard, rbac.secret-read, rbac.pod-create-exec, rbac.escalation-verbs, rbac.nodes-proxy, sa.token-automount, pod.privileged, pod.capabilities-added, pod.capabilities-not-dropped, pod.privilege-escalation, pod.run-as-non-root, pod.run-as-root-user]}
+  - {id: "AC-7", title: {ko: "", en: "Unsuccessful Logon Attempts"}, checks: []}
+  - {id: "AC-8", title: {ko: "", en: "System Use Notification"}, checks: []}
+  - {id: "AC-9", title: {ko: "", en: "Previous Logon Notification"}, checks: []}
+  - {id: "AC-10", title: {ko: "", en: "Concurrent Session Control"}, checks: []}
+  - {id: "AC-11", title: {ko: "", en: "Device Lock"}, checks: []}
+  - {id: "AC-12", title: {ko: "", en: "Session Termination"}, checks: []}
+  # actions without authentication
+  - {id: "AC-14", title: {ko: "", en: "Permitted Actions Without Identification or Authentication"}, checks: [rbac.anonymous-binding]}
+  - {id: "AC-16", title: {ko: "", en: "Security and Privacy Attributes"}, checks: []}
+  - {id: "AC-17", title: {ko: "", en: "Remote Access"}, checks: []}
+  - {id: "AC-18", title: {ko: "", en: "Wireless Access"}, checks: []}
+  - {id: "AC-19", title: {ko: "", en: "Access Control for Mobile Devices"}, checks: []}
+  - {id: "AC-20", title: {ko: "", en: "Use of External Systems"}, checks: []}
+  - {id: "AC-21", title: {ko: "", en: "Information Sharing"}, checks: []}
+  - {id: "AC-22", title: {ko: "", en: "Publicly Accessible Content"}, checks: []}
+  - {id: "AC-23", title: {ko: "", en: "Data Mining Protection"}, checks: []}
+  - {id: "AC-24", title: {ko: "", en: "Access Control Decisions"}, checks: []}
+  - {id: "AC-25", title: {ko: "", en: "Reference Monitor"}, checks: []}
+  # Awareness and Training
+  - {id: "AT-1", title: {ko: "", en: "Policy and Procedures"}, checks: []}
+  - {id: "AT-2", title: {ko: "", en: "Literacy Training and Awareness"}, checks: []}
+  - {id: "AT-3", title: {ko: "", en: "Role-based Training"}, checks: []}
+  - {id: "AT-4", title: {ko: "", en: "Training Records"}, checks: []}
+  - {id: "AT-6", title: {ko: "", en: "Training Feedback"}, checks: []}
+  # Audit and Accountability
+  - {id: "AU-1", title: {ko: "", en: "Policy and Procedures"}, checks: []}
+  - {id: "AU-2", title: {ko: "", en: "Event Logging"}, checks: []}
+  - {id: "AU-3", title: {ko: "", en: "Content of Audit Records"}, checks: []}
+  - {id: "AU-4", title: {ko: "", en: "Audit Log Storage Capacity"}, checks: []}
+  - {id: "AU-5", title: {ko: "", en: "Response to Audit Logging Process Failures"}, checks: []}
+  - {id: "AU-6", title: {ko: "", en: "Audit Record Review, Analysis, and Reporting"}, checks: []}
+  - {id: "AU-7", title: {ko: "", en: "Audit Record Reduction and Report Generation"}, checks: []}
+  - {id: "AU-8", title: {ko: "", en: "Time Stamps"}, checks: []}
+  - {id: "AU-9", title: {ko: "", en: "Protection of Audit Information"}, checks: []}
+  - {id: "AU-10", title: {ko: "", en: "Non-repudiation"}, checks: []}
+  - {id: "AU-11", title: {ko: "", en: "Audit Record Retention"}, checks: []}
+  - {id: "AU-12", title: {ko: "", en: "Audit Record Generation"}, checks: []}
+  - {id: "AU-13", title: {ko: "", en: "Monitoring for Information Disclosure"}, checks: []}
+  - {id: "AU-14", title: {ko: "", en: "Session Audit"}, checks: []}
+  - {id: "AU-16", title: {ko: "", en: "Cross-organizational Audit Logging"}, checks: []}
+  # Assessment, Authorization, and Monitoring
+  - {id: "CA-1", title: {ko: "", en: "Policy and Procedures"}, checks: []}
+  - {id: "CA-2", title: {ko: "", en: "Control Assessments"}, checks: []}
+  - {id: "CA-3", title: {ko: "", en: "Information Exchange"}, checks: []}
+  - {id: "CA-5", title: {ko: "", en: "Plan of Action and Milestones"}, checks: []}
+  - {id: "CA-6", title: {ko: "", en: "Authorization"}, checks: []}
+  - {id: "CA-7", title: {ko: "", en: "Continuous Monitoring"}, checks: []}
+  - {id: "CA-8", title: {ko: "", en: "Penetration Testing"}, checks: []}
+  - {id: "CA-9", title: {ko: "", en: "Internal System Connections"}, checks: []}
+  # Configuration Management
+  - {id: "CM-1", title: {ko: "", en: "Policy and Procedures"}, checks: []}
+  # baseline configuration: the image a workload runs
+  - {id: "CM-2", title: {ko: "", en: "Baseline Configuration"}, checks: [image.unpinned-tag]}
+  - {id: "CM-3", title: {ko: "", en: "Configuration Change Control"}, checks: []}
+  - {id: "CM-4", title: {ko: "", en: "Impact Analyses"}, checks: []}
+  - {id: "CM-5", title: {ko: "", en: "Access Restrictions for Change"}, checks: []}
+  # configuration settings of workloads and namespaces
+  - {id: "CM-6", title: {ko: "", en: "Configuration Settings"}, checks: [ns.pod-security-label, pod.windows-hostprocess, pod.host-namespaces, pod.privileged, pod.capabilities-added, pod.hostpath-volume, pod.host-ports, pod.apparmor-unconfined, pod.selinux, pod.proc-mount, pod.seccomp-unconfined, pod.unsafe-sysctls, pod.host-probes, pod.volume-types, pod.privilege-escalation, pod.run-as-non-root, pod.run-as-root-user, pod.seccomp-required, pod.capabilities-not-dropped, pod.proc-mount-restricted, pod.writable-root-fs]}
+  # least functionality: host access and exposed services
+  - {id: "CM-7", title: {ko: "", en: "Least Functionality"}, checks: [pod.windows-hostprocess, pod.host-namespaces, pod.hostpath-volume, pod.host-ports, pod.volume-types, pod.unsafe-sysctls, svc.unrestricted-exposure]}
+  - {id: "CM-8", title: {ko: "", en: "System Component Inventory"}, checks: []}
+  - {id: "CM-9", title: {ko: "", en: "Configuration Management Plan"}, checks: []}
+  - {id: "CM-10", title: {ko: "", en: "Software Usage Restrictions"}, checks: []}
+  - {id: "CM-11", title: {ko: "", en: "User-installed Software"}, checks: []}
+  - {id: "CM-12", title: {ko: "", en: "Information Location"}, checks: []}
+  - {id: "CM-13", title: {ko: "", en: "Data Action Mapping"}, checks: []}
+  - {id: "CM-14", title: {ko: "", en: "Signed Components"}, checks: []}
+  # Contingency Planning
+  - {id: "CP-1", title: {ko: "", en: "Policy and Procedures"}, checks: []}
+  - {id: "CP-2", title: {ko: "", en: "Contingency Plan"}, checks: []}
+  - {id: "CP-3", title: {ko: "", en: "Contingency Training"}, checks: []}
+  - {id: "CP-4", title: {ko: "", en: "Contingency Plan Testing"}, checks: []}
+  - {id: "CP-6", title: {ko: "", en: "Alternate Storage Site"}, checks: []}
+  - {id: "CP-7", title: {ko: "", en: "Alternate Processing Site"}, checks: []}
+  - {id: "CP-8", title: {ko: "", en: "Telecommunications Services"}, checks: []}
+  - {id: "CP-9", title: {ko: "", en: "System Backup"}, checks: []}
+  - {id: "CP-10", title: {ko: "", en: "System Recovery and Reconstitution"}, checks: []}
+  - {id: "CP-11", title: {ko: "", en: "Alternate Communications Protocols"}, checks: []}
+  - {id: "CP-12", title: {ko: "", en: "Safe Mode"}, checks: []}
+  - {id: "CP-13", title: {ko: "", en: "Alternative Security Mechanisms"}, checks: []}
+  # Identification and Authentication
+  - {id: "IA-1", title: {ko: "", en: "Policy and Procedures"}, checks: []}
+  - {id: "IA-2", title: {ko: "", en: "Identification and Authentication (Organizational Users)"}, checks: []}
+  - {id: "IA-3", title: {ko: "", en: "Device Identification and Authentication"}, checks: []}
+  - {id: "IA-4", title: {ko: "", en: "Identifier Management"}, checks: []}
+  # authenticators handed to processes
+  - {id: "IA-5", title: {ko: "", en: "Authenticator Management"}, checks: [secret.env-injection]}
+  - {id: "IA-6", title: {ko: "", en: "Authentication Feedback"}, checks: []}
+  - {id: "IA-7", title: {ko: "", en: "Cryptographic Module Authentication"}, checks: []}
+  - {id: "IA-8", title: {ko: "", en: "Identification and Authentication (Non-organizational Users)"}, checks: []}
+  - {id: "IA-9", title: {ko: "", en: "Service Identification and Authentication"}, checks: []}
+  - {id: "IA-10", title: {ko: "", en: "Adaptive Authentication"}, checks: []}
+  - {id: "IA-11", title: {ko: "", en: "Re-authentication"}, checks: []}
+  - {id: "IA-12", title: {ko: "", en: "Identity Proofing"}, checks: []}
+  - {id: "IA-13", title: {ko: "", en: "Identity Providers and Authorization Servers"}, checks: []}
+  # Incident Response
+  - {id: "IR-1", title: {ko: "", en: "Policy and Procedures"}, checks: []}
+  - {id: "IR-2", title: {ko: "", en: "Incident Response Training"}, checks: []}
+  - {id: "IR-3", title: {ko: "", en: "Incident Response Testing"}, checks: []}
+  - {id: "IR-4", title: {ko: "", en: "Incident Handling"}, checks: []}
+  - {id: "IR-5", title: {ko: "", en: "Incident Monitoring"}, checks: []}
+  - {id: "IR-6", title: {ko: "", en: "Incident Reporting"}, checks: []}
+  - {id: "IR-7", title: {ko: "", en: "Incident Response Assistance"}, checks: []}
+  - {id: "IR-8", title: {ko: "", en: "Incident Response Plan"}, checks: []}
+  - {id: "IR-9", title: {ko: "", en: "Information Spillage Response"}, checks: []}
+  # Maintenance
+  - {id: "MA-1", title: {ko: "", en: "Policy and Procedures"}, checks: []}
+  - {id: "MA-2", title: {ko: "", en: "Controlled Maintenance"}, checks: []}
+  - {id: "MA-3", title: {ko: "", en: "Maintenance Tools"}, checks: []}
+  - {id: "MA-4", title: {ko: "", en: "Nonlocal Maintenance"}, checks: []}
+  - {id: "MA-5", title: {ko: "", en: "Maintenance Personnel"}, checks: []}
+  - {id: "MA-6", title: {ko: "", en: "Timely Maintenance"}, checks: []}
+  - {id: "MA-7", title: {ko: "", en: "Field Maintenance"}, checks: []}
+  # Media Protection
+  - {id: "MP-1", title: {ko: "", en: "Policy and Procedures"}, checks: []}
+  - {id: "MP-2", title: {ko: "", en: "Media Access"}, checks: []}
+  - {id: "MP-3", title: {ko: "", en: "Media Marking"}, checks: []}
+  - {id: "MP-4", title: {ko: "", en: "Media Storage"}, checks: []}
+  - {id: "MP-5", title: {ko: "", en: "Media Transport"}, checks: []}
+  - {id: "MP-6", title: {ko: "", en: "Media Sanitization"}, checks: []}
+  - {id: "MP-7", title: {ko: "", en: "Media Use"}, checks: []}
+  - {id: "MP-8", title: {ko: "", en: "Media Downgrading"}, checks: []}
+  # Physical and Environmental Protection
+  - {id: "PE-1", title: {ko: "", en: "Policy and Procedures"}, checks: []}
+  - {id: "PE-2", title: {ko: "", en: "Physical Access Authorizations"}, checks: []}
+  - {id: "PE-3", title: {ko: "", en: "Physical Access Control"}, checks: []}
+  - {id: "PE-4", title: {ko: "", en: "Access Control for Transmission"}, checks: []}
+  - {id: "PE-5", title: {ko: "", en: "Access Control for Output Devices"}, checks: []}
+  - {id: "PE-6", title: {ko: "", en: "Monitoring Physical Access"}, checks: []}
+  - {id: "PE-8", title: {ko: "", en: "Visitor Access Records"}, checks: []}
+  - {id: "PE-9", title: {ko: "", en: "Power Equipment and Cabling"}, checks: []}
+  - {id: "PE-10", title: {ko: "", en: "Emergency Shutoff"}, checks: []}
+  - {id: "PE-11", title: {ko: "", en: "Emergency Power"}, checks: []}
+  - {id: "PE-12", title: {ko: "", en: "Emergency Lighting"}, checks: []}
+  - {id: "PE-13", title: {ko: "", en: "Fire Protection"}, checks: []}
+  - {id: "PE-14", title: {ko: "", en: "Environmental Controls"}, checks: []}
+  - {id: "PE-15", title: {ko: "", en: "Water Damage Protection"}, checks: []}
+  - {id: "PE-16", title: {ko: "", en: "Delivery and Removal"}, checks: []}
+  - {id: "PE-17", title: {ko: "", en: "Alternate Work Site"}, checks: []}
+  - {id: "PE-18", title: {ko: "", en: "Location of System Components"}, checks: []}
+  - {id: "PE-19", title: {ko: "", en: "Information Leakage"}, checks: []}
+  - {id: "PE-20", title: {ko: "", en: "Asset Monitoring and Tracking"}, checks: []}
+  - {id: "PE-21", title: {ko: "", en: "Electromagnetic Pulse Protection"}, checks: []}
+  - {id: "PE-22", title: {ko: "", en: "Component Marking"}, checks: []}
+  - {id: "PE-23", title: {ko: "", en: "Facility Location"}, checks: []}
+  # Planning
+  - {id: "PL-1", title: {ko: "", en: "Policy and Procedures"}, checks: []}
+  - {id: "PL-2", title: {ko: "", en: "System Security and Privacy Plans"}, checks: []}
+  - {id: "PL-4", title: {ko: "", en: "Rules of Behavior"}, checks: []}
+  - {id: "PL-7", title: {ko: "", en: "Concept of Operations"}, checks: []}
+  - {id: "PL-8", title: {ko: "", en: "Security and Privacy Architectures"}, checks: []}
+  - {id: "PL-9", title: {ko: "", en: "Central Management"}, checks: []}
+  - {id: "PL-10", title: {ko: "", en: "Baseline Selection"}, checks: []}
+  - {id: "PL-11", title: {ko: "", en: "Baseline Tailoring"}, checks: []}
+  # Program Management
+  - {id: "PM-1", title: {ko: "", en: "Information Security Program Plan"}, checks: []}
+  - {id: "PM-2", title: {ko: "", en: "Information Security Program Leadership Role"}, checks: []}
+  - {id: "PM-3", title: {ko: "", en: "Information Security and Privacy Resources"}, checks: []}
+  - {id: "PM-4", title: {ko: "", en: "Plan of Action and Milestones Process"}, checks: []}
+  - {id: "PM-5", title: {ko: "", en: "System Inventory"}, checks: []}
+  - {id: "PM-6", title: {ko: "", en: "Measures of Performance"}, checks: []}
+  - {id: "PM-7", title: {ko: "", en: "Enterprise Architecture"}, checks: []}
+  - {id: "PM-8", title: {ko: "", en: "Critical Infrastructure Plan"}, checks: []}
+  - {id: "PM-9", title: {ko: "", en: "Risk Management Strategy"}, checks: []}
+  - {id: "PM-10", title: {ko: "", en: "Authorization Process"}, checks: []}
+  - {id: "PM-11", title: {ko: "", en: "Mission and Business Process Definition"}, checks: []}
+  - {id: "PM-12", title: {ko: "", en: "Insider Threat Program"}, checks: []}
+  - {id: "PM-13", title: {ko: "", en: "Security and Privacy Workforce"}, checks: []}
+  - {id: "PM-14", title: {ko: "", en: "Testing, Training, and Monitoring"}, checks: []}
+  - {id: "PM-15", title: {ko: "", en: "Security and Privacy Groups and Associations"}, checks: []}
+  - {id: "PM-16", title: {ko: "", en: "Threat Awareness Program"}, checks: []}
+  - {id: "PM-17", title: {ko: "", en: "Protecting Controlled Unclassified Information on External Systems"}, checks: []}
+  - {id: "PM-18", title: {ko: "", en: "Privacy Program Plan"}, checks: []}
+  - {id: "PM-19", title: {ko: "", en: "Privacy Program Leadership Role"}, checks: []}
+  - {id: "PM-20", title: {ko: "", en: "Dissemination of Privacy Program Information"}, checks: []}
+  - {id: "PM-21", title: {ko: "", en: "Accounting of Disclosures"}, checks: []}
+  - {id: "PM-22", title: {ko: "", en: "Personally Identifiable Information Quality Management"}, checks: []}
+  - {id: "PM-23", title: {ko: "", en: "Data Governance Body"}, checks: []}
+  - {id: "PM-24", title: {ko: "", en: "Data Integrity Board"}, checks: []}
+  - {id: "PM-25", title: {ko: "", en: "Minimization of Personally Identifiable Information Used in Testing, Training, and Research"}, checks: []}
+  - {id: "PM-26", title: {ko: "", en: "Complaint Management"}, checks: []}
+  - {id: "PM-27", title: {ko: "", en: "Privacy Reporting"}, checks: []}
+  - {id: "PM-28", title: {ko: "", en: "Risk Framing"}, checks: []}
+  - {id: "PM-29", title: {ko: "", en: "Risk Management Program Leadership Roles"}, checks: []}
+  - {id: "PM-30", title: {ko: "", en: "Supply Chain Risk Management Strategy"}, checks: []}
+  - {id: "PM-31", title: {ko: "", en: "Continuous Monitoring Strategy"}, checks: []}
+  - {id: "PM-32", title: {ko: "", en: "Purposing"}, checks: []}
+  # Personnel Security
+  - {id: "PS-1", title: {ko: "", en: "Policy and Procedures"}, checks: []}
+  - {id: "PS-2", title: {ko: "", en: "Position Risk Designation"}, checks: []}
+  - {id: "PS-3", title: {ko: "", en: "Personnel Screening"}, checks: []}
+  - {id: "PS-4", title: {ko: "", en: "Personnel Termination"}, checks: []}
+  - {id: "PS-5", title: {ko: "", en: "Personnel Transfer"}, checks: []}
+  - {id: "PS-6", title: {ko: "", en: "Access Agreements"}, checks: []}
+  - {id: "PS-7", title: {ko: "", en: "External Personnel Security"}, checks: []}
+  - {id: "PS-8", title: {ko: "", en: "Personnel Sanctions"}, checks: []}
+  - {id: "PS-9", title: {ko: "", en: "Position Descriptions"}, checks: []}
+  # Personally Identifiable Information Processing and Transparency
+  - {id: "PT-1", title: {ko: "", en: "Policy and Procedures"}, checks: []}
+  - {id: "PT-2", title: {ko: "", en: "Authority to Process Personally Identifiable Information"}, checks: []}
+  - {id: "PT-3", title: {ko: "", en: "Personally Identifiable Information Processing Purposes"}, checks: []}
+  - {id: "PT-4", title: {ko: "", en: "Consent"}, checks: []}
+  - {id: "PT-5", title: {ko: "", en: "Privacy Notice"}, checks: []}
+  - {id: "PT-6", title: {ko: "", en: "System of Records Notice"}, checks: []}
+  - {id: "PT-7", title: {ko: "", en: "Specific Categories of Personally Identifiable Information"}, checks: []}
+  - {id: "PT-8", title: {ko: "", en: "Computer Matching Requirements"}, checks: []}
+  # Risk Assessment
+  - {id: "RA-1", title: {ko: "", en: "Policy and Procedures"}, checks: []}
+  - {id: "RA-2", title: {ko: "", en: "Security Categorization"}, checks: []}
+  - {id: "RA-3", title: {ko: "", en: "Risk Assessment"}, checks: []}
+  - {id: "RA-5", title: {ko: "", en: "Vulnerability Monitoring and Scanning"}, checks: []}
+  - {id: "RA-6", title: {ko: "", en: "Technical Surveillance Countermeasures Survey"}, checks: []}
+  - {id: "RA-7", title: {ko: "", en: "Risk Response"}, checks: []}
+  - {id: "RA-8", title: {ko: "", en: "Privacy Impact Assessments"}, checks: []}
+  - {id: "RA-9", title: {ko: "", en: "Criticality Analysis"}, checks: []}
+  - {id: "RA-10", title: {ko: "", en: "Threat Hunting"}, checks: []}
+  # System and Services Acquisition
+  - {id: "SA-1", title: {ko: "", en: "Policy and Procedures"}, checks: []}
+  - {id: "SA-2", title: {ko: "", en: "Allocation of Resources"}, checks: []}
+  - {id: "SA-3", title: {ko: "", en: "System Development Life Cycle"}, checks: []}
+  - {id: "SA-4", title: {ko: "", en: "Acquisition Process"}, checks: []}
+  - {id: "SA-5", title: {ko: "", en: "System Documentation"}, checks: []}
+  - {id: "SA-8", title: {ko: "", en: "Security and Privacy Engineering Principles"}, checks: []}
+  - {id: "SA-9", title: {ko: "", en: "External System Services"}, checks: []}
+  - {id: "SA-10", title: {ko: "", en: "Developer Configuration Management"}, checks: []}
+  - {id: "SA-11", title: {ko: "", en: "Developer Testing and Evaluation"}, checks: []}
+  - {id: "SA-15", title: {ko: "", en: "Development Process, Standards, and Tools"}, checks: []}
+  - {id: "SA-16", title: {ko: "", en: "Developer-provided Training"}, checks: []}
+  - {id: "SA-17", title: {ko: "", en: "Developer Security and Privacy Architecture and Design"}, checks: []}
+  - {id: "SA-20", title: {ko: "", en: "Customized Development of Critical Components"}, checks: []}
+  - {id: "SA-21", title: {ko: "", en: "Developer Screening"}, checks: []}
+  - {id: "SA-22", title: {ko: "", en: "Unsupported System Components"}, checks: []}
+  - {id: "SA-23", title: {ko: "", en: "Specialization"}, checks: []}
+  - {id: "SA-24", title: {ko: "", en: "Design For Cyber Resiliency"}, checks: []}
+  # System and Communications Protection
+  - {id: "SC-1", title: {ko: "", en: "Policy and Procedures"}, checks: []}
+  - {id: "SC-2", title: {ko: "", en: "Separation of System and User Functionality"}, checks: []}
+  - {id: "SC-3", title: {ko: "", en: "Security Function Isolation"}, checks: []}
+  - {id: "SC-4", title: {ko: "", en: "Information in Shared System Resources"}, checks: []}
+  # denial of service: resource limits
+  - {id: "SC-5", title: {ko: "", en: "Denial-of-service Protection"}, checks: [pod.resource-limits, ns.resource-quota]}
+  # resource availability
+  - {id: "SC-6", title: {ko: "", en: "Resource Availability"}, checks: [pod.resource-limits, ns.resource-quota]}
+  # boundary protection
+  - {id: "SC-7", title: {ko: "", en: "Boundary Protection"}, checks: [ns.no-network-policy, ns.no-default-deny, svc.unrestricted-exposure]}
+  - {id: "SC-8", title: {ko: "", en: "Transmission Confidentiality and Integrity"}, checks: []}
+  - {id: "SC-10", title: {ko: "", en: "Network Disconnect"}, checks: []}
+  - {id: "SC-11", title: {ko: "", en: "Trusted Path"}, checks: []}
+  - {id: "SC-12", title: {ko: "", en: "Cryptographic Key Establishment and Management"}, checks: []}
+  - {id: "SC-13", title: {ko: "", en: "Cryptographic Protection"}, checks: []}
+  - {id: "SC-15", title: {ko: "", en: "Collaborative Computing Devices and Applications"}, checks: []}
+  - {id: "SC-16", title: {ko: "", en: "Transmission of Security and Privacy Attributes"}, checks: []}
+  - {id: "SC-17", title: {ko: "", en: "Public Key Infrastructure Certificates"}, checks: []}
+  - {id: "SC-18", title: {ko: "", en: "Mobile Code"}, checks: []}
+  - {id: "SC-20", title: {ko: "", en: "Secure Name/Address Resolution Service (Authoritative Source)"}, checks: []}
+  - {id: "SC-21", title: {ko: "", en: "Secure Name/Address Resolution Service (Recursive or Caching Resolver)"}, checks: []}
+  - {id: "SC-22", title: {ko: "", en: "Architecture and Provisioning for Name/Address Resolution Service"}, checks: []}
+  - {id: "SC-23", title: {ko: "", en: "Session Authenticity"}, checks: []}
+  - {id: "SC-24", title: {ko: "", en: "Fail in Known State"}, checks: []}
+  - {id: "SC-25", title: {ko: "", en: "Thin Nodes"}, checks: []}
+  - {id: "SC-26", title: {ko: "", en: "Decoys"}, checks: []}
+  - {id: "SC-27", title: {ko: "", en: "Platform-independent Applications"}, checks: []}
+  - {id: "SC-28", title: {ko: "", en: "Protection of Information at Rest"}, checks: []}
+  - {id: "SC-29", title: {ko: "", en: "Heterogeneity"}, checks: []}
+  - {id: "SC-30", title: {ko: "", en: "Concealment and Misdirection"}, checks: []}
+  - {id: "SC-31", title: {ko: "", en: "Covert Channel Analysis"}, checks: []}
+  - {id: "SC-32", title: {ko: "", en: "System Partitioning"}, checks: []}
+  - {id: "SC-34", title: {ko: "", en: "Non-modifiable Executable Programs"}, checks: []}
+  - {id: "SC-35", title: {ko: "", en: "External Malicious Code Identification"}, checks: []}
+  - {id: "SC-36", title: {ko: "", en: "Distributed Processing and Storage"}, checks: []}
+  - {id: "SC-37", title: {ko: "", en: "Out-of-band Channels"}, checks: []}
+  - {id: "SC-38", title: {ko: "", en: "Operations Security"}, checks: []}
+  # process isolation of containers
+  - {id: "SC-39", title: {ko: "", en: "Process Isolation"}, checks: [pod.windows-hostprocess, pod.host-namespaces, pod.privileged, pod.hostpath-volume, pod.apparmor-unconfined, pod.selinux, pod.proc-mount, pod.seccomp-unconfined, pod.seccomp-required, pod.proc-mount-restricted]}
+  - {id: "SC-40", title: {ko: "", en: "Wireless Link Protection"}, checks: []}
+  - {id: "SC-41", title: {ko: "", en: "Port and I/O Device Access"}, checks: []}
+  - {id: "SC-42", title: {ko: "", en: "Sensor Capability and Data"}, checks: []}
+  - {id: "SC-43", title: {ko: "", en: "Usage Restrictions"}, checks: []}
+  - {id: "SC-44", title: {ko: "", en: "Detonation Chambers"}, checks: []}
+  - {id: "SC-45", title: {ko: "", en: "System Time Synchronization"}, checks: []}
+  - {id: "SC-46", title: {ko: "", en: "Cross Domain Policy Enforcement"}, checks: []}
+  - {id: "SC-47", title: {ko: "", en: "Alternate Communications Paths"}, checks: []}
+  - {id: "SC-48", title: {ko: "", en: "Sensor Relocation"}, checks: []}
+  - {id: "SC-49", title: {ko: "", en: "Hardware-enforced Separation and Policy Enforcement"}, checks: []}
+  - {id: "SC-50", title: {ko: "", en: "Software-enforced Separation and Policy Enforcement"}, checks: []}
+  - {id: "SC-51", title: {ko: "", en: "Hardware-based Protection"}, checks: []}
+  # System and Information Integrity
+  - {id: "SI-1", title: {ko: "", en: "Policy and Procedures"}, checks: []}
+  - {id: "SI-2", title: {ko: "", en: "Flaw Remediation"}, checks: []}
+  - {id: "SI-3", title: {ko: "", en: "Malicious Code Protection"}, checks: []}
+  - {id: "SI-4", title: {ko: "", en: "System Monitoring"}, checks: []}
+  - {id: "SI-5", title: {ko: "", en: "Security Alerts, Advisories, and Directives"}, checks: []}
+  - {id: "SI-6", title: {ko: "", en: "Security and Privacy Function Verification"}, checks: []}
+  # software integrity: images pinned by digest
+  - {id: "SI-7", title: {ko: "", en: "Software, Firmware, and Information Integrity"}, checks: [image.unpinned-tag]}
+  - {id: "SI-8", title: {ko: "", en: "Spam Protection"}, checks: []}
+  - {id: "SI-10", title: {ko: "", en: "Information Input Validation"}, checks: []}
+  - {id: "SI-11", title: {ko: "", en: "Error Handling"}, checks: []}
+  - {id: "SI-12", title: {ko: "", en: "Information Management and Retention"}, checks: []}
+  - {id: "SI-13", title: {ko: "", en: "Predictable Failure Prevention"}, checks: []}
+  - {id: "SI-14", title: {ko: "", en: "Non-persistence"}, checks: []}
+  - {id: "SI-15", title: {ko: "", en: "Information Output Filtering"}, checks: []}
+  - {id: "SI-16", title: {ko: "", en: "Memory Protection"}, checks: []}
+  - {id: "SI-17", title: {ko: "", en: "Fail-safe Procedures"}, checks: []}
+  - {id: "SI-18", title: {ko: "", en: "Personally Identifiable Information Quality Operations"}, checks: []}
+  - {id: "SI-19", title: {ko: "", en: "De-identification"}, checks: []}
+  - {id: "SI-20", title: {ko: "", en: "Tainting"}, checks: []}
+  - {id: "SI-21", title: {ko: "", en: "Information Refresh"}, checks: []}
+  - {id: "SI-22", title: {ko: "", en: "Information Diversity"}, checks: []}
+  - {id: "SI-23", title: {ko: "", en: "Information Fragmentation"}, checks: []}
+  # Supply Chain Risk Management
+  - {id: "SR-1", title: {ko: "", en: "Policy and Procedures"}, checks: []}
+  - {id: "SR-2", title: {ko: "", en: "Supply Chain Risk Management Plan"}, checks: []}
+  - {id: "SR-3", title: {ko: "", en: "Supply Chain Controls and Processes"}, checks: []}
+  - {id: "SR-4", title: {ko: "", en: "Provenance"}, checks: []}
+  - {id: "SR-5", title: {ko: "", en: "Acquisition Strategies, Tools, and Methods"}, checks: []}
+  - {id: "SR-6", title: {ko: "", en: "Supplier Assessments and Reviews"}, checks: []}
+  - {id: "SR-7", title: {ko: "", en: "Supply Chain Operations Security"}, checks: []}
+  - {id: "SR-8", title: {ko: "", en: "Notification Agreements"}, checks: []}
+  - {id: "SR-9", title: {ko: "", en: "Tamper Resistance and Detection"}, checks: []}
+  - {id: "SR-10", title: {ko: "", en: "Inspection of Systems or Components"}, checks: []}
+  - {id: "SR-11", title: {ko: "", en: "Component Authenticity"}, checks: []}
+  - {id: "SR-12", title: {ko: "", en: "Component Disposal"}, checks: []}

@@ -24,6 +24,30 @@ func TestBuiltinMappings(t *testing.T) {
 			t.Errorf("isms-p %s has no Korean name", ctl.ID)
 		}
 	}
+	// NIST SP 800-53 Rev. 5: the base controls that are not withdrawn
+	n := cat.mappings["nist-800-53"]
+	if n == nil || len(n.Controls) != 300 {
+		t.Fatalf("nist-800-53: %v", n)
+	}
+	for _, ctl := range n.Controls {
+		if ctl.Title.En == "" || strings.Contains(ctl.ID, "(") {
+			t.Errorf("nist-800-53 %s: no name, or an enhancement", ctl.ID)
+		}
+	}
+	// every check is linked somewhere in each framework
+	for _, mp := range []*Mapping{m, n} {
+		linked := map[string]bool{}
+		for _, ctl := range mp.Controls {
+			for _, id := range ctl.Checks {
+				linked[id] = true
+			}
+		}
+		for _, d := range cat.Checks {
+			if !linked[d.ID] {
+				t.Errorf("%s links no control to %s", mp.ID, d.ID)
+			}
+		}
+	}
 }
 
 func TestMappingRejects(t *testing.T) {
@@ -67,14 +91,14 @@ func TestFrameworks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := Evaluate(Input{Ctx: unitsCtx(t), Catalog: cat, EngineVersion: "test", Frameworks: []string{"isms-p", "isms-p"}})
+	r, err := Evaluate(Input{Ctx: unitsCtx(t), Catalog: cat, EngineVersion: "test", Frameworks: []string{"isms-p", "nist-800-53", "isms-p"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Encode(r); err != nil {
 		t.Fatal(err)
 	}
-	if len(r.Frameworks) != 1 {
+	if len(r.Frameworks) != 2 || r.Frameworks[1].ID != "nist-800-53" || len(r.Frameworks[1].Controls) != 300 {
 		t.Fatalf("%d frameworks", len(r.Frameworks))
 	}
 	f := r.Frameworks[0]
