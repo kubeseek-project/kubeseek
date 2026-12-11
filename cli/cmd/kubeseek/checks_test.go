@@ -198,6 +198,16 @@ func TestChecksExceptions(t *testing.T) {
 	if r := runApp(t, "", "checks", dir, "--exceptions", bad); r.code != exitUsage || !strings.Contains(r.stderr, `names check "pod.nope"`) {
 		t.Errorf("unknown check in exceptions: exit %d\n%s", r.code, r.stderr)
 	}
+	for body, want := range map[string]string{
+		"  - {id: a, scenario: S, check: pod.privileged, reason: r, expires: 2027-01-01}\n": "exception a must give exactly one of scenario and check",
+		"  - {id: b, reason: r, expires: 2027-01-01}\n":                                     "exception b must give exactly one of scenario and check",
+		"  - {id: c, check: pod.privileged, path: p001, reason: r, expires: 2027-01-01}\n":  "exception c gives a path, which is for scenario exceptions only",
+	} {
+		p := writeExc(t, t.TempDir(), "format: kubeseek.exceptions.v1\nexceptions:\n"+body)
+		if r := runApp(t, "", "checks", dir, "--exceptions", p); r.code != exitUsage || !strings.Contains(r.stderr, want) {
+			t.Errorf("%q: exit %d, want 2 and %q\n%s", body, r.code, want, r.stderr)
+		}
+	}
 	if r := runApp(t, "", "checks", dir, "--exceptions", exc, "--format", "json"); r.code != exitUsage {
 		t.Errorf("--format json --exceptions: exit %d", r.code)
 	}

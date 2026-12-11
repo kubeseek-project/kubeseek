@@ -153,6 +153,10 @@ var checkMessages = map[string][2]string{
 	"chk_fw_no_exc":       {"Exceptions are not applied to control results.", "통제 결과에는 예외를 반영하지 않습니다."},
 	"e_exc_check_unknown": {"exceptions file %s: exception %s names check %q, which does not exist", "예외 파일 %s: 예외 %s의 점검 %q가 없습니다"},
 	"w_exc_check_alias":   {"exception %s: %s is now %s", "예외 %s: %s는 이제 %s입니다"},
+	"e_exc_scenario_or_check": {"exceptions file %s: exception %s must give exactly one of scenario and check",
+		"예외 파일 %s: 예외 %s에는 scenario와 check 중 하나만 적어야 합니다"},
+	"e_exc_check_path": {"exceptions file %s: exception %s gives a path, which is for scenario exceptions only",
+		"예외 파일 %s: 예외 %s의 path는 시나리오 예외에만 쓸 수 있습니다"},
 
 	// errors and hints
 	"e_no_checks":          {"%s has no checks.json", "%s에 checks.json이 없습니다"},
