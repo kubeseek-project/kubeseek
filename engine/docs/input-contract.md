@@ -386,6 +386,26 @@ inventory 행 `properties`(API 객체 필드)다. 엔진은 kind를 가리지 �
 
 <!-- contract:end -->
 
+### 2.10 설정 점검 입력
+
+설정 점검(`docs/posture-checks-design.md`)만 읽는 `properties` 경로다. 경로 판정은 읽지 않는다. 2.7과 겹치는 경로(securityContext, hostNetwork 등)는 다시 적지 않는다.
+
+- 이 칸은 `<!-- checks -->` 표시로 2.7과 나눈다. 수집기 시험 `TestContractPropertiesCovered`는 두 칸을 모두 대조한다. 그래서 수집기에서 빠지면 실패한다.
+- 엔진 시험 `TestInputContract`는 경로 판정 패키지만 보므로 이 칸을 읽지 않는다. 그래서 경로 판정 코드가 이 경로를 읽기 시작하면 2.7에 없는 읽기로 실패한다. 경로 결과가 이 필드로 바뀌지 않는다는 보장이다.
+- 점검 코드(K2)가 들어오면 그 패키지의 읽기를 이 칸과 대조하는 시험을 더하고, 사용처 열을 채운다.
+
+<!-- checks:begin -->
+
+| 계약 항목 | 사용처 (파일:함수) | 현재 출처 |
+|---|---|---|
+| `properties:spec.{containers,initContainers,ephemeralContainers}.ports.hostPort` | 설정 점검 `pod.host-ports` (K2) | API 원본 (컨테이너 포트. `hostNetwork` Pod는 API 서버가 `containerPort`와 같은 값으로 채운다) |
+| `properties:spec.volumes.{emptyDir,downwardAPI,gitRepo,nfs,fc,glusterfs,quobyte,photonPersistentDisk,flocker,image}` | 설정 점검 `pod.volume-types` (K2) | API 원본 (볼륨 종류 존재만 `{}`. 내용은 남기지 않는다) |
+
+<!-- checks:end -->
+
+- 나머지 볼륨 종류(secret, configMap, persistentVolumeClaim, projected, csi, hostPath, ephemeral, azureFile, cephfs·cinder·flexVolume·iscsi·rbd·scaleIO·storageos, 클라우드 디스크)는 2.7의 경로로 이미 키가 남는다. 그래서 수집한 볼륨은 모두 종류 키를 하나 갖는다. 종류 키가 없는 볼륨은 이 수집기 이전의 스냅샷이거나 수집기가 모르는 새 종류다. 점검은 이를 판단 불가로 본다.
+- Pod·템플릿 경로(`spec.template.spec.…`, `spec.jobTemplate.spec.template.spec.…`)도 같은 투영을 쓴다. 표에는 Pod 경로만 적는다.
+
 ## 3. 점검 결과
 
 ### 3.1 수집기 고유 값에 기대는 곳

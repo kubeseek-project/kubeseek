@@ -39,21 +39,27 @@ var contractCell = regexp.MustCompile("^\\| `properties:([^`]+)`")
 var contractRecord = regexp.MustCompile("^\\| `field:\\[\"([a-zA-Z.]+)\"\\]")
 
 // TestContractPropertiesCovered: every inventory property the engine reads
-// is kept by some kind's projection, or is withheld on purpose.
+// (the path verdict contract and the posture check inputs, both marked
+// blocks) is kept by some kind's projection, or is withheld on purpose.
 func TestContractPropertiesCovered(t *testing.T) {
 	// the input contract is the engine's document (engine/docs in the monorepo)
 	raw, err := os.ReadFile("../../../engine/docs/input-contract.md")
 	if err != nil {
 		t.Skipf("contract document not available: %v", err)
 	}
-	n := 0
-	inBlock := false
+	n, checks := 0, 0
+	inBlock, inChecks := false, false
 	for _, line := range strings.Split(string(raw), "\n") {
 		switch strings.TrimSpace(line) {
 		case "<!-- contract:begin -->":
 			inBlock = true
-		case "<!-- contract:end -->":
-			inBlock = false
+		case "<!-- checks:begin -->":
+			inBlock, inChecks = true, true
+		case "<!-- contract:end -->", "<!-- checks:end -->":
+			inBlock, inChecks = false, false
+		}
+		if inChecks && contractCell.MatchString(line) {
+			checks++
 		}
 		if !inBlock {
 			continue
@@ -80,8 +86,8 @@ func TestContractPropertiesCovered(t *testing.T) {
 			}
 		}
 	}
-	if n < 100 {
-		t.Fatalf("read only %d contract paths: the document format changed", n)
+	if n < 100 || checks == 0 {
+		t.Fatalf("read only %d contract paths (%d posture check rows): the document format changed", n, checks)
 	}
 	for p := range withheldContractPaths {
 		if !strings.Contains(string(raw), p) && !strings.Contains(p, "$kubeseek") && !strings.Contains(p, "annotations") {

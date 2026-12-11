@@ -149,6 +149,22 @@ func TestReadFieldsKept(t *testing.T) {
 	if dig(pod, "spec.containers.0.env.0.value") != nil {
 		t.Error("env value kept")
 	}
+	// posture checks: the host port, and the type of every volume with
+	// nothing of its content (emptyDir medium, NFS server, downward items)
+	if n, _ := wire.AsInt64(dig(pod, "spec.containers.0.ports.0.hostPort")); n != 18080 || dig(pod, "spec.containers.0.ports.0.hostIP") != nil {
+		t.Errorf("container port %v", dig(pod, "spec.containers.0.ports.0"))
+	}
+	for i, typ := range []string{"secret", "emptyDir", "nfs", "downwardAPI"} {
+		v, _ := dig(pod, fmt.Sprintf("spec.volumes.%d", i)).(map[string]any)
+		if _, ok := v[typ]; !ok || len(v) != 2 {
+			t.Errorf("volume %d = %v, want name and %s", i, v, typ)
+		}
+		if typ != "secret" {
+			if m, _ := v[typ].(map[string]any); len(m) != 0 {
+				t.Errorf("volume %d keeps the %s content %v", i, typ, m)
+			}
+		}
+	}
 	node := snap.ByUID["node-1"].Properties
 	if dig(node, "status.addresses.0.address") != "192.168.0.10" {
 		t.Error("node address dropped")

@@ -168,6 +168,7 @@ var Leaks = []string{
 	"ENV-LITERAL-VALUE", "hunter2-password", "CONFIGMAP-VALUE", "payments-secret-team", "// ok", "VAP-MESSAGE",
 	"LS0tCA-BUNDLE", "https://evil.example/hook", "GMSA-CREDENTIAL", "kubernetes.io/service-account-token",
 	"secret-annotation-value", "last-applied-config", "machine-id-123", "DATA-IN-SECRET", "probe-command-arg", "POLICY-RULE-TEXT",
+	"NFS-SERVER-HOST",
 }
 
 // Cluster is a small cluster with one object of most interesting kinds,
@@ -200,9 +201,12 @@ func Cluster() *API {
 			"resources":     map[string]any{"requests": map[string]any{"cpu": "100m"}},
 			"livenessProbe": map[string]any{"exec": map[string]any{"command": []any{"probe-command-arg"}}},
 			"volumeMounts":  []any{map[string]any{"name": "tok", "mountPath": "/var/run/secrets"}},
+			"ports":         []any{map[string]any{"name": "http", "containerPort": 8080, "hostPort": 18080, "hostIP": "0.0.0.0", "protocol": "TCP"}},
 		}},
 		"volumes": []any{map[string]any{"name": "tok", "secret": map[string]any{"secretName": "db", "items": []any{}}},
-			map[string]any{"name": "scratch", "emptyDir": map[string]any{}}},
+			map[string]any{"name": "scratch", "emptyDir": map[string]any{"medium": "Memory", "sizeLimit": "64Mi"}},
+			map[string]any{"name": "share", "nfs": map[string]any{"server": "NFS-SERVER-HOST", "path": "/exports"}},
+			map[string]any{"name": "info", "downwardAPI": map[string]any{"items": []any{map[string]any{"path": "labels"}}}}},
 	}
 	pod := map[string]any{
 		"metadata": Meta("app", "default", "pod-app", map[string]any{

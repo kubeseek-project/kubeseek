@@ -26,7 +26,8 @@ var metadataPaths = []string{
 // never a value.
 var containerPaths = []string{
 	"{name,image,restartPolicy,volumeDevices,securityContext}",
-	"ports.{containerPort,name,protocol}",
+	// hostPort is read by the posture checks (PSS baseline Host Ports)
+	"ports.{containerPort,name,protocol,hostPort}",
 	"volumeMounts.{name,mountPath,readOnly,subPath,subPathExpr}",
 	"resources.{requests,limits}",
 	"env.name",
@@ -56,6 +57,10 @@ var podSpecPaths = append([]string{
 	"volumes.{cephfs,cinder,flexVolume,iscsi,rbd,scaleIO,storageos}.secretRef.name",
 	"volumes.{awsElasticBlockStore,azureDisk,gcePersistentDisk,portworxVolume,vsphereVolume}@",
 	"volumes.ephemeral.volumeClaimTemplate@",
+	// the remaining volume types, presence only, so that every volume has
+	// its type (PSS restricted Volume Types). The types above are already
+	// present through their kept fields.
+	"volumes.{emptyDir,downwardAPI,gitRepo,nfs,fc,glusterfs,quobyte,photonPersistentDisk,flocker,image}@",
 }, prefixed("{containers,initContainers,ephemeralContainers}.", containerPaths)...)
 
 // podTemplatePaths are kept on a Pod template (metadata and spec).
