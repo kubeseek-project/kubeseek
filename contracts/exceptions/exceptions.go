@@ -219,6 +219,9 @@ func Parse(data []byte) (*Set, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := checkKinds(doc); err != nil {
+		return nil, err
+	}
 	if err := schema.Validate(schema.SchemaExceptions, doc); err != nil {
 		return nil, err
 	}
@@ -250,6 +253,58 @@ func Parse(data []byte) (*Set, error) {
 	}
 	s.SHA256 = hex.EncodeToString(sum[:])
 	return &s, nil
+}
+
+// KindError is an exception that is neither clearly a path exception nor a
+// check exception: it names both a scenario and a check, neither, or a path
+// next to a check. The schema refuses the same, in less plain words.
+type KindError struct {
+	Exception string
+	// Both: scenario and check; Neither: no scenario, no check; CheckPath:
+	// a path in a check exception
+	Problem string
+}
+
+// Problems of a KindError.
+const (
+	KindBoth      = "both"
+	KindNeither   = "neither"
+	KindCheckPath = "check_path"
+)
+
+func (e *KindError) Error() string {
+	switch e.Problem {
+	case KindBoth:
+		return fmt.Sprintf("exception %s: give scenario or check, not both", e.Exception)
+	case KindNeither:
+		return fmt.Sprintf("exception %s: give scenario or check", e.Exception)
+	}
+	return fmt.Sprintf("exception %s: path is for scenario exceptions", e.Exception)
+}
+
+// checkKinds finds a KindError before the schema does.
+func checkKinds(doc any) error {
+	m, _ := doc.(map[string]any)
+	list, _ := m["exceptions"].([]any)
+	for _, item := range list {
+		x, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		id, _ := x["id"].(string)
+		_, scenario := x["scenario"]
+		_, check := x["check"]
+		_, path := x["path"]
+		switch {
+		case scenario && check:
+			return &KindError{Exception: id, Problem: KindBoth}
+		case !scenario && !check:
+			return &KindError{Exception: id, Problem: KindNeither}
+		case check && path:
+			return &KindError{Exception: id, Problem: KindCheckPath}
+		}
+	}
+	return nil
 }
 
 // Scenarios are the scenario IDs the path exceptions name, sorted.

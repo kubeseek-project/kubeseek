@@ -118,6 +118,18 @@ func TestParseRejectsCheckExceptions(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		}
 	}
+	// the kind problems come back plainly, not as a schema report
+	for doc, want := range map[string]string{
+		head + "  - {id: a, scenario: S, check: pod.privileged, reason: r, expires: 2027-01-01}\n": KindBoth,
+		head + "  - {id: b, reason: r, expires: 2027-01-01}\n":                                     KindNeither,
+		head + "  - {id: c, check: pod.privileged, path: p001, reason: r, expires: 2027-01-01}\n":  KindCheckPath,
+	} {
+		_, err := Parse([]byte(doc))
+		var k *KindError
+		if !errors.As(err, &k) || k.Problem != want || k.Exception == "" {
+			t.Errorf("%s: %v", want, err)
+		}
+	}
 }
 
 func TestResolveChecks(t *testing.T) {
