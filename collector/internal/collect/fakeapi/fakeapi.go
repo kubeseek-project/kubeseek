@@ -169,7 +169,8 @@ var Leaks = []string{
 	"LS0tCA-BUNDLE", "https://evil.example/hook", "GMSA-CREDENTIAL", "kubernetes.io/service-account-token",
 	"secret-annotation-value", "last-applied-config", "machine-id-123", "DATA-IN-SECRET", "probe-command-arg", "POLICY-RULE-TEXT",
 	"NFS-SERVER-HOST", "PROBE-PATH-VALUE", "PROBE-HEADER-VALUE",
-	"AWS-AUTH-OTHER-KEY-VALUE", "AWS-AUTH-EXTRA-FIELD", "SA-OTHER-ANNOTATION", "SVC-OTHER-ANNOTATION", "ING-OTHER-ANNOTATION",
+	"AWS-AUTH-OTHER-KEY-VALUE", "AWS-AUTH-EXTRA-FIELD", "SA-OTHER-ANNOTATION", "SVC-OTHER-ANNOTATION",
+	"ING-OTHER-ANNOTATION", "ING-ALB-SCHEME-LEAK", "ING-ALB-CIDR-LEAK",
 }
 
 // Cluster is a small cluster with one object of most interesting kinds,
@@ -254,8 +255,8 @@ func Cluster() *API {
 				"annotations": map[string]any{"example.com/private": "CONFIGMAP-VALUE"},
 			}),
 			"data": map[string]any{
-				"mapRoles": "- rolearn: arn:aws:iam::123456789012:role/node-role\n  username: system:node:{{EC2PrivateDNSName}}\n  groups:\n    - system:bootstrappers\n    - system:nodes\n  extra: AWS-AUTH-EXTRA-FIELD\n",
-				"mapUsers": "- userarn: arn:aws:iam::123456789012:user/admin\n  username: admin\n  groups:\n    - system:masters\n",
+				"mapRoles":    "- rolearn: arn:aws:iam::123456789012:role/node-role\n  username: system:node:{{EC2PrivateDNSName}}\n  groups:\n    - system:bootstrappers\n    - system:nodes\n  extra: AWS-AUTH-EXTRA-FIELD\n",
+				"mapUsers":    "- userarn: arn:aws:iam::123456789012:user/admin\n  username: admin\n  groups:\n    - system:masters\n",
 				"mapAccounts": "- AWS-AUTH-OTHER-KEY-VALUE\n",
 				"otherKey":    "AWS-AUTH-OTHER-KEY-VALUE",
 			},
@@ -269,7 +270,7 @@ func Cluster() *API {
 				"service.beta.kubernetes.io/aws-load-balancer-scheme":   "internal",
 				"service.beta.kubernetes.io/aws-load-balancer-internal": "true",
 				"service.beta.kubernetes.io/aws-load-balancer-type":     "nlb-ip",
-				"example.com/private":                                   "SVC-OTHER-ANNOTATION",
+				"example.com/private": "SVC-OTHER-ANNOTATION",
 			},
 		}),
 		"spec": map[string]any{"type": "LoadBalancer", "clusterIP": "10.96.0.10", "selector": map[string]any{"app": "web"},
@@ -278,8 +279,8 @@ func Cluster() *API {
 	f.Add("networking.k8s.io", "v1", "ingresses", "Ingress", true, map[string]any{
 		"metadata": Meta("web-ing", "default", "ing-1", map[string]any{
 			"annotations": map[string]any{
-				"alb.ingress.kubernetes.io/scheme":        "internal",
-				"alb.ingress.kubernetes.io/inbound-cidrs": "10.0.0.0/8",
+				"alb.ingress.kubernetes.io/scheme":        "ING-ALB-SCHEME-LEAK",
+				"alb.ingress.kubernetes.io/inbound-cidrs": "ING-ALB-CIDR-LEAK",
 				"example.com/private":                     "ING-OTHER-ANNOTATION",
 			},
 		}),

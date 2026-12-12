@@ -7,7 +7,7 @@ import "strings"
 // security are never on these lists: Secret and ConfigMap contents (except
 // parsed kube-system/aws-auth IAM-to-group mappings in the supplement), env
 // values, container command and args, annotations (except the allow-listed
-// mirror marker, EKS IRSA role ARN, and AWS LB/ALB exposure annotations),
+// mirror marker, EKS IRSA role ARN, and AWS Service LB exposure annotations),
 // CSR bodies and issued certificates, admission policy CEL expressions with
 // non-public literals (celpublic.go), webhook CA bundles and URLs, PV
 // provider options. A test (contract_test.go) checks the lists against the
@@ -122,10 +122,6 @@ var kindPaths = map[string][]string{
 		"spec.{loadBalancerSourceRanges,internalTrafficPolicy,selector}",
 		"spec.ports.{name,port,protocol,targetPort,appProtocol,nodePort}",
 		"status.loadBalancer.ingress.{ip,hostname,ipMode}",
-	},
-	"Ingress": {
-		`metadata.annotations["alb.ingress.kubernetes.io/scheme"]`,
-		`metadata.annotations["alb.ingress.kubernetes.io/inbound-cidrs"]`,
 	},
 	"Endpoints": {
 		"subsets.addresses.ip", "subsets.addresses.targetRef.{kind,name,namespace}", "subsets.ports.{name,port}",

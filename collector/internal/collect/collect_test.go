@@ -199,14 +199,9 @@ func TestReadFieldsKept(t *testing.T) {
 			t.Errorf("service annotation %s = %v, want %q", k, got, want)
 		}
 	}
-	ing := snap.ByUID["ing-1"].Properties
-	for k, want := range map[string]string{
-		"alb.ingress.kubernetes.io/scheme":        "internal",
-		"alb.ingress.kubernetes.io/inbound-cidrs": "10.0.0.0/8",
-	} {
-		if got := get(ing, "metadata", "annotations", k); got != want {
-			t.Errorf("ingress annotation %s = %v, want %q", k, got, want)
-		}
+	// Ingress annotations are not read by the engine yet, so none are kept
+	if got := get(snap.ByUID["ing-1"].Properties, "metadata", "annotations"); got != nil {
+		t.Errorf("ingress annotations must not be kept: %v", got)
 	}
 	// kube-system/aws-auth parsed into supplement; ConfigMap properties keep no data
 	awsCM := snap.ByUID["cm-aws-auth"]
