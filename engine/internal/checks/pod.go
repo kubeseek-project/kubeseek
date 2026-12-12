@@ -79,11 +79,12 @@ type containerView struct {
 	list string
 }
 
-// judgement is the result of one check on one Pod.
+// judgement is the result of one check on one Pod or object.
 type judgement struct {
 	result   string
 	reason   string
 	evidence []ch.Evidence
+	skip     bool // true when a custom check's match filter excludes this object
 }
 
 type judge func(p *podView) judgement

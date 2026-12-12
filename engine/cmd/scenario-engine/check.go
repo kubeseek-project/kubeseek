@@ -25,8 +25,8 @@ const (
 
 // cmdCheck runs the posture checks:
 //
-//	scenario-engine check --snapshot S [--supplement P] [--report R] [--checks ID,...] [--frameworks ID,...] --out F|-
-//	scenario-engine check --list
+//	scenario-engine check --snapshot S [--supplement P] [--report R] [--checks ID,...] [--frameworks ID,...] [--custom-checks PATH...] --out F|-
+//	scenario-engine check --list [--custom-checks PATH...]
 //
 // Failing checks do not change the exit code: the results are in the file.
 func cmdCheck(args []string, stdout, stderr io.Writer) int {
@@ -35,10 +35,11 @@ func cmdCheck(args []string, stdout, stderr io.Writer) int {
 	supplement := fs.String("supplement", "", "supplement file (optional; gives the cluster version)")
 	reportPath := fs.String("report", "", "scenario report of the same snapshot (optional; links failing objects to the paths that hold)")
 	out := fs.String("out", "", "output checks file, - for stdout")
-	list := fs.Bool("list", false, "list the built-in checks and exit")
-	var only, frameworks multiFlag
+	list := fs.Bool("list", false, "list the built-in (and --custom-checks) checks and exit")
+	var only, frameworks, customChecks multiFlag
 	fs.Var(&only, "checks", "check ids or aliases, comma-separated (repeatable; default all)")
 	fs.Var(&frameworks, "frameworks", "framework ids whose controls to decide, comma-separated (repeatable; needs every check)")
+	fs.Var(&customChecks, "custom-checks", "custom posture checks YAML file or directory (repeatable)")
 	if err := fs.Parse(args); err != nil {
 		fmt.Fprintln(stderr, "error:", err)
 		return checkExitInput
@@ -57,9 +58,17 @@ func cmdCheck(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "error:", err)
 		return checkExitEngine
 	}
+	if err := cat.LoadCustom(customChecks); err != nil {
+		fmt.Fprintln(stderr, "error:", err)
+		var ce *checks.CustomError
+		if errors.As(err, &ce) {
+			return checkExitInput
+		}
+		return checkExitEngine
+	}
 	if *list {
 		if *snapshot != "" || *supplement != "" || *reportPath != "" || *out != "" || len(only) > 0 || len(frameworks) > 0 {
-			fmt.Fprintln(stderr, "error: --list takes no other flag")
+			fmt.Fprintln(stderr, "error: --list takes no other flag (except --custom-checks)")
 			return checkExitInput
 		}
 		b, err := wire.Indented(toWire(cat.List()))

@@ -125,16 +125,27 @@ func Evaluate(in Input) (*ch.Results, error) {
 	for _, d := range defs {
 		var objects []ch.Object
 		var complete bool
-		if j := judges[d.ID]; j != nil {
+		podJudge := judges[d.ID]
+		objJudge := objectJudges[d.ID]
+		if d.Custom != nil {
+			if len(d.Target) == 1 && d.Target[0] == "Pod" {
+				podJudge = customPodJudge(d.Custom)
+			} else {
+				objJudge = customObjectJudge(d.Custom)
+			}
+		}
+		if podJudge != nil {
 			if units == nil {
 				units, podsComplete = e.podUnits(), e.podTargetsComplete()
 			}
 			complete = podsComplete
 			for _, u := range units {
-				objects = append(objects, in.Links.link(judgeUnit(u, j), u.uids))
+				if obj, ok := judgeUnit(u, podJudge); ok {
+					objects = append(objects, in.Links.link(obj, u.uids))
+				}
 			}
 		} else {
-			objects, complete = objectTargets(e, d, objectJudges[d.ID], in.Links)
+			objects, complete = objectTargets(e, d, objJudge, in.Links)
 		}
 		c := checkOf(d, objects, complete)
 		res.Checks = append(res.Checks, c)
@@ -165,12 +176,18 @@ func objectTargets(e *env, d *Def, j objectJudge, links *Links) ([]ch.Object, bo
 	complete := true
 	for _, kind := range d.Target {
 		key := targetCollections[kind]
+		if key == "" {
+			key = customTargetCollections[kind]
+		}
 		complete = complete && e.complete(key)
 		for _, r := range e.byKey[key] {
 			if strings.HasPrefix(key, "K8S::"+rbacGroup+"::") && bootstrapRBAC(r) {
 				continue
 			}
 			jd := j(e, r)
+			if jd.skip {
+				continue
+			}
 			o := resourceObject(r)
 			o.Result, o.Evidence = jd.result, jd.evidence
 			if o.Evidence == nil {

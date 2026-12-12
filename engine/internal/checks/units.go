@@ -271,29 +271,43 @@ func resourceObject(r *observation.Resource) ch.Object {
 }
 
 // judgeUnit judges one unit: every Pod (or the template), then the unit
-// fails when a Pod fails, else is unknown when a Pod is unknown.
-func judgeUnit(u *unit, j judge) ch.Object {
+// fails when a Pod fails, else is unknown when a Pod is unknown. The second
+// return is false when every Pod (or the template) was skipped by a custom
+// rule's match filter.
+func judgeUnit(u *unit, j judge) (ch.Object, bool) {
 	o := u.obj
 	o.Evidence, o.Paths = []ch.Evidence{}, []string{}
 	if u.template != nil {
 		jd := judgePod(u.template, j)
+		if jd.skip {
+			return o, false
+		}
 		o.Result, o.Evidence = jd.result, jd.evidence
 		if jd.result == ch.Unknown {
 			o.Reason = strp(jd.reason)
 		}
-		return o
+		return o, true
 	}
 	var fails, unknowns []judgement
+	matched := 0
 	for _, p := range u.pods {
-		switch jd := judgePod(p, j); jd.result {
+		jd := judgePod(p, j)
+		if jd.skip {
+			continue
+		}
+		matched++
+		switch jd.result {
 		case ch.Fail:
 			fails = append(fails, jd)
 		case ch.Unknown:
 			unknowns = append(unknowns, jd)
 		}
 	}
+	if matched == 0 {
+		return o, false
+	}
 	if u.owned {
-		o.Pods = &ch.Pods{Total: len(u.pods), Fail: len(fails)}
+		o.Pods = &ch.Pods{Total: matched, Fail: len(fails)}
 	}
 	switch {
 	case len(fails) > 0:
@@ -310,7 +324,7 @@ func judgeUnit(u *unit, j judge) ch.Object {
 	default:
 		o.Result = ch.Pass
 	}
-	return o
+	return o, true
 }
 
 // judgePod judges one Pod or template; a Pod whose spec was not read is

@@ -27,16 +27,17 @@ const CatalogSchema = "checks-catalog-v1.json"
 
 // Def is one check of the catalog.
 type Def struct {
-	ID          string     `json:"id"`
-	Aliases     []string   `json:"aliases"`
-	Group       string     `json:"group"`
-	Level       *string    `json:"level"`
-	Severity    string     `json:"severity"`
-	Target      []string   `json:"target"`
-	Title       ch.Text    `json:"title"`
-	Description ch.Text    `json:"description"`
-	Remediation ch.Text    `json:"remediation"`
-	Basis       []ch.Basis `json:"basis"`
+	ID          string      `json:"id"`
+	Aliases     []string    `json:"aliases"`
+	Group       string      `json:"group"`
+	Level       *string     `json:"level"`
+	Severity    string      `json:"severity"`
+	Target      []string    `json:"target"`
+	Title       ch.Text     `json:"title"`
+	Description ch.Text     `json:"description"`
+	Remediation ch.Text     `json:"remediation"`
+	Basis       []ch.Basis  `json:"basis"`
+	Custom      *CustomRule `json:"-"`
 }
 
 // Catalog is the loaded check catalog.

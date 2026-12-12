@@ -90,7 +90,7 @@ var resultOrder = map[string]int{ch.Fail: 0, ch.Unknown: 1, ch.Pass: 2, ch.NotAp
 
 var severityOrder = map[string]int{"HIGH": 0, "MEDIUM": 1, "LOW": 2}
 
-var basisSources = map[string]string{"pss": "PSS", "nsa-cisa": "NSA/CISA"}
+var basisSources = map[string]string{"pss": "PSS", "nsa-cisa": "NSA/CISA", "custom": "사용자 정의"}
 
 var infraLabels = map[string]string{
 	"daemonset_host_access": "노드 인프라 (호스트 접근 DaemonSet)",
