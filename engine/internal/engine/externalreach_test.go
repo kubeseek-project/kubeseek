@@ -111,23 +111,37 @@ func TestKubeSeek065ExternalReachChain(t *testing.T) {
 		t.Fatalf("lb status: path %s, %v", pr.Result.Value.Letter(), o)
 	}
 
-	// AWS LoadBalancer internal annotations (no nodePort): not reachable from the internet
+	// AWS LoadBalancer internal annotations (no nodePort): scheme=internal is
+	// trusted only with AWS Load Balancer Controller evidence (type=external/nlb-ip);
+	// without it only internal=true (or 0.0.0.0/0) proves internal.
 	lbStatus := map[string]any{"loadBalancer": map[string]any{"ingress": []any{map[string]any{"hostname": "internal-lb.elb.amazonaws.com"}}}}
 	for _, tc := range []struct {
 		name string
 		ann  map[string]any
 		want evaluate.Value
 	}{
-		{"scheme=internal", map[string]any{"service.beta.kubernetes.io/aws-load-balancer-scheme": "internal"}, evaluate.False},
+		{"scheme=internal without controller type stays external", map[string]any{"service.beta.kubernetes.io/aws-load-balancer-scheme": "internal"}, evaluate.True},
+		{"type=nlb with scheme=internal stays external", map[string]any{
+			"service.beta.kubernetes.io/aws-load-balancer-type":   "nlb",
+			"service.beta.kubernetes.io/aws-load-balancer-scheme": "internal",
+		}, evaluate.True},
+		{"type=external with scheme=internal", map[string]any{
+			"service.beta.kubernetes.io/aws-load-balancer-type":   "external",
+			"service.beta.kubernetes.io/aws-load-balancer-scheme": "internal",
+		}, evaluate.False},
 		{"internal=true", map[string]any{"service.beta.kubernetes.io/aws-load-balancer-internal": "true"}, evaluate.False},
 		{"internal=0.0.0.0/0", map[string]any{"service.beta.kubernetes.io/aws-load-balancer-internal": "0.0.0.0/0"}, evaluate.False},
 		{"type=nlb-ip defaults internal", map[string]any{"service.beta.kubernetes.io/aws-load-balancer-type": "nlb-ip"}, evaluate.False},
 		{"type=external defaults internal", map[string]any{"service.beta.kubernetes.io/aws-load-balancer-type": "external"}, evaluate.False},
+		{"type=external with internal=false stays external", map[string]any{
+			"service.beta.kubernetes.io/aws-load-balancer-type":     "external",
+			"service.beta.kubernetes.io/aws-load-balancer-internal": "false",
+		}, evaluate.True},
 		{"type=nlb-ip with scheme=internet-facing", map[string]any{
 			"service.beta.kubernetes.io/aws-load-balancer-type":   "nlb-ip",
 			"service.beta.kubernetes.io/aws-load-balancer-scheme": "internet-facing",
 		}, evaluate.True},
-		{"scheme overrides internal=true", map[string]any{
+		{"scheme=internet-facing overrides internal=true", map[string]any{
 			"service.beta.kubernetes.io/aws-load-balancer-scheme":   "internet-facing",
 			"service.beta.kubernetes.io/aws-load-balancer-internal": "true",
 		}, evaluate.True},
@@ -148,7 +162,7 @@ func TestKubeSeek065ExternalReachChain(t *testing.T) {
 
 	// AWS internal LB with a nodePort still has the nodePort entry open
 	s := exposedService("web", "LoadBalancer", map[string]any{
-		"annotations": map[string]any{"service.beta.kubernetes.io/aws-load-balancer-scheme": "internal"},
+		"annotations": map[string]any{"service.beta.kubernetes.io/aws-load-balancer-internal": "true"},
 		"status":      lbStatus,
 	})
 	pr = runPathAll(t, exposureCluster(t, s), "KubeSeek-065", "p001")

@@ -191,30 +191,36 @@ func externalEndpointRows(env *Env) []map[string]any {
 }
 
 // awsLoadBalancerInternal reports whether allow-listed AWS load balancer
-// annotations mark the Service as internal-only (not reachable from the
-// internet). Without scheme/internal annotations, only types handled solely
-// by the AWS Load Balancer Controller ("external", "nlb-ip") default to
-// internal; otherwise controller defaults are unknown so it stays external.
+// annotations prove the Service is internal-only (not reachable from the
+// internet).
+//
+// Only the AWS Load Balancer Controller reads aws-load-balancer-scheme; the
+// default cloud-provider-aws controller ignores it and honors only
+// aws-load-balancer-internal. Therefore scheme=internal (or the controller's
+// internal default) is trusted only when aws-load-balancer-type proves the
+// AWS Load Balancer Controller handles the Service ("external" or "nlb-ip").
+// Without that controller evidence, only aws-load-balancer-internal=true (or
+// legacy 0.0.0.0/0) marks it internal, and an explicit scheme=internet-facing
+// always keeps it external.
 func awsLoadBalancerInternal(props map[string]any) bool {
 	ann, _ := get(props, "metadata", "annotations").(map[string]any)
 	if ann == nil {
 		return false
 	}
-	switch strings.ToLower(strings.TrimSpace(strOf(ann["service.beta.kubernetes.io/aws-load-balancer-scheme"]))) {
-	case "internal":
-		return true
-	case "internet-facing":
+	scheme := strings.ToLower(strings.TrimSpace(strOf(ann["service.beta.kubernetes.io/aws-load-balancer-scheme"])))
+	if scheme == "internet-facing" {
 		return false
 	}
-	switch strings.ToLower(strings.TrimSpace(strOf(ann["service.beta.kubernetes.io/aws-load-balancer-internal"]))) {
-	case "true", "0.0.0.0/0":
+	internal := strings.ToLower(strings.TrimSpace(strOf(ann["service.beta.kubernetes.io/aws-load-balancer-internal"])))
+	lbType := strings.ToLower(strings.TrimSpace(strOf(ann["service.beta.kubernetes.io/aws-load-balancer-type"])))
+	if lbType == "external" || lbType == "nlb-ip" {
+		if scheme == "internal" {
+			return true
+		}
+		if internal == "false" {
+			return false
+		}
 		return true
-	case "false":
-		return false
 	}
-	switch strings.ToLower(strings.TrimSpace(strOf(ann["service.beta.kubernetes.io/aws-load-balancer-type"]))) {
-	case "external", "nlb-ip":
-		return true
-	}
-	return false
+	return internal == "true" || internal == "0.0.0.0/0"
 }

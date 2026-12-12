@@ -412,9 +412,12 @@ func judgeServiceExposure(_ *env, r *observation.Resource) judgement {
 }
 
 // serviceLoadBalancerInternal matches the KubeSeek-065 rule (facts/exposure.go):
-// an AWS LoadBalancer Service marked internal by allow-listed annotations, or
-// using a type handled exclusively by the AWS Load Balancer Controller without
-// an explicit scheme, is not exposed to the internet.
+// aws-load-balancer-scheme is read only by the AWS Load Balancer Controller
+// (not by cloud-provider-aws), so scheme=internal or the controller's default
+// is trusted only when aws-load-balancer-type is "external" or "nlb-ip".
+// Without that evidence, only aws-load-balancer-internal=true (or 0.0.0.0/0)
+// marks the LoadBalancer internal, and scheme=internet-facing always keeps it
+// external.
 func serviceLoadBalancerInternal(props map[string]any) bool {
 	ann, _ := get(props, "metadata", "annotations").(map[string]any)
 	if ann == nil {
@@ -424,23 +427,22 @@ func serviceLoadBalancerInternal(props map[string]any) bool {
 		s, _ := ann[k].(string)
 		return strings.ToLower(strings.TrimSpace(s))
 	}
-	switch strVal("service.beta.kubernetes.io/aws-load-balancer-scheme") {
-	case "internal":
-		return true
-	case "internet-facing":
+	scheme := strVal("service.beta.kubernetes.io/aws-load-balancer-scheme")
+	if scheme == "internet-facing" {
 		return false
 	}
-	switch strVal("service.beta.kubernetes.io/aws-load-balancer-internal") {
-	case "true", "0.0.0.0/0":
+	internal := strVal("service.beta.kubernetes.io/aws-load-balancer-internal")
+	lbType := strVal("service.beta.kubernetes.io/aws-load-balancer-type")
+	if lbType == "external" || lbType == "nlb-ip" {
+		if scheme == "internal" {
+			return true
+		}
+		if internal == "false" {
+			return false
+		}
 		return true
-	case "false":
-		return false
 	}
-	switch strVal("service.beta.kubernetes.io/aws-load-balancer-type") {
-	case "external", "nlb-ip":
-		return true
-	}
-	return false
+	return internal == "true" || internal == "0.0.0.0/0"
 }
 
 // ---- RBAC checks ----------------------------------------------------------------

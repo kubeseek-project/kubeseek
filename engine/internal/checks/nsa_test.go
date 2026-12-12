@@ -244,15 +244,23 @@ func TestServiceExposure(t *testing.T) {
 		{name: "LoadBalancer open to all", obj: svc(`{"type":"LoadBalancer","loadBalancerSourceRanges":["10.0.0.0/8","0.0.0.0/0"]}`), want: F},
 		{name: "externalIPs", obj: svc(`{"type":"ClusterIP","externalIPs":["192.0.2.10"]}`), want: F},
 		{name: "withheld", obj: svc(`{"$kubeseek_unknown":true}`), want: U},
-		{name: "AWS internal by scheme", obj: svcAnn(`{"type":"LoadBalancer"}`, map[string]any{"service.beta.kubernetes.io/aws-load-balancer-scheme": "internal"}), want: P},
+		{name: "AWS scheme=internal without controller type still fails", obj: svcAnn(`{"type":"LoadBalancer"}`, map[string]any{"service.beta.kubernetes.io/aws-load-balancer-scheme": "internal"}), want: F},
+		{name: "AWS external type with scheme=internal passes", obj: svcAnn(`{"type":"LoadBalancer"}`, map[string]any{
+			"service.beta.kubernetes.io/aws-load-balancer-type":   "external",
+			"service.beta.kubernetes.io/aws-load-balancer-scheme": "internal",
+		}), want: P},
 		{name: "AWS internal by legacy annotation", obj: svcAnn(`{"type":"LoadBalancer"}`, map[string]any{"service.beta.kubernetes.io/aws-load-balancer-internal": "true"}), want: P},
 		{name: "AWS nlb-ip defaults internal", obj: svcAnn(`{"type":"LoadBalancer"}`, map[string]any{"service.beta.kubernetes.io/aws-load-balancer-type": "nlb-ip"}), want: P},
 		{name: "AWS external type with internet-facing fails", obj: svcAnn(`{"type":"LoadBalancer"}`, map[string]any{
 			"service.beta.kubernetes.io/aws-load-balancer-type":   "external",
 			"service.beta.kubernetes.io/aws-load-balancer-scheme": "internet-facing",
 		}), want: F},
+		{name: "AWS external type with internal=false fails", obj: svcAnn(`{"type":"LoadBalancer"}`, map[string]any{
+			"service.beta.kubernetes.io/aws-load-balancer-type":     "external",
+			"service.beta.kubernetes.io/aws-load-balancer-internal": "false",
+		}), want: F},
 		{name: "AWS nlb without scheme still fails", obj: svcAnn(`{"type":"LoadBalancer"}`, map[string]any{"service.beta.kubernetes.io/aws-load-balancer-type": "nlb"}), want: F},
-		{name: "AWS internal LB with externalIPs still fails", obj: svcAnn(`{"type":"LoadBalancer","externalIPs":["192.0.2.10"]}`, map[string]any{"service.beta.kubernetes.io/aws-load-balancer-scheme": "internal"}), want: F},
+		{name: "AWS internal LB with externalIPs still fails", obj: svcAnn(`{"type":"LoadBalancer","externalIPs":["192.0.2.10"]}`, map[string]any{"service.beta.kubernetes.io/aws-load-balancer-internal": "true"}), want: F},
 	})
 }
 
