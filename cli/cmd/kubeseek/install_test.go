@@ -93,6 +93,25 @@ func fakeKubectl(mode string, args []string, log string) int {
 			if mode != "nodash" {
 				fmt.Println("deployment.apps/kubeseek-dashboard")
 			}
+		case slices.Contains(args, "clusterrolebinding"):
+			switch {
+			case mode == "existing" && slices.Contains(args, readGroupBinding):
+				fmt.Println("clusterrolebinding.rbac.authorization.k8s.io/" + readGroupBinding)
+			case mode == "coexist-incluster" && (slices.Contains(args, "kubeseek-read") || slices.Contains(args, "kubeseek-secrets-list")):
+				for _, n := range []string{"kubeseek-read", "kubeseek-secrets-list"} {
+					if slices.Contains(args, n) {
+						fmt.Println("clusterrolebinding.rbac.authorization.k8s.io/" + n)
+					}
+				}
+			case mode == "coexist-incluster-nosecrets" && slices.Contains(args, "kubeseek-read"):
+				fmt.Println("clusterrolebinding.rbac.authorization.k8s.io/kubeseek-read")
+			case mode == "coexist-agentless" && (slices.Contains(args, readGroupBinding) || slices.Contains(args, secretsGroupBinding)):
+				for _, n := range []string{readGroupBinding, secretsGroupBinding} {
+					if slices.Contains(args, n) {
+						fmt.Println("clusterrolebinding.rbac.authorization.k8s.io/" + n)
+					}
+				}
+			}
 		}
 	case "rollout":
 		if mode == "rolloutfail" {
@@ -564,5 +583,222 @@ func TestUninstall(t *testing.T) {
 	r, calls = runKubectl(t, "ok", "n\n", true, "uninstall")
 	if r.code != exitOK || len(callsOf(calls, "delete")) != 0 || !strings.Contains(r.stdout, "Cancelled") {
 		t.Errorf("declined uninstall deleted (exit %d)", r.code)
+	}
+}
+
+func TestRenderAgentlessManifests(t *testing.T) {
+	y := mustRender(t, installSpec{agentless: true, group: defaultGroup, secrets: true})
+	var got []string
+	for _, r := range resources(y) {
+		got = append(got, r.kind+" "+r.namespace+"/"+r.name)
+	}
+	want := []string{
+		"ClusterRole /kubeseek-read",
+		"ClusterRoleBinding /kubeseek-read-group",
+		"ClusterRole /kubeseek-secrets-list",
+		"ClusterRoleBinding /kubeseek-secrets-list-group",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("agentless resources:\n got %q\nwant %q", got, want)
+	}
+	for _, forbidden := range []string{"kind: Namespace", "kind: ServiceAccount", "kind: CronJob", "kind: PersistentVolumeClaim", "kind: Deployment"} {
+		if strings.Contains(y, forbidden) {
+			t.Errorf("agentless render must not contain %q", forbidden)
+		}
+	}
+	if strings.Count(y, "kind: Group") != 2 || strings.Count(y, "name: kubeseek-readers\n") != 2 {
+		t.Errorf("agentless group subjects missing:\n%s", y)
+	}
+
+	// custom group and --no-secrets
+	y = mustRender(t, installSpec{agentless: true, group: "security-auditors", secrets: false})
+	got = nil
+	for _, r := range resources(y) {
+		got = append(got, r.kind+" "+r.namespace+"/"+r.name)
+	}
+	want = []string{"ClusterRole /kubeseek-read", "ClusterRoleBinding /kubeseek-read-group"}
+	if !slices.Equal(got, want) {
+		t.Errorf("agentless --no-secrets resources:\n got %q\nwant %q", got, want)
+	}
+	if strings.Contains(y, "kubeseek-secrets-list") || strings.Contains(y, defaultGroup) || strings.Count(y, "name: security-auditors\n") != 1 {
+		t.Errorf("custom group / --no-secrets mismatch:\n%s", y)
+	}
+
+	// validGroup checks: valid names, malformed names, and EKS reserved prefixes
+	for _, tc := range []struct {
+		g      string
+		ok     bool
+		prefix string
+	}{
+		{"kubeseek-readers", true, ""},
+		{"sec/auditors:ro", true, ""},
+		{"", false, ""},
+		{"bad group", false, ""},
+		{"bad\nkind: Pod", false, ""},
+		{"-leading-dash", false, ""},
+		{"system:masters", false, "system:"},
+		{"SYSTEM:readers", false, "system:"},
+		{"eks:my-group", false, "eks:"},
+		{"aws:readers", false, "aws:"},
+		{"amazon:readers", false, "amazon:"},
+		{"iam:readers", false, "iam:"},
+	} {
+		ok, prefix := validGroup(tc.g)
+		if ok != tc.ok || prefix != tc.prefix {
+			t.Errorf("validGroup(%q) = (%v, %q), want (%v, %q)", tc.g, ok, prefix, tc.ok, tc.prefix)
+		}
+	}
+}
+
+func TestInstallAgentless(t *testing.T) {
+	// --dry-run does not need kubectl or --image
+	r, calls := runKubectl(t, "missing", "", false, "install", "--agentless", "--dry-run", "--group", "sec-team", "--no-secrets")
+	if r.code != exitOK || len(calls) != 0 {
+		t.Fatalf("agentless dry-run: exit %d, %d calls: %s", r.code, len(calls), r.stderr)
+	}
+	if want := mustRender(t, installSpec{agentless: true, group: "sec-team", secrets: false}); r.stdout != want {
+		t.Errorf("agentless dry-run stdout mismatch:\n%s", r.stdout)
+	}
+
+	// incompatible flags and invalid groups are rejected (exit 2) without calling kubectl
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"install", "--agentless", "--image", "k:1"}, "cannot be combined with --agentless"},
+		{[]string{"install", "--agentless", "--dashboard"}, "cannot be combined with --agentless"},
+		{[]string{"install", "--agentless", "--no-dashboard"}, "cannot be combined with --agentless"},
+		{[]string{"install", "--agentless", "--schedule", "@daily"}, "cannot be combined with --agentless"},
+		{[]string{"install", "--agentless", "--storage-class", "gp3"}, "cannot be combined with --agentless"},
+		{[]string{"install", "--agentless", "--network-policy"}, "cannot be combined with --agentless"},
+		{[]string{"install", "--agentless", "--exclude-self"}, "cannot be combined with --agentless"},
+		{[]string{"install", "--image", "k:1", "--group", "sec-team"}, "--group requires --agentless"},
+		{[]string{"install", "--agentless", "--group", "system:masters"}, "reserved prefix"},
+		{[]string{"install", "--agentless", "--group", "eks:readers"}, "reserved prefix"},
+		{[]string{"install", "--agentless", "--group", "bad group"}, "not a valid group name"},
+		{[]string{"install", "--agentless"}, "--yes"},
+		{[]string{"uninstall", "--agentless", "--delete-results", "--yes"}, "cannot be combined with --agentless"},
+	} {
+		r, calls := runKubectl(t, "ok", "", false, tc.args...)
+		if r.code != exitUsage || !strings.Contains(r.stderr, tc.want) || len(calls) != 0 {
+			t.Errorf("%v: exit %d, %d calls, stderr %q (want %q)", tc.args, r.code, len(calls), r.stderr, tc.want)
+		}
+	}
+
+	// --yes applies ClusterRoles + Group ClusterRoleBindings and prints AWS next steps with the group filled in
+	r, calls = runKubectl(t, "ok", "", false, "install", "--agentless", "--group", "sec-readers", "--yes")
+	if r.code != exitOK {
+		t.Fatalf("agentless --yes: exit %d: %s", r.code, r.stderr)
+	}
+	var canI []string
+	for _, c := range callsOf(calls, "auth") {
+		canI = append(canI, strings.Join(c.Args[2:], " "))
+	}
+	wantCanI := []string{
+		"create clusterroles.rbac.authorization.k8s.io",
+		"create clusterrolebindings.rbac.authorization.k8s.io",
+		"list secrets --all-namespaces",
+	}
+	if !slices.Equal(canI, wantCanI) {
+		t.Errorf("agentless can-i = %q, want %q", canI, wantCanI)
+	}
+	apply := callsOf(calls, "apply")
+	if len(apply) != 1 || apply[0].Stdin != mustRender(t, installSpec{agentless: true, group: "sec-readers", secrets: true}) {
+		t.Fatalf("agentless apply mismatch: %d calls", len(apply))
+	}
+	for _, s := range []string{
+		"Mode: agentless",
+		"Group: sec-readers",
+		"ClusterRoleBinding",
+		"kubeseek-read-group",
+		"kubeseek-secrets-list:",
+		"--kubernetes-groups sec-readers",
+		"aws eks update-kubeconfig",
+		"kubeseek uninstall --agentless",
+	} {
+		if !strings.Contains(r.stdout, s) {
+			t.Errorf("agentless stdout lacks %q:\n%s", s, r.stdout)
+		}
+	}
+
+	// interactive ask only asks about Secrets (not dashboard or schedule)
+	r, calls = runKubectl(t, "ok", "n\ny\n", true, "install", "--agentless")
+	if r.code != exitOK || len(callsOf(calls, "apply")) != 1 {
+		t.Fatalf("agentless interactive: exit %d: %s", r.code, r.stderr)
+	}
+	if strings.Contains(r.stderr, "dashboard") || strings.Contains(r.stderr, "schedule") || !strings.Contains(r.stderr, "list Secrets?") {
+		t.Errorf("agentless interactive stderr unexpected: %s", r.stderr)
+	}
+	if strings.Contains(callsOf(calls, "apply")[0].Stdin, "kubeseek-secrets-list") {
+		t.Error("agentless interactive declined secrets still applied secrets binding")
+	}
+
+	// existing agentless install reports update
+	r, _ = runKubectl(t, "existing", "", false, "install", "--agentless", "--yes")
+	if r.code != exitOK || !strings.Contains(r.stdout, "already installed") {
+		t.Errorf("existing agentless not reported:\n%s", r.stdout)
+	}
+}
+
+func TestUninstallAgentless(t *testing.T) {
+	// no in-cluster install: deletes group bindings AND ClusterRoles
+	r, calls := runKubectl(t, "ok", "", false, "uninstall", "--agentless", "--yes", "--context", "eks-prod")
+	del := callsOf(calls, "delete")
+	if r.code != exitOK || len(del) != 1 {
+		t.Fatalf("uninstall --agentless: exit %d, %d delete calls: %s", r.code, len(del), r.stderr)
+	}
+	want := []string{
+		"--context", "eks-prod", "delete", "--ignore-not-found",
+		"clusterrolebinding/kubeseek-secrets-list-group",
+		"clusterrolebinding/kubeseek-read-group",
+		"clusterrole/kubeseek-secrets-list",
+		"clusterrole/kubeseek-read",
+	}
+	if !slices.Equal(del[0].Args, want) {
+		t.Errorf("delete:\n got %q\nwant %q", del[0].Args, want)
+	}
+	if strings.Contains(r.stdout, "kubeseek-results") {
+		t.Errorf("agentless uninstall mentioned in-cluster results volume:\n%s", r.stdout)
+	}
+
+	// in-cluster SA bindings exist: deletes ONLY group bindings, keeps both ClusterRoles
+	r, calls = runKubectl(t, "coexist-incluster", "", false, "uninstall", "--agentless", "--yes")
+	del = callsOf(calls, "delete")
+	if r.code != exitOK || len(del) != 1 {
+		t.Fatalf("coexist-incluster: exit %d: %s", r.code, r.stderr)
+	}
+	wantOnlyBindings := []string{
+		"delete", "--ignore-not-found",
+		"clusterrolebinding/kubeseek-secrets-list-group",
+		"clusterrolebinding/kubeseek-read-group",
+	}
+	if !slices.Equal(del[0].Args, wantOnlyBindings) {
+		t.Errorf("coexist-incluster delete:\n got %q\nwant %q", del[0].Args, wantOnlyBindings)
+	}
+	if !strings.Contains(r.stdout, "in-cluster install still uses them") {
+		t.Errorf("coexist-incluster stdout lacks kept notice:\n%s", r.stdout)
+	}
+
+	// in-cluster install without secrets: keeps kubeseek-read ClusterRole, deletes kubeseek-secrets-list ClusterRole
+	r, calls = runKubectl(t, "coexist-incluster-nosecrets", "", false, "uninstall", "--agentless", "--yes")
+	del = callsOf(calls, "delete")
+	if r.code != exitOK || len(del) != 1 {
+		t.Fatalf("coexist-incluster-nosecrets: exit %d: %s", r.code, r.stderr)
+	}
+	if !slices.Contains(del[0].Args, "clusterrole/kubeseek-secrets-list") || slices.Contains(del[0].Args, "clusterrole/kubeseek-read") {
+		t.Errorf("coexist-incluster-nosecrets wrong roles deleted: %q", del[0].Args)
+	}
+
+	// in-cluster uninstall when agentless bindings exist: keeps both ClusterRoles
+	r, calls = runKubectl(t, "coexist-agentless", "", false, "uninstall", "--yes")
+	del = callsOf(calls, "delete")
+	if r.code != exitOK || len(del) != 1 {
+		t.Fatalf("coexist-agentless: exit %d: %s", r.code, r.stderr)
+	}
+	if slices.Contains(del[0].Args, "clusterrole/kubeseek-read") || slices.Contains(del[0].Args, "clusterrole/kubeseek-secrets-list") {
+		t.Errorf("in-cluster uninstall deleted shared ClusterRoles while agentless bindings exist: %q", del[0].Args)
+	}
+	if !strings.Contains(r.stdout, "agentless group bindings still use them") {
+		t.Errorf("coexist-agentless stdout lacks kept notice:\n%s", r.stdout)
 	}
 }

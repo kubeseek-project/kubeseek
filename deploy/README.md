@@ -5,6 +5,7 @@
 | 하위 | 내용 |
 | --- | --- |
 | `rbac/base/` | 기본 읽기 권한. `rbac.yaml`: Namespace `kubeseek`(PSA restricted), SA `kubeseek`, ClusterRole `kubeseek-read`(get/list). `secrets.yaml`: ClusterRole `kubeseek-secrets-list`(Secret list만), 뺄 수 있도록 따로 둔다 |
+| `rbac/agentless/` | 에이전트리스 외부 스캔용 그룹 바인딩. `rbac-group.yaml`, `secrets-group.yaml`: `rbac/base/`의 ClusterRole을 Kubernetes 그룹(`kubeseek-readers`)에 연결한다 |
 | `run/` | 실행: 결과 PVC, 1회 Job, 주기 CronJob, NetworkPolicy(선택), 결과 복사용 임시 Pod |
 | `dashboard/` | 대시보드 서버(선택): `server.yaml`에 서버 데이터 PVC, Deployment `kubeseek-dashboard`, Service(ClusterIP) |
 | `../Dockerfile` | 이미지: `kubeseek`, `scenario-engine`, `kubeseek-collector`, `action-recommendation`, 대시보드 서버 `kubeseek-server`·`kubeseek-runner`와 대시보드 정적 파일 |
@@ -29,6 +30,46 @@
   - 빼기: `args`에 `--exclude-self`를 더한다(서버는 `--collect-arg=--exclude-self`, `kubeseek install --exclude-self`는 둘 다). 이 SA, 그 SA로 도는 Pod·Job·CronJob·Deployment·ReplicaSet, 이 SA에게만 권한을 주는 바인딩을 수집에서 뺀다. 그 컬렉션은 COMPLETE로 남지만 일부가 빠졌고, KubeSeek 권한으로 생기는 실제 위험 경로도 보고서에서 사라진다. 보고서는 무엇을 몇 개 뺐는지 적는다.
 - 권한이 없는 kind는 수집 결과에 FAILED(forbidden)로 남고, 엔진은 그 kind가 필요한 판정을 U로 둔다. 실행 자체는 실패하지 않는다.
 - admission probe(`--probe-admission`)는 인클러스터에서 지원하지 않는다. `create pods`와 `impersonate`가 필요하기 때문이다.
+
+## EKS에서 밖에서 스캔하기 (에이전트리스, 미검증)
+
+> 실제 EKS 클러스터에서 검증하기 전까지는 미검증 상태입니다.
+
+Amazon EKS에서는 클러스터 안에 Pod나 이미지를 두지 않고, 클러스터 밖(사용자 PC, CI 러너, 보안팀 계정 EC2 등)에서 원격으로 수집·평가하는 에이전트리스 방식을 기본으로 권장합니다.
+
+1. **읽기 전용 권한 설치 (클러스터 관리자 1회):**
+   ```sh
+   kubeseek install --agentless                          # 기본 그룹: kubeseek-readers
+   kubeseek install --agentless --group sec-readers      # 그룹 이름 지정 (system:/eks:/aws:/amazon:/iam: 접두어 불가)
+   kubeseek install --agentless --no-secrets             # Secret 목록 권한 제외 (판정 대부분이 미확정이 됨)
+   kubeseek install --agentless --dry-run > rbac.yaml    # YAML만 출력
+   ```
+   - `ClusterRole`(`kubeseek-read`, `kubeseek-secrets-list`)과 그룹 `ClusterRoleBinding`(`kubeseek-read-group`, `kubeseek-secrets-list-group`)만 만듭니다. Namespace, ServiceAccount, CronJob, PVC, 이미지는 만들지 않습니다.
+   - 인클러스터 설치와 공존할 수 있습니다. `kubeseek uninstall --agentless`는 그룹 바인딩만 지우고, 인클러스터 SA 바인딩이 남아 있으면 ClusterRole은 유지합니다.
+
+2. **AWS 쪽 IAM 주체 연결 (클러스터 관리자 1회):**
+   - 먼저 클러스터 인증 모드를 확인합니다:
+     ```sh
+     aws eks describe-cluster --name <CLUSTER> --query cluster.accessConfig.authenticationMode
+     ```
+   - `API` 또는 `API_AND_CONFIG_MAP`이면 액세스 항목(Access Entry)을 만듭니다(`AmazonEKSViewPolicy` 같은 EKS 기본 액세스 정책은 필요한 리소스를 다 주지 않으므로 연결하지 않고 위 ClusterRole을 씁니다):
+     ```sh
+     aws eks create-access-entry --cluster-name <CLUSTER> \
+       --principal-arn <ROLE_ARN> --kubernetes-groups kubeseek-readers
+     ```
+   - `CONFIG_MAP`이면 `kube-system/aws-auth` ConfigMap의 `mapRoles`에 역할과 `kubeseek-readers` 그룹을 추가합니다.
+   - 스캔용 IAM 역할에 필요한 IAM 권한은 kubeconfig 생성용 `eks:DescribeCluster`뿐입니다(`aws eks get-token`에는 별도 IAM 권한이 필요 없습니다).
+
+3. **외부에서 스캔 실행:**
+   ```sh
+   aws eks update-kubeconfig --name <CLUSTER> --region <REGION> --role-arn <ROLE_ARN>
+   kubeseek scan --html
+   ```
+
+4. **네트워크 접근 안내:**
+   - 수집 단계만 클러스터 API 엔드포인트에 닿으면 되고, 평가와 보고서 생성은 오프라인입니다.
+   - **public 엔드포인트:** `publicAccessCidrs`에 스캔을 실행하는 호스트/CI 러너의 송신 IP 대역이 포함되어 있어야 합니다.
+   - **private 전용 엔드포인트:** 클러스터 VPC 안의 EC2·CI 러너나 VPN/Direct Connect처럼 API 엔드포인트에 도달할 수 있는 네트워크에서 `kubeseek collect -o snap/`을 실행한 뒤, `snap/`을 옮겨 오프라인에서 `kubeseek scan snap/`을 실행할 수 있습니다.
 
 ## 설치와 실행
 

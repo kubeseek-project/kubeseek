@@ -1,0 +1,18 @@
+# KubeSeek agentless install: bind a Kubernetes group to the kubeseek-read
+# ClusterRole (deploy/rbac/base/rbac.yaml) so an external identity (for
+# example an EKS access entry mapped to this group) can collect with GET
+# requests only, without installing anything in the kubeseek namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kubeseek-read-group
+  labels:
+    app.kubernetes.io/name: kubeseek
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kubeseek-read
+subjects:
+  - kind: Group
+    apiGroup: rbac.authorization.k8s.io
+    name: kubeseek-readers

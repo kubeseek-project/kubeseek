@@ -170,6 +170,96 @@ func TestRBACCoversTargets(t *testing.T) {
 	if len(sec) != 1 || !reflect.DeepEqual(sec[0], listOnly) {
 		t.Errorf("secrets.yaml grants %+v, want secrets list only", sec)
 	}
+
+	// Agentless group bindings must bind the exact same ClusterRoles as base.
+	for _, tc := range []struct {
+		basePath    string
+		bindingPath string
+		bindingName string
+		roleName    string
+	}{
+		{"../../../deploy/rbac/base/rbac.yaml", "../../../deploy/rbac/agentless/rbac-group.yaml", "kubeseek-read-group", "kubeseek-read"},
+		{"../../../deploy/rbac/base/secrets.yaml", "../../../deploy/rbac/agentless/secrets-group.yaml", "kubeseek-secrets-list-group", "kubeseek-secrets-list"},
+	} {
+		roles := clusterRoleNames(t, tc.basePath)
+		if !reflect.DeepEqual(roles, []string{tc.roleName}) {
+			t.Errorf("%s ClusterRoles = %v, want [%s]", tc.basePath, roles, tc.roleName)
+		}
+		checkAgentlessBinding(t, tc.bindingPath, tc.bindingName, tc.roleName)
+	}
+}
+
+func clusterRoleNames(t *testing.T, path string) []string {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	for {
+		var doc struct {
+			Kind     string `yaml:"kind"`
+			Metadata struct {
+				Name string `yaml:"name"`
+			} `yaml:"metadata"`
+		}
+		if err := dec.Decode(&doc); errors.Is(err, io.EOF) {
+			break
+		} else if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		if doc.Kind == "ClusterRole" {
+			names = append(names, doc.Metadata.Name)
+		}
+	}
+	return names
+}
+
+func checkAgentlessBinding(t *testing.T, path, wantName, wantRole string) {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	docs := 0
+	for {
+		var doc struct {
+			Kind     string `yaml:"kind"`
+			Metadata struct {
+				Name string `yaml:"name"`
+			} `yaml:"metadata"`
+			RoleRef struct {
+				APIGroup string `yaml:"apiGroup"`
+				Kind     string `yaml:"kind"`
+				Name     string `yaml:"name"`
+			} `yaml:"roleRef"`
+			Subjects []struct {
+				Kind     string `yaml:"kind"`
+				APIGroup string `yaml:"apiGroup"`
+				Name     string `yaml:"name"`
+			} `yaml:"subjects"`
+		}
+		if err := dec.Decode(&doc); errors.Is(err, io.EOF) {
+			break
+		} else if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		docs++
+		if doc.Kind != "ClusterRoleBinding" || doc.Metadata.Name != wantName {
+			t.Errorf("%s: got %s/%s, want ClusterRoleBinding/%s", path, doc.Kind, doc.Metadata.Name, wantName)
+		}
+		if doc.RoleRef.APIGroup != "rbac.authorization.k8s.io" || doc.RoleRef.Kind != "ClusterRole" || doc.RoleRef.Name != wantRole {
+			t.Errorf("%s: roleRef = %+v, want ClusterRole/%s", path, doc.RoleRef, wantRole)
+		}
+		if len(doc.Subjects) != 1 || doc.Subjects[0].Kind != "Group" || doc.Subjects[0].APIGroup != "rbac.authorization.k8s.io" || doc.Subjects[0].Name != "kubeseek-readers" {
+			t.Errorf("%s: subjects = %+v, want single Group kubeseek-readers", path, doc.Subjects)
+		}
+	}
+	if docs != 1 {
+		t.Errorf("%s: got %d YAML documents, want 1", path, docs)
+	}
 }
 
 // TestDeployManifests parses every manifest under deploy/ (no cluster in

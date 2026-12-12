@@ -119,6 +119,16 @@ type permission struct {
 }
 
 func installPermissions(s installSpec) []permission {
+	if s.agentless {
+		ps := []permission{
+			{verb: "create", resource: "clusterroles.rbac.authorization.k8s.io"},
+			{verb: "create", resource: "clusterrolebindings.rbac.authorization.k8s.io"},
+		}
+		if s.secrets {
+			ps = append(ps, permission{verb: "list", resource: "secrets", all: true, why: "why_secrets"})
+		}
+		return ps
+	}
 	ps := []permission{
 		{verb: "create", resource: "namespaces"},
 		{verb: "create", resource: "serviceaccounts", namespaced: true},
@@ -216,7 +226,7 @@ func (p *prompter) yes(q string, def bool) bool {
 func (a *app) interactive() bool { return a.in && a.tty }
 
 func (a *app) installCmd() *cobra.Command {
-	s := installSpec{schedule: defaultSchedule}
+	s := installSpec{schedule: defaultSchedule, group: defaultGroup}
 	var kubeconfig, context string
 	var dryRun, yes, noSecrets, noDashboard bool
 	c := &cobra.Command{
@@ -228,20 +238,37 @@ func (a *app) installCmd() *cobra.Command {
 		RunE: func(c *cobra.Command, _ []string) error {
 			fs := c.Flags()
 			s.secrets = !noSecrets
-			if s.dashboard && noDashboard {
-				return usageErr(errors.New(a.t("e_dashboard_both")))
-			}
-			if s.storageClass != "" && !validStorageClass(s.storageClass) {
-				return usageErr(errors.New(a.tf("e_storage_class", s.storageClass)))
-			}
-			if s.image == "" {
-				return withHints(usageErr(errors.New(a.t("e_no_image"))), a.hint("h_image_build"), a.hint("h_image_flag"))
-			}
-			if !validImage(s.image) {
-				return usageErr(errors.New(a.tf("e_image", s.image)))
-			}
-			if !validSchedule(s.schedule) {
-				return withHints(usageErr(errors.New(a.tf("e_schedule", s.schedule))), a.hint("h_schedule"))
+			if s.agentless {
+				for _, name := range []string{"image", "dashboard", "no-dashboard", "schedule", "storage-class", "network-policy", "exclude-self"} {
+					if fs.Changed(name) {
+						return usageErr(errors.New(a.tf("e_agentless_flag", "--"+name)))
+					}
+				}
+				if ok, prefix := validGroup(s.group); !ok {
+					if prefix != "" {
+						return usageErr(errors.New(a.tf("e_group_reserved", s.group, prefix)))
+					}
+					return usageErr(errors.New(a.tf("e_group", s.group)))
+				}
+			} else {
+				if fs.Changed("group") {
+					return usageErr(errors.New(a.t("e_group_needs_agentless")))
+				}
+				if s.dashboard && noDashboard {
+					return usageErr(errors.New(a.t("e_dashboard_both")))
+				}
+				if s.storageClass != "" && !validStorageClass(s.storageClass) {
+					return usageErr(errors.New(a.tf("e_storage_class", s.storageClass)))
+				}
+				if s.image == "" {
+					return withHints(usageErr(errors.New(a.t("e_no_image"))), a.hint("h_image_build"), a.hint("h_image_flag"))
+				}
+				if !validImage(s.image) {
+					return usageErr(errors.New(a.tf("e_image", s.image)))
+				}
+				if !validSchedule(s.schedule) {
+					return withHints(usageErr(errors.New(a.tf("e_schedule", s.schedule))), a.hint("h_schedule"))
+				}
 			}
 			if dryRun {
 				y, err := renderManifests(s)
@@ -253,7 +280,11 @@ func (a *app) installCmd() *cobra.Command {
 			}
 			ask := a.interactive() && !yes
 			if !ask && !yes {
-				return withHints(usageErr(errors.New(a.t("e_confirm"))), a.hint("h_yes", "kubeseek install"), a.hint("h_dry_run"))
+				cmd := "kubeseek install"
+				if s.agentless {
+					cmd = "kubeseek install --agentless"
+				}
+				return withHints(usageErr(errors.New(a.t("e_confirm"))), a.hint("h_yes", cmd), a.hint("h_dry_run"))
 			}
 			k, err := a.newKube(kubeconfig, context)
 			if err != nil {
@@ -267,13 +298,13 @@ func (a *app) installCmd() *cobra.Command {
 			var p *prompter
 			if ask {
 				p = a.prompter()
-				if !fs.Changed("dashboard") && !fs.Changed("no-dashboard") {
+				if !s.agentless && !fs.Changed("dashboard") && !fs.Changed("no-dashboard") {
 					s.dashboard = p.yes(a.t("q_dashboard"), false)
 				}
 				if !fs.Changed("no-secrets") {
 					s.secrets = p.yes(a.t("q_secrets"), true)
 				}
-				if !fs.Changed("schedule") {
+				if !s.agentless && !fs.Changed("schedule") {
 					for {
 						s.schedule = p.ask(a.tf("q_schedule", defaultSchedule), defaultSchedule)
 						if validSchedule(s.schedule) {
@@ -294,8 +325,14 @@ func (a *app) installCmd() *cobra.Command {
 			if err != nil {
 				return runtimeErr(err)
 			}
-			existing, _ := k.out("get", "cronjob", scanCronJob, "-n", installNamespace, "--ignore-not-found", "-o", "name")
-			a.installPlan(s, y, strings.TrimSpace(existing) != "", k.storageNote(s))
+			var existing, storage string
+			if s.agentless {
+				existing, _ = k.out("get", "clusterrolebinding", readGroupBinding, "--ignore-not-found", "-o", "name")
+			} else {
+				existing, _ = k.out("get", "cronjob", scanCronJob, "-n", installNamespace, "--ignore-not-found", "-o", "name")
+				storage = k.storageNote(s)
+			}
+			a.installPlan(s, y, strings.TrimSpace(existing) != "", storage)
 			if ask && !p.yes(a.t("q_continue"), false) {
 				fmt.Fprintln(a.stdout, a.t("cancelled"))
 				return nil
@@ -314,6 +351,7 @@ func (a *app) installCmd() *cobra.Command {
 		},
 	}
 	fs := c.Flags()
+	a.own(fs, basic, "agentless", "", "f_agentless", &s.agentless)
 	a.own(fs, basic, "image", "", "f_image", &s.image)
 	a.own(fs, basic, "yes", "y", "f_yes_install", &yes)
 	a.own(fs, basic, "dry-run", "", "f_dry_run", &dryRun)
@@ -321,6 +359,7 @@ func (a *app) installCmd() *cobra.Command {
 	a.own(fs, basic, "context", "", "f_kubectl_context", &context)
 	a.own(fs, basic, "dashboard", "", "f_dashboard", &s.dashboard)
 	a.own(fs, basic, "no-dashboard", "", "f_no_dashboard", &noDashboard)
+	a.own(fs, advanced, "group", "", "f_group", &s.group)
 	a.own(fs, advanced, "schedule", "", "f_schedule", &s.schedule)
 	a.own(fs, advanced, "no-secrets", "", "f_no_secrets", &noSecrets)
 	a.own(fs, advanced, "exclude-self", "", "f_install_exclude_self", &s.excludeSelf)
@@ -382,14 +421,19 @@ func (a *app) waitDashboard(k *kube) error {
 // permissions it grants.
 func (a *app) installPlan(s installSpec, y string, existing bool, storage string) {
 	w := a.stdout
-	fmt.Fprintln(w, a.tf("inst_image", s.image))
-	fmt.Fprintln(w, a.tf("inst_schedule", s.schedule))
-	fmt.Fprintln(w, a.t(map[bool]string{true: "inst_dashboard_on", false: "inst_dashboard_off"}[s.dashboard]))
-	if s.excludeSelf {
-		fmt.Fprintln(w, a.t("inst_exclude_self"))
-	}
-	if s.storageClass != "" {
-		fmt.Fprintln(w, a.tf("inst_storage_class", s.storageClass))
+	if s.agentless {
+		fmt.Fprintln(w, a.t("inst_mode_agentless"))
+		fmt.Fprintln(w, a.tf("inst_group", s.group))
+	} else {
+		fmt.Fprintln(w, a.tf("inst_image", s.image))
+		fmt.Fprintln(w, a.tf("inst_schedule", s.schedule))
+		fmt.Fprintln(w, a.t(map[bool]string{true: "inst_dashboard_on", false: "inst_dashboard_off"}[s.dashboard]))
+		if s.excludeSelf {
+			fmt.Fprintln(w, a.t("inst_exclude_self"))
+		}
+		if s.storageClass != "" {
+			fmt.Fprintln(w, a.tf("inst_storage_class", s.storageClass))
+		}
 	}
 	fmt.Fprintln(w)
 	if existing {
@@ -406,7 +450,11 @@ func (a *app) installPlan(s installSpec, y string, existing bool, storage string
 	}
 	t.print(w, "  ")
 	fmt.Fprintln(w)
-	fmt.Fprintln(w, a.t("inst_grants"))
+	if s.agentless {
+		fmt.Fprintln(w, a.tf("inst_grants_group", s.group))
+	} else {
+		fmt.Fprintln(w, a.t("inst_grants"))
+	}
 	fmt.Fprintln(w, "  - "+a.t("grant_read"))
 	if s.secrets {
 		fmt.Fprintln(w, "  - "+a.c(cYellow, a.t("grant_secrets")))
@@ -425,6 +473,21 @@ func (a *app) installPlan(s installSpec, y string, existing bool, storage string
 
 // installNext tells how to run the first scan now and where the results are.
 func (a *app) installNext(k *kube, s installSpec) {
+	if s.agentless {
+		fmt.Fprintln(a.stdout)
+		fmt.Fprintln(a.stdout, a.c(cGreen, a.t("inst_done")))
+		fmt.Fprintln(a.stdout, a.t("next_steps"))
+		t := &table{}
+		t.add(a.t("next_eks_auth_mode"), a.c(cCyan, "aws eks describe-cluster --name <CLUSTER> --query cluster.accessConfig.authenticationMode"))
+		t.add(a.t("next_eks_access_entry"), a.c(cCyan, fmt.Sprintf("aws eks create-access-entry --cluster-name <CLUSTER> --principal-arn <ROLE_ARN> --kubernetes-groups %s", s.group)))
+		t.add(a.t("next_eks_kubeconfig"), a.c(cCyan, "aws eks update-kubeconfig --name <CLUSTER> --region <REGION> --role-arn <ROLE_ARN>"))
+		t.add(a.t("next_eks_scan"), a.c(cCyan, "kubeseek scan"))
+		t.add(a.t("next_remove"), a.c(cCyan, "kubeseek uninstall --agentless"))
+		t.print(a.stdout, "  ")
+		fmt.Fprintln(a.stdout)
+		fmt.Fprintln(a.stdout, a.tf("next_eks_configmap_note", s.group))
+		return
+	}
 	job := "kubeseek-scan-" + a.now().UTC().Format("200601021504")
 	fmt.Fprintln(a.stdout)
 	fmt.Fprintln(a.stdout, a.c(cGreen, a.t("inst_done")))
@@ -451,9 +514,17 @@ var uninstallTargets = []string{
 	"serviceaccount/kubeseek",
 }
 
+func (k *kube) clusterRoleBindingExists(name string) (bool, error) {
+	out, err := k.out("get", "clusterrolebinding", name, "--ignore-not-found", "-o", "name")
+	if err != nil {
+		return false, withHints(runtimeErr(errors.New(k.a.tf("e_cluster", err))), k.a.hint("h_context"))
+	}
+	return strings.TrimSpace(out) != "", nil
+}
+
 func (a *app) uninstallCmd() *cobra.Command {
 	var kubeconfig, context string
-	var yes, results bool
+	var yes, results, agentless bool
 	c := &cobra.Command{
 		Use:     "uninstall",
 		Short:   a.t("uninstall_short"),
@@ -461,9 +532,16 @@ func (a *app) uninstallCmd() *cobra.Command {
 		Example: a.t("ex_uninstall"),
 		Args:    cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if agentless && results {
+				return usageErr(errors.New(a.tf("e_agentless_flag", "--delete-results")))
+			}
 			ask := a.interactive() && !yes
 			if !ask && !yes {
-				return withHints(usageErr(errors.New(a.t("e_confirm"))), a.hint("h_yes", "kubeseek uninstall"))
+				cmd := "kubeseek uninstall"
+				if agentless {
+					cmd = "kubeseek uninstall --agentless"
+				}
+				return withHints(usageErr(errors.New(a.t("e_confirm"))), a.hint("h_yes", cmd))
 			}
 			k, err := a.newKube(kubeconfig, context)
 			if err != nil {
@@ -473,26 +551,79 @@ func (a *app) uninstallCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			targets := append([]string{}, uninstallTargets...)
-			if results {
-				targets = append(targets, "namespace/"+installNamespace)
+			var targets []string
+			var keptRoles []string
+			if agentless {
+				targets = []string{
+					"clusterrolebinding/" + secretsGroupBinding,
+					"clusterrolebinding/" + readGroupBinding,
+				}
+				saSec, err := k.clusterRoleBindingExists("kubeseek-secrets-list")
+				if err != nil {
+					return err
+				}
+				if saSec {
+					keptRoles = append(keptRoles, "clusterrole/kubeseek-secrets-list")
+				} else {
+					targets = append(targets, "clusterrole/kubeseek-secrets-list")
+				}
+				saRead, err := k.clusterRoleBindingExists("kubeseek-read")
+				if err != nil {
+					return err
+				}
+				if saRead {
+					keptRoles = append(keptRoles, "clusterrole/kubeseek-read")
+				} else {
+					targets = append(targets, "clusterrole/kubeseek-read")
+				}
+			} else {
+				grpSec, _ := k.clusterRoleBindingExists(secretsGroupBinding)
+				grpRead, _ := k.clusterRoleBindingExists(readGroupBinding)
+				for _, t := range uninstallTargets {
+					if t == "clusterrole/kubeseek-secrets-list" && grpSec {
+						keptRoles = append(keptRoles, t)
+						continue
+					}
+					if t == "clusterrole/kubeseek-read" && grpRead {
+						keptRoles = append(keptRoles, t)
+						continue
+					}
+					targets = append(targets, t)
+				}
+				if results {
+					targets = append(targets, "namespace/"+installNamespace)
+				}
 			}
 			fmt.Fprintln(a.stdout, a.tf("inst_target", target))
 			fmt.Fprintln(a.stdout, a.t("uninst_delete"))
 			for _, t := range targets {
 				fmt.Fprintln(a.stdout, "  "+t)
 			}
-			if results {
-				fmt.Fprintln(a.stdout, a.c(cYellow, a.t("uninst_results_gone")))
-			} else {
-				fmt.Fprintln(a.stdout, a.t("uninst_results_kept"))
+			if len(keptRoles) > 0 {
+				if agentless {
+					fmt.Fprintln(a.stdout, a.tf("uninst_roles_kept_incluster", strings.Join(keptRoles, ", ")))
+				} else {
+					fmt.Fprintln(a.stdout, a.tf("uninst_roles_kept_agentless", strings.Join(keptRoles, ", ")))
+				}
+			}
+			if !agentless {
+				if results {
+					fmt.Fprintln(a.stdout, a.c(cYellow, a.t("uninst_results_gone")))
+				} else {
+					fmt.Fprintln(a.stdout, a.t("uninst_results_kept"))
+				}
 			}
 			fmt.Fprintln(a.stdout)
 			if ask && !a.prompter().yes(a.t("q_continue"), false) {
 				fmt.Fprintln(a.stdout, a.t("cancelled"))
 				return nil
 			}
-			args := append([]string{"-n", installNamespace, "delete", "--ignore-not-found"}, targets...)
+			var args []string
+			if agentless {
+				args = append([]string{"delete", "--ignore-not-found"}, targets...)
+			} else {
+				args = append([]string{"-n", installNamespace, "delete", "--ignore-not-found"}, targets...)
+			}
 			if err := k.stream(nil, args...); err != nil {
 				return err
 			}
@@ -501,6 +632,7 @@ func (a *app) uninstallCmd() *cobra.Command {
 		},
 	}
 	fs := c.Flags()
+	a.own(fs, basic, "agentless", "", "f_agentless_uninstall", &agentless)
 	a.own(fs, basic, "yes", "y", "f_yes_uninstall", &yes)
 	a.own(fs, basic, "delete-results", "", "f_delete_results", &results)
 	a.own(fs, basic, "kubeconfig", "", "f_kubectl_config", &kubeconfig)

@@ -26,19 +26,30 @@ var manifestFiles = []struct{ name, deploy string }{
 	{"dashboard.yaml", "dashboard/server.yaml"},
 }
 
+// agentlessFiles are the group ClusterRoleBindings of deploy/rbac/agentless/.
+var agentlessFiles = []struct{ name, deploy string }{
+	{"rbac-group.yaml", "rbac/agentless/rbac-group.yaml"},
+	{"secrets-group.yaml", "rbac/agentless/secrets-group.yaml"},
+}
+
 // readerFile is the temporary Pod results pull copies results through
 // (deploy/README.md step 4); install does not apply it.
 var readerFile = struct{ name, deploy string }{"results-reader.yaml", "run/results-reader.yaml"}
 
 // copiedFiles are every embedded copy of deploy/.
 func copiedFiles() []struct{ name, deploy string } {
-	return append(append([]struct{ name, deploy string }{}, manifestFiles...), readerFile)
+	out := append([]struct{ name, deploy string }{}, manifestFiles...)
+	out = append(out, agentlessFiles...)
+	return append(out, readerFile)
 }
 
 const (
 	installNamespace    = "kubeseek"
 	scanCronJob         = "kubeseek-scan"
 	defaultSchedule     = "0 3 * * *"
+	defaultGroup        = "kubeseek-readers"
+	readGroupBinding    = "kubeseek-read-group"
+	secretsGroupBinding = "kubeseek-secrets-list-group"
 	manifestImage       = "kubeseek:dev" // the image name in deploy/run/cronjob.yaml and deploy/dashboard/server.yaml
 	dashboardDeployment = "kubeseek-dashboard"
 	dashboardService    = "kubeseek-dashboard"
@@ -47,6 +58,8 @@ const (
 
 // installSpec is what install sets in the manifests.
 type installSpec struct {
+	agentless     bool   // RBAC ClusterRoles + Group ClusterRoleBindings only (no namespace/workloads)
+	group         string // Group subject name for --agentless (default kubeseek-readers)
 	image         string
 	schedule      string // cron, UTC (the CronJob's timeZone)
 	secrets       bool   // secrets.yaml: Secret list (in by default)
@@ -60,12 +73,30 @@ var (
 	reImage        = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/:@-]*$`)
 	reSchedule     = regexp.MustCompile(`^[0-9A-Za-z*/,?@ -]+$`)
 	reStorageClass = regexp.MustCompile(`^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`)
+	reGroup        = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:@/-]*$`)
+	// EKS CreateAccessEntry rejects kubernetesGroups starting with these prefixes.
+	reservedGroupPrefixes = []string{"system:", "eks:", "aws:", "amazon:", "iam:"}
 )
 
 func validImage(s string) bool { return len(s) <= 512 && reImage.MatchString(s) }
 
 // validStorageClass: a StorageClass name is a DNS subdomain.
 func validStorageClass(s string) bool { return len(s) <= 253 && reStorageClass.MatchString(s) }
+
+// validGroup validates a Kubernetes Group name for --agentless and returns the
+// matched reserved prefix when it violates EKS access entry restrictions.
+func validGroup(s string) (bool, string) {
+	if s == "" || len(s) > 253 || !reGroup.MatchString(s) {
+		return false, ""
+	}
+	lower := strings.ToLower(s)
+	for _, p := range reservedGroupPrefixes {
+		if strings.HasPrefix(lower, p) {
+			return false, p
+		}
+	}
+	return true, ""
+}
 
 // validSchedule accepts five cron fields or a macro (@daily); the API server
 // checks the rest.
@@ -86,6 +117,9 @@ func manifest(name string) (string, error) {
 
 // renderManifests is the YAML install applies (and --dry-run prints).
 func renderManifests(s installSpec) (string, error) {
+	if s.agentless {
+		return renderAgentlessManifests(s)
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "# KubeSeek install, made by kubeseek %s install (image %s).\n", version, s.image)
 	for i, f := range manifestFiles {
@@ -136,6 +170,84 @@ func replaceOnce(s, old, new string) (string, error) {
 		return "", fmt.Errorf("install manifests: %q found %d times (want 1)", old, n)
 	}
 	return strings.Replace(s, old, new, 1), nil
+}
+
+// renderAgentlessManifests renders only the shared ClusterRoles from
+// deploy/rbac/base and the Group ClusterRoleBindings from deploy/rbac/agentless.
+func renderAgentlessManifests(s installSpec) (string, error) {
+	group := s.group
+	if group == "" {
+		group = defaultGroup
+	}
+	type pair struct{ base, binding string }
+	pairs := []pair{{"rbac.yaml", "rbac-group.yaml"}}
+	if s.secrets {
+		pairs = append(pairs, pair{"secrets.yaml", "secrets-group.yaml"})
+	}
+	var docs []string
+	for _, p := range pairs {
+		base, err := manifest(p.base)
+		if err != nil {
+			return "", err
+		}
+		role, err := clusterRoleDoc(base)
+		if err != nil {
+			return "", fmt.Errorf("%s: %w", p.base, err)
+		}
+		bind, err := manifest(p.binding)
+		if err != nil {
+			return "", err
+		}
+		bind, err = replaceOnce(bind, "    name: "+defaultGroup+"\n", "    name: "+group+"\n")
+		if err != nil {
+			return "", fmt.Errorf("%s: %w", p.binding, err)
+		}
+		docs = append(docs, role, bind)
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "# KubeSeek agentless install, made by kubeseek %s install (group %s).\n", version, group)
+	for i, d := range docs {
+		if i > 0 {
+			b.WriteString("---\n")
+		}
+		b.WriteString(d)
+		if !strings.HasSuffix(d, "\n") {
+			b.WriteString("\n")
+		}
+	}
+	return b.String(), nil
+}
+
+// clusterRoleDoc extracts the single ClusterRole YAML document from a
+// multi-document manifest so agentless install shares the exact rules of base.
+func clusterRoleDoc(y string) (string, error) {
+	var found []string
+	var cur []string
+	flush := func() {
+		doc := strings.TrimLeft(strings.Join(cur, "\n"), "\n")
+		cur = nil
+		if doc == "" {
+			return
+		}
+		for _, l := range strings.Split(doc, "\n") {
+			if l == "kind: ClusterRole" {
+				found = append(found, strings.TrimRight(doc, "\n")+"\n")
+				return
+			}
+		}
+	}
+	for _, l := range strings.Split(y, "\n") {
+		if l == "---" {
+			flush()
+			continue
+		}
+		cur = append(cur, l)
+	}
+	flush()
+	if len(found) != 1 {
+		return "", fmt.Errorf("expected 1 ClusterRole document, found %d", len(found))
+	}
+	return found[0], nil
 }
 
 // resource is one object of the rendered YAML.
