@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -870,9 +871,14 @@ func (s *evalState) evalMacro(n *node, sc *scope, depth int) any {
 	case []any:
 		items = t
 	case map[string]any:
-		items = make([]any, 0, len(t))
+		keys := make([]string, 0, len(t))
 		for k := range t {
-			items = append(items, k)
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		items = make([]any, len(keys))
+		for i, k := range keys {
+			items[i] = k
 		}
 	default:
 		return Unknown
@@ -976,26 +982,28 @@ func asNum(v any) (float64, bool) {
 }
 
 func equal(a, b any) (bool, bool) {
+	if a == nil || b == nil {
+		return a == nil && b == nil, true
+	}
+	if isComposite(a) || isComposite(b) {
+		return false, false
+	}
 	if x, ok := asNum(a); ok {
 		if y, ok := asNum(b); ok {
 			return x == y, true
 		}
+		return false, true
+	}
+	if _, ok := asNum(b); ok {
+		return false, true
 	}
 	switch x := a.(type) {
 	case string:
 		y, ok := b.(string)
-		if !ok {
-			return false, b != nil && !isComposite(b)
-		}
-		return x == y, true
+		return ok && x == y, true
 	case bool:
 		y, ok := b.(bool)
-		if !ok {
-			return false, b != nil && !isComposite(b)
-		}
-		return x == y, true
-	case nil:
-		return b == nil, true
+		return ok && x == y, true
 	}
 	return false, false
 }

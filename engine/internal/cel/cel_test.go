@@ -50,8 +50,22 @@ func TestParseAndEvalBasics(t *testing.T) {
 		{`object.spec.hostNetwork == false`, false, false},
 		// arithmetic operators including *, /, % and divide-by-zero
 		{`2 * 3 == 6 && 10 / 2 == 5 && 10 % 3 == 1`, true, true},
+		{`1.5 + 2.5 == 4.0 && 5.0 - 1.5 == 3.5`, true, true},
 		{`10 / 0 == 0`, false, false},
 		{`10 % 0 == 0`, false, false},
+		// equal() symmetry with null and mixed scalar types
+		{`object.metadata.name == null`, true, false},
+		{`null == object.metadata.name`, true, false},
+		{`object.metadata.name != null`, true, true},
+		{`null != object.metadata.name`, true, true},
+		{`null == null`, true, true},
+		{`1 == "1"`, true, false},
+		{`"1" == 1`, true, false},
+		{`1 != "1"`, true, true},
+		{`true == 1`, true, false},
+		{`1 == true`, true, false},
+		// map macro determinism
+		{`object.metadata.labels.filter(k, k != "").size() == 2`, true, true},
 	} {
 		p, err := Parse(tc.expr)
 		if err != nil {
