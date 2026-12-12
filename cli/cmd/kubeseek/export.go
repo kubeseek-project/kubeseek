@@ -219,6 +219,9 @@ func (a *app) export(w io.Writer, format string, in exportIn) error {
 func (a *app) writeExport(w io.Writer, format string, d *digestDoc, in exportIn) error {
 	recs := readExportRec(filepath.Join(filepath.Dir(in.report), recommendFile))
 	pf := in.filter.withOnly(in.only)
+	if pf.namespace != "" && !d.ObjectNames {
+		return runtimeErr(errors.New(a.tf("e_no_snapshot", filepath.Dir(in.report))))
+	}
 	var paths []digestPath
 	for _, p := range d.Paths {
 		sev := recs[p.Scenario+"/"+p.Path].severity

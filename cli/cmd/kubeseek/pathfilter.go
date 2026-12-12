@@ -31,6 +31,7 @@ var pathFilterMessages = map[string][2]string{
 	"rep_cond_scenario":  {"scenario %s", "시나리오 %s"},
 	"rep_cond_value":     {"verdict %s", "판정 %s"},
 	"rep_cond_search":    {"search %q", "검색 %q"},
+	"sum_filtered_none":  {"No paths match the filter.", "조건에 맞는 경로가 없습니다."},
 }
 
 var (

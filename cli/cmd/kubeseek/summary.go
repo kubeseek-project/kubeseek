@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -170,6 +171,13 @@ func (a *app) writeSummary(w io.Writer, d *digestDoc, in summaryIn) (int, error)
 		sort.SliceStable(paths, func(i, j int) bool { return riskOf(paths[i]) > riskOf(paths[j]) })
 	}
 	pf := in.filter.withOnly(in.only)
+	if pf.namespace != "" && !d.ObjectNames {
+		where := in.shown
+		if in.report != "" {
+			where = filepath.Dir(in.report)
+		}
+		return 0, runtimeErr(errors.New(a.tf("e_no_snapshot", where)))
+	}
 	var keptIDs map[string]bool
 	if pf.extra() {
 		keptIDs = map[string]bool{}
@@ -307,13 +315,21 @@ func (a *app) writeSummary(w io.Writer, d *digestDoc, in summaryIn) (int, error)
 	}
 
 	// paths that hold, then those from node infrastructure
-	fmt.Fprintln(w)
 	switch {
 	case len(holding) > 0:
+		fmt.Fprintln(w)
 		a.writeHolding(w, holding, a.t("sum_holding"), graded, exc != nil, c)
 	case len(infraHidden) > 0 || len(infraHolding) > 0:
+		fmt.Fprintln(w)
 		fmt.Fprintln(w, c(cGreen, a.t("infra_none_workload")))
+	case pf.extra() && total == 0:
+		fmt.Fprintln(w)
+		fmt.Fprintln(w, c(cDim, a.t("sum_filtered_none")))
+	case pf.extra():
+		// holding paths were excluded by a filter (e.g. --value unknown):
+		// do not claim "No attack path holds."
 	default:
+		fmt.Fprintln(w)
 		fmt.Fprintln(w, c(cGreen, a.t("sum_none")))
 	}
 	if len(infraHidden) > 0 {

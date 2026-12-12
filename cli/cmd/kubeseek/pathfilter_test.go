@@ -107,6 +107,32 @@ func TestPathFilterSummaryAndExport(t *testing.T) {
 	}
 	wantIn(t, "filtered csv", csvOut.String(), "KubeSeek-064")
 	wantNot(t, "filtered csv", csvOut.String(), "KubeSeek-015", "KubeSeek-023")
+
+	// --value unknown must NOT print misleading "No attack path holds."
+	var unkOut bytes.Buffer
+	if _, err := a.writeSummary(&unkOut, d, summaryIn{shown: "res", filter: pathFilter{values: []string{"unknown"}}}); err != nil {
+		t.Fatal(err)
+	}
+	wantNot(t, "value=unknown summary", unkOut.String(), "No attack path holds.")
+
+	// filter matching zero paths prints neutral "No paths match the filter."
+	var zeroOut bytes.Buffer
+	if _, err := a.writeSummary(&zeroOut, d, summaryIn{shown: "res", filter: pathFilter{search: "does-not-exist"}}); err != nil {
+		t.Fatal(err)
+	}
+	wantIn(t, "empty filter summary", zeroOut.String(), "No paths match the filter.")
+	wantNot(t, "empty filter summary", zeroOut.String(), "No attack path holds.")
+
+	// --namespace without snapshot object names must fail instead of returning 0 paths
+	noNames := *d
+	noNames.ObjectNames = false
+	noNames.Names = nil
+	if _, err := a.writeSummary(&bytes.Buffer{}, &noNames, summaryIn{shown: "res", filter: pathFilter{namespace: "shop"}}); err == nil {
+		t.Errorf("summary -n without ObjectNames succeeded, want error")
+	}
+	if err := a.writeExport(&bytes.Buffer{}, "csv", &noNames, exportIn{report: filepath.Join(t.TempDir(), reportFile), filter: pathFilter{namespace: "shop"}}); err == nil {
+		t.Errorf("export -n without ObjectNames succeeded, want error")
+	}
 }
 
 func TestReportFilterUsageErrors(t *testing.T) {
@@ -123,6 +149,8 @@ func TestReportFilterUsageErrors(t *testing.T) {
 		{"namespace with path", []string{"report", dir, "--path", "KubeSeek-015/p001", "-n", "shop"}},
 		{"search with html", []string{"report", dir, "--search", "secret", "--format", "html"}},
 		{"severity with json", []string{"report", dir, "--severity", "high", "--format", "json"}},
+		{"value with ocsf", []string{"report", dir, "--value", "unknown", "--format", "ocsf"}},
+		{"value with asff", []string{"report", dir, "--value", "false", "--format", "asff", "--aws-account-id", "123456789012", "--aws-region", "ap-northeast-2"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if r := runApp(t, "", tc.args...); r.code != exitUsage {

@@ -74,6 +74,9 @@ func (a *app) reportCmd() *cobra.Command {
 				if format == "html" || format == "json" {
 					return usageErr(errors.New(a.tf("e_flag_format", pf.firstExtraFlag(), format)))
 				}
+				if len(pf.values) > 0 && (format == "ocsf" || format == "asff") {
+					return usageErr(errors.New(a.tf("e_flag_format", "--value", format)))
+				}
 			}
 			if pathID != "" && len(only) > 0 {
 				return usageErr(errors.New(a.tf("e_path_with", "--scenario")))
