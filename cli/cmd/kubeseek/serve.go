@@ -50,6 +50,7 @@ var serveMessages = map[string][2]string{
 	"e_serve_listen":    {"--listen %q must be HOST:PORT (port 1-65535)", "--listen %q은(는) HOST:PORT 형식이어야 합니다(포트 1-65535)"},
 	"e_serve_data":      {"--data must not be empty", "--data는 비울 수 없습니다"},
 	"e_serve_snap_flag": {"--snapshot cannot be used with %s", "--snapshot은 %s와 함께 쓸 수 없습니다"},
+	"e_serve_dash_dir":  {"--dashboard %s is not a directory", "--dashboard %s은(는) 디렉터리가 아닙니다"},
 	"e_serve_exit":      {"kubeseek-server stopped (exit %d); its message is above", "kubeseek-server가 끝났습니다(종료 코드 %d). 위의 메시지를 보세요"},
 	"h_serve_listen":    {"Port in use? Another one:\tkubeseek serve --listen 127.0.0.1:18080", "포트가 쓰이고 있으면:\tkubeseek serve --listen 127.0.0.1:18080"},
 }
@@ -144,7 +145,15 @@ func (a *app) runServe(o *serveOpts) error {
 	}
 
 	dashDir := o.dashboard
-	if dashDir == "" && a.getenv("KUBESEEK_DASHBOARD") == "" {
+	if dashDir != "" {
+		st, err := os.Stat(dashDir)
+		if err != nil {
+			return runtimeErr(errors.New(a.tf("e_no_path", dashDir)))
+		}
+		if !st.IsDir() {
+			return usageErr(errors.New(a.tf("e_serve_dash_dir", dashDir)))
+		}
+	} else if a.getenv("KUBESEEK_DASHBOARD") == "" {
 		dashDir = findDashboardDir(serverPath)
 	}
 	if dashDir != "" {

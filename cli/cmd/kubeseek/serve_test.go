@@ -138,6 +138,7 @@ func TestServeErrorsAndInterrupt(t *testing.T) {
 		{"snapshot + context", []string{"--snapshot", t.TempDir(), "--context", "prod"}, exitUsage},
 		{"missing snapshot dir", []string{"--snapshot", filepath.Join(t.TempDir(), "missing")}, exitRuntime},
 		{"dir without snapshot.json", []string{"--snapshot", t.TempDir()}, exitRuntime},
+		{"missing dashboard dir", []string{"--dashboard", filepath.Join(t.TempDir(), "no-dash")}, exitRuntime},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, _ := runServeTest(t, context.Background(), "ok", tc.args...)
@@ -145,6 +146,13 @@ func TestServeErrorsAndInterrupt(t *testing.T) {
 				t.Errorf("%s: exit %d, want %d\n%s", tc.name, r.code, tc.want, r.stderr)
 			}
 		})
+	}
+	notDir := filepath.Join(t.TempDir(), "file.txt")
+	if err := os.WriteFile(notDir, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := runServeTest(t, context.Background(), "ok", "--dashboard", notDir); r.code != exitUsage {
+		t.Errorf("dashboard file: exit %d, want 2\n%s", r.code, r.stderr)
 	}
 
 	// Server exit error reports runtime error with hint
