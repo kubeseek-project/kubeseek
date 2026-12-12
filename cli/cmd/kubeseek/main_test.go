@@ -39,6 +39,9 @@ const (
 var enginePath, testdata string
 
 func TestMain(m *testing.M) {
+	if mode := os.Getenv(fakeServerEnv); mode != "" {
+		os.Exit(fakeServer(mode, os.Args[1:], os.Getenv(fakeServerLogEnv)))
+	}
 	if mode := os.Getenv(fakeKubectlEnv); mode != "" { // first: its runs also carry fakeCollectorEnv
 		os.Exit(fakeKubectl(mode, os.Args[1:], os.Getenv(fakeKubectlLogEnv)))
 	}

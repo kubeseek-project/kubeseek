@@ -20,10 +20,11 @@ const (
 	engineTool    = "scenario-engine"
 	collectorTool = "kubeseek-collector"
 	recommendTool = "action-recommendation"
+	serverTool    = "kubeseek-server"
 )
 
 var toolEnv = map[string]string{engineTool: "KUBESEEK_ENGINE", collectorTool: "KUBESEEK_COLLECTOR", recommendTool: "KUBESEEK_RECOMMEND",
-	kubectlTool: "KUBESEEK_KUBECTL"} // kubectl: install and uninstall only
+	serverTool: "KUBESEEK_SERVER", kubectlTool: "KUBESEEK_KUBECTL"} // kubectl: install and uninstall only
 
 // toolPath finds a tool's executable.
 func (a *app) toolPath(tool string) (string, error) {
