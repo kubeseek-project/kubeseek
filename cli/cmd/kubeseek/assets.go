@@ -178,7 +178,7 @@ func (a *app) readSnapshotAssets(path string) (*snapshotAssets, error) {
 	if raw.Format != snapshotFormat {
 		return nil, errors.New(a.tf("e_assets_format", path, raw.Format))
 	}
-	out := &snapshotAssets{ClusterID: raw.ClusterID, CollectedAt: raw.CollectedAt}
+	out := &snapshotAssets{ClusterID: raw.ClusterID, CollectedAt: raw.CollectedAt, Kinds: []assetKindInfo{}, Assets: []assetItem{}}
 	statusByType := map[string]string{}
 	for typ, c := range raw.Inventory.Collections {
 		statusByType[typ] = c.Status
