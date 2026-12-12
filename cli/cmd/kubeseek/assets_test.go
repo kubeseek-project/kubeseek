@@ -117,4 +117,13 @@ func TestAssetsTextFilterCSVAndJSON(t *testing.T) {
 	if r := runApp(t, "", "assets", dir, "--format", "xml"); r.code != exitUsage {
 		t.Errorf("bad format: exit %d, want 2", r.code)
 	}
+
+	// Non-snapshot JSON file must be rejected (not silently treated as 0 objects)
+	notSnap := filepath.Join(t.TempDir(), "report.json")
+	if err := os.WriteFile(notSnap, []byte(`{"format":"kubeseek.report.v1"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := runApp(t, "", "assets", notSnap); r.code != exitRuntime || !strings.Contains(r.stderr, "unsupported snapshot format") {
+		t.Errorf("non-snapshot file: exit %d, stderr=%s", r.code, r.stderr)
+	}
 }

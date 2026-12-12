@@ -53,6 +53,7 @@ var assetsMessages = map[string][2]string{
 	"assets_none":        {"No assets match.", "조건에 맞는 자산이 없습니다."},
 	"assets_cond_kind":   {"kind %s", "종류 %s"},
 	"assets_cond_ns_cls": {"cluster-scoped", "클러스터 범위"},
+	"e_assets_format":    {"%s: unsupported snapshot format %q", "%s: 지원하지 않는 스냅샷 형식 %q"},
 	"col_kind":           {"KIND", "종류"},
 	"col_namespace":      {"NAMESPACE", "네임스페이스"},
 	"col_name":           {"NAME", "이름"},
@@ -137,13 +138,16 @@ func assetKindOf(typ string) string {
 	return typ
 }
 
-func readSnapshotAssets(path string) (*snapshotAssets, error) {
+const snapshotFormat = "kubeseek.snapshot.v1"
+
+func (a *app) readSnapshotAssets(path string) (*snapshotAssets, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
 	var raw struct {
+		Format      string `json:"format"`
 		ClusterID   string `json:"cluster_id"`
 		CollectedAt string `json:"collected_at"`
 		Inventory   struct {
@@ -170,6 +174,9 @@ func readSnapshotAssets(path string) (*snapshotAssets, error) {
 	}
 	if err := json.NewDecoder(f).Decode(&raw); err != nil {
 		return nil, fmt.Errorf("%s: %v", path, err)
+	}
+	if raw.Format != snapshotFormat {
+		return nil, errors.New(a.tf("e_assets_format", path, raw.Format))
 	}
 	out := &snapshotAssets{ClusterID: raw.ClusterID, CollectedAt: raw.CollectedAt}
 	statusByType := map[string]string{}
@@ -262,7 +269,7 @@ func (a *app) runAssets(o *assetsFlags, args []string) error {
 			return withHints(runtimeErr(errors.New(a.tf("e_no_snapshot", target))), a.hint("h_collect", target))
 		}
 	}
-	doc, err := readSnapshotAssets(snapPath)
+	doc, err := a.readSnapshotAssets(snapPath)
 	if err != nil {
 		return runtimeErr(err)
 	}
@@ -287,7 +294,9 @@ func (a *app) runAssets(o *assetsFlags, args []string) error {
 			return runtimeErr(err)
 		}
 	case "csv":
-		writeAssetsCSV(&buf, filtered, toFile)
+		if err := writeAssetsCSV(&buf, filtered, toFile); err != nil {
+			return runtimeErr(err)
+		}
 	default:
 		a.writeAssetsText(&buf, shown, doc, filtered, o, color)
 	}
@@ -363,7 +372,7 @@ func formatAssetOwners(owners []assetOwner) string {
 	return strings.Join(parts, ";")
 }
 
-func writeAssetsCSV(w io.Writer, items []assetItem, bom bool) {
+func writeAssetsCSV(w io.Writer, items []assetItem, bom bool) error {
 	rows := [][]string{{"kind", "namespace", "name", "uid", "api_version", "labels", "owners", "collection_status"}}
 	for _, it := range items {
 		rows = append(rows, []string{
@@ -387,7 +396,8 @@ func writeAssetsCSV(w io.Writer, items []assetItem, bom bool) {
 		}
 	}
 	b.WriteString("\r\n")
-	_, _ = io.WriteString(w, b.String())
+	_, err := io.WriteString(w, b.String())
+	return err
 }
 
 func (a *app) writeAssetsText(w io.Writer, shown string, doc *snapshotAssets, items []assetItem, o *assetsFlags, color bool) {
