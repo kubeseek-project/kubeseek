@@ -62,10 +62,10 @@ type installSpec struct {
 	agentless     bool   // RBAC ClusterRoles + Group ClusterRoleBindings only (no namespace/workloads)
 	group         string // Group subject name for --agentless (default kubeseek-readers)
 	image         string
-	schedule      string // cron, UTC (the CronJob's timeZone)
-	secrets       bool   // secrets.yaml: Secret list (in by default)
-	networkPolicy bool   // networkpolicy.yaml (optional, as in deploy/README.md)
-	dashboard     bool   // dashboard.yaml: the in-cluster server and dashboard
+	schedule      string            // cron, UTC (the CronJob's timeZone)
+	secrets       bool              // secrets.yaml: Secret list (in by default)
+	networkPolicy bool              // networkpolicy.yaml (optional, as in deploy/README.md)
+	dashboard     bool              // dashboard.yaml: the in-cluster server and dashboard
 	excludeSelf   bool              // the scan and the server leave KubeSeek's own objects out
 	storageClass  string            // storageClassName of the volumes; "" for the cluster default
 	nodeSelector  map[string]string // nodeSelector for scan CronJob and dashboard Deployment
