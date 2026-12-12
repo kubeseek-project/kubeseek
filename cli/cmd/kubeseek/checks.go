@@ -40,7 +40,7 @@ func sevRank(s string) int {
 // runChecks runs `scenario-engine check` on the inputs of a scan and writes
 // checks.json into out. A failure is a warning (warn): the paths and the
 // summary stay. err is an interruption only.
-func (a *app) runChecks(snapshot, supplement, report, out string) (res *checks.Results, warn string, err error) {
+func (a *app) runChecks(snapshot, supplement, report, out string, customChecks []string) (res *checks.Results, warn string, err error) {
 	if p, err := a.toolPath(engineTool); err != nil || !exists(p) {
 		exe := engineTool
 		if runtime.GOOS == "windows" {
@@ -49,7 +49,7 @@ func (a *app) runChecks(snapshot, supplement, report, out string) (res *checks.R
 		return nil, a.tf("w_chk_missing", exe, toolEnv[engineTool]), nil
 	}
 	path := filepath.Join(out, checksFile)
-	err = a.runTool(&toolRun{tool: engineTool, args: checkArgs(snapshot, supplement, report, path)})
+	err = a.runTool(&toolRun{tool: engineTool, args: checkArgs(snapshot, supplement, report, path, customChecks)})
 	if err != nil {
 		if a.ctx.Err() != nil {
 			return nil, "", err
@@ -71,13 +71,16 @@ func (a *app) runChecks(snapshot, supplement, report, out string) (res *checks.R
 	return res, "", nil
 }
 
-func checkArgs(snapshot, supplement, report, out string) []string {
+func checkArgs(snapshot, supplement, report, out string, customChecks []string) []string {
 	args := []string{"check", "--snapshot", snapshot}
 	if supplement != "" {
 		args = append(args, "--supplement", supplement)
 	}
 	if report != "" {
 		args = append(args, "--report", report)
+	}
+	for _, p := range customChecks {
+		args = append(args, "--custom-checks", p)
 	}
 	return append(args, "--frameworks", strings.Join(checkFrameworks, ","), "--out", out)
 }

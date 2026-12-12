@@ -477,4 +477,81 @@ func TestChecksScan(t *testing.T) {
 	if _, err := readChecks(filepath.Join(plain, checksFile)); err != nil {
 		t.Errorf("checks --run wrote %v", err)
 	}
+
+	// --custom-checks on scan, with exceptions, and on checks --run
+	customFile := filepath.Join(t.TempDir(), "org-checks.yaml")
+	customYAML := `format: kubeseek.custom-checks.v1
+checks:
+  - id: custom.pod-label-team
+    group: custom
+    severity: MEDIUM
+    target: [Pod]
+    title:
+      ko: 팀 라벨 지정
+      en: Require team label
+    description:
+      ko: Pod에 team 라벨이 있어야 한다.
+      en: Pods should define a team label.
+    remediation:
+      ko: metadata.labels.team을 추가한다.
+      en: Add metadata.labels.team.
+    basis:
+      - source: custom
+        control: ORG-01
+    rule:
+      language: cel
+      expression: has(object.metadata.labels) && ("team" in object.metadata.labels)
+`
+	if err := os.WriteFile(customFile, []byte(customYAML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	excCustom := writeExc(t, t.TempDir(), "format: kubeseek.exceptions.v1\nexceptions:\n  - id: allow-custom\n    check: custom.pod-label-team\n    reason: legacy pods\n    expires: 2027-06-30\n")
+	custOut := filepath.Join(t.TempDir(), "custom-out")
+	r = runApp(t, "", "scan", out, "-o", custOut, "--scenario", scenario, "--custom-checks", customFile, "--exceptions", excCustom)
+	if r.code != exitOK && r.code != exitPaths {
+		t.Fatalf("scan --custom-checks: exit %d\n%s", r.code, r.stderr)
+	}
+	cres, err := readChecks(filepath.Join(custOut, checksFile))
+	if err != nil {
+		t.Fatalf("read custom checks.json: %v", err)
+	}
+	if c, _ := findCheck(cres, "custom.pod-label-team"); c == nil {
+		t.Fatalf("custom.pod-label-team missing from checks.json")
+	}
+	det := runApp(t, "", "checks", custOut, "custom.pod-label-team")
+	if det.code != exitOK {
+		t.Fatalf("checks detail custom: exit %d\n%s", det.code, det.stderr)
+	}
+	wantIn(t, "custom check detail", det.stdout, "custom.pod-label-team", "Require team label", "Basis: Custom")
+
+	// --custom-checks error cases
+	badCustom := filepath.Join(t.TempDir(), "bad.yaml")
+	if err := os.WriteFile(badCustom, []byte("format: kubeseek.custom-checks.v1\nchecks: []\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := runApp(t, "", "scan", "-o", filepath.Join(t.TempDir(), "o"), "--custom-checks", badCustom); r.code != exitUsage || strings.Contains(r.stderr, "Collect") {
+		t.Errorf("scan invalid --custom-checks: exit %d, want 2 before collect\n%s", r.code, r.stderr)
+	}
+	if r := runApp(t, "", "scan", out, "-o", t.TempDir(), "--no-checks", "--custom-checks", customFile); r.code != exitUsage {
+		t.Errorf("scan --no-checks --custom-checks: exit %d, want 2\n%s", r.code, r.stderr)
+	}
+	if r := runApp(t, "", "checks", custOut, "--custom-checks", customFile); r.code != exitUsage {
+		t.Errorf("checks --custom-checks without --run: exit %d, want 2\n%s", r.code, r.stderr)
+	}
+
+	// checks --run --custom-checks
+	plainCustom := t.TempDir()
+	r = runApp(t, "", "scan", out, "-o", plainCustom, "--scenario", scenario, "--no-checks")
+	if r.code != exitOK && r.code != exitPaths {
+		t.Fatalf("scan --no-checks for custom --run: exit %d\n%s", r.code, r.stderr)
+	}
+	for _, f := range []string{snapshotFile, supplementFile} {
+		b, _ := os.ReadFile(filepath.Join(out, f))
+		os.WriteFile(filepath.Join(plainCustom, f), b, 0o600)
+	}
+	r = runApp(t, "", "checks", plainCustom, "--run", "--custom-checks", customFile, "--result", "all")
+	if r.code != exitOK {
+		t.Fatalf("checks --run --custom-checks: exit %d\n%s", r.code, r.stderr)
+	}
+	wantIn(t, "checks --run --custom-checks", r.stdout, "custom.pod-label-team")
 }

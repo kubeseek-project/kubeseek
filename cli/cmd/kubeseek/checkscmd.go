@@ -30,6 +30,7 @@ type chkFlags struct {
 	includeInfra, run              bool
 	format, output                 string
 	exceptions                     string // --exceptions FILE
+	customChecks                   []string
 	aws                            asffTarget
 }
 
@@ -71,6 +72,7 @@ func (a *app) checksCmd() *cobra.Command {
 	a.own(fs, advanced, "aws-product-arn", "", "f_aws_product", &o.aws.product)
 	a.own(fs, advanced, "include-infra", "", "f_checks_include_infra", &o.includeInfra)
 	a.own(fs, advanced, "run", "", "f_checks_run", &o.run)
+	a.own(fs, advanced, "custom-checks", "", "f_custom_checks", dirsVar{&o.customChecks})
 	return c
 }
 
@@ -95,6 +97,9 @@ func (a *app) checks(o *chkFlags, args []string) error {
 	case "text", "json", "csv", "ocsf", "asff":
 	default:
 		return withHints(usageErr(errors.New(a.tf("e_format", o.format))), a.hint("h_values", "text, json, csv, ocsf, asff"))
+	}
+	if len(o.customChecks) > 0 && !o.run {
+		return usageErr(errors.New(a.t("e_custom_checks_no_run")))
 	}
 	if o.format != "asff" && !o.aws.empty() {
 		return usageErr(errors.New(a.tf("e_flag_format", "--aws-*", o.format)))
@@ -169,7 +174,7 @@ func (a *app) checks(o *chkFlags, args []string) error {
 		return withHints(runtimeErr(errors.New(a.tf("e_no_report", dir))), h)
 	}
 	if o.run {
-		if err := a.addChecks(dir); err != nil {
+		if err := a.addChecks(dir, o.customChecks); err != nil {
 			return err
 		}
 	}
@@ -245,7 +250,7 @@ func (a *app) checks(o *chkFlags, args []string) error {
 
 // addChecks is checks DIR --run: the checks of a result made without them,
 // from its own snapshot and report; the paths are not evaluated again.
-func (a *app) addChecks(dir string) error {
+func (a *app) addChecks(dir string, customChecks []string) error {
 	if exists(filepath.Join(dir, checksFile)) {
 		return usageErr(errors.New(a.tf("e_checks_exist", dir)))
 	}
@@ -259,7 +264,7 @@ func (a *app) addChecks(dir string) error {
 	}
 	start := time.Now()
 	out := filepath.Join(dir, checksFile)
-	err := a.runTool(&toolRun{tool: engineTool, args: checkArgs(snapshot, supplement, filepath.Join(dir, reportFile), out)})
+	err := a.runTool(&toolRun{tool: engineTool, args: checkArgs(snapshot, supplement, filepath.Join(dir, reportFile), out, customChecks)})
 	if err != nil {
 		var te *toolError
 		if a.ctx.Err() == nil && errors.As(err, &te) && te.code == 2 {
@@ -513,8 +518,8 @@ func objName(o checks.Object) string {
 	return o.Kind + " " + o.Name
 }
 
-func basisLabel(b checks.Basis) string {
-	src := map[string]string{"pss": "PSS", "nsa-cisa": "NSA/CISA"}[b.Source]
+func (a *app) basisLabel(b checks.Basis) string {
+	src := map[string]string{"pss": "PSS", "nsa-cisa": "NSA/CISA", "custom": a.t("chk_basis_custom")}[b.Source]
 	if src == "" {
 		src = strings.ToUpper(b.Source)
 	}
@@ -632,7 +637,7 @@ func (a *app) checkDetail(w io.Writer, v *chkView, dir, id string, includeInfra,
 	}
 	var basis []string
 	for _, b := range ck.Basis {
-		basis = append(basis, basisLabel(b))
+		basis = append(basis, a.basisLabel(b))
 	}
 	fmt.Fprintln(w, a.t("chk_basis")+": "+strings.Join(basis, " · "))
 	if rel := a.related(v, ck); rel != "" {
@@ -862,7 +867,7 @@ func (a *app) checksCSV(w io.Writer, v *chkView, rows []*chkRow, results []strin
 		}
 		var basis []string
 		for _, b := range ck.Basis {
-			basis = append(basis, basisLabel(b))
+			basis = append(basis, a.basisLabel(b))
 		}
 		base := []string{ck.ID, a.title(ck), ck.Group, level, strings.ToUpper(ck.Severity), r.shown()}
 		tail := func(reason *string, paths []string) []string {

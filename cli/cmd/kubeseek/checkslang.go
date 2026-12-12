@@ -11,6 +11,7 @@ func init() {
 	for k, v := range map[string]string{
 		"f_fail_on_checks": "LEVEL", "f_checks_result": "RESULT", "f_checks_group": "GROUP", "f_checks_level": "LEVEL",
 		"f_checks_namespace": "NAMESPACE", "f_checks_severity": "LEVEL", "f_checks_framework": "ID", "f_format_checks": "text|json|csv|ocsf|asff",
+		"f_custom_checks": "PATH",
 	} {
 		ownArgs[k] = v
 	}
@@ -41,6 +42,7 @@ var checkMessages = map[string][2]string{
 	"f_format_checks":        {"output format: text, json (checks.json as it is), csv (one row per check and object), ocsf or asff (one finding per check and object); for csv, ocsf and asff --result picks the objects, default fail, accepted and unknown", "출력 형식: text, json(checks.json 그대로), csv(점검×객체 한 줄), ocsf·asff(점검×객체 한 건). csv·ocsf·asff는 --result로 객체를 고름(기본 실패·수용·판단 불가)"},
 	"f_checks_include_infra": {"also list node infrastructure objects with the others", "노드 인프라 객체도 목록에 섞어 보기"},
 	"f_checks_run":           {"add the posture checks to a result without checks.json", "checks.json이 없는 결과에 설정 점검 더하기"},
+	"f_custom_checks":        {"custom posture check YAML file or directory (repeatable)", "사용자 정의 설정 점검 YAML 파일 또는 디렉터리 (반복 지정 가능)"},
 
 	// scan
 	"step_check":        {"Check", "점검"},
@@ -64,12 +66,14 @@ var checkMessages = map[string][2]string{
 	"chk_infra_left":      {"%d failing objects of node infrastructure components (%d checks) are left out above: --include-infra shows them", "노드 인프라 구성 요소의 실패 객체 %d개(점검 %d개)는 위 목록에서 뺐습니다. 보기: --include-infra"},
 
 	// gate
-	"chk_gate":             {"Gate: %s or higher checks fail on %d objects", "게이트: %s 이상 점검에 실패한 객체 %d개"},
-	"chk_gate_paths":       {"Gate: %d attack paths hold", "게이트: 성립한 공격 경로 %d개"},
-	"chk_gate_unknown":     {"%d unknown checks were not counted by the gate", "게이트가 세지 않은 판단 불가 점검 %d개"},
-	"e_no_checks_gate":     {"--fail-on-checks could not be decided: no checks.json", "checks.json이 없어 --fail-on-checks를 판정할 수 없습니다"},
-	"e_no_checks_gate_off": {"--fail-on-checks needs the checks: it cannot be used with --no-checks", "--fail-on-checks는 점검이 있어야 합니다. --no-checks와 함께 쓸 수 없습니다"},
-	"e_flag_value":         {"unknown value %[2]q for %[1]s", "%[1]s에 모르는 값 %[2]q"},
+	"chk_gate":               {"Gate: %s or higher checks fail on %d objects", "게이트: %s 이상 점검에 실패한 객체 %d개"},
+	"chk_gate_paths":         {"Gate: %d attack paths hold", "게이트: 성립한 공격 경로 %d개"},
+	"chk_gate_unknown":       {"%d unknown checks were not counted by the gate", "게이트가 세지 않은 판단 불가 점검 %d개"},
+	"e_no_checks_gate":       {"--fail-on-checks could not be decided: no checks.json", "checks.json이 없어 --fail-on-checks를 판정할 수 없습니다"},
+	"e_no_checks_gate_off":   {"--fail-on-checks needs the checks: it cannot be used with --no-checks", "--fail-on-checks는 점검이 있어야 합니다. --no-checks와 함께 쓸 수 없습니다"},
+	"e_custom_checks_off":    {"--custom-checks needs the checks: it cannot be used with --no-checks", "--custom-checks는 점검이 있어야 합니다. --no-checks와 함께 쓸 수 없습니다"},
+	"e_custom_checks_no_run": {"--custom-checks requires --run to evaluate checks", "--custom-checks는 점검을 실행하는 --run과 함께 써야 합니다"},
+	"e_flag_value":           {"unknown value %[2]q for %[1]s", "%[1]s에 모르는 값 %[2]q"},
 
 	// results
 	"chk_res_pass":         {"Pass", "통과"},
@@ -109,6 +113,7 @@ var checkMessages = map[string][2]string{
 	"chk_result_is":         {"result %s", "결과 %s"},
 	"chk_why":               {"Why unknown: %s", "판단 불가 이유: %s"},
 	"chk_basis":             {"Basis", "근거"},
+	"chk_basis_custom":      {"Custom", "사용자 정의"},
 	"chk_related":           {"Related references (not a compliance verdict)", "관련 근거 (준수 판정이 아닙니다)"},
 	"chk_what":              {"What it checks", "무엇을 보나"},
 	"chk_fix":               {"How to fix", "조치"},

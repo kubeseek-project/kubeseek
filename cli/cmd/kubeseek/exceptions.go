@@ -142,10 +142,19 @@ func (a *app) resolveCheckExc(x *excIn, names exceptions.CheckNames) error {
 }
 
 // checkNames are the ids and aliases of the engine's checks (check --list),
-// for checking an exceptions file before anything is collected.
-func (a *app) checkNames() (exceptions.CheckNames, error) {
-	out, err := a.engine("check", "--list")
+// for checking an exceptions file (and any --custom-checks files) before
+// anything is collected.
+func (a *app) checkNames(customChecks []string) (exceptions.CheckNames, error) {
+	args := []string{"check", "--list"}
+	for _, p := range customChecks {
+		args = append(args, "--custom-checks", p)
+	}
+	out, err := a.engine(args...)
 	if err != nil {
+		var te *toolError
+		if a.ctx.Err() == nil && errors.As(err, &te) && te.code == 2 {
+			return nil, usageErr(errors.New(te.msg))
+		}
 		return nil, toolFailed(err, nil)
 	}
 	var doc struct {

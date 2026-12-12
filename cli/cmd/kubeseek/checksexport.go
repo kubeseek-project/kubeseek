@@ -99,6 +99,8 @@ func (v *chkView) standards(c *checks.Check) []string {
 			}
 		case "nsa-cisa":
 			s = "NSA/CISA Kubernetes Hardening Guidance"
+		case "custom":
+			s = "KubeSeek Custom Posture Checks"
 		}
 		if !seen[s] {
 			seen[s] = true

@@ -30,11 +30,12 @@ type evalFlags struct {
 	progressJSON             bool
 	criteria, criterion      string // user criteria file; the criterion shown
 	noRecommend              bool
-	includeInfra             bool   // --include-infra
-	exceptions               string // risk acceptance file (--exceptions)
-	exc                      *excIn // read by preflight
-	noChecks                 bool   // --no-checks
-	failOnChecks             string // --fail-on-checks LEVEL
+	includeInfra             bool     // --include-infra
+	exceptions               string   // risk acceptance file (--exceptions)
+	exc                      *excIn   // read by preflight
+	noChecks                 bool     // --no-checks
+	failOnChecks             string   // --fail-on-checks LEVEL
+	customChecks             []string // --custom-checks PATH
 }
 
 func (a *app) addEvalFlags(c *cobra.Command, o *evalFlags) {
@@ -50,6 +51,7 @@ func (a *app) addEvalFlags(c *cobra.Command, o *evalFlags) {
 	a.own(fs, advanced, "no-recommend", "", "f_no_recommend", &o.noRecommend)
 	a.own(fs, advanced, "include-infra", "", "f_include_infra", &o.includeInfra)
 	a.own(fs, advanced, "no-checks", "", "f_no_checks", &o.noChecks)
+	a.own(fs, advanced, "custom-checks", "", "f_custom_checks", dirsVar{&o.customChecks})
 	a.own(fs, hidden, "progress-json", "", "f_progress_json", &o.progressJSON)
 	a.addOptions(fs, engineRun)
 }
@@ -237,21 +239,31 @@ func (a *app) preflight(fs *pflag.FlagSet, o *evalFlags, output string, collecti
 				return nil, usageErr(errors.New(a.t("e_no_checks_gate_off")))
 			}
 		}
+		if len(o.customChecks) > 0 && o.noChecks {
+			return nil, usageErr(errors.New(a.t("e_custom_checks_off")))
+		}
+		checkedCustom := false
 		if o.exceptions != "" {
 			x, err := a.readExceptions(o.exceptions, list(fs, "scenarios-dir"))
 			if err != nil {
 				return nil, err
 			}
 			if x.hasChecks() { // the check ids, before anything is collected
-				names, err := a.checkNames()
+				names, err := a.checkNames(o.customChecks)
 				if err != nil {
 					return nil, err
 				}
+				checkedCustom = true
 				if err := a.resolveCheckExc(x, names); err != nil {
 					return nil, err
 				}
 			}
 			o.exc = x
+		}
+		if len(o.customChecks) > 0 && !checkedCustom {
+			if _, err := a.checkNames(o.customChecks); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if collecting {
@@ -492,7 +504,7 @@ func (a *app) evaluate(fs *pflag.FlagSet, pl *plan, in, out string, o *evalFlags
 	var chkWarn, checksPath string
 	if !o.noChecks {
 		st.begin("step_check")
-		res, warn, err := a.runChecks(snapshot, supplement, reportPath, out)
+		res, warn, err := a.runChecks(snapshot, supplement, reportPath, out, o.customChecks)
 		if err != nil {
 			st.stop()
 			return err
