@@ -130,4 +130,13 @@ func TestReportFilterUsageErrors(t *testing.T) {
 			}
 		})
 	}
+	// --severity without action-recommendations.json must fail (not silently show 0 paths)
+	for _, args := range [][]string{
+		{"report", dir, "--severity", "critical"},
+		{"report", dir, "--severity", "high", "--format", "csv"},
+	} {
+		if r := runApp(t, "", args...); r.code != exitRuntime {
+			t.Errorf("report %v without recommendations: exit %d, want 3\n%s", args, r.code, r.stderr)
+		}
+	}
 }

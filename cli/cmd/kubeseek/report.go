@@ -142,6 +142,15 @@ func (a *app) reportCmd() *cobra.Command {
 				fmt.Fprintln(a.stdout, a.tf("html_stats", out, st.Paths, st.Connections))
 				return nil
 			}
+			recFile := filepath.Join(filepath.Dir(path), recommendFile)
+			if len(pf.severities) > 0 {
+				if !exists(recFile) {
+					return runtimeErr(errors.New(a.tf("e_no_rec_file", filepath.Dir(path))))
+				}
+				if _, err := readRecommend(recFile); err != nil {
+					return runtimeErr(err)
+				}
+			}
 			toFile := output != "" && output != "-"
 			if isExport(format) {
 				var buf bytes.Buffer
@@ -155,7 +164,7 @@ func (a *app) reportCmd() *cobra.Command {
 				}
 				return runtimeErr(writeAtomic(output, buf.Bytes()))
 			}
-			rec := recIn{file: filepath.Join(filepath.Dir(path), recommendFile), shown: args[0], infra: includeInfra}
+			rec := recIn{file: recFile, shown: args[0], infra: includeInfra}
 			if criterion != "" {
 				if !exists(rec.file) {
 					return runtimeErr(errors.New(a.tf("e_no_rec_file", filepath.Dir(path))))
