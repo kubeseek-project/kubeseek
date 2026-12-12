@@ -331,6 +331,27 @@ func TestAwsAuthParseFailureDiscarded(t *testing.T) {
 	if str(field["state"]) != "NOT_COLLECTED" || str(field["reason"]) != "aws_auth_parse_failed" || field["value"] != nil {
 		t.Fatalf("broken aws-auth field = %v, want NOT_COLLECTED without value", field)
 	}
+
+	// comment-only mapUsers parses as empty list (PRESENT)
+	cmComments := map[string]any{"data": map[string]any{
+		"mapRoles": "- rolearn: arn:aws:iam::123456789012:role/r\n  username: u\n  groups: [g]\n",
+		"mapUsers": "# managed externally\n",
+	}}
+	if got := awsAuthField(cmComments); str(got["state"]) != "PRESENT" || len(asList(get(got, "value", "map_users"))) != 0 {
+		t.Errorf("comment-only mapUsers = %v, want PRESENT with empty map_users", got)
+	}
+	// binaryData holding mapRoles cannot be parsed safely -> NOT_COLLECTED
+	cmBinary := map[string]any{"binaryData": map[string]any{"mapRoles": "b64"}}
+	if got := awsAuthField(cmBinary); str(got["state"]) != "NOT_COLLECTED" {
+		t.Errorf("binaryData mapRoles = %v, want NOT_COLLECTED", got)
+	}
+	// duplicate rolearn key in one mapping entry -> NOT_COLLECTED
+	cmDup := map[string]any{"data": map[string]any{
+		"mapRoles": "- rolearn: arn:aws:iam::123456789012:role/a\n  rolearn: arn:aws:iam::123456789012:role/b\n  groups: [g]\n",
+	}}
+	if got := awsAuthField(cmDup); str(got["state"]) != "NOT_COLLECTED" {
+		t.Errorf("duplicate key aws-auth = %v, want NOT_COLLECTED", got)
+	}
 }
 
 func fixedOptions() Options {

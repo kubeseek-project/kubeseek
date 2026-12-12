@@ -162,6 +162,14 @@ func resizeInfeasible(status map[string]any) bool {
 // and groups. Other keys and extra fields are discarded; on any parse error
 // the content is discarded and reported as a collection gap (NOT_COLLECTED).
 func awsAuthField(cm map[string]any) map[string]any {
+	if bin, _ := cm["binaryData"].(map[string]any); bin != nil {
+		if _, hasRoles := bin["mapRoles"]; hasRoles {
+			return map[string]any{"state": "NOT_COLLECTED", "reason": "aws_auth_parse_failed"}
+		}
+		if _, hasUsers := bin["mapUsers"]; hasUsers {
+			return map[string]any{"state": "NOT_COLLECTED", "reason": "aws_auth_parse_failed"}
+		}
+	}
 	data, _ := cm["data"].(map[string]any)
 	roles, ok := parseAwsAuthEntries(data, "mapRoles", "rolearn")
 	if !ok {
@@ -200,6 +208,9 @@ func parseAwsAuthEntries(data map[string]any, dataKey, arnKey string) ([]any, bo
 	if err := yaml.Unmarshal([]byte(text), &doc); err != nil {
 		return nil, false
 	}
+	if doc.Kind == 0 || len(doc.Content) == 0 {
+		return []any{}, true
+	}
 	if doc.Kind != yaml.DocumentNode || len(doc.Content) != 1 {
 		return nil, false
 	}
@@ -217,6 +228,7 @@ func parseAwsAuthEntries(data map[string]any, dataKey, arnKey string) ([]any, bo
 		}
 		var arn, username string
 		var groups []any
+		seen := map[string]bool{}
 		for i := 0; i < len(item.Content); i += 2 {
 			k, v := item.Content[i], item.Content[i+1]
 			if k.Kind != yaml.ScalarNode {
@@ -224,11 +236,16 @@ func parseAwsAuthEntries(data map[string]any, dataKey, arnKey string) ([]any, bo
 			}
 			switch k.Value {
 			case arnKey:
-				if v.Kind != yaml.ScalarNode || v.Tag != "!!str" {
+				if seen[arnKey] || v.Kind != yaml.ScalarNode || v.Tag != "!!str" {
 					return nil, false
 				}
+				seen[arnKey] = true
 				arn = strings.TrimSpace(v.Value)
 			case "username":
+				if seen["username"] {
+					return nil, false
+				}
+				seen["username"] = true
 				if v.Kind == yaml.ScalarNode && v.Tag == "!!null" {
 					continue
 				}
@@ -237,6 +254,10 @@ func parseAwsAuthEntries(data map[string]any, dataKey, arnKey string) ([]any, bo
 				}
 				username = v.Value
 			case "groups":
+				if seen["groups"] {
+					return nil, false
+				}
+				seen["groups"] = true
 				if v.Kind == yaml.ScalarNode && v.Tag == "!!null" {
 					continue
 				}
