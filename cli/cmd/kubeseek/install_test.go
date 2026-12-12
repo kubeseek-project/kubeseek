@@ -81,10 +81,26 @@ func fakeKubectl(mode string, args []string, log string) int {
 			switch {
 			case mode == "nostorage":
 				fmt.Println("") // one class, not the default
+			case mode == "ebsnocsi", mode == "ebswithcsi":
+				fmt.Println("true ebs.csi.aws.com")
+			case mode == "ebsgp3nocsi" && slices.Contains(args, "gp3"):
+				fmt.Println("gp3 kubernetes.io/aws-ebs")
 			case slices.Contains(args, "local-path"):
 				fmt.Println("storageclass.storage.k8s.io/local-path")
 			case !slices.Contains(args, "missing-class"):
 				fmt.Println("true")
+			}
+		case slices.Contains(args, "csidriver"):
+			if mode == "ebswithcsi" {
+				fmt.Println("csidriver.storage.k8s.io/ebs.csi.aws.com")
+			}
+		case slices.Contains(args, "pods"):
+			if mode == "fargate" || mode == "fargaterolloutfail" {
+				fmt.Println("kubeseek-dashboard-abc fargate-ip-10-0-0-5")
+			}
+		case slices.Contains(args, "nodes"):
+			if mode == "fargate" || mode == "fargaterolloutfail" {
+				fmt.Println("fargate-ip-10-0-0-5")
 			}
 		case slices.Contains(args, "pvc"):
 			fmt.Println("kubeseek-results Bound")
@@ -114,7 +130,7 @@ func fakeKubectl(mode string, args []string, log string) int {
 			}
 		}
 	case "rollout":
-		if mode == "rolloutfail" {
+		if mode == "rolloutfail" || mode == "fargaterolloutfail" {
 			fmt.Fprintln(os.Stderr, `error: deployment "kubeseek-dashboard" exceeded its progress deadline`)
 			return 1
 		}
@@ -800,5 +816,100 @@ func TestUninstallAgentless(t *testing.T) {
 	}
 	if !strings.Contains(r.stdout, "agentless group bindings still use them") {
 		t.Errorf("coexist-agentless stdout lacks kept notice:\n%s", r.stdout)
+	}
+}
+
+func TestRenderNodeSelector(t *testing.T) {
+	y := mustRender(t, installSpec{
+		image:        "123456789012.dkr.ecr.ap-northeast-2.amazonaws.com/kubeseek:1",
+		schedule:     defaultSchedule,
+		dashboard:    true,
+		nodeSelector: map[string]string{"role": "scanner", "eks.amazonaws.com/compute-type": "ec2"},
+	})
+	wantCron := "          serviceAccountName: kubeseek\n          nodeSelector:\n            eks.amazonaws.com/compute-type: \"ec2\"\n            role: \"scanner\"\n"
+	wantDash := "      serviceAccountName: kubeseek\n      nodeSelector:\n        eks.amazonaws.com/compute-type: \"ec2\"\n        role: \"scanner\"\n"
+	if !strings.Contains(y, wantCron) {
+		t.Errorf("cronjob missing nodeSelector:\n%s", y)
+	}
+	if !strings.Contains(y, wantDash) {
+		t.Errorf("dashboard missing nodeSelector:\n%s", y)
+	}
+
+	for _, tc := range []struct {
+		in string
+		ok bool
+	}{
+		{"eks.amazonaws.com/compute-type=ec2", true},
+		{"disktype=ssd", true},
+		{"empty-val=", true},
+		{"noequals", false},
+		{"=val", false},
+		{"bad key=val", false},
+		{"k=bad val", false},
+		{"a/b/c=val", false},
+		{"k=v\nkind: Pod", false},
+	} {
+		_, _, ok := parseNodeSelectors([]string{tc.in})
+		if ok != tc.ok {
+			t.Errorf("parseNodeSelectors(%q) ok = %v, want %v", tc.in, ok, tc.ok)
+		}
+	}
+}
+
+func TestInstallNodeSelectorAndEKSWarnings(t *testing.T) {
+	// --node-selector usage checks
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"install", "--agentless", "--node-selector", "k=v"}, "cannot be combined with --agentless"},
+		{[]string{"install", "--image", "k:1", "--node-selector", "badselector"}, "not a valid KEY=VALUE node selector"},
+	} {
+		r, calls := runKubectl(t, "ok", "", false, tc.args...)
+		if r.code != exitUsage || !strings.Contains(r.stderr, tc.want) || len(calls) != 0 {
+			t.Errorf("%v: exit %d, %d calls, stderr %q (want %q)", tc.args, r.code, len(calls), r.stderr, tc.want)
+		}
+	}
+
+	// --node-selector rendered and displayed in plan
+	r, calls := runKubectl(t, "ok", "", false, "install", "--image", "k:1", "--dashboard", "--yes",
+		"--node-selector", "eks.amazonaws.com/compute-type=ec2", "--node-selector", "workload=security")
+	if r.code != exitOK {
+		t.Fatalf("node-selector install failed (exit %d): %s", r.code, r.stderr)
+	}
+	if !strings.Contains(r.stdout, "Node selector: eks.amazonaws.com/compute-type=ec2, workload=security") {
+		t.Errorf("plan lacks node selector line:\n%s", r.stdout)
+	}
+	apply := callsOf(calls, "apply")
+	if len(apply) != 1 || strings.Count(apply[0].Stdin, "nodeSelector:") != 2 {
+		t.Errorf("expected nodeSelector in CronJob and Deployment, got:\n%s", apply[0].Stdin)
+	}
+
+	// default EBS StorageClass without CSIDriver warns before applying
+	r, _ = runKubectl(t, "ebsnocsi", "", false, "install", "--image", "k:1", "--yes")
+	if r.code != exitOK || !strings.Contains(r.stdout, "CSIDriver ebs.csi.aws.com is missing") {
+		t.Errorf("missing EBS CSI warning:\n%s", r.stdout)
+	}
+	// default EBS StorageClass WITH CSIDriver does not warn
+	r, _ = runKubectl(t, "ebswithcsi", "", false, "install", "--image", "k:1", "--yes")
+	if r.code != exitOK || strings.Contains(r.stdout, "ebs.csi.aws.com is missing") {
+		t.Errorf("unexpected EBS CSI warning when driver exists:\n%s", r.stdout)
+	}
+	// chosen --storage-class using legacy kubernetes.io/aws-ebs without CSIDriver warns
+	r, _ = runKubectl(t, "ebsgp3nocsi", "", false, "install", "--image", "k:1", "--storage-class", "gp3", "--yes")
+	if r.code != exitOK || !strings.Contains(r.stdout, "CSIDriver ebs.csi.aws.com is missing") {
+		t.Errorf("missing EBS CSI warning for explicit --storage-class:\n%s", r.stdout)
+	}
+
+	// Pod scheduled on Fargate node after apply emits EBS warning
+	r, _ = runKubectl(t, "fargate", "", false, "install", "--image", "k:1", "--dashboard", "--yes")
+	if r.code != exitOK || !strings.Contains(r.stdout, "kubeseek-dashboard-abc") || !strings.Contains(r.stdout, "EKS Fargate") || !strings.Contains(r.stdout, "--node-selector") {
+		t.Errorf("missing Fargate EBS warning:\n%s", r.stdout)
+	}
+
+	// Dashboard rollout failure on Fargate includes Fargate hint
+	r, _ = runKubectl(t, "fargaterolloutfail", "", false, "install", "--image", "k:1", "--dashboard", "--yes")
+	if r.code != exitRuntime || !strings.Contains(r.stderr, "Fargate node (kubeseek-dashboard-abc)") || !strings.Contains(r.stderr, "--node-selector") {
+		t.Errorf("rolloutfail on Fargate lacks Fargate hint (exit %d):\n%s", r.code, r.stderr)
 	}
 }

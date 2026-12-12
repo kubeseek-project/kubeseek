@@ -4,6 +4,7 @@ import (
 	"embed"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -65,8 +66,9 @@ type installSpec struct {
 	secrets       bool   // secrets.yaml: Secret list (in by default)
 	networkPolicy bool   // networkpolicy.yaml (optional, as in deploy/README.md)
 	dashboard     bool   // dashboard.yaml: the in-cluster server and dashboard
-	excludeSelf   bool   // the scan and the server leave KubeSeek's own objects out
-	storageClass  string // storageClassName of the volumes; "" for the cluster default
+	excludeSelf   bool              // the scan and the server leave KubeSeek's own objects out
+	storageClass  string            // storageClassName of the volumes; "" for the cluster default
+	nodeSelector  map[string]string // nodeSelector for scan CronJob and dashboard Deployment
 }
 
 var (
@@ -74,6 +76,7 @@ var (
 	reSchedule     = regexp.MustCompile(`^[0-9A-Za-z*/,?@ -]+$`)
 	reStorageClass = regexp.MustCompile(`^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`)
 	reGroup        = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:@/-]*$`)
+	reLabelPart    = regexp.MustCompile(`^[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$`)
 	// EKS CreateAccessEntry rejects kubernetesGroups starting with these prefixes.
 	reservedGroupPrefixes = []string{"system:", "eks:", "aws:", "amazon:", "iam:"}
 )
@@ -96,6 +99,69 @@ func validGroup(s string) (bool, string) {
 		}
 	}
 	return true, ""
+}
+
+// validLabelKey checks a Kubernetes label key ([DNS-subdomain/]name).
+func validLabelKey(k string) bool {
+	if k == "" {
+		return false
+	}
+	name := k
+	if prefix, rest, hasSlash := strings.Cut(k, "/"); hasSlash {
+		if strings.Contains(rest, "/") || !validStorageClass(prefix) {
+			return false
+		}
+		name = rest
+	}
+	return len(name) >= 1 && len(name) <= 63 && reLabelPart.MatchString(name)
+}
+
+// validLabelValue checks a Kubernetes label value (empty or valid name).
+func validLabelValue(v string) bool {
+	return v == "" || (len(v) <= 63 && reLabelPart.MatchString(v))
+}
+
+// parseNodeSelectors parses KEY=VALUE entries into a validated map.
+func parseNodeSelectors(entries []string) (map[string]string, string, bool) {
+	if len(entries) == 0 {
+		return nil, "", true
+	}
+	out := make(map[string]string, len(entries))
+	for _, e := range entries {
+		k, v, ok := strings.Cut(e, "=")
+		if !ok || !validLabelKey(k) || !validLabelValue(v) {
+			return nil, e, false
+		}
+		out[k] = v
+	}
+	return out, "", true
+}
+
+func formatNodeSelectorPairs(ns map[string]string) string {
+	keys := make([]string, 0, len(ns))
+	for k := range ns {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	parts := make([]string, len(keys))
+	for i, k := range keys {
+		parts[i] = k + "=" + ns[k]
+	}
+	return strings.Join(parts, ", ")
+}
+
+func formatNodeSelectorYAML(ns map[string]string, indent string) string {
+	keys := make([]string, 0, len(ns))
+	for k := range ns {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var b strings.Builder
+	b.WriteString(indent + "nodeSelector:\n")
+	for _, k := range keys {
+		fmt.Fprintf(&b, "%s  %s: %q\n", indent, k, ns[k])
+	}
+	return b.String()
 }
 
 // validSchedule accepts five cron fields or a macro (@daily); the API server
@@ -140,10 +206,16 @@ func renderManifests(s installSpec) (string, error) {
 			if s.excludeSelf {
 				edits = append(edits, [2]string{`args: ["scan", "--html"]`, `args: ["scan", "--html", "--exclude-self"]`})
 			}
+			if len(s.nodeSelector) > 0 {
+				edits = append(edits, [2]string{"          serviceAccountName: kubeseek\n", "          serviceAccountName: kubeseek\n" + formatNodeSelectorYAML(s.nodeSelector, "          ")})
+			}
 		case "dashboard.yaml":
 			edits = append(edits, [2]string{"image: " + manifestImage + "\n", "image: " + s.image + "\n"})
 			if s.excludeSelf {
 				edits = append(edits, [2]string{"            - --collect\n", "            - --collect\n            - --collect-arg=--exclude-self\n"})
+			}
+			if len(s.nodeSelector) > 0 {
+				edits = append(edits, [2]string{"      serviceAccountName: kubeseek\n", "      serviceAccountName: kubeseek\n" + formatNodeSelectorYAML(s.nodeSelector, "      ")})
 			}
 		}
 		if s.storageClass != "" && (f.name == "results-pvc.yaml" || f.name == "dashboard.yaml") {

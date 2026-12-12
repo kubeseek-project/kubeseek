@@ -229,6 +229,7 @@ func (a *app) installCmd() *cobra.Command {
 	s := installSpec{schedule: defaultSchedule, group: defaultGroup}
 	var kubeconfig, context string
 	var dryRun, yes, noSecrets, noDashboard bool
+	var nodeSelectors []string
 	c := &cobra.Command{
 		Use:     "install",
 		Short:   a.t("install_short"),
@@ -239,7 +240,7 @@ func (a *app) installCmd() *cobra.Command {
 			fs := c.Flags()
 			s.secrets = !noSecrets
 			if s.agentless {
-				for _, name := range []string{"image", "dashboard", "no-dashboard", "schedule", "storage-class", "network-policy", "exclude-self"} {
+				for _, name := range []string{"image", "dashboard", "no-dashboard", "schedule", "storage-class", "network-policy", "exclude-self", "node-selector"} {
 					if fs.Changed(name) {
 						return usageErr(errors.New(a.tf("e_agentless_flag", "--"+name)))
 					}
@@ -259,6 +260,11 @@ func (a *app) installCmd() *cobra.Command {
 				}
 				if s.storageClass != "" && !validStorageClass(s.storageClass) {
 					return usageErr(errors.New(a.tf("e_storage_class", s.storageClass)))
+				}
+				if ns, bad, ok := parseNodeSelectors(nodeSelectors); !ok {
+					return usageErr(errors.New(a.tf("e_node_selector", bad)))
+				} else {
+					s.nodeSelector = ns
 				}
 				if s.image == "" {
 					return withHints(usageErr(errors.New(a.t("e_no_image"))), a.hint("h_image_build"), a.hint("h_image_flag"))
@@ -346,6 +352,12 @@ func (a *app) installCmd() *cobra.Command {
 					return err
 				}
 			}
+			if !s.agentless {
+				if fp := k.fargatePods(); len(fp) > 0 {
+					fmt.Fprintln(a.stdout)
+					fmt.Fprintln(a.stdout, a.c(cYellow, a.tf("warn_fargate_ebs", strings.Join(fp, ", "))))
+				}
+			}
 			a.installNext(k, s)
 			return nil
 		},
@@ -364,33 +376,101 @@ func (a *app) installCmd() *cobra.Command {
 	a.own(fs, advanced, "no-secrets", "", "f_no_secrets", &noSecrets)
 	a.own(fs, advanced, "exclude-self", "", "f_install_exclude_self", &s.excludeSelf)
 	a.own(fs, advanced, "storage-class", "", "f_storage_class", &s.storageClass)
+	a.own(fs, advanced, "node-selector", "", "f_node_selector", &nodeSelectors)
 	a.own(fs, advanced, "network-policy", "", "f_network_policy", &s.networkPolicy)
 	return c
 }
 
 // storageNote warns, before anything is written, when the volumes may stay
 // Pending: no StorageClass is chosen and the cluster has no default one
-// (clusters with local volumes only), or the chosen one does not
-// exist (it can still bind a PersistentVolume of that class made by hand).
+// (clusters with local volumes only), the chosen one does not exist, or the
+// active StorageClass uses AWS EBS without the ebs.csi.aws.com CSIDriver.
 // It says nothing when kubectl cannot tell.
 func (k *kube) storageNote(s installSpec) string {
 	if s.storageClass != "" {
-		out, err := k.out("get", "storageclass", s.storageClass, "--ignore-not-found", "-o", "name")
-		if err == nil && strings.TrimSpace(out) == "" {
+		out, err := k.out("get", "storageclass", s.storageClass, "--ignore-not-found", "-o", `jsonpath={.metadata.name}{" "}{.provisioner}`)
+		if err != nil {
+			return ""
+		}
+		fields := strings.Fields(out)
+		if len(fields) == 0 {
 			return k.a.tf("warn_storage_class_missing", s.storageClass)
+		}
+		if len(fields) >= 2 && isEBSProvisioner(fields[1]) {
+			return k.ebsCSINote()
 		}
 		return ""
 	}
-	out, err := k.out("get", "storageclass", "-o", `jsonpath={range .items[*]}{.metadata.annotations.storageclass\.kubernetes\.io/is-default-class}{"\n"}{end}`)
+	out, err := k.out("get", "storageclass", "-o", `jsonpath={range .items[*]}{.metadata.annotations.storageclass\.kubernetes\.io/is-default-class}{" "}{.provisioner}{"\n"}{end}`)
 	if err != nil {
 		return ""
 	}
+	hasDefault := false
+	ebsDefault := false
 	for _, l := range strings.Split(out, "\n") {
-		if strings.TrimSpace(l) == "true" {
-			return ""
+		f := strings.Fields(l)
+		if len(f) >= 1 && f[0] == "true" {
+			hasDefault = true
+			if len(f) >= 2 && isEBSProvisioner(f[1]) {
+				ebsDefault = true
+			}
 		}
 	}
-	return k.a.t("warn_no_default_storage")
+	if !hasDefault {
+		return k.a.t("warn_no_default_storage")
+	}
+	if ebsDefault {
+		return k.ebsCSINote()
+	}
+	return ""
+}
+
+func isEBSProvisioner(p string) bool {
+	return p == "ebs.csi.aws.com" || p == "kubernetes.io/aws-ebs"
+}
+
+func (k *kube) ebsCSINote() string {
+	out, err := k.out("get", "csidriver", "ebs.csi.aws.com", "--ignore-not-found", "-o", "name")
+	if err == nil && strings.TrimSpace(out) == "" {
+		return k.a.t("warn_ebs_csi_missing")
+	}
+	return ""
+}
+
+// fargatePods returns KubeSeek Pods scheduled on EKS Fargate nodes
+// (label eks.amazonaws.com/compute-type=fargate), which cannot mount EBS PVCs.
+func (k *kube) fargatePods() []string {
+	podsOut, err := k.out("-n", installNamespace, "get", "pods", "-l", "app.kubernetes.io/name=kubeseek", "-o", `jsonpath={range .items[*]}{.metadata.name}{" "}{.spec.nodeName}{"\n"}{end}`)
+	if err != nil {
+		return nil
+	}
+	type podNode struct{ pod, node string }
+	var scheduled []podNode
+	for _, l := range strings.Split(podsOut, "\n") {
+		if f := strings.Fields(l); len(f) == 2 {
+			scheduled = append(scheduled, podNode{pod: f[0], node: f[1]})
+		}
+	}
+	if len(scheduled) == 0 {
+		return nil
+	}
+	nodesOut, err := k.out("get", "nodes", "-l", "eks.amazonaws.com/compute-type=fargate", "-o", `jsonpath={range .items[*]}{.metadata.name}{"\n"}{end}`)
+	if err != nil {
+		return nil
+	}
+	fargate := map[string]bool{}
+	for _, l := range strings.Split(nodesOut, "\n") {
+		if n := strings.TrimSpace(l); n != "" {
+			fargate[n] = true
+		}
+	}
+	var hit []string
+	for _, p := range scheduled {
+		if fargate[p.node] {
+			hit = append(hit, p.pod)
+		}
+	}
+	return hit
 }
 
 // waitDashboard waits until the dashboard server is ready. When it is not,
@@ -413,6 +493,9 @@ func (a *app) waitDashboard(k *kube) error {
 	if len(hints) > 0 {
 		hints = append(hints, a.hint("h_storage_class"))
 	}
+	if fp := k.fargatePods(); len(fp) > 0 {
+		hints = append(hints, a.hint("h_fargate_ebs", strings.Join(fp, ", ")))
+	}
 	hints = append(hints, a.hint("h_dashboard_pods", k.line("-n", installNamespace, "get", "pods", "-l", "app.kubernetes.io/component=dashboard")))
 	return withHints(runtimeErr(errors.New(a.t("e_dashboard_not_ready"))), hints...)
 }
@@ -433,6 +516,9 @@ func (a *app) installPlan(s installSpec, y string, existing bool, storage string
 		}
 		if s.storageClass != "" {
 			fmt.Fprintln(w, a.tf("inst_storage_class", s.storageClass))
+		}
+		if len(s.nodeSelector) > 0 {
+			fmt.Fprintln(w, a.tf("inst_node_selector", formatNodeSelectorPairs(s.nodeSelector)))
 		}
 	}
 	fmt.Fprintln(w)

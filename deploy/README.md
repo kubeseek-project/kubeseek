@@ -71,6 +71,30 @@ Amazon EKS에서는 클러스터 안에 Pod나 이미지를 두지 않고, 클�
    - **public 엔드포인트:** `publicAccessCidrs`에 스캔을 실행하는 호스트/CI 러너의 송신 IP 대역이 포함되어 있어야 합니다.
    - **private 전용 엔드포인트:** 클러스터 VPC 안의 EC2·CI 러너나 VPN/Direct Connect처럼 API 엔드포인트에 도달할 수 있는 네트워크에서 `kubeseek collect -o snap/`을 실행한 뒤, `snap/`을 옮겨 오프라인에서 `kubeseek scan snap/`을 실행할 수 있습니다.
 
+### EKS 인클러스터 설치 (ECR·EBS·Fargate, 미검증)
+
+EKS 클러스터 안에서 정기 스캔이나 대시보드를 운영하려면, 이미지를 직접 빌드해 Amazon ECR에 올리고 설치합니다.
+
+```sh
+# 1. ECR 저장소 생성 및 로그인
+aws ecr create-repository --repository-name kubeseek --region <REGION>
+aws ecr get-login-password --region <REGION> | \
+  docker login --username AWS --password-stdin <ACCOUNT>.dkr.ecr.<REGION>.amazonaws.com
+
+# 2. 멀티아키텍처(amd64·arm64) 이미지 빌드 및 push (Graviton 노드 포함)
+docker buildx build --platform linux/amd64,linux/arm64 \
+  --build-arg VERSION=$(git describe --always) \
+  -t <ACCOUNT>.dkr.ecr.<REGION>.amazonaws.com/kubeseek:<TAG> --push .
+
+# 3. 인클러스터 설치 (Fargate와 혼용하는 클러스터에서는 EC2 노드에 고정)
+kubeseek install \
+  --image <ACCOUNT>.dkr.ecr.<REGION>.amazonaws.com/kubeseek:<TAG> \
+  --node-selector eks.amazonaws.com/compute-type=ec2
+```
+
+- **EBS CSI 애드온:** 기본(또는 지정한) StorageClass가 EBS(`ebs.csi.aws.com`, `kubernetes.io/aws-ebs`)인데 `CSIDriver` `ebs.csi.aws.com`이 없으면 PVC가 Pending으로 남습니다. Amazon EBS CSI 드라이버 애드온(`aws-ebs-csi-driver`)과 IAM 역할을 먼저 설치하세요(`kubeseek install`도 적용 전에 경고합니다).
+- **Fargate 노드 주의:** EKS Fargate 노드(`eks.amazonaws.com/compute-type=fargate`)는 EBS 볼륨을 붙일 수 없습니다. Fargate 프로필이 `kubeseek` 네임스페이스에 걸려 있다면 `--node-selector KEY=VALUE`(예: EC2 관리형 노드 그룹의 라벨)로 스캔 CronJob과 대시보드 Deployment를 EC2 노드에 고정하세요. 매니페스트(`deploy/run/job.yaml`, `deploy/run/cronjob.yaml`, `deploy/dashboard/server.yaml`)를 직접 적용할 때도 Pod 템플릿 `spec.nodeSelector`에 같은 라벨을 지정할 수 있습니다.
+
 ## 설치와 실행
 
 ```sh
