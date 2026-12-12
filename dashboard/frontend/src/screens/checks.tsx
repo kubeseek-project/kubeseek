@@ -347,7 +347,7 @@ function CheckSheet({id, data, row, onClose, restoreFocus}: {id: string; data: C
               <ul className="ck-basis-list">
                 {row.basis.map((b, i) => (
                   <li key={i}>
-                    <b>{b.source === "pss" ? "Pod Security Standards" : b.source === "nsa-cisa" ? "NSA/CISA Kubernetes Hardening Guide" : b.source}</b>
+                    <b>{b.source === "pss" ? "Pod Security Standards" : b.source === "nsa-cisa" ? "NSA/CISA Kubernetes Hardening Guide" : b.source === "custom" ? "사용자 정의" : b.source}</b>
                     {(b.control || b.section) && <span> · {b.control ?? b.section}</span>}
                     {b.url && <a className="table-link" href={b.url} target="_blank" rel="noreferrer noopener">원문<ExternalLink size={12} /></a>}
                   </li>
