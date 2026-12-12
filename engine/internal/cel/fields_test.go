@@ -59,6 +59,7 @@ func TestValidateFieldsAllowedAndRejected(t *testing.T) {
 		{"Service", `"custom.io/foo" in object.metadata.annotations`, "not collected"},
 		{"Service", `object.metadata.annotations["custom.io/foo"] == "bar"`, "not collected"},
 		{"Service", `object.metadata.annotations.size() == 0`, "partially collected"},
+		{"Service", `object.metadata.annotations == null`, "partially collected"},
 		// Uncollected ConfigMap / Ingress kinds
 		{"ConfigMap", `!has(object.data)`, "not supported"},
 		{"Ingress", `has(object.spec.tls)`, "not supported"},

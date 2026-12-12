@@ -546,11 +546,18 @@ func (v *fieldValidator) check(n *node, env map[string]pathRef, inHas bool) (pat
 			}
 			return pathRef{}, nil
 		}
-		if _, err := v.check(n.args[0], env, false); err != nil {
+		lhs, err := v.check(n.args[0], env, false)
+		if err != nil {
 			return pathRef{}, err
 		}
-		if _, err := v.check(n.args[1], env, false); err != nil {
+		rhs, err := v.check(n.args[1], env, false)
+		if err != nil {
 			return pathRef{}, err
+		}
+		for _, side := range []pathRef{lhs, rhs} {
+			if side.node != nil && side.node.kind == fieldPartialMap {
+				return pathRef{}, fmt.Errorf("field %q is only partially collected for target %s; compare a specific collected key instead", side.path, v.kind)
+			}
 		}
 		return pathRef{}, nil
 	case "call":
