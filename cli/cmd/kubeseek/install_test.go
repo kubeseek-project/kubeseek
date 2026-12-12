@@ -110,6 +110,10 @@ func fakeKubectl(mode string, args []string, log string) int {
 				fmt.Println("deployment.apps/kubeseek-dashboard")
 			}
 		case slices.Contains(args, "clusterrolebinding"):
+			if mode == "getcrbfail" {
+				fmt.Fprintln(os.Stderr, `Error from server (Forbidden): clusterrolebindings.rbac.authorization.k8s.io is forbidden`)
+				return 1
+			}
 			switch {
 			case mode == "existing" && slices.Contains(args, readGroupBinding):
 				fmt.Println("clusterrolebinding.rbac.authorization.k8s.io/" + readGroupBinding)
@@ -816,6 +820,12 @@ func TestUninstallAgentless(t *testing.T) {
 	}
 	if !strings.Contains(r.stdout, "agentless group bindings still use them") {
 		t.Errorf("coexist-agentless stdout lacks kept notice:\n%s", r.stdout)
+	}
+
+	// lookup failure while checking group bindings must abort rather than risk deleting shared ClusterRoles
+	r, calls = runKubectl(t, "getcrbfail", "", false, "uninstall", "--yes")
+	if r.code != exitRuntime || len(callsOf(calls, "delete")) != 0 || !strings.Contains(r.stderr, "Forbidden") {
+		t.Errorf("in-cluster uninstall ignored clusterrolebinding lookup error: exit %d, deletes %d, stderr %q", r.code, len(callsOf(calls, "delete")), r.stderr)
 	}
 }
 

@@ -663,8 +663,14 @@ func (a *app) uninstallCmd() *cobra.Command {
 					targets = append(targets, "clusterrole/kubeseek-read")
 				}
 			} else {
-				grpSec, _ := k.clusterRoleBindingExists(secretsGroupBinding)
-				grpRead, _ := k.clusterRoleBindingExists(readGroupBinding)
+				grpSec, err := k.clusterRoleBindingExists(secretsGroupBinding)
+				if err != nil {
+					return err
+				}
+				grpRead, err := k.clusterRoleBindingExists(readGroupBinding)
+				if err != nil {
+					return err
+				}
 				for _, t := range uninstallTargets {
 					if t == "clusterrole/kubeseek-secrets-list" && grpSec {
 						keptRoles = append(keptRoles, t)
