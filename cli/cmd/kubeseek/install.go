@@ -285,12 +285,16 @@ func (a *app) installCmd() *cobra.Command {
 				return runtimeErr(err)
 			}
 			ask := a.interactive() && !yes
+			dryHint, adminHint := a.hint("h_dry_run"), a.hint("h_admin")
+			if s.agentless {
+				dryHint, adminHint = a.hint("h_dry_run_agentless"), a.hint("h_admin_agentless")
+			}
 			if !ask && !yes {
 				cmd := "kubeseek install"
 				if s.agentless {
 					cmd = "kubeseek install --agentless"
 				}
-				return withHints(usageErr(errors.New(a.t("e_confirm"))), a.hint("h_yes", cmd), a.hint("h_dry_run"))
+				return withHints(usageErr(errors.New(a.t("e_confirm"))), a.hint("h_yes", cmd), dryHint)
 			}
 			k, err := a.newKube(kubeconfig, context)
 			if err != nil {
@@ -325,7 +329,7 @@ func (a *app) installCmd() *cobra.Command {
 				return err
 			}
 			if len(miss) > 0 {
-				return withHints(runtimeErr(errors.New(a.tf("e_permissions", strings.Join(miss, ", ")))), a.hint("h_admin"))
+				return withHints(runtimeErr(errors.New(a.tf("e_permissions", strings.Join(miss, ", ")))), adminHint)
 			}
 			y, err := renderManifests(s)
 			if err != nil {
@@ -345,7 +349,7 @@ func (a *app) installCmd() *cobra.Command {
 			}
 			err = k.stream(strings.NewReader(y), "apply", "--server-side", "--field-manager=kubeseek", "--force-conflicts", "-f", "-")
 			if err != nil {
-				return withHints(err, a.hint("h_dry_run"))
+				return withHints(err, dryHint)
 			}
 			if s.dashboard {
 				if err := a.waitDashboard(k); err != nil {
@@ -401,7 +405,7 @@ func (k *kube) storageNote(s installSpec) string {
 		}
 		return ""
 	}
-	out, err := k.out("get", "storageclass", "-o", `jsonpath={range .items[*]}{.metadata.annotations.storageclass\.kubernetes\.io/is-default-class}{" "}{.provisioner}{"\n"}{end}`)
+	out, err := k.out("get", "storageclass", "-o", `jsonpath={range .items[*]}{.metadata.annotations.storageclass\.kubernetes\.io/is-default-class}{","}{.metadata.annotations.storageclass\.beta\.kubernetes\.io/is-default-class}{" "}{.provisioner}{"\n"}{end}`)
 	if err != nil {
 		return ""
 	}
@@ -409,7 +413,7 @@ func (k *kube) storageNote(s installSpec) string {
 	ebsDefault := false
 	for _, l := range strings.Split(out, "\n") {
 		f := strings.Fields(l)
-		if len(f) >= 1 && f[0] == "true" {
+		if len(f) >= 1 && isDefaultClassAnnotation(f[0]) {
 			hasDefault = true
 			if len(f) >= 2 && isEBSProvisioner(f[1]) {
 				ebsDefault = true
@@ -423,6 +427,10 @@ func (k *kube) storageNote(s installSpec) string {
 		return k.ebsCSINote()
 	}
 	return ""
+}
+
+func isDefaultClassAnnotation(v string) bool {
+	return v == "true" || strings.HasPrefix(v, "true,") || strings.HasSuffix(v, ",true")
 }
 
 func isEBSProvisioner(p string) bool {

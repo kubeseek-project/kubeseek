@@ -14,6 +14,9 @@
 #   1.6 GB Go limit; the container limit must stay at 2Gi or above, or a
 #   large cluster ends OOMKilled with no report. GOMEMLIMIT is left unset
 #   so the engine keeps its own limit.
+# - On EKS clusters with Fargate profiles, set spec.template.spec.nodeSelector
+#   (or kubeseek install --node-selector) to pin Pods to EC2 nodes because
+#   Fargate nodes cannot mount EBS volumes.
 apiVersion: batch/v1
 kind: Job
 metadata:

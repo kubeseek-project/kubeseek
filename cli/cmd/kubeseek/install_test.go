@@ -80,15 +80,17 @@ func fakeKubectl(mode string, args []string, log string) int {
 		case slices.Contains(args, "storageclass"):
 			switch {
 			case mode == "nostorage":
-				fmt.Println("") // one class, not the default
+				fmt.Println(",") // one class, not the default
 			case mode == "ebsnocsi", mode == "ebswithcsi":
-				fmt.Println("true ebs.csi.aws.com")
+				fmt.Println("true, ebs.csi.aws.com")
+			case mode == "ebsbetanocsi":
+				fmt.Println(",true kubernetes.io/aws-ebs")
 			case mode == "ebsgp3nocsi" && slices.Contains(args, "gp3"):
 				fmt.Println("gp3 kubernetes.io/aws-ebs")
 			case slices.Contains(args, "local-path"):
 				fmt.Println("storageclass.storage.k8s.io/local-path")
 			case !slices.Contains(args, "missing-class"):
-				fmt.Println("true")
+				fmt.Println("true,")
 			}
 		case slices.Contains(args, "csidriver"):
 			if mode == "ebswithcsi" {
@@ -758,6 +760,16 @@ func TestInstallAgentless(t *testing.T) {
 	if r.code != exitOK || !strings.Contains(r.stdout, "already installed") {
 		t.Errorf("existing agentless not reported:\n%s", r.stdout)
 	}
+
+	// agentless hints must suggest --agentless --dry-run (never --image IMAGE)
+	r, _ = runKubectl(t, "ok", "", false, "install", "--agentless")
+	if r.code != exitUsage || !strings.Contains(r.stderr, "kubeseek install --agentless --dry-run") || strings.Contains(r.stderr, "--image IMAGE") {
+		t.Errorf("agentless confirm hint wrong: %s", r.stderr)
+	}
+	r, _ = runKubectl(t, "deny", "", false, "install", "--agentless", "--yes")
+	if r.code != exitRuntime || !strings.Contains(r.stderr, "kubeseek install --agentless --dry-run") || strings.Contains(r.stderr, "--image IMAGE") {
+		t.Errorf("agentless deny hint wrong: %s", r.stderr)
+	}
 }
 
 func TestUninstallAgentless(t *testing.T) {
@@ -904,6 +916,11 @@ func TestInstallNodeSelectorAndEKSWarnings(t *testing.T) {
 	r, _ = runKubectl(t, "ebswithcsi", "", false, "install", "--image", "k:1", "--yes")
 	if r.code != exitOK || strings.Contains(r.stdout, "ebs.csi.aws.com is missing") {
 		t.Errorf("unexpected EBS CSI warning when driver exists:\n%s", r.stdout)
+	}
+	// default EBS StorageClass using legacy beta annotation without CSIDriver also warns
+	r, _ = runKubectl(t, "ebsbetanocsi", "", false, "install", "--image", "k:1", "--yes")
+	if r.code != exitOK || !strings.Contains(r.stdout, "CSIDriver ebs.csi.aws.com is missing") {
+		t.Errorf("missing EBS CSI warning for beta default StorageClass:\n%s", r.stdout)
 	}
 	// chosen --storage-class using legacy kubernetes.io/aws-ebs without CSIDriver warns
 	r, _ = runKubectl(t, "ebsgp3nocsi", "", false, "install", "--image", "k:1", "--storage-class", "gp3", "--yes")

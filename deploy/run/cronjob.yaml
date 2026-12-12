@@ -1,6 +1,8 @@
 # Scheduled scan: the same Pod as job.yaml, daily at 03:00 UTC. Scans never
 # overlap (Forbid). Each run adds a folder to the results volume; remove old
 # ones with results-reader.yaml (see deploy/README.md).
+# On EKS clusters with Fargate profiles, set spec.jobTemplate.spec.template.spec.nodeSelector
+# (or kubeseek install --node-selector) to pin Pods to EC2 nodes.
 apiVersion: batch/v1
 kind: CronJob
 metadata:

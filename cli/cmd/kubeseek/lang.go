@@ -80,6 +80,7 @@ var messages = map[string][2]string{
 		"With --dashboard (asked when not given) the dashboard server runs in the cluster too, as the same\n" +
 		"service account, with its own data volume; kubeseek dashboard opens it. It needs about 2 GB of memory.\n\n" +
 		"KubeSeek publishes no image: build it from the repository's Dockerfile and push it to your registry.\n" +
+		"With --agentless, install only the read-only ClusterRoles and group bindings for external scans (no image or workloads).\n" +
 		"Before anything is written, kubeseek checks your permissions, shows what it will create and asks.",
 		"현재 context의 클러스터에 KubeSeek을 설치합니다: kubeseek 네임스페이스, 읽기 권한을 가진 서비스 계정,\n" +
 			"결과 볼륨, 매일 도는 스캔(CronJob). kubeseek가 deploy/의 매니페스트를 만들고 kubectl이 적용하므로\n" +
@@ -87,6 +88,7 @@ var messages = map[string][2]string{
 			"--dashboard를 주면(주지 않으면 묻습니다) 대시보드 서버도 같은 서비스 계정으로 클러스터에서 돌고,\n" +
 			"데이터 볼륨을 따로 씁니다. kubeseek dashboard로 엽니다. 메모리가 2GB쯤 필요합니다.\n\n" +
 			"KubeSeek은 이미지를 배포하지 않습니다. 저장소의 Dockerfile로 빌드해 자기 레지스트리에 올리세요.\n" +
+			"--agentless를 주면 외부 스캔용 읽기 전용 ClusterRole과 그룹 바인딩만 설치합니다(이미지·워크로드 없음).\n" +
 			"쓰기 전에 권한을 확인하고, 무엇을 만들지 보여 준 뒤 묻습니다."},
 	"ex_install": {"  # Build the image and install\n  docker build -t registry.example.com/kubeseek:1 .\n  docker push registry.example.com/kubeseek:1\n  kubeseek install --image registry.example.com/kubeseek:1\n\n  # Agentless: install read-only RBAC for a group (for remote scan, e.g. EKS)\n  kubeseek install --agentless\n\n  # Only print the YAML (review, GitOps)\n  kubeseek install --image registry.example.com/kubeseek:1 --dry-run > kubeseek.yaml\n\n  # No questions (CI)\n  kubeseek install --image registry.example.com/kubeseek:1 --yes\n\n  # With the dashboard, on a cluster without a default StorageClass\n  kubeseek install --image registry.example.com/kubeseek:1 --dashboard --storage-class local-path",
 		"  # 이미지 빌드 후 설치\n  docker build -t registry.example.com/kubeseek:1 .\n  docker push registry.example.com/kubeseek:1\n  kubeseek install --image registry.example.com/kubeseek:1\n\n  # 에이전트리스: 외부 스캔(EKS 등)을 위한 그룹 읽기 권한만 설치\n  kubeseek install --agentless\n\n  # YAML만 출력(검토, GitOps)\n  kubeseek install --image registry.example.com/kubeseek:1 --dry-run > kubeseek.yaml\n\n  # 묻지 않고 설치(CI)\n  kubeseek install --image registry.example.com/kubeseek:1 --yes\n\n  # 대시보드와 함께, 기본 StorageClass가 없는 클러스터\n  kubeseek install --image registry.example.com/kubeseek:1 --dashboard --storage-class local-path"},
@@ -103,7 +105,7 @@ var messages = map[string][2]string{
 	"f_agentless_uninstall": {"remove only the agentless group bindings (keeps ClusterRoles if an in-cluster install exists)", "에이전트리스 그룹 바인딩만 삭제(인클러스터 설치가 남아 있으면 ClusterRole 유지)"},
 	"f_group":               {"Kubernetes group bound by --agentless (default: kubeseek-readers)", "--agentless로 바인딩할 Kubernetes 그룹 이름(기본: kubeseek-readers)"},
 	"f_node_selector":       {"schedule scan and dashboard Pods on nodes with this label (KEY=VALUE, repeatable)", "스캔·대시보드 Pod를 이 라벨이 있는 노드에 고정(KEY=VALUE, 반복 가능)"},
-	"f_image":               {"image holding kubeseek, scenario-engine and kubeseek-collector (built from the Dockerfile); required", "kubeseek, scenario-engine, kubeseek-collector가 든 이미지(Dockerfile로 빌드); 필수"},
+	"f_image":               {"image holding kubeseek, scenario-engine and kubeseek-collector (built from the Dockerfile); required unless --agentless", "kubeseek, scenario-engine, kubeseek-collector가 든 이미지(Dockerfile로 빌드); --agentless가 아니면 필수"},
 	"f_yes_install":         {"do not ask: install with the flags' values", "묻지 않고 플래그 값으로 설치"},
 	"f_yes_uninstall":       {"do not ask before deleting", "묻지 않고 삭제"},
 	"f_dry_run":             {"print the YAML instead of applying it (kubectl not needed)", "적용하지 않고 YAML만 출력(kubectl 필요 없음)"},
@@ -174,9 +176,11 @@ var messages = map[string][2]string{
 	"h_schedule":              {"Example:\t--schedule \"0 3 * * *\"   (daily 03:00 UTC)", "예:\t--schedule \"0 3 * * *\"   (매일 03:00 UTC)"},
 	"h_yes":                   {"Without questions:\t%s --yes", "묻지 않고 실행:\t%s --yes"},
 	"h_dry_run":               {"YAML only:\tkubeseek install --image IMAGE --dry-run", "YAML만 받기:\tkubeseek install --image IMAGE --dry-run"},
+	"h_dry_run_agentless":     {"YAML only:\tkubeseek install --agentless --dry-run", "YAML만 받기:\tkubeseek install --agentless --dry-run"},
 	"h_kubectl":               {"Install kubectl:\thttps://kubernetes.io/docs/tasks/tools/ (or set KUBESEEK_KUBECTL to its path)", "kubectl 설치:\thttps://kubernetes.io/docs/tasks/tools/ (또는 KUBESEEK_KUBECTL에 경로 지정)"},
 	"h_context":               {"Check:\tkubectl config get-contexts", "확인:\tkubectl config get-contexts"},
 	"h_admin":                 {"Ask a cluster admin to run it, or:\tkubeseek install --image IMAGE --dry-run", "클러스터 관리자에게 실행을 부탁하거나:\tkubeseek install --image IMAGE --dry-run"},
+	"h_admin_agentless":       {"Ask a cluster admin to run it, or:\tkubeseek install --agentless --dry-run", "클러스터 관리자에게 실행을 부탁하거나:\tkubeseek install --agentless --dry-run"},
 	"start_more":              {"All commands and flags: %s", "전체 명령과 플래그: %s"},
 	"root_long": {"KubeSeek finds the Kubernetes attack paths that a cluster's configuration allows.\nIt collects with GET requests only and evaluates offline.",
 		"KubeSeek은 클러스터 구성이 허용하는 Kubernetes 공격 경로를 찾습니다.\n수집은 GET 요청만 쓰고, 평가는 오프라인으로 합니다."},

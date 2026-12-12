@@ -19,7 +19,9 @@
 # - One server at a time: the data volume is ReadWriteOnce and holds a
 #   SQLite database, so the Deployment recreates instead of rolling.
 # - No storageClassName: the cluster's default class (kubeseek install
-#   --storage-class sets one).
+#   --storage-class sets one). On EKS clusters with Fargate profiles, set
+#   spec.template.spec.nodeSelector (or kubeseek install --node-selector) to
+#   pin the server Pod to EC2 nodes because Fargate cannot mount EBS volumes.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
