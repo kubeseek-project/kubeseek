@@ -8,7 +8,7 @@ import {ChevronRight, GitBranch, ScanSearch, TriangleAlert} from "lucide-react";
 import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
 import {Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle} from "@/components/ui/empty";
-import {api, ApiError, type AssetList, type ChecksList, type DigestPath, type Evaluation, type Names} from "@/api";
+import {api, ApiError, type AssetList, type ChecksList, type DigestPath, type Evaluation, type Names, type PathAcceptance} from "@/api";
 import {useLoad} from "@/lib/use-load";
 import {ago, dateTime} from "@/lib/format";
 import {LineTrend} from "@/components/charts";
@@ -18,7 +18,8 @@ import {checksToFix, linked, passRate, percent, pick, SEVERITY_LABEL, severityCo
 import {href, type CheckFilter} from "@/lib/route";
 import {ErrorNote, Loading, NoData} from "@/components/common";
 import {loadRecommendations} from "@/components/path-evidence";
-import {useRemediations} from "@/components/manage";
+import {AcceptanceBadge, useRemediations} from "@/components/manage";
+import {acceptanceOf, countAcceptance} from "@/lib/exceptions";
 import {CLUSTER_SCOPE, composition, concentration, coverage, pathTrend, remediationProgress} from "@/lib/posture";
 import {incompleteText} from "@/screens/assets";
 
@@ -177,18 +178,25 @@ function startOf(path: DigestPath | undefined, names: Names | undefined): string
  * The TRUE paths by risk and the first to cut. Paths that start in node
  * infrastructure are counted apart: they would crowd out the ones a user can fix.
  */
-function Attack({done, doc, paths, names}: {done: Evaluation; doc?: Recommendations | null; paths: Map<string, DigestPath>; names?: Names}) {
+function Attack({done, doc, paths, names, acceptance}: {done: Evaluation; doc?: Recommendations | null; paths: Map<string, DigestPath>; names?: Names; acceptance?: Record<string, PathAcceptance>}) {
   const p = done.summary?.paths;
   const infra = useMemo(() => (doc ? infraPaths(doc) : new Set<string>()), [doc]);
-  const results = useMemo(() => (doc ? byRisk(doc.path_results.filter(r => !infra.has(r.path_id.toLowerCase()))) : []), [doc, infra]);
-  const all = Math.max(0, (p?.TRUE ?? 0) - infra.size);
-  const graph = (filter: {value?: string; infra?: string}) => href({name: "evaluation", id: done.id, filter});
+  const accCounts = useMemo(
+    () => countAcceptance([...paths.keys()].filter(k => !infra.has(k)).map(k => acceptanceOf(acceptance, k))),
+    [paths, infra, acceptance],
+  );
+  const results = useMemo(
+    () => (doc ? byRisk(doc.path_results.filter(r => !infra.has(r.path_id.toLowerCase()) && acceptanceOf(acceptance, r.path_id)?.state !== "accepted")) : []),
+    [doc, infra, acceptance],
+  );
+  const all = Math.max(0, (p?.TRUE ?? 0) - infra.size - accCounts.accepted);
+  const graph = (filter: {value?: string; infra?: string; accepted?: string}) => href({name: "evaluation", id: done.id, filter});
   const parts: Part[] = doc
     ? [
       ...SEVERITIES.map(v => ({key: v.toLowerCase(), label: v, n: results.filter(r => severityOf(r) === v).length, link: graph({value: "TRUE"})})),
       ...[{key: "unrated", label: "미평가", n: Math.max(0, all - results.filter(r => severityOf(r)).length), link: graph({value: "TRUE"})}].filter(x => x.n > 0),
     ]
-    : [{key: "critical", label: "성립", n: p?.TRUE ?? 0, link: graph({value: "TRUE"})}];
+    : [{key: "critical", label: "성립", n: all, link: graph({value: "TRUE"})}];
   return (
     <section className="panel db-panel" aria-labelledby="db-paths-title">
       <div className="panel-heading">
@@ -197,27 +205,33 @@ function Attack({done, doc, paths, names}: {done: Evaluation; doc?: Recommendati
       </div>
       <div className="db-body">
       <div className="db-chart">
-        <Ring parts={parts} label="성립 경로 위험도"><b>{(doc ? all : p?.TRUE ?? 0).toLocaleString()}</b><small>성립 경로</small></Ring>
+        <Ring parts={parts} label="성립 경로 위험도"><b>{all.toLocaleString()}</b><small>성립 경로</small></Ring>
         <Legend parts={parts} />
           <p className="db-facts">
             <a href={graph({value: "UNKNOWN"})} title="입력이 모자라 성립 여부를 정하지 못한 경로"><i className="db-dot unknown" />판단 불가<b>{(p?.UNKNOWN ?? 0).toLocaleString()}</b></a>
+            {accCounts.accepted > 0 && <a href={graph({value: "TRUE", accepted: "show"})} title="승인된 예외가 경로 전체에 적용된 경로: 위 개수와 목록에 넣지 않았습니다"><i className="db-dot accepted" />수용됨<b>{accCounts.accepted.toLocaleString()}</b></a>}
+            {accCounts.partial > 0 && <a href={graph({value: "TRUE"})} title="일부 연결에만 예외가 적용되었거나 증인이 일부만 보존되어 열린 경로로 집계합니다"><i className="db-dot partial" />일부 수용<b>{accCounts.partial.toLocaleString()}</b></a>}
             {infra.size > 0 && <a href={graph({value: "TRUE", infra: "show"})} title="노드 인프라에서 시작하는 성립 경로: 위 개수와 목록에 넣지 않았습니다"><i className="db-dot infra" />노드 인프라<b>{infra.size}</b></a>}
           </p>
       </div>
       <div className="db-items">
       <div className="db-list-head"><h3>먼저 막을 경로</h3></div>
       {!doc ? <p className="db-empty">이 평가에는 조치 추천이 없어 경로의 위험도를 매기지 못했습니다.</p>
-        : results.length === 0 ? <p className="db-empty">성립한 경로가 없습니다.</p> : (
+        : results.length === 0 ? <p className="db-empty">{accCounts.accepted > 0 ? "수용되지 않은 성립 경로가 없습니다." : "성립한 경로가 없습니다."}</p> : (
           <ol className="db-list paths">
             {results.slice(0, 5).map(r => {
               const path = paths.get(r.path_id.toLowerCase());
               const [scenario, id] = r.path_id.split("/");
               const start = startOf(path, names);
+              const acc = acceptanceOf(acceptance, r.path_id);
               return (
                 <li key={r.path_id}>
                   <a href={href({name: "path", id: done.id, scenario, path: id, filter: {}})}>
                     <RiskBadge value={severityOf(r)} />
-                    <b title={`${r.scenario_name ?? r.path_id}${r.impact?.label ? ` · ${r.impact.label}` : ""}`}>{r.scenario_name ?? r.path_id}</b>
+                    <span className="db-path-title">
+                      <b title={`${r.scenario_name ?? r.path_id}${r.impact?.label ? ` · ${r.impact.label}` : ""}`}>{r.scenario_name ?? r.path_id}</b>
+                      <AcceptanceBadge acceptance={acc} />
+                    </span>
                     <code className="db-sub" title={`시작: ${start}`}>{start}</code>
                   </a>
                 </li>
@@ -393,7 +407,7 @@ export function Overview() {
                 : <section className="panel db-panel db-none"><NoData title="설정 점검 결과가 없습니다">이 평가에는 설정 점검이 없습니다. 새로 평가하면 함께 점검합니다.</NoData></section>}
             {(recs.loading && !doc) || (truePaths.loading && !truePaths.data)
               ? <section className="panel db-panel"><Loading /></section>
-              : <Attack done={done} doc={doc} paths={byKey} names={names} />}
+              : <Attack done={done} doc={doc} paths={byKey} names={names} acceptance={truePaths.data?.acceptance} />}
           </div>
           {(doc || trend) && (
             <div className={`db-row${doc && trend ? " three" : ""}`}>

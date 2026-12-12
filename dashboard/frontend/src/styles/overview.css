@@ -54,8 +54,8 @@
 .db-seg.medium, .db-legend i.medium { stroke: var(--k-med); background: var(--k-med); }
 .db-seg.low, .db-legend i.low { stroke: var(--k-low); background: var(--k-low); }
 .db-seg.unknown, .db-legend i.unknown, .db-dot.unknown { stroke: var(--k-unk); background: var(--k-unk); }
-.db-seg.pass, .db-legend i.pass { stroke: var(--k-ok); background: var(--k-ok); }
-.db-seg.accepted, .db-legend i.accepted { stroke: var(--k-ink-3); background: var(--k-ink-3); }
+.db-seg.pass, .db-legend i.pass, .db-dot.accepted { stroke: var(--k-ok); background: var(--k-ok); }
+.db-seg.accepted, .db-legend i.accepted, .db-dot.partial { stroke: var(--k-ink-3); background: var(--k-ink-3); }
 .db-seg.na, .db-seg.unrated, .db-legend i.na, .db-legend i.unrated, .db-dot.infra { stroke: var(--k-line-strong); background: var(--k-line-strong); }
 
 .db-legend { align-self: stretch; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; margin: 0; padding: 0; list-style: none; }
@@ -85,6 +85,8 @@
 .db-list a:focus-visible, .db-legend a:focus-visible, .db-fixes a:focus-visible, .db-bars a:focus-visible { outline: 2px solid var(--k-accent); outline-offset: -2px; }
 .db-list .ck-sev, .db-list .severity { justify-self: start; }
 .db-list b { min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.db-path-title { display: flex; align-items: center; min-width: 0; }
+.db-path-title b { flex: 0 1 auto; }
 .db-list .db-sub { min-width: 0; font-size: 12px; color: var(--k-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
 
 .db-on-path { color: var(--k-crit); }

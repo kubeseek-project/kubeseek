@@ -571,8 +571,8 @@ function PathTable({evaluation: e, filter, open}: {evaluation: Evaluation; filte
   function exportCSV() {
     const name = `kubeseek-${e.id}-paths-${stamp()}.csv`;
     download(name, csv([
-      ["scenario", "path", "name", "value", "severity", "risk_score", "effect", "start", "target", "namespaces", "steps"],
-      ...rows.map(r => [r.path.scenario, r.path.path, r.path.name, r.path.value, r.risk?.impact?.severity ?? "", r.risk?.risk?.score ?? "", r.path.effect ?? "",
+      ["scenario", "path", "name", "value", "acceptance", "severity", "risk_score", "effect", "start", "target", "namespaces", "steps"],
+      ...rows.map(r => [r.path.scenario, r.path.path, r.path.name, r.path.value, r.acceptance?.state ?? "", r.risk?.impact?.severity ?? "", r.risk?.risk?.score ?? "", r.path.effect ?? "",
         r.graph.starts.map(n => n.label).join("; "), r.graph.ends.map(n => n.label).join("; "), r.namespaces, r.graph.steps || ""]),
     ]), "text/csv;charset=utf-8");
     recordExport(name, "CSV");
