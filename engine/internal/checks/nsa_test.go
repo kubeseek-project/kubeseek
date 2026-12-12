@@ -259,6 +259,10 @@ func TestServiceExposure(t *testing.T) {
 			"service.beta.kubernetes.io/aws-load-balancer-type":     "external",
 			"service.beta.kubernetes.io/aws-load-balancer-internal": "false",
 		}), want: F},
+		{name: "AWS external type with unrecognized scheme fails", obj: svcAnn(`{"type":"LoadBalancer"}`, map[string]any{
+			"service.beta.kubernetes.io/aws-load-balancer-type":   "external",
+			"service.beta.kubernetes.io/aws-load-balancer-scheme": "unknown-value",
+		}), want: F},
 		{name: "AWS nlb without scheme still fails", obj: svcAnn(`{"type":"LoadBalancer"}`, map[string]any{"service.beta.kubernetes.io/aws-load-balancer-type": "nlb"}), want: F},
 		{name: "AWS internal LB with externalIPs still fails", obj: svcAnn(`{"type":"LoadBalancer","externalIPs":["192.0.2.10"]}`, map[string]any{"service.beta.kubernetes.io/aws-load-balancer-internal": "true"}), want: F},
 	})

@@ -214,13 +214,10 @@ func awsLoadBalancerInternal(props map[string]any) bool {
 	internal := strings.ToLower(strings.TrimSpace(strOf(ann["service.beta.kubernetes.io/aws-load-balancer-internal"])))
 	lbType := strings.ToLower(strings.TrimSpace(strOf(ann["service.beta.kubernetes.io/aws-load-balancer-type"])))
 	if lbType == "external" || lbType == "nlb-ip" {
-		if scheme == "internal" {
-			return true
+		if scheme != "" {
+			return scheme == "internal"
 		}
-		if internal == "false" {
-			return false
-		}
-		return true
+		return internal == "" || internal == "true" || internal == "0.0.0.0/0"
 	}
 	return internal == "true" || internal == "0.0.0.0/0"
 }

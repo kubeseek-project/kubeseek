@@ -137,6 +137,14 @@ func TestKubeSeek065ExternalReachChain(t *testing.T) {
 			"service.beta.kubernetes.io/aws-load-balancer-type":     "external",
 			"service.beta.kubernetes.io/aws-load-balancer-internal": "false",
 		}, evaluate.True},
+		{"type=external with unrecognized scheme stays external", map[string]any{
+			"service.beta.kubernetes.io/aws-load-balancer-type":   "external",
+			"service.beta.kubernetes.io/aws-load-balancer-scheme": "unknown-value",
+		}, evaluate.True},
+		{"type=external with unrecognized internal value stays external", map[string]any{
+			"service.beta.kubernetes.io/aws-load-balancer-type":     "external",
+			"service.beta.kubernetes.io/aws-load-balancer-internal": "maybe",
+		}, evaluate.True},
 		{"type=nlb-ip with scheme=internet-facing", map[string]any{
 			"service.beta.kubernetes.io/aws-load-balancer-type":   "nlb-ip",
 			"service.beta.kubernetes.io/aws-load-balancer-scheme": "internet-facing",
