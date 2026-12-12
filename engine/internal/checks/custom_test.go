@@ -215,6 +215,21 @@ func TestCustomChecksRejectsInvalid(t *testing.T) {
 			yaml: strings.Replace(sampleCustomYAML, `group: custom`, `group: missing-group`, 1),
 			want: "has no label",
 		},
+		{
+			name: "uncollected container env.value",
+			yaml: strings.Replace(sampleCustomYAML, `object.spec.containers.all(c, c.image.startsWith("registry.internal/"))`, `object.spec.containers.all(c, !has(c.env) || c.env.all(e, !has(e.value)))`, 1),
+			want: "spec.containers.env.value",
+		},
+		{
+			name: "uncollected annotation key",
+			yaml: strings.Replace(sampleCustomYAML, `object.spec.ports.all(p, p.port != 80)`, `"custom.io/foo" in object.metadata.annotations`, 1),
+			want: "not collected",
+		},
+		{
+			name: "ConfigMap target rejected by schema",
+			yaml: strings.Replace(sampleCustomYAML, `target: [Service]`, `target: [ConfigMap]`, 1),
+			want: "schema_validation_failed",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := filepath.Join(t.TempDir(), "bad.yaml")

@@ -35,18 +35,20 @@ func (e *CustomError) Unwrap() error { return e.Err }
 
 // CustomRule is a compiled CEL rule of a user-defined check.
 type CustomRule struct {
-	Expr  *cel.Program
-	Match *cel.Program
-	Field string
+	Expr         *cel.Program
+	Match        *cel.Program
+	Field        string
+	NeedsPosture bool // references fields collected only with collector.posture_fields
 }
 
 // customTargetCollections are the inventory collection keys supported by
 // user-defined object checks (beyond targetCollections of built-in checks).
+// Metadata-only collected kinds (e.g. ConfigMap, Ingress) are excluded because
+// rules over their uncollected spec/data would produce false PASS verdicts.
 var customTargetCollections = map[string]string{
 	"Namespace":          namespaceCollection,
 	"Service":            serviceCollection,
 	"ServiceAccount":     "K8S::core::ServiceAccount",
-	"ConfigMap":          "K8S::core::ConfigMap",
 	"Role":               "K8S::" + rbacGroup + "::Role",
 	"ClusterRole":        "K8S::" + rbacGroup + "::ClusterRole",
 	"RoleBinding":        "K8S::" + rbacGroup + "::RoleBinding",
@@ -57,7 +59,6 @@ var customTargetCollections = map[string]string{
 	"Job":                "K8S::batch::Job",
 	"CronJob":            "K8S::batch::CronJob",
 	"NetworkPolicy":      netpolCollection,
-	"Ingress":            "K8S::networking.k8s.io::Ingress",
 }
 
 type customFile struct {
@@ -235,6 +236,21 @@ func (c *Catalog) mergeCustomFile(path string, raw []byte, defaultCustomGroup ch
 				return fmt.Errorf("custom checks %s: check %s rule.match: %w", path, cd.ID, err)
 			}
 		}
+		needsPosture := false
+		for _, kind := range cd.Target {
+			p, err := expr.ValidateFields(kind)
+			if err != nil {
+				return fmt.Errorf("custom checks %s: check %s rule.expression: %w", path, cd.ID, err)
+			}
+			needsPosture = needsPosture || p
+			if match != nil {
+				mp, err := match.ValidateFields(kind)
+				if err != nil {
+					return fmt.Errorf("custom checks %s: check %s rule.match: %w", path, cd.ID, err)
+				}
+				needsPosture = needsPosture || mp
+			}
+		}
 		field := cd.Rule.Field
 		if field == "" {
 			field = "rule"
@@ -255,9 +271,10 @@ func (c *Catalog) mergeCustomFile(path string, raw []byte, defaultCustomGroup ch
 			Remediation: cd.Remediation,
 			Basis:       cd.Basis,
 			Custom: &CustomRule{
-				Expr:  expr,
-				Match: match,
-				Field: field,
+				Expr:         expr,
+				Match:        match,
+				Field:        field,
+				NeedsPosture: needsPosture,
 			},
 		})
 		// Register placeholder entries immediately so duplicate IDs/aliases
@@ -337,12 +354,18 @@ func customUnknown(field string, withheld bool) judgement {
 
 func customPodJudge(rule *CustomRule) judge {
 	return func(p *podView) judgement {
+		if rule.NeedsPosture && !p.posture {
+			return customUnknown(rule.Field, false)
+		}
 		return evalCustomRule(rule, cel.PodObject(p.res, p.spec))
 	}
 }
 
 func customObjectJudge(rule *CustomRule) objectJudge {
-	return func(_ *env, r *observation.Resource) judgement {
+	return func(e *env, r *observation.Resource) judgement {
+		if rule.NeedsPosture && !e.posture {
+			return customUnknown(rule.Field, false)
+		}
 		return evalCustomRule(rule, cel.ResourceObject(r))
 	}
 }

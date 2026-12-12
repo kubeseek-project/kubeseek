@@ -49,7 +49,7 @@
               "Pod", "Namespace", "Service", "ServiceAccount",
               "Role", "ClusterRole", "RoleBinding", "ClusterRoleBinding",
               "Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob",
-              "NetworkPolicy", "ConfigMap", "Ingress"
+              "NetworkPolicy"
             ]
           }
         },
