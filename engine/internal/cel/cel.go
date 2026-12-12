@@ -180,10 +180,10 @@ func lex(src string) ([]tok, error) {
 				if err != nil {
 					return nil, err
 				}
+				if j < len(src) && (src[j] == 'u' || src[j] == 'U') {
+					j++
+				}
 				out = append(out, tok{kind: "num", text: t, val: n})
-			}
-			if j < len(src) && (src[j] == 'u' || src[j] == 'U') {
-				j++
 			}
 			i = j
 		case c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z':
@@ -725,11 +725,61 @@ func (s *evalState) binary(n *node, sc *scope, depth int) any {
 				return x + y
 			}
 		}
+		if x, ok := a.(float64); ok {
+			if y, ok := b.(float64); ok {
+				return x + y
+			}
+		}
 		return Unknown
 	case "-":
 		if x, ok := a.(int64); ok {
 			if y, ok := b.(int64); ok {
 				return x - y
+			}
+		}
+		if x, ok := a.(float64); ok {
+			if y, ok := b.(float64); ok {
+				return x - y
+			}
+		}
+		return Unknown
+	case "*":
+		if x, ok := a.(int64); ok {
+			if y, ok := b.(int64); ok {
+				return x * y
+			}
+		}
+		if x, ok := a.(float64); ok {
+			if y, ok := b.(float64); ok {
+				return x * y
+			}
+		}
+		return Unknown
+	case "/":
+		if x, ok := a.(int64); ok {
+			if y, ok := b.(int64); ok {
+				if y == 0 || (x == -1<<63 && y == -1) {
+					return Unknown
+				}
+				return x / y
+			}
+		}
+		if x, ok := a.(float64); ok {
+			if y, ok := b.(float64); ok {
+				if y == 0 {
+					return Unknown
+				}
+				return x / y
+			}
+		}
+		return Unknown
+	case "%":
+		if x, ok := a.(int64); ok {
+			if y, ok := b.(int64); ok {
+				if y == 0 || (x == -1<<63 && y == -1) {
+					return Unknown
+				}
+				return x % y
 			}
 		}
 		return Unknown

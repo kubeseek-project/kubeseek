@@ -28,7 +28,7 @@ checks:
     rule:
       language: cel
       match: 'object.metadata.namespace != "kube-system"'
-      expression: '"team" in object.metadata.labels && object.metadata.labels["team"] != ""'
+      expression: 'has(object.metadata.labels) && "team" in object.metadata.labels && object.metadata.labels["team"] != ""'
       field: metadata.labels.team
 
   - id: custom.internal-registry
@@ -79,6 +79,13 @@ func TestCustomChecksEvaluateAndEncode(t *testing.T) {
 	}
 	if cat.Lookup("org.team-label") == nil || cat.Lookup("custom.require-team-label") == nil {
 		t.Fatal("custom check or alias not indexed")
+	}
+	// Verify rebuildIndex kept every c.byID pointer pointing into the live c.Checks slice.
+	for i := range cat.Checks {
+		d := &cat.Checks[i]
+		if cat.Lookup(d.ID) != d {
+			t.Fatalf("c.byID[%s] does not point to live c.Checks[%d]", d.ID, i)
+		}
 	}
 
 	podPass := &observation.Resource{

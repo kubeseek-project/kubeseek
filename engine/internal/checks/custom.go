@@ -127,7 +127,10 @@ func expandCustomPaths(paths []string) ([]string, error) {
 			return nil, fmt.Errorf("custom checks %s: %w", p, err)
 		}
 		if !info.IsDir() {
-			abs, _ := filepath.Abs(p)
+			abs, err := filepath.Abs(p)
+			if err != nil {
+				return nil, fmt.Errorf("custom checks %s: %w", p, err)
+			}
 			if !seen[abs] {
 				seen[abs] = true
 				files = append(files, p)
@@ -153,7 +156,10 @@ func expandCustomPaths(paths []string) ([]string, error) {
 			return nil, fmt.Errorf("custom checks %s: directory contains no .yaml/.yml files", p)
 		}
 		for _, df := range dirFiles {
-			abs, _ := filepath.Abs(df)
+			abs, err := filepath.Abs(df)
+			if err != nil {
+				return nil, fmt.Errorf("custom checks %s: %w", df, err)
+			}
 			if !seen[abs] {
 				seen[abs] = true
 				files = append(files, df)
@@ -254,13 +260,30 @@ func (c *Catalog) mergeCustomFile(path string, raw []byte, defaultCustomGroup ch
 				Field: field,
 			},
 		})
+		// Register placeholder entries immediately so duplicate IDs/aliases
+		// within the same file are caught; rebuildIndex refreshes all slice
+		// pointers once appends finish.
 		d := &c.Checks[len(c.Checks)-1]
 		c.byID[d.ID] = d
 		for _, a := range d.Aliases {
 			c.byID[a] = d
 		}
 	}
+	c.rebuildIndex()
 	return nil
+}
+
+// rebuildIndex refreshes c.byID to point into the current c.Checks backing
+// array after appends may have reallocated it.
+func (c *Catalog) rebuildIndex() {
+	c.byID = make(map[string]*Def, len(c.Checks))
+	for i := range c.Checks {
+		d := &c.Checks[i]
+		c.byID[d.ID] = d
+		for _, a := range d.Aliases {
+			c.byID[a] = d
+		}
+	}
 }
 
 func evalCustomRule(rule *CustomRule, obj map[string]any) judgement {
