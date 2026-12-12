@@ -40,6 +40,10 @@ func exposedService(name, typ string, extra map[string]any) map[string]any {
 			props["status"] = v
 			continue
 		}
+		if k == "annotations" {
+			props["metadata"] = map[string]any{"annotations": v}
+			continue
+		}
 		spec[k] = v
 	}
 	return synObj("v1", "Service", "app", name, props, nil)
@@ -105,5 +109,50 @@ func TestKubeSeek065ExternalReachChain(t *testing.T) {
 	pr = runPathAll(t, exposureCluster(t, lb), "KubeSeek-065", "p001")
 	if o := stepOutcomes(pr); pr.Result.Value != evaluate.Unknown || o["general-v1"]["s01:reach_exposed_service=U:load_balancer_status_not_observed"] == 0 {
 		t.Fatalf("lb status: path %s, %v", pr.Result.Value.Letter(), o)
+	}
+
+	// AWS LoadBalancer internal annotations (no nodePort): not reachable from the internet
+	lbStatus := map[string]any{"loadBalancer": map[string]any{"ingress": []any{map[string]any{"hostname": "internal-lb.elb.amazonaws.com"}}}}
+	for _, tc := range []struct {
+		name string
+		ann  map[string]any
+		want evaluate.Value
+	}{
+		{"scheme=internal", map[string]any{"service.beta.kubernetes.io/aws-load-balancer-scheme": "internal"}, evaluate.False},
+		{"internal=true", map[string]any{"service.beta.kubernetes.io/aws-load-balancer-internal": "true"}, evaluate.False},
+		{"internal=0.0.0.0/0", map[string]any{"service.beta.kubernetes.io/aws-load-balancer-internal": "0.0.0.0/0"}, evaluate.False},
+		{"type=nlb-ip defaults internal", map[string]any{"service.beta.kubernetes.io/aws-load-balancer-type": "nlb-ip"}, evaluate.False},
+		{"type=external defaults internal", map[string]any{"service.beta.kubernetes.io/aws-load-balancer-type": "external"}, evaluate.False},
+		{"type=nlb-ip with scheme=internet-facing", map[string]any{
+			"service.beta.kubernetes.io/aws-load-balancer-type":   "nlb-ip",
+			"service.beta.kubernetes.io/aws-load-balancer-scheme": "internet-facing",
+		}, evaluate.True},
+		{"scheme overrides internal=true", map[string]any{
+			"service.beta.kubernetes.io/aws-load-balancer-scheme":   "internet-facing",
+			"service.beta.kubernetes.io/aws-load-balancer-internal": "true",
+		}, evaluate.True},
+		{"type=nlb without scheme stays external", map[string]any{"service.beta.kubernetes.io/aws-load-balancer-type": "nlb"}, evaluate.True},
+		{"no annotations stays external", nil, evaluate.True},
+	} {
+		extra := map[string]any{"allocateLoadBalancerNodePorts": false, "status": lbStatus}
+		if tc.ann != nil {
+			extra["annotations"] = tc.ann
+		}
+		s := exposedService("web", "LoadBalancer", extra)
+		delete(s["properties"].(map[string]any)["spec"].(map[string]any)["ports"].([]any)[0].(map[string]any), "nodePort")
+		pr = runPathAll(t, exposureCluster(t, s), "KubeSeek-065", "p001")
+		if pr.Result.Value != tc.want {
+			t.Errorf("%s: path %s, want %s (%v)", tc.name, pr.Result.Value.Letter(), tc.want.Letter(), stepOutcomes(pr))
+		}
+	}
+
+	// AWS internal LB with a nodePort still has the nodePort entry open
+	s := exposedService("web", "LoadBalancer", map[string]any{
+		"annotations": map[string]any{"service.beta.kubernetes.io/aws-load-balancer-scheme": "internal"},
+		"status":      lbStatus,
+	})
+	pr = runPathAll(t, exposureCluster(t, s), "KubeSeek-065", "p001")
+	if pr.Result.Value != evaluate.True {
+		t.Errorf("internal LB with nodePort: path %s, want T (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
 	}
 }

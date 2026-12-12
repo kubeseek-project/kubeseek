@@ -229,6 +229,12 @@ func TestServiceExposure(t *testing.T) {
 	svc := func(spec string) *observation.Resource {
 		return res("v1", "Service", "ns", "s", map[string]any{"spec": decode(t, spec)})
 	}
+	svcAnn := func(spec string, ann map[string]any) *observation.Resource {
+		return res("v1", "Service", "ns", "s", map[string]any{
+			"metadata": map[string]any{"annotations": ann},
+			"spec":     decode(t, spec),
+		})
+	}
 	runObjects(t, "svc.unrestricted-exposure", objectEnv(nil), []objCase{
 		{name: "ClusterIP", obj: svc(`{"type":"ClusterIP"}`), want: P},
 		{name: "no type", obj: svc(`{}`), want: P},
@@ -238,6 +244,15 @@ func TestServiceExposure(t *testing.T) {
 		{name: "LoadBalancer open to all", obj: svc(`{"type":"LoadBalancer","loadBalancerSourceRanges":["10.0.0.0/8","0.0.0.0/0"]}`), want: F},
 		{name: "externalIPs", obj: svc(`{"type":"ClusterIP","externalIPs":["192.0.2.10"]}`), want: F},
 		{name: "withheld", obj: svc(`{"$kubeseek_unknown":true}`), want: U},
+		{name: "AWS internal by scheme", obj: svcAnn(`{"type":"LoadBalancer"}`, map[string]any{"service.beta.kubernetes.io/aws-load-balancer-scheme": "internal"}), want: P},
+		{name: "AWS internal by legacy annotation", obj: svcAnn(`{"type":"LoadBalancer"}`, map[string]any{"service.beta.kubernetes.io/aws-load-balancer-internal": "true"}), want: P},
+		{name: "AWS nlb-ip defaults internal", obj: svcAnn(`{"type":"LoadBalancer"}`, map[string]any{"service.beta.kubernetes.io/aws-load-balancer-type": "nlb-ip"}), want: P},
+		{name: "AWS external type with internet-facing fails", obj: svcAnn(`{"type":"LoadBalancer"}`, map[string]any{
+			"service.beta.kubernetes.io/aws-load-balancer-type":   "external",
+			"service.beta.kubernetes.io/aws-load-balancer-scheme": "internet-facing",
+		}), want: F},
+		{name: "AWS nlb without scheme still fails", obj: svcAnn(`{"type":"LoadBalancer"}`, map[string]any{"service.beta.kubernetes.io/aws-load-balancer-type": "nlb"}), want: F},
+		{name: "AWS internal LB with externalIPs still fails", obj: svcAnn(`{"type":"LoadBalancer","externalIPs":["192.0.2.10"]}`, map[string]any{"service.beta.kubernetes.io/aws-load-balancer-scheme": "internal"}), want: F},
 	})
 }
 

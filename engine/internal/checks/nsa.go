@@ -384,6 +384,9 @@ func judgeServiceExposure(_ *env, r *observation.Resource) judgement {
 	case "NodePort":
 		t.failed("", "spec.type", typ)
 	case "LoadBalancer":
+		if serviceLoadBalancerInternal(r.Properties) {
+			break
+		}
 		before := len(t.unknown)
 		ranges, _ := t.at("", "spec.loadBalancerSourceRanges", spec, "loadBalancerSourceRanges").([]any)
 		if len(t.unknown) > before {
@@ -406,6 +409,38 @@ func judgeServiceExposure(_ *env, r *observation.Resource) judgement {
 		t.failed("", "spec.externalIPs", ips)
 	}
 	return t.done()
+}
+
+// serviceLoadBalancerInternal matches the KubeSeek-065 rule (facts/exposure.go):
+// an AWS LoadBalancer Service marked internal by allow-listed annotations, or
+// using a type handled exclusively by the AWS Load Balancer Controller without
+// an explicit scheme, is not exposed to the internet.
+func serviceLoadBalancerInternal(props map[string]any) bool {
+	ann, _ := get(props, "metadata", "annotations").(map[string]any)
+	if ann == nil {
+		return false
+	}
+	strVal := func(k string) string {
+		s, _ := ann[k].(string)
+		return strings.ToLower(strings.TrimSpace(s))
+	}
+	switch strVal("service.beta.kubernetes.io/aws-load-balancer-scheme") {
+	case "internal":
+		return true
+	case "internet-facing":
+		return false
+	}
+	switch strVal("service.beta.kubernetes.io/aws-load-balancer-internal") {
+	case "true", "0.0.0.0/0":
+		return true
+	case "false":
+		return false
+	}
+	switch strVal("service.beta.kubernetes.io/aws-load-balancer-type") {
+	case "external", "nlb-ip":
+		return true
+	}
+	return false
 }
 
 // ---- RBAC checks ----------------------------------------------------------------

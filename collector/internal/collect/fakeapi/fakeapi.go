@@ -169,6 +169,7 @@ var Leaks = []string{
 	"LS0tCA-BUNDLE", "https://evil.example/hook", "GMSA-CREDENTIAL", "kubernetes.io/service-account-token",
 	"secret-annotation-value", "last-applied-config", "machine-id-123", "DATA-IN-SECRET", "probe-command-arg", "POLICY-RULE-TEXT",
 	"NFS-SERVER-HOST", "PROBE-PATH-VALUE", "PROBE-HEADER-VALUE",
+	"AWS-AUTH-OTHER-KEY-VALUE", "AWS-AUTH-EXTRA-FIELD", "SA-OTHER-ANNOTATION", "SVC-OTHER-ANNOTATION", "ING-OTHER-ANNOTATION",
 }
 
 // Cluster is a small cluster with one object of most interesting kinds,
@@ -237,17 +238,53 @@ func Cluster() *API {
 	}
 	f.Add("", "v1", "pods", "Pod", true, pod, apiserver)
 	f.Add("", "v1", "serviceaccounts", "ServiceAccount", true,
-		map[string]any{"metadata": Meta("default", "default", "sa-1"), "secrets": []any{map[string]any{"name": "old"}}})
+		map[string]any{
+			"metadata": Meta("default", "default", "sa-1", map[string]any{
+				"annotations": map[string]any{
+					"eks.amazonaws.com/role-arn": "arn:aws:iam::123456789012:role/app-role",
+					"example.com/private":        "SA-OTHER-ANNOTATION",
+				},
+			}),
+			"secrets": []any{map[string]any{"name": "old"}},
+		})
 	f.Add("", "v1", "configmaps", "ConfigMap", true,
-		map[string]any{"metadata": Meta("cfg", "default", "cm-1"), "data": map[string]any{"key": "CONFIGMAP-VALUE"}})
+		map[string]any{"metadata": Meta("cfg", "default", "cm-1"), "data": map[string]any{"key": "CONFIGMAP-VALUE"}},
+		map[string]any{
+			"metadata": Meta("aws-auth", "kube-system", "cm-aws-auth", map[string]any{
+				"annotations": map[string]any{"example.com/private": "CONFIGMAP-VALUE"},
+			}),
+			"data": map[string]any{
+				"mapRoles": "- rolearn: arn:aws:iam::123456789012:role/node-role\n  username: system:node:{{EC2PrivateDNSName}}\n  groups:\n    - system:bootstrappers\n    - system:nodes\n  extra: AWS-AUTH-EXTRA-FIELD\n",
+				"mapUsers": "- userarn: arn:aws:iam::123456789012:user/admin\n  username: admin\n  groups:\n    - system:masters\n",
+				"mapAccounts": "- AWS-AUTH-OTHER-KEY-VALUE\n",
+				"otherKey":    "AWS-AUTH-OTHER-KEY-VALUE",
+			},
+		})
 	f.Add("", "v1", "secrets", "Secret", true, map[string]any{
 		"metadata": Meta("db", "default", "secret-1", map[string]any{"annotations": map[string]any{"kubernetes.io/service-account.name": "secret-annotation-value"}}),
 		"type":     "kubernetes.io/service-account-token", "data": map[string]any{"pw": "DATA-IN-SECRET"}})
 	f.Add("", "v1", "services", "Service", true, map[string]any{
-		"metadata": Meta("web", "default", "svc-1"),
+		"metadata": Meta("web", "default", "svc-1", map[string]any{
+			"annotations": map[string]any{
+				"service.beta.kubernetes.io/aws-load-balancer-scheme":   "internal",
+				"service.beta.kubernetes.io/aws-load-balancer-internal": "true",
+				"service.beta.kubernetes.io/aws-load-balancer-type":     "nlb-ip",
+				"example.com/private":                                   "SVC-OTHER-ANNOTATION",
+			},
+		}),
 		"spec": map[string]any{"type": "LoadBalancer", "clusterIP": "10.96.0.10", "selector": map[string]any{"app": "web"},
 			"ports": []any{map[string]any{"port": 80, "protocol": "TCP", "targetPort": 8080, "nodePort": 30080}}},
 		"status": map[string]any{"loadBalancer": map[string]any{"ingress": []any{map[string]any{"ip": "203.0.113.7", "ipMode": "VIP"}}}}})
+	f.Add("networking.k8s.io", "v1", "ingresses", "Ingress", true, map[string]any{
+		"metadata": Meta("web-ing", "default", "ing-1", map[string]any{
+			"annotations": map[string]any{
+				"alb.ingress.kubernetes.io/scheme":        "internal",
+				"alb.ingress.kubernetes.io/inbound-cidrs": "10.0.0.0/8",
+				"example.com/private":                     "ING-OTHER-ANNOTATION",
+			},
+		}),
+		"spec": map[string]any{"ingressClassName": "alb"},
+	})
 	f.Add("", "v1", "endpoints", "Endpoints", true, map[string]any{
 		"metadata": Meta("kubernetes", "default", "ep-kubernetes"),
 		"subsets": []any{map[string]any{"addresses": []any{map[string]any{"ip": "192.168.0.10"}},

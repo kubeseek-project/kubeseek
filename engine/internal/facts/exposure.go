@@ -1,6 +1,10 @@
 package facts
 
-import "github.com/kubeseek-project/kubeseek/contracts/observation"
+import (
+	"strings"
+
+	"github.com/kubeseek-project/kubeseek/contracts/observation"
+)
 
 func init() {
 	Register("facts.external_service_exposures", externalServiceExposures)
@@ -43,7 +47,9 @@ func externalServiceExposures(env *Env) Result {
 		}
 		var lb []any
 		lbObserved := false
+		lbInternal := false
 		if typ == "LoadBalancer" {
+			lbInternal = awsLoadBalancerInternal(s.Properties)
 			if st := serviceStatus(s); st != nil {
 				lbObserved = true
 				lb = asAnyList(get(st, "loadBalancer", "ingress"))
@@ -80,6 +86,7 @@ func externalServiceExposures(env *Env) Result {
 			row["entry_points"] = nonNil(entries)
 			row["external_traffic_policy"] = etp
 			row["load_balancer_status_observed"] = lbObserved
+			row["load_balancer_internal"] = lbInternal
 			row["load_balancer_source_ranges"] = nonNil(asAnyList(spec["loadBalancerSourceRanges"]))
 			row["node_addresses"] = nonNil(nodeAddrs)
 			row["node_addresses_observed"] = addrsObserved
@@ -181,4 +188,33 @@ func externalEndpointRows(env *Env) []map[string]any {
 		}
 	}
 	return out
+}
+
+// awsLoadBalancerInternal reports whether allow-listed AWS load balancer
+// annotations mark the Service as internal-only (not reachable from the
+// internet). Without scheme/internal annotations, only types handled solely
+// by the AWS Load Balancer Controller ("external", "nlb-ip") default to
+// internal; otherwise controller defaults are unknown so it stays external.
+func awsLoadBalancerInternal(props map[string]any) bool {
+	ann, _ := get(props, "metadata", "annotations").(map[string]any)
+	if ann == nil {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(strOf(ann["service.beta.kubernetes.io/aws-load-balancer-scheme"]))) {
+	case "internal":
+		return true
+	case "internet-facing":
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(strOf(ann["service.beta.kubernetes.io/aws-load-balancer-internal"]))) {
+	case "true", "0.0.0.0/0":
+		return true
+	case "false":
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(strOf(ann["service.beta.kubernetes.io/aws-load-balancer-type"]))) {
+	case "external", "nlb-ip":
+		return true
+	}
+	return false
 }

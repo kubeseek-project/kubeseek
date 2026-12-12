@@ -75,10 +75,34 @@ func controlPlaneText(doc map[string]any) string {
 			why = "설정 파일은 지정돼 있으나 내용을 수집하지 않음"
 		case why == "NOT_COLLECTED_HOSTING_UNKNOWN":
 			why = "수집되지 않음 (컨트롤 플레인 형태 판별 불가)"
+		case why == "aws_auth_parse_failed":
+			why = "해석에 실패해 내용을 버림"
 		default:
 			why = "수집되지 않음"
 		}
 		fmt.Fprintf(&b, "수집 공백: %s — %s\n", strOr(gm["item"]), why)
+	}
+	if aa, ok := cp["eks_aws_auth"].(map[string]any); ok && strOr(aa["status"]) == "PRESENT" {
+		if ms, _ := aa["mappings"].([]any); len(ms) > 0 {
+			fmt.Fprintf(&b, "EKS aws-auth 매핑: %d건\n", len(ms))
+			for _, m := range ms {
+				mm, _ := m.(map[string]any)
+				var gs []string
+				if rawGroups, ok := mm["groups"].([]any); ok {
+					for _, g := range rawGroups {
+						gs = append(gs, strOr(g))
+					}
+				}
+				fmt.Fprintf(&b, "  - %s (%s) -> 사용자 %s, 그룹 [%s]\n", strOr(mm["arn"]), strOr(mm["kind"]), strOr(mm["username"]), strings.Join(gs, ", "))
+			}
+		}
+	}
+	if irsa, _ := cp["eks_irsa_service_accounts"].([]any); len(irsa) > 0 {
+		fmt.Fprintf(&b, "EKS IRSA 연결 ServiceAccount: %d개\n", len(irsa))
+		for _, item := range irsa {
+			im, _ := item.(map[string]any)
+			fmt.Fprintf(&b, "  - %s/%s -> %s\n", strOr(im["namespace"]), strOr(im["name"]), strOr(im["role_arn"]))
+		}
 	}
 	recs, _ := cp["recommendations"].([]any)
 	for _, r := range recs {

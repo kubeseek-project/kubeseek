@@ -332,26 +332,39 @@ func find(cols []*collected, group, kind string) *collected {
 	return nil
 }
 
-// supplementItems carries the derived Pod fields: the quota charge of every
-// Pod and the allow-listed flags of control plane mirror Pods.
+// supplementItems carries the derived fields: Pod quota charge and control
+// plane mirror Pod options, plus parsed IAM mappings from kube-system/aws-auth.
 func supplementItems(cols []*collected, clusterID string) []any {
 	items := []any{}
-	pods := find(cols, "", "Pod")
-	if pods == nil || !pods.lr.Complete {
-		return items
-	}
-	for _, pod := range sortedByUID(pods.lr.Items) {
-		md, _ := pod["metadata"].(map[string]any)
-		fields := map[string]any{"scenarioQuotaComputeCharge": quotaChargeField(pod)}
-		if f := componentOptionsField(pod); f != nil {
-			fields["scenarioCapturedComponentOptions"] = f
+	if pods := find(cols, "", "Pod"); pods != nil && pods.lr.Complete {
+		for _, pod := range sortedByUID(pods.lr.Items) {
+			md, _ := pod["metadata"].(map[string]any)
+			fields := map[string]any{"scenarioQuotaComputeCharge": quotaChargeField(pod)}
+			if f := componentOptionsField(pod); f != nil {
+				fields["scenarioCapturedComponentOptions"] = f
+			}
+			items = append(items, map[string]any{
+				"api_key": pods.res.GroupVersion + "/" + pods.res.Resource,
+				"resource_ref": map[string]any{"cluster_id": clusterID, "apiVersion": pods.res.GroupVersion, "kind": "Pod",
+					"namespace": str(md["namespace"]), "name": str(md["name"]), "uid": str(md["uid"])},
+				"resource_version": str(md["resourceVersion"]), "observed_at": pods.at, "fields": fields,
+			})
 		}
-		items = append(items, map[string]any{
-			"api_key": pods.res.GroupVersion + "/" + pods.res.Resource,
-			"resource_ref": map[string]any{"cluster_id": clusterID, "apiVersion": pods.res.GroupVersion, "kind": "Pod",
-				"namespace": str(md["namespace"]), "name": str(md["name"]), "uid": str(md["uid"])},
-			"resource_version": str(md["resourceVersion"]), "observed_at": pods.at, "fields": fields,
-		})
+	}
+	if cms := find(cols, "", "ConfigMap"); cms != nil && cms.lr.Complete {
+		for _, cm := range sortedByUID(cms.lr.Items) {
+			md, _ := cm["metadata"].(map[string]any)
+			if str(md["namespace"]) != "kube-system" || str(md["name"]) != "aws-auth" {
+				continue
+			}
+			items = append(items, map[string]any{
+				"api_key": cms.res.GroupVersion + "/" + cms.res.Resource,
+				"resource_ref": map[string]any{"cluster_id": clusterID, "apiVersion": cms.res.GroupVersion, "kind": "ConfigMap",
+					"namespace": "kube-system", "name": "aws-auth", "uid": str(md["uid"])},
+				"resource_version": str(md["resourceVersion"]), "observed_at": cms.at,
+				"fields": map[string]any{"scenarioCapturedAwsAuth": awsAuthField(cm)},
+			})
+		}
 	}
 	return items
 }

@@ -186,6 +186,50 @@ func TestReadFieldsKept(t *testing.T) {
 	if dig(svc, "status.loadBalancer.ingress.0.ip") != "203.0.113.7" {
 		t.Error("LB ingress dropped")
 	}
+	// EKS allow-listed annotations on ServiceAccount, Service, Ingress
+	if got := get(snap.ByUID["sa-1"].Properties, "metadata", "annotations", "eks.amazonaws.com/role-arn"); got != "arn:aws:iam::123456789012:role/app-role" {
+		t.Errorf("sa role-arn = %v", got)
+	}
+	for k, want := range map[string]string{
+		"service.beta.kubernetes.io/aws-load-balancer-scheme":   "internal",
+		"service.beta.kubernetes.io/aws-load-balancer-internal": "true",
+		"service.beta.kubernetes.io/aws-load-balancer-type":     "nlb-ip",
+	} {
+		if got := get(svc, "metadata", "annotations", k); got != want {
+			t.Errorf("service annotation %s = %v, want %q", k, got, want)
+		}
+	}
+	ing := snap.ByUID["ing-1"].Properties
+	for k, want := range map[string]string{
+		"alb.ingress.kubernetes.io/scheme":        "internal",
+		"alb.ingress.kubernetes.io/inbound-cidrs": "10.0.0.0/8",
+	} {
+		if got := get(ing, "metadata", "annotations", k); got != want {
+			t.Errorf("ingress annotation %s = %v, want %q", k, got, want)
+		}
+	}
+	// kube-system/aws-auth parsed into supplement; ConfigMap properties keep no data
+	awsCM := snap.ByUID["cm-aws-auth"]
+	if awsCM == nil || awsCM.Properties["data"] != nil {
+		t.Fatalf("aws-auth ConfigMap properties must not keep data: %+v", awsCM)
+	}
+	if awsCM.Supplement == nil {
+		t.Fatal("aws-auth supplement not bound")
+	}
+	awsAuth, _ := awsCM.Supplement.Fields["scenarioCapturedAwsAuth"].(map[string]any)
+	if str(awsAuth["state"]) != "PRESENT" || str(get(awsAuth, "value", "profile")) != "eks-aws-auth/v1" {
+		t.Fatalf("scenarioCapturedAwsAuth = %v", awsAuth)
+	}
+	roles := asList(get(awsAuth, "value", "map_roles"))
+	users := asList(get(awsAuth, "value", "map_users"))
+	if len(roles) != 1 || str(get(roles[0], "rolearn")) != "arn:aws:iam::123456789012:role/node-role" ||
+		str(get(roles[0], "username")) != "system:node:{{EC2PrivateDNSName}}" || len(asList(get(roles[0], "groups"))) != 2 {
+		t.Errorf("map_roles = %v", roles)
+	}
+	if len(users) != 1 || str(get(users[0], "userarn")) != "arn:aws:iam::123456789012:user/admin" ||
+		str(get(users[0], "username")) != "admin" || len(asList(get(users[0], "groups"))) != 1 {
+		t.Errorf("map_users = %v", users)
+	}
 	if dig(snap.ByUID["deploy-1"].Properties, "spec.template.spec.containers.0.name") != "web" {
 		t.Error("deployment template dropped")
 	}
@@ -261,6 +305,36 @@ func TestInconsistentListRejected(t *testing.T) {
 	// the Namespace list itself changes: the cluster cannot be identified
 	if err == nil {
 		t.Fatal("collection with a changing resourceVersion accepted")
+	}
+}
+
+func TestAwsAuthParseFailureDiscarded(t *testing.T) {
+	f := fakeapi.Cluster()
+	for i := range f.Resources {
+		if f.Resources[i].Group == "" && f.Resources[i].Kind == "ConfigMap" {
+			for j := range f.Resources[i].Objects {
+				if str(get(f.Resources[i].Objects[j], "metadata", "name")) == "aws-auth" {
+					f.Resources[i].Objects[j]["data"] = map[string]any{
+						"mapRoles": "not: [valid: yaml: SECRET-BROKEN-PAYLOAD",
+						"otherKey": "SECRET-OTHER-KEY",
+					}
+				}
+			}
+		}
+	}
+	_, snap, _, text := collectFake(t, f)
+	for _, leak := range []string{"SECRET-BROKEN-PAYLOAD", "SECRET-OTHER-KEY"} {
+		if strings.Contains(text, leak) {
+			t.Errorf("broken aws-auth leaked %q", leak)
+		}
+	}
+	awsCM := snap.ByUID["cm-aws-auth"]
+	if awsCM == nil || awsCM.Supplement == nil {
+		t.Fatal("broken aws-auth must still bind a NOT_COLLECTED supplement record")
+	}
+	field, _ := awsCM.Supplement.Fields["scenarioCapturedAwsAuth"].(map[string]any)
+	if str(field["state"]) != "NOT_COLLECTED" || str(field["reason"]) != "aws_auth_parse_failed" || field["value"] != nil {
+		t.Fatalf("broken aws-auth field = %v, want NOT_COLLECTED without value", field)
 	}
 }
 

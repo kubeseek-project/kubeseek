@@ -1,0 +1,136 @@
+package report
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/kubeseek-project/kubeseek/contracts/observation"
+)
+
+func TestControlPlaneEKSFacts(t *testing.T) {
+	cm := &observation.Resource{
+		Ref: observation.ResourceRef{APIVersion: "v1", Kind: "ConfigMap", Namespace: "kube-system", Name: "aws-auth", UID: "cm-aws"},
+		Supplement: &observation.SupplementItem{
+			Fields: map[string]any{
+				"scenarioCapturedAwsAuth": map[string]any{
+					"state": "PRESENT",
+					"value": map[string]any{
+						"profile": "eks-aws-auth/v1",
+						"map_roles": []any{
+							map[string]any{
+								"rolearn":  "arn:aws:iam::123456789012:role/node",
+								"username": "system:node:{{EC2PrivateDNSName}}",
+								"groups":   []any{"system:bootstrappers", "system:nodes"},
+							},
+						},
+						"map_users": []any{
+							map[string]any{
+								"userarn":  "arn:aws:iam::123456789012:user/ops",
+								"username": "ops",
+								"groups":   []any{"kubeseek-readers"},
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+	saB := &observation.Resource{
+		Ref: observation.ResourceRef{APIVersion: "v1", Kind: "ServiceAccount", Namespace: "shop", Name: "pay", UID: "sa-2"},
+		Properties: map[string]any{
+			"metadata": map[string]any{"annotations": map[string]any{"eks.amazonaws.com/role-arn": "arn:aws:iam::123456789012:role/pay"}},
+		},
+	}
+	saA := &observation.Resource{
+		Ref: observation.ResourceRef{APIVersion: "v1", Kind: "ServiceAccount", Namespace: "app", Name: "api", UID: "sa-1"},
+		Properties: map[string]any{
+			"metadata": map[string]any{"annotations": map[string]any{"eks.amazonaws.com/role-arn": "arn:aws:iam::123456789012:role/api"}},
+		},
+	}
+	saNone := &observation.Resource{
+		Ref:        observation.ResourceRef{APIVersion: "v1", Kind: "ServiceAccount", Namespace: "default", Name: "default", UID: "sa-3"},
+		Properties: map[string]any{},
+	}
+	oc := &observation.Context{
+		Snapshot: &observation.Snapshot{
+			Collections: map[string]*observation.Collection{},
+			Resources:   []*observation.Resource{cm, saB, saA, saNone},
+			ByUID:       map[string]*observation.Resource{"cm-aws": cm, "sa-2": saB, "sa-1": saA, "sa-3": saNone},
+		},
+	}
+
+	cp := controlPlaneSection(oc)
+	aa, _ := cp["eks_aws_auth"].(map[string]any)
+	if strOr(aa["status"]) != "PRESENT" {
+		t.Fatalf("eks_aws_auth = %v", aa)
+	}
+	ms, _ := aa["mappings"].([]any)
+	if len(ms) != 2 {
+		t.Fatalf("mappings len = %d, want 2 (%v)", len(ms), ms)
+	}
+	irsa, _ := cp["eks_irsa_service_accounts"].([]any)
+	if len(irsa) != 2 {
+		t.Fatalf("irsa len = %d, want 2 (%v)", len(irsa), irsa)
+	}
+	if first := irsa[0].(map[string]any); strOr(first["namespace"]) != "app" || strOr(first["name"]) != "api" {
+		t.Errorf("irsa not sorted: %v", irsa)
+	}
+
+	text := controlPlaneText(map[string]any{"control_plane": cp})
+	for _, want := range []string{
+		"EKS aws-auth 매핑: 2건",
+		"arn:aws:iam::123456789012:role/node",
+		"kubeseek-readers",
+		"EKS IRSA 연결 ServiceAccount: 2개",
+		"app/api -> arn:aws:iam::123456789012:role/api",
+		"shop/pay -> arn:aws:iam::123456789012:role/pay",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("controlPlaneText lacks %q:\n%s", want, text)
+		}
+	}
+}
+
+func TestControlPlaneEKSAwsAuthParseFailedGap(t *testing.T) {
+	cm := &observation.Resource{
+		Ref: observation.ResourceRef{APIVersion: "v1", Kind: "ConfigMap", Namespace: "kube-system", Name: "aws-auth", UID: "cm-aws"},
+		Supplement: &observation.SupplementItem{
+			Fields: map[string]any{
+				"scenarioCapturedAwsAuth": map[string]any{
+					"state":  "NOT_COLLECTED",
+					"reason": "aws_auth_parse_failed",
+				},
+			},
+		},
+	}
+	oc := &observation.Context{
+		Snapshot: &observation.Snapshot{
+			Collections: map[string]*observation.Collection{},
+			Resources:   []*observation.Resource{cm},
+			ByUID:       map[string]*observation.Resource{"cm-aws": cm},
+		},
+	}
+
+	cp := controlPlaneSection(oc)
+	aa, _ := cp["eks_aws_auth"].(map[string]any)
+	if strOr(aa["status"]) != "NOT_COLLECTED" || strOr(aa["reason"]) != "aws_auth_parse_failed" {
+		t.Fatalf("eks_aws_auth = %v", aa)
+	}
+	if _, hasIRSA := cp["eks_irsa_service_accounts"]; hasIRSA {
+		t.Errorf("unexpected eks_irsa_service_accounts: %v", cp["eks_irsa_service_accounts"])
+	}
+	foundGap := false
+	for _, g := range cp["collection_gaps"].([]any) {
+		gm, _ := g.(map[string]any)
+		if strOr(gm["reason"]) == "aws_auth_parse_failed" {
+			foundGap = true
+		}
+	}
+	if !foundGap {
+		t.Errorf("aws_auth_parse_failed missing from collection_gaps: %v", cp["collection_gaps"])
+	}
+	text := controlPlaneText(map[string]any{"control_plane": cp})
+	if !strings.Contains(text, "해석에 실패해 내용을 버림") {
+		t.Errorf("controlPlaneText lacks parse-failed message:\n%s", text)
+	}
+}

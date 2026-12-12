@@ -3,6 +3,8 @@ package collect
 import (
 	"strings"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/kubeseek-project/kubeseek/collector/pkg/ingest"
 	"github.com/kubeseek-project/kubeseek/contracts/wire"
 )
@@ -153,4 +155,113 @@ func resizeInfeasible(status map[string]any) bool {
 		}
 	}
 	return false
+}
+
+// awsAuthField parses only the mapRoles and mapUsers keys of the
+// kube-system/aws-auth ConfigMap, keeping solely rolearn/userarn, username,
+// and groups. Other keys and extra fields are discarded; on any parse error
+// the content is discarded and reported as a collection gap (NOT_COLLECTED).
+func awsAuthField(cm map[string]any) map[string]any {
+	data, _ := cm["data"].(map[string]any)
+	roles, ok := parseAwsAuthEntries(data, "mapRoles", "rolearn")
+	if !ok {
+		return map[string]any{"state": "NOT_COLLECTED", "reason": "aws_auth_parse_failed"}
+	}
+	users, ok := parseAwsAuthEntries(data, "mapUsers", "userarn")
+	if !ok {
+		return map[string]any{"state": "NOT_COLLECTED", "reason": "aws_auth_parse_failed"}
+	}
+	return map[string]any{
+		"state": "PRESENT",
+		"value": map[string]any{
+			"profile":   "eks-aws-auth/v1",
+			"map_roles": roles,
+			"map_users": users,
+		},
+	}
+}
+
+func parseAwsAuthEntries(data map[string]any, dataKey, arnKey string) ([]any, bool) {
+	if data == nil {
+		return []any{}, true
+	}
+	raw, exists := data[dataKey]
+	if !exists || raw == nil {
+		return []any{}, true
+	}
+	text, ok := raw.(string)
+	if !ok {
+		return nil, false
+	}
+	if strings.TrimSpace(text) == "" {
+		return []any{}, true
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal([]byte(text), &doc); err != nil {
+		return nil, false
+	}
+	if doc.Kind != yaml.DocumentNode || len(doc.Content) != 1 {
+		return nil, false
+	}
+	seq := doc.Content[0]
+	if seq.Kind == yaml.ScalarNode && seq.Tag == "!!null" {
+		return []any{}, true
+	}
+	if seq.Kind != yaml.SequenceNode {
+		return nil, false
+	}
+	out := make([]any, 0, len(seq.Content))
+	for _, item := range seq.Content {
+		if item.Kind != yaml.MappingNode || len(item.Content)%2 != 0 {
+			return nil, false
+		}
+		var arn, username string
+		var groups []any
+		for i := 0; i < len(item.Content); i += 2 {
+			k, v := item.Content[i], item.Content[i+1]
+			if k.Kind != yaml.ScalarNode {
+				continue
+			}
+			switch k.Value {
+			case arnKey:
+				if v.Kind != yaml.ScalarNode || v.Tag != "!!str" {
+					return nil, false
+				}
+				arn = strings.TrimSpace(v.Value)
+			case "username":
+				if v.Kind == yaml.ScalarNode && v.Tag == "!!null" {
+					continue
+				}
+				if v.Kind != yaml.ScalarNode || v.Tag != "!!str" {
+					return nil, false
+				}
+				username = v.Value
+			case "groups":
+				if v.Kind == yaml.ScalarNode && v.Tag == "!!null" {
+					continue
+				}
+				if v.Kind != yaml.SequenceNode {
+					return nil, false
+				}
+				for _, g := range v.Content {
+					if g.Kind != yaml.ScalarNode || g.Tag != "!!str" {
+						return nil, false
+					}
+					groups = append(groups, g.Value)
+				}
+			}
+		}
+		if arn == "" {
+			return nil, false
+		}
+		if groups == nil {
+			groups = []any{}
+		}
+		out = append(out, map[string]any{
+			arnKey:     arn,
+			"username": username,
+			"groups":   groups,
+		})
+	}
+	return out, true
 }

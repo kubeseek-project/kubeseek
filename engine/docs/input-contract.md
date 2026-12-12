@@ -244,6 +244,9 @@ inventory 행 `properties`(API 객체 필드)다. 엔진은 kind를 가리지 �
 | `properties:metadata.annotations["kubernetes.io/config.mirror"]` | `facts/entry.go:IsMirrorPod`, `operators/podimage.go:sameUIDImageExecution` | API 원본 (mirror Pod 표시) |
 | `properties:metadata.annotations["kubernetes.io/service-account.name"]` | `facts/credentials.go:secretTokenHolders` | API 원본 (Secret annotation) |
 | `properties:metadata.annotations["kubernetes.io/service-account.uid"]` | `facts/credentials.go:secretTokenHolders` | API 원본 (Secret annotation; 레거시 SA 토큰 Secret과 SA를 uid로 대조, 다르면 무효 토큰) |
+| `properties:metadata.annotations["service.beta.kubernetes.io/aws-load-balancer-scheme"]` | `facts/exposure.go:awsLoadBalancerInternal` | API 원본 (Service annotation; AWS LB 공개 범위) |
+| `properties:metadata.annotations["service.beta.kubernetes.io/aws-load-balancer-internal"]` | `facts/exposure.go:awsLoadBalancerInternal` | API 원본 (Service annotation; AWS 내부 LB 지정) |
+| `properties:metadata.annotations["service.beta.kubernetes.io/aws-load-balancer-type"]` | `facts/exposure.go:awsLoadBalancerInternal` | API 원본 (Service annotation; AWS LB 컨트롤러 구분) |
 | `properties:type` | `facts/credentials.go:secretTokenHolders` | API 원본 (Secret `type`) |
 | `properties:rules.{apiGroups,resources,verbs,resourceNames,nonResourceURLs}` | `facts/goals.go:namedInRules`, `operators/rbac.go:AllowsAnywhere`, `operators/rbac.go:Authorize`, `operators/rbac.go:NamespacesAllowing` 외 3곳 | API 원본 (Role·ClusterRole) |
 | `properties:aggregationRule.clusterRoleSelectors.**` | `operators/rbac.go:aggregate.matches` | API 원본 (ClusterRole) |
@@ -474,3 +477,4 @@ inventory 행 `properties`(API 객체 필드)다. 엔진은 kind를 가리지 �
 | `internal/wire` (`VerifySeal`) | 두 문서의 `integrity` | 봉인 검사. 수집기가 같은 규칙으로 봉인한다 |
 | `internal/contract` (`Validate`) | 두 문서 전체 | 스키마 검사(`schemas/*.json`) |
 | `internal/report/build.go` | `supplement:api_metadata` | 보고서 메타데이터. 판정에 쓰지 않는다 |
+| `internal/report/controlplane.go` | `field:scenarioCapturedAwsAuth`, `properties:metadata.annotations["eks.amazonaws.com/role-arn"]` | EKS aws-auth 매핑과 SA별 IRSA 연결 역할. 보고서 사실로만 남기고 판정에 쓰지 않는다 |

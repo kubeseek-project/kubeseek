@@ -78,10 +78,16 @@ func carryAssumptions(from, to *evaluate.Result) *evaluate.Result {
 // exposureEntry: some entry point of the exposure admits an unknown external
 // client.
 func exposureEntry(svc map[string]any) *evaluate.Result {
+	internalLB := svc["load_balancer_internal"] == true
 	entries := asList(svc["entry_points"])
 	if len(entries) == 0 {
-		if str(svc["service_type"]) == "LoadBalancer" && svc["load_balancer_status_observed"] != true {
-			return evaluate.Unresolved(evaluate.StatusInputMissing, "load_balancer_status_not_observed", nil)
+		if str(svc["service_type"]) == "LoadBalancer" {
+			if internalLB {
+				return evaluate.Decided(false, "load_balancer_internal", nil)
+			}
+			if svc["load_balancer_status_observed"] != true {
+				return evaluate.Unresolved(evaluate.StatusInputMissing, "load_balancer_status_not_observed", nil)
+			}
 		}
 		return evaluate.Decided(false, "no_external_entry_point", nil)
 	}
@@ -93,17 +99,25 @@ func exposureEntry(svc map[string]any) *evaluate.Result {
 		}
 	}
 	undecided := ""
+	sawInternalLB := false
 	for _, e := range entries {
 		em, _ := e.(map[string]any)
 		switch str(em["kind"]) {
 		case "NODE_PORT", "SERVICE_EXTERNAL_IP":
 			return evaluate.Decided(true, "service_entry_open", map[string]any{"entry": em})
 		case "LOAD_BALANCER_INGRESS":
+			if internalLB {
+				sawInternalLB = true
+				continue
+			}
 			if openToAll {
 				return evaluate.Decided(true, "service_entry_open", map[string]any{"entry": em})
 			}
 			undecided = "load_balancer_source_ranges_restrict_unknown_client"
 		}
+	}
+	if undecided == "" && sawInternalLB {
+		return evaluate.Decided(false, "load_balancer_internal", nil)
 	}
 	if undecided == "" {
 		undecided = "external_entry_kind_unknown"

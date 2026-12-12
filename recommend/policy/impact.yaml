@@ -411,8 +411,8 @@ scenarios:
     basis: "기존 실행 위치에서 privileged·호스트 PID·ptrace로 노드 root를 확보한다."
   - id: KubeSeek-065
     definition_ref: "builtin:KubeSeek-065"
-    scenario_sha256: 2b0aed7f7ab4915ce8346e8ef4cebd5a512b79f8bf59882dfabc5277b5b5376a
-    scenario_file_sha256: 87150ee71d593d6601a5339d6acc817c1b7e0a5636674590884024f8a775981b
+    scenario_sha256: 1ffeb549d68fac15b46bfb3adbe9268599e8205db163c7b2eff56a1d418ebb28
+    scenario_file_sha256: b333f4358224049333f93afeb822e8e8b06fd056c92b332c69221ccd048f6135
     class: internal_reach
     score: 2
     basis: "클러스터 밖에서 노출된 Service로 백엔드 Pod에 연결한다."

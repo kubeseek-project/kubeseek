@@ -4,12 +4,14 @@ import "strings"
 
 // Projections: the fields of each kind the scenario engine reads
 // (docs/input-contract.md 2.7), and nothing else. Values withheld for
-// security are never on these lists: Secret and ConfigMap contents, env
-// values, container command and args, annotations (except the static Pod
-// mirror marker), CSR bodies and issued certificates, admission policy CEL
-// expressions with non-public literals (celpublic.go), webhook CA bundles
-// and URLs, PV provider options. A test
-// (contract_test.go) checks the lists against the contract document.
+// security are never on these lists: Secret and ConfigMap contents (except
+// parsed kube-system/aws-auth IAM-to-group mappings in the supplement), env
+// values, container command and args, annotations (except the allow-listed
+// mirror marker, EKS IRSA role ARN, and AWS LB/ALB exposure annotations),
+// CSR bodies and issued certificates, admission policy CEL expressions with
+// non-public literals (celpublic.go), webhook CA bundles and URLs, PV
+// provider options. A test (contract_test.go) checks the lists against the
+// contract document.
 
 // metadataPaths are kept on every kind. Row identity (uid, name,
 // namespace, labels, resourceVersion, ownerReferences) is copied to the
@@ -107,13 +109,23 @@ var kindPaths = map[string][]string{
 		"status.nodeInfo.{kubeletVersion,containerRuntimeVersion,operatingSystem}",
 		"status.daemonEndpoints.kubeletEndpoint.Port", "status.conditions.{type,status}",
 	},
-	"Namespace":      {"spec.finalizers"},
-	"ServiceAccount": {"automountServiceAccountToken"},
+	"Namespace": {"spec.finalizers"},
+	"ServiceAccount": {
+		`metadata.annotations["eks.amazonaws.com/role-arn"]`,
+		"automountServiceAccountToken",
+	},
 	"Service": {
+		`metadata.annotations["service.beta.kubernetes.io/aws-load-balancer-scheme"]`,
+		`metadata.annotations["service.beta.kubernetes.io/aws-load-balancer-internal"]`,
+		`metadata.annotations["service.beta.kubernetes.io/aws-load-balancer-type"]`,
 		"spec.{clusterIP,type,ipFamilies,publishNotReadyAddresses,externalIPs,externalTrafficPolicy}",
 		"spec.{loadBalancerSourceRanges,internalTrafficPolicy,selector}",
 		"spec.ports.{name,port,protocol,targetPort,appProtocol,nodePort}",
 		"status.loadBalancer.ingress.{ip,hostname,ipMode}",
+	},
+	"Ingress": {
+		`metadata.annotations["alb.ingress.kubernetes.io/scheme"]`,
+		`metadata.annotations["alb.ingress.kubernetes.io/inbound-cidrs"]`,
 	},
 	"Endpoints": {
 		"subsets.addresses.ip", "subsets.addresses.targetRef.{kind,name,namespace}", "subsets.ports.{name,port}",
