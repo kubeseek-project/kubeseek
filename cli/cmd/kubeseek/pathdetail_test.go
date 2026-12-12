@@ -167,3 +167,40 @@ func TestReportPath(t *testing.T) {
 		}
 	}
 }
+
+func TestKubectlCommands(t *testing.T) {
+	got := kubectlCommands(recRef{Kind: "Deployment", Namespace: "shop", Name: "web"})
+	if len(got) != 2 || got[0] != "kubectl get deployment web -n shop -o yaml" || got[1] != "kubectl edit deployment web -n shop" {
+		t.Errorf("namespaced target = %v", got)
+	}
+	got = kubectlCommands(recRef{Kind: "ClusterRoleBinding", Name: "admin-bind"})
+	if len(got) != 2 || got[0] != "kubectl get clusterrolebinding admin-bind -o yaml" || got[1] != "kubectl edit clusterrolebinding admin-bind" {
+		t.Errorf("cluster target = %v", got)
+	}
+	for _, bad := range []recRef{
+		{Kind: "", Name: "web"},
+		{Kind: "Pod", Name: "web; rm -rf /"},
+		{Kind: "Pod", Namespace: "../bad", Name: "web"},
+		{Kind: "Pod/exec", Name: "web"},
+		{Kind: "Pod", Name: "UPPER"},
+	} {
+		if cmds := kubectlCommands(bad); len(cmds) != 0 {
+			t.Errorf("unsafe target %+v returned %v", bad, cmds)
+		}
+	}
+	// Shown under candidate in path detail
+	var rd recDoc
+	if err := json.Unmarshal([]byte(riskDoc), &rd); err != nil {
+		t.Fatal(err)
+	}
+	rd.Candidates[0].Targets = []recRef{{Kind: "RoleBinding", Namespace: "ns", Name: "deployer-bind"}}
+	d := readPathDigest(t)
+	var out bytes.Buffer
+	a := &app{lang: "ko"}
+	a.writePathDetail(&out, d, &d.Paths[0], &rd, pathDetailIn{shown: "DIR"}, func(_, s string) string { return s })
+	wantIn(t, "path detail kubectl", out.String(),
+		"확인·수정 명령",
+		"kubectl get rolebinding deployer-bind -n ns -o yaml",
+		"kubectl edit rolebinding deployer-bind -n ns",
+	)
+}

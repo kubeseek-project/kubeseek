@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -88,6 +89,7 @@ var pathMessages = map[string][2]string{
 	"pd_likelihood":         {"likelihood", "가능성"},
 	"pd_residual":           {"limits left", "남는 한계"},
 	"pd_official":           {"Official bases", "공식 근거"},
+	"pd_kubectl":            {"Check / edit", "확인·수정 명령"},
 	"pd_status_UNIQUE_TOP":  {"single first", "단독 1순위"},
 	"pd_status_TIED_TOP":    {"tied first", "동순위"},
 	"pd_status_ONLY_RANKED": {"the only comparable candidate", "비교 가능한 단일 후보"},
@@ -777,6 +779,56 @@ func (a *app) writePathRec(w io.Writer, rd *recDoc, rp *recPath, only string, c 
 			if cr.Criterion == "RISK" {
 				a.writeRiskBases(w, rd, i, c)
 			}
+			a.writeCandCommands(w, rd.Candidates[i].Targets, c)
+		}
+	}
+}
+
+var (
+	kubectlNameRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`)
+	kubectlKindRE = regexp.MustCompile(`^[A-Za-z]+$`)
+)
+
+// kubectlCommands returns safe `kubectl get/edit` commands for a candidate
+// target (matching dashboard/frontend/src/components/manage.tsx). Targets
+// with non-Kubernetes or unsafe names return nil.
+func kubectlCommands(t recRef) []string {
+	if !kubectlKindRE.MatchString(t.Kind) || !kubectlNameRE.MatchString(t.Name) {
+		return nil
+	}
+	if t.Namespace != "" && !kubectlNameRE.MatchString(t.Namespace) {
+		return nil
+	}
+	ref := strings.ToLower(t.Kind) + " " + t.Name
+	if t.Namespace != "" {
+		ref += " -n " + t.Namespace
+	}
+	return []string{"kubectl get " + ref + " -o yaml", "kubectl edit " + ref}
+}
+
+func (a *app) writeCandCommands(w io.Writer, targets []recRef, c func(string, string) string) {
+	seen := map[string]bool{}
+	var groups [][]string
+	for _, t := range targets {
+		cmds := kubectlCommands(t)
+		if len(cmds) == 0 || seen[cmds[0]] {
+			continue
+		}
+		seen[cmds[0]] = true
+		groups = append(groups, cmds)
+	}
+	if len(groups) == 0 {
+		return
+	}
+	fmt.Fprintln(w, "      "+c(cDim, a.t("pd_kubectl")))
+	const maxTargets = 4
+	for idx, cmds := range groups {
+		if idx == maxTargets && len(groups) > maxTargets+1 {
+			fmt.Fprintln(w, "        "+c(cDim, a.tf("pd_more", len(groups)-maxTargets)))
+			break
+		}
+		for _, cmd := range cmds {
+			fmt.Fprintln(w, "        "+c(cCyan, cmd))
 		}
 	}
 }
