@@ -196,6 +196,7 @@ func readExportRec(file string) map[string]pathRec {
 type exportIn struct {
 	report     string // report.json
 	dirs, only []string
+	filter     pathFilter
 	asff       asffTarget
 	bom        bool   // csv for a file: a byte order mark, so Excel reads UTF-8
 	exc        *excIn // the risk acceptance file, if any
@@ -217,9 +218,11 @@ func (a *app) export(w io.Writer, format string, in exportIn) error {
 // writeExport writes the export of a digest.
 func (a *app) writeExport(w io.Writer, format string, d *digestDoc, in exportIn) error {
 	recs := readExportRec(filepath.Join(filepath.Dir(in.report), recommendFile))
+	pf := in.filter.withOnly(in.only)
 	var paths []digestPath
 	for _, p := range d.Paths {
-		if len(in.only) == 0 || matchAny(p.Scenario, in.only) {
+		sev := recs[p.Scenario+"/"+p.Path].severity
+		if pf.matches(d, p, sev) {
 			paths = append(paths, p)
 		}
 	}

@@ -418,6 +418,7 @@ type recIn struct {
 	limit     int    // most paths shown, 0: all
 	shown     string // the results directory as the user named it
 	infra     bool   // --include-infra: also the node infrastructure paths
+	keep      map[string]bool
 }
 
 // recSection prints, for every path that holds, the top candidate by each
@@ -503,6 +504,7 @@ func (a *app) recSection(w io.Writer, in recIn, only []string, c func(string, st
 	for _, p := range d.Paths {
 		switch {
 		case len(only) > 0 && !matchAny(p.Scenario, only):
+		case in.keep != nil && !in.keep[p.PathID]:
 		case infra[p.PathID]:
 			if in.infra {
 				infraPaths = append(infraPaths, p)

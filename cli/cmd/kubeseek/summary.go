@@ -84,6 +84,7 @@ func (a *app) digest(reportPath, snapshotPath string, dirs []string) (*digestDoc
 type summaryIn struct {
 	report, snapshot string
 	dirs, only       []string
+	filter           pathFilter
 	shown            string // the results directory as the user named it
 	html             string // report.html written by this run, if any
 	color            bool
@@ -168,14 +169,26 @@ func (a *app) writeSummary(w io.Writer, d *digestDoc, in summaryIn) (int, error)
 		paths = append([]digestPath(nil), d.Paths...)
 		sort.SliceStable(paths, func(i, j int) bool { return riskOf(paths[i]) > riskOf(paths[j]) })
 	}
+	pf := in.filter.withOnly(in.only)
+	var keptIDs map[string]bool
+	if pf.extra() {
+		keptIDs = map[string]bool{}
+	}
 	for _, p := range paths {
-		if len(in.only) > 0 && !matchAny(p.Scenario, in.only) {
+		id := p.Scenario + "/" + p.Path
+		sev := ""
+		if rp := rd.pathResultOrNil(id); rp != nil && rp.Impact != nil {
+			sev = rp.Impact.Severity
+		}
+		if !pf.matches(d, p, sev) {
 			continue
+		}
+		if keptIDs != nil {
+			keptIDs[id] = true
 		}
 		switch p.Value {
 		case "TRUE":
 			nTrue++
-			id := p.Scenario + "/" + p.Path
 			acc, part := false, false
 			if exc != nil {
 				switch pr := exc.Path(p.Scenario, p.Path); {
@@ -267,6 +280,9 @@ func (a *app) writeSummary(w io.Writer, d *digestDoc, in summaryIn) (int, error)
 	if d.ClusterID != "" {
 		fmt.Fprintln(w, c(cDim, a.tf("sum_cluster", d.ClusterID, localTime(d.CollectedAt))))
 	}
+	if pf.extra() {
+		fmt.Fprintln(w, c(cDim, a.tf("chk_filtered", pf.describe(a))))
+	}
 	if d.Mismatch {
 		fmt.Fprintln(w, c(cYellow, a.t("sum_mismatch")))
 	}
@@ -320,7 +336,9 @@ func (a *app) writeSummary(w io.Writer, d *digestDoc, in summaryIn) (int, error)
 
 	// what to fix first, per path that holds
 	if nTrue > 0 {
-		if err := a.recSection(w, in.rec, in.only, c); err != nil {
+		rec := in.rec
+		rec.keep = keptIDs
+		if err := a.recSection(w, rec, pf.scenarios, c); err != nil {
 			return 0, err
 		}
 	}

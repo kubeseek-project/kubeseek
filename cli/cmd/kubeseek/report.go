@@ -17,6 +17,7 @@ import (
 func (a *app) reportCmd() *cobra.Command {
 	format, output, criterion, excFile, pathID := "text", "", "", "", ""
 	var only, dirs []string
+	var pf pathFilter
 	var aws asffTarget
 	var includeInfra bool
 	c := &cobra.Command{
@@ -57,6 +58,22 @@ func (a *app) reportCmd() *cobra.Command {
 			}
 			if includeInfra && format != "text" {
 				return usageErr(errors.New(a.tf("e_flag_format", "--include-infra", format)))
+			}
+			var err error
+			if pf.values, err = a.lowerAll("--value", pf.values, pathValues); err != nil {
+				return err
+			}
+			if pf.severities, err = a.lowerAll("--severity", pf.severities, pathSeverities); err != nil {
+				return err
+			}
+			pf.scenarios = only
+			if pf.extra() {
+				if pathID != "" {
+					return usageErr(errors.New(a.tf("e_path_with", pf.firstExtraFlag())))
+				}
+				if format == "html" || format == "json" {
+					return usageErr(errors.New(a.tf("e_flag_format", pf.firstExtraFlag(), format)))
+				}
 			}
 			if pathID != "" && len(only) > 0 {
 				return usageErr(errors.New(a.tf("e_path_with", "--scenario")))
@@ -128,7 +145,7 @@ func (a *app) reportCmd() *cobra.Command {
 			toFile := output != "" && output != "-"
 			if isExport(format) {
 				var buf bytes.Buffer
-				in := exportIn{report: path, dirs: dirs, only: only, asff: aws, bom: toFile && format == "csv", exc: exc}
+				in := exportIn{report: path, dirs: dirs, only: only, filter: pf, asff: aws, bom: toFile && format == "csv", exc: exc}
 				if err := a.export(&buf, format, in); err != nil {
 					return runtimeErr(err)
 				}
@@ -161,7 +178,7 @@ func (a *app) reportCmd() *cobra.Command {
 				if err := a.pathDetail(&buf, in); err != nil {
 					return err
 				}
-			} else if err := a.reportOutput(&buf, format, path, dirs, only, rec, exc, a.color && (output == "" || output == "-")); err != nil {
+			} else if err := a.reportOutput(&buf, format, path, dirs, pf, rec, exc, a.color && (output == "" || output == "-")); err != nil {
 				return runtimeErr(err)
 			}
 			if output == "" || output == "-" {
@@ -175,6 +192,10 @@ func (a *app) reportCmd() *cobra.Command {
 	a.own(fs, basic, "format", "", "f_format_report", &format)
 	a.own(fs, basic, "output", "o", "f_output_file", &output)
 	a.own(fs, basic, "scenario", "", "f_scenario_rep", &only)
+	a.own(fs, basic, "namespace", "n", "f_report_namespace", &pf.namespace)
+	a.own(fs, basic, "severity", "", "f_report_severity", &pf.severities)
+	a.own(fs, basic, "value", "", "f_report_value", &pf.values)
+	a.own(fs, basic, "search", "", "f_report_search", &pf.search)
 	a.own(fs, basic, "path", "", "f_path", &pathID)
 	a.own(fs, basic, "criterion", "", "f_criterion", &criterion)
 	a.own(fs, basic, "exceptions", "", "f_exceptions_rep", &excFile)
@@ -194,15 +215,16 @@ func scenarioArgs(dirs []string) []string {
 	return out
 }
 
-func (a *app) reportOutput(w io.Writer, format, path string, dirs, only []string, rec recIn, exc *excIn, color bool) error {
+func (a *app) reportOutput(w io.Writer, format, path string, dirs []string, pf pathFilter, rec recIn, exc *excIn, color bool) error {
 	shown := rec.shown
+	only := pf.scenarios
 	switch format {
 	case "text":
 		var chk chkIn
-		if len(only) == 0 { // one scenario: no posture check block
+		if !pf.active() { // filtered: no posture check block
 			chk = a.summaryChecks(filepath.Dir(path), rec.infra)
 		}
-		_, err := a.summary(w, summaryIn{report: path, snapshot: filepath.Join(filepath.Dir(path), snapshotFile), dirs: dirs, only: only, shown: shown, color: color, rec: rec, exc: exc, chk: chk})
+		_, err := a.summary(w, summaryIn{report: path, snapshot: filepath.Join(filepath.Dir(path), snapshotFile), dirs: dirs, only: only, filter: pf, shown: shown, color: color, rec: rec, exc: exc, chk: chk})
 		return err
 	default: // json
 		if len(only) == 0 {
