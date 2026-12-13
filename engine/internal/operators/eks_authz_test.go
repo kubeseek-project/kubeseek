@@ -340,6 +340,12 @@ func TestEKSAuthorizeModelAndK11Assumptions(t *testing.T) {
 	if rBadAwsAuth.Value != evaluate.Unknown || rBadAwsAuth.Reason != "aws_auth_parse_failed" {
 		t.Fatalf("EKS node with parse-failed aws-auth: got %s (%s), want U/aws_auth_parse_failed", rBadAwsAuth.Value.Letter(), rBadAwsAuth.Reason)
 	}
+	ocIncompCM := eksAuthzContext(t, "", nil, nil, true)
+	ocIncompCM.Snapshot.Collections["K8S::x::ConfigMap"].Status = "FORBIDDEN"
+	rIncompCM := authorize(eksModelEnv{testEnv{ocIncompCM}, "GENERAL"}, facts.Observed(ocIncompCM), nodeSubj, Request{Verb: "create", APIGroup: "rbac.authorization.k8s.io", Resource: "clusterrolebindings"}, "rbac")
+	if rIncompCM.Value != evaluate.Unknown {
+		t.Fatalf("EKS node with FORBIDDEN ConfigMap collection: got %s (%s), want U", rIncompCM.Value.Letter(), rIncompCM.Reason)
+	}
 
 	// 15. controllerCandidates cache must NOT leak GENERAL EKS_AUTHORIZER_CHAIN_DEFAULT into NONE
 	nodeRow := row("Node", "", "ip-10-0-1-10.ec2.internal", map[string]any{

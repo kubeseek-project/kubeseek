@@ -565,4 +565,144 @@ func TestManagedEKSAuthorizationEndToEnd(t *testing.T) {
 			t.Fatalf("managed EKS mixed-row T witness must not carry %s: %v", operators.EKSAuthorizerChainDefault, prMixed.Result.Assumptions)
 		}
 	}
+
+	// 5. Full default+cloud catalog invariant check on managed EKS with aws-supplement:
+	//    - No NONE verdict may flip (T->F or F->T) under AUTO
+	//    - No NONE path may carry EKS_AUTHORIZER_CHAIN_DEFAULT
+	//    - Every path decided F under AUTO that was U under NONE MUST record an assumption
+	//      (proving no pruning/caching/wrapper silently drops EKS_AUTHORIZER_CHAIN_DEFAULT)
+	awsAuthCM := synObj("v1", "ConfigMap", "kube-system", "aws-auth", map[string]any{}, nil)
+	ocFull := managedEKS(awsAuthCM, irsaPod("irsa-app", "irsa-sa", "sts.amazonaws.com", false))
+	ocFull.Snapshot.Collections["K8S::ConfigMap"] = &observation.Collection{Key: "K8S::ConfigMap", Status: observation.CollectionComplete}
+	if cm := ocFull.Snapshot.ByUID[awsAuthCM["uid"].(string)]; cm != nil {
+		cm.Supplement = &observation.SupplementItem{Fields: map[string]any{
+			"scenarioCapturedAwsAuth": map[string]any{
+				"state": "PRESENT",
+				"value": map[string]any{
+					"profile": "eks-aws-auth/v1",
+					"map_roles": []any{map[string]any{
+						"rolearn":  "arn:aws:iam::123456789012:role/eks-node-role",
+						"username": "system:node:{{EC2PrivateDNSName}}",
+						"groups":   []any{"system:bootstrappers", "system:nodes"},
+					}},
+				},
+			},
+		}}
+	}
+	ocFull.AttachAWSSupplement(&observation.AWSSupplement{
+		ClusterID:           ocFull.Snapshot.ClusterID,
+		SHA256:              "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+		CollectionSource:    observation.AWSSourceCLI,
+		UnverifiedOnLiveEKS: true,
+		Collections: map[string]observation.AWSCollectionStatus{
+			observation.AWSSectionCluster:       {Status: observation.AWSStatusComplete},
+			observation.AWSSectionAccessEntries: {Status: observation.AWSStatusComplete},
+			observation.AWSSectionIAMRoles:      {Status: observation.AWSStatusComplete},
+		},
+		Cluster: &observation.AWSClusterInfo{
+			Name:               "eks-full-test",
+			AuthenticationMode: "API_AND_CONFIG_MAP",
+			OIDCIssuer:         "https://oidc.eks.us-east-1.amazonaws.com/id/EXAMPLED123",
+		},
+		AccessEntries: []observation.AWSAccessEntry{{
+			PrincipalARN: "arn:aws:iam::123456789012:role/eks-admin",
+			Username:     "eks-admin",
+			AssociatedPolicies: []observation.AWSAssociatedAccessPolicy{{
+				PolicyARN: "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy",
+				ScopeType: "cluster",
+			}},
+		}},
+		IAMRoles: []observation.AWSIAMRole{{
+			RoleName: "eks-app-role",
+			ARN:      testIRSARoleARN,
+			AssumeRolePolicyDocument: map[string]any{
+				"Version": "2012-10-17",
+				"Statement": []any{map[string]any{
+					"Effect":    "Allow",
+					"Principal": map[string]any{"Federated": "arn:aws:iam::123456789012:oidc-provider/oidc.eks.us-east-1.amazonaws.com/id/EXAMPLED123"},
+					"Action":    "sts:AssumeRoleWithWebIdentity",
+					"Condition": map[string]any{"StringEquals": map[string]any{
+						"oidc.eks.us-east-1.amazonaws.com/id/EXAMPLED123:aud": "sts.amazonaws.com",
+						"oidc.eks.us-east-1.amazonaws.com/id/EXAMPLED123:sub": "system:serviceaccount:app:irsa-sa",
+					}},
+				}},
+			},
+		}},
+	})
+	cat, err := catalog.Load(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := LoadModelPlan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sel, err := cat.ResolveSelection("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cat.ApplyCloudPaths(sel, "auto", "EKS", "aws"); err != nil {
+		t.Fatal(err)
+	}
+	mNone, err := ResolveModels("NONE", plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mAuto, err := ResolveModels("AUTO", plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rNone, err := Execute(context.Background(), ocFull, cat, sel, Options{Models: mNone, Started: time.Now(), ModelPlan: plan, MaxCandidates: 64})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rAuto, err := Execute(context.Background(), ocFull, cat, sel, Options{Models: mAuto, Started: time.Now(), ModelPlan: plan, MaxCandidates: 64})
+	if err != nil {
+		t.Fatal(err)
+	}
+	noneByPath := map[string]*PathRun{}
+	for _, d := range rNone.Definitions {
+		for _, p := range d.Paths {
+			key := d.Selected.Definition.ID + "/" + p.Decl.ID
+			noneByPath[key] = p
+			for _, a := range p.Result.Assumptions {
+				if a == operators.EKSAuthorizerChainDefault {
+					t.Errorf("%s: NONE model leaked %s", key, a)
+				}
+			}
+		}
+	}
+	var checked, flippedUtoF, flippedUtoT int
+	for _, d := range rAuto.Definitions {
+		for _, p := range d.Paths {
+			checked++
+			key := d.Selected.Definition.ID + "/" + p.Decl.ID
+			np := noneByPath[key]
+			if np.Result.Value == evaluate.True && p.Result.Value != evaluate.True {
+				t.Errorf("%s: NONE=T regressed to AUTO=%s", key, p.Result.Value.Letter())
+			}
+			if np.Result.Value == evaluate.False && p.Result.Value != evaluate.False {
+				t.Errorf("%s: NONE=F flipped to AUTO=%s", key, p.Result.Value.Letter())
+			}
+			if np.Result.Value == evaluate.Unknown && p.Result.Value == evaluate.False {
+				flippedUtoF++
+				if len(p.Result.Assumptions) == 0 {
+					t.Errorf("%s: NONE=U -> AUTO=F without any recorded assumption (reason=%s)", key, p.Result.Reason)
+				}
+			}
+			if np.Result.Value == evaluate.Unknown && p.Result.Value == evaluate.True {
+				flippedUtoT++
+				if len(p.Result.Assumptions) == 0 {
+					t.Errorf("%s: NONE=U -> AUTO=T without any recorded assumption (reason=%s)", key, p.Result.Reason)
+				}
+			}
+		}
+	}
+	if checked < 387 {
+		t.Fatalf("expected >= 387 evaluated paths (382 default + 5 cloud), got %d", checked)
+	}
+	if flippedUtoF == 0 {
+		t.Fatalf("expected managed EKS AUTO to resolve some NONE=U paths to F via EKS_AUTHORIZER_CHAIN_DEFAULT, got 0")
+	}
+	t.Logf("managed EKS full catalog: paths=%d U->F=%d U->T=%d", checked, flippedUtoF, flippedUtoT)
 }

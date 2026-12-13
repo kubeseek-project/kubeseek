@@ -551,11 +551,8 @@ func eksNodeHasUnresolvedIAMGrants(oc *observation.Context, user string) (bool, 
 		authMode = oc.AWSSupplement.Cluster.AuthenticationMode
 	}
 	if authMode != "API" {
-		cm := facts.IndexOf(oc).Find("ConfigMap", "kube-system", "aws-auth")
-		if cm != nil {
-			if ok, why := awsAuthObserved(oc); !ok {
-				return true, why
-			}
+		if ok, why := awsAuthObserved(oc); !ok {
+			return true, why
 		}
 	}
 	for _, p := range EKSIAMPrincipalsOf(oc) {

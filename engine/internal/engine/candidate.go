@@ -405,7 +405,8 @@ func (c *candidateRun) pruneRows(key string, rows []map[string]any, s *actionSco
 	var (
 		kept              []map[string]any
 		prunedAssumptions []string
-		assumedRep        map[string]any
+		assumedReps       []map[string]any
+		seenAsmSig        map[string]bool
 	)
 	for _, r := range rows {
 		refuted, asms := s.rowRefuted(name, r)
@@ -415,8 +416,13 @@ func (c *candidateRun) pruneRows(key string, rows []map[string]any, s *actionSco
 		if refuted {
 			if len(asms) > 0 {
 				prunedAssumptions = append(prunedAssumptions, asms...)
-				if assumedRep == nil {
-					assumedRep = r
+				sig := joinSortedAssumptions(asms)
+				if seenAsmSig == nil {
+					seenAsmSig = map[string]bool{}
+				}
+				if !seenAsmSig[sig] {
+					seenAsmSig[sig] = true
+					assumedReps = append(assumedReps, r)
 				}
 			}
 			c.e.pruned++
@@ -424,9 +430,9 @@ func (c *candidateRun) pruneRows(key string, rows []map[string]any, s *actionSco
 		}
 		kept = append(kept, r)
 	}
-	if len(kept) > 0 && assumedRep != nil {
-		kept = append(kept, assumedRep)
-		c.e.pruned--
+	if len(kept) > 0 && len(assumedReps) > 0 {
+		kept = append(kept, assumedReps...)
+		c.e.pruned -= len(assumedReps)
 	}
 	return kept, prunedAssumptions
 }
