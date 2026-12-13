@@ -17,7 +17,7 @@ const EKSAuthorizerChainDefault = "EKS_AUTHORIZER_CHAIN_DEFAULT"
 
 // EKSAccessPolicyDocDate records the review date of the AWS official
 // "Access policy permissions" documentation used for eksAccessPolicyRules.
-const EKSAccessPolicyDocDate = "2026-12-13"
+const EKSAccessPolicyDocDate = "2026-12-14"
 
 // EKSIAMPrincipal is one resolved IAM-to-Kubernetes identity mapping from
 // kube-system/aws-auth and/or EKS Access Entries (aws-supplement.json).
@@ -36,154 +36,128 @@ type EKSIAMPrincipal struct {
 
 // eksAccessPolicyRules maps AWS-managed EKS Access Policy short names (the path
 // segment after "cluster-access-policy/") to their documented Kubernetes RBAC
-// rule sets (AWS official docs "Access policy permissions", reviewed 2026-12-13).
+// rule sets (AWS official docs "Access policy permissions", reviewed 2026-12-14).
 //
 // Any policy ARN not listed here evaluates to UNKNOWN within its access scope
 // so KubeSeek never falsely denies a permission granted by an unmapped policy.
+//
+// The rows below are transcribed one-to-one from the AWS tables (an empty API
+// group is the core group). Do not add rows that the tables do not list, such
+// as serviceaccounts/token or endpoints writes.
 var eksAccessPolicyRules = map[string][]map[string]any{
 	"AmazonEKSClusterAdminPolicy": {
-		{"apiGroups": []any{"*"}, "resources": []any{"*"}, "verbs": []any{"*"}},
+		eksRule([]string{"*"}, []string{"*"}, "*"),
 		{"nonResourceURLs": []any{"*"}, "verbs": []any{"*"}},
 	},
 	"AmazonEKSAdminViewPolicy": {
-		{"apiGroups": []any{"*"}, "resources": []any{"*"}, "verbs": []any{"get", "list", "watch"}},
-		{"nonResourceURLs": []any{"*"}, "verbs": []any{"get"}},
+		eksRule([]string{"*"}, []string{"*"}, eksRead...),
 	},
 	"AmazonEKSViewPolicy":  eksViewRules(),
 	"AmazonEKSEditPolicy":  eksEditRules(),
 	"AmazonEKSAdminPolicy": eksAdminRules(),
 }
 
+var (
+	eksRead  = []string{"get", "list", "watch"}
+	eksWrite = []string{"create", "delete", "deletecollection", "patch", "update"}
+)
+
+func eksRule(groups, resources []string, verbs ...string) map[string]any {
+	conv := func(in []string) []any {
+		out := make([]any, len(in))
+		for i, s := range in {
+			out[i] = s
+		}
+		return out
+	}
+	return map[string]any{"apiGroups": conv(groups), "resources": conv(resources), "verbs": conv(verbs)}
+}
+
+// eksViewRules is the AmazonEKSViewPolicy table.
 func eksViewRules() []map[string]any {
-	read := []any{"get", "list", "watch"}
+	core := []string{""}
 	return []map[string]any{
-		{
-			"apiGroups": []any{""},
-			"resources": []any{
-				"configmaps", "endpoints", "events", "limitranges", "namespaces",
-				"namespaces/status", "persistentvolumeclaims", "persistentvolumeclaims/status",
-				"pods", "pods/log", "pods/status", "replicationcontrollers",
-				"replicationcontrollers/scale", "replicationcontrollers/status",
-				"resourcequotas", "resourcequotas/status", "serviceaccounts",
-				"services", "services/status",
-			},
-			"verbs": read,
-		},
-		{
-			"apiGroups": []any{"apps"},
-			"resources": []any{
-				"controllerrevisions", "daemonsets", "daemonsets/status",
-				"deployments", "deployments/scale", "deployments/status",
-				"replicasets", "replicasets/scale", "replicasets/status",
-				"statefulsets", "statefulsets/scale", "statefulsets/status",
-			},
-			"verbs": read,
-		},
-		{
-			"apiGroups": []any{"autoscaling"},
-			"resources": []any{"horizontalpodautoscalers", "horizontalpodautoscalers/status"},
-			"verbs":     read,
-		},
-		{
-			"apiGroups": []any{"batch"},
-			"resources": []any{"cronjobs", "cronjobs/status", "jobs", "jobs/status"},
-			"verbs":     read,
-		},
-		{
-			"apiGroups": []any{"discovery.k8s.io"},
-			"resources": []any{"endpointslices"},
-			"verbs":     read,
-		},
-		{
-			"apiGroups": []any{"events.k8s.io"},
-			"resources": []any{"events"},
-			"verbs":     read,
-		},
-		{
-			"apiGroups": []any{"networking.k8s.io"},
-			"resources": []any{"ingresses", "ingresses/status", "networkpolicies"},
-			"verbs":     read,
-		},
-		{
-			"apiGroups": []any{"policy"},
-			"resources": []any{"poddisruptionbudgets", "poddisruptionbudgets/status"},
-			"verbs":     read,
-		},
+		eksRule([]string{"apps"}, []string{
+			"controllerrevisions", "daemonsets", "daemonsets/status",
+			"deployments", "deployments/scale", "deployments/status",
+			"replicasets", "replicasets/scale", "replicasets/status",
+			"statefulsets", "statefulsets/scale", "statefulsets/status",
+		}, eksRead...),
+		eksRule([]string{"autoscaling"}, []string{"horizontalpodautoscalers", "horizontalpodautoscalers/status"}, eksRead...),
+		eksRule([]string{"batch"}, []string{"cronjobs", "cronjobs/status", "jobs", "jobs/status"}, eksRead...),
+		eksRule([]string{"discovery.k8s.io"}, []string{"endpointslices"}, eksRead...),
+		eksRule([]string{"extensions"}, []string{
+			"daemonsets", "daemonsets/status", "deployments", "deployments/scale",
+			"deployments/status", "ingresses", "ingresses/status", "networkpolicies",
+			"replicasets", "replicasets/scale", "replicasets/status", "replicationcontrollers/scale",
+		}, eksRead...),
+		eksRule([]string{"networking.k8s.io"}, []string{"ingresses", "ingresses/status", "networkpolicies"}, eksRead...),
+		eksRule([]string{"policy"}, []string{"poddisruptionbudgets", "poddisruptionbudgets/status"}, eksRead...),
+		eksRule(core, []string{
+			"configmaps", "endpoints", "persistentvolumeclaims", "persistentvolumeclaims/status",
+			"pods", "replicationcontrollers", "replicationcontrollers/scale",
+			"serviceaccounts", "services", "services/status",
+		}, eksRead...),
+		eksRule(core, []string{
+			"bindings", "events", "limitranges", "namespaces/status", "pods/log",
+			"pods/status", "replicationcontrollers/status", "resourcequotas", "resourcequotas/status",
+		}, eksRead...),
+		eksRule(core, []string{"namespaces"}, eksRead...),
 	}
 }
 
+// eksEditRules is the AmazonEKSEditPolicy table: the View rows plus the rows
+// below.
 func eksEditRules() []map[string]any {
-	crud := []any{"create", "delete", "deletecollection", "get", "list", "patch", "update", "watch"}
-	rules := append([]map[string]any{}, eksViewRules()...)
-	rules = append(rules,
-		map[string]any{
-			"apiGroups": []any{""},
-			"resources": []any{
-				"configmaps", "endpoints", "persistentvolumeclaims",
-				"pods", "pods/attach", "pods/exec", "pods/portforward", "pods/proxy",
-				"replicationcontrollers", "replicationcontrollers/scale",
-				"secrets", "serviceaccounts",
-				"services", "services/proxy",
-			},
-			"verbs": crud,
-		},
-		map[string]any{
-			"apiGroups": []any{""},
-			"resources": []any{"serviceaccounts/token"},
-			"verbs":     []any{"create"},
-		},
-		map[string]any{
-			"apiGroups": []any{"apps"},
-			"resources": []any{
-				"daemonsets", "deployments", "deployments/rollback", "deployments/scale",
-				"replicasets", "replicasets/scale", "statefulsets", "statefulsets/scale",
-			},
-			"verbs": crud,
-		},
-		map[string]any{
-			"apiGroups": []any{"autoscaling"},
-			"resources": []any{"horizontalpodautoscalers"},
-			"verbs":     crud,
-		},
-		map[string]any{
-			"apiGroups": []any{"batch"},
-			"resources": []any{"cronjobs", "jobs"},
-			"verbs":     crud,
-		},
-		map[string]any{
-			"apiGroups": []any{"networking.k8s.io"},
-			"resources": []any{"ingresses", "networkpolicies"},
-			"verbs":     crud,
-		},
-		map[string]any{
-			"apiGroups": []any{"policy"},
-			"resources": []any{"poddisruptionbudgets"},
-			"verbs":     crud,
-		},
+	core := []string{""}
+	return append(eksViewRules(),
+		eksRule([]string{"apps"}, []string{
+			"daemonsets", "deployments", "deployments/rollback", "deployments/scale",
+			"replicasets", "replicasets/scale", "statefulsets", "statefulsets/scale",
+		}, eksWrite...),
+		eksRule([]string{"autoscaling"}, []string{"horizontalpodautoscalers"}, eksWrite...),
+		eksRule([]string{"batch"}, []string{"cronjobs", "jobs"}, eksWrite...),
+		eksRule([]string{"extensions"}, []string{
+			"daemonsets", "deployments", "deployments/rollback", "deployments/scale",
+			"ingresses", "networkpolicies", "replicasets", "replicasets/scale",
+			"replicationcontrollers/scale",
+		}, eksWrite...),
+		eksRule([]string{"networking.k8s.io"}, []string{"ingresses", "networkpolicies"}, eksWrite...),
+		eksRule([]string{"policy"}, []string{"poddisruptionbudgets"}, eksWrite...),
+		eksRule(core, []string{
+			"pods/attach", "pods/exec", "pods/portforward", "pods/proxy", "secrets", "services/proxy",
+		}, eksRead...),
+		eksRule(core, []string{"serviceaccounts"}, "impersonate"),
+		eksRule(core, []string{"pods", "pods/attach", "pods/exec", "pods/portforward", "pods/proxy"}, eksWrite...),
+		eksRule(core, []string{
+			"configmaps", "events", "persistentvolumeclaims", "replicationcontrollers",
+			"replicationcontrollers/scale", "secrets", "serviceaccounts", "services", "services/proxy",
+		}, eksWrite...),
 	)
-	return rules
 }
 
+// eksAdminRules is the AmazonEKSAdminPolicy table: the Edit rows plus
+// localsubjectaccessreviews create and namespaced roles/rolebindings (no bind
+// or escalate).
 func eksAdminRules() []map[string]any {
-	crud := []any{"create", "delete", "deletecollection", "get", "list", "patch", "update", "watch"}
-	rules := append([]map[string]any{}, eksEditRules()...)
-	// Official AWS EKS docs + Kubernetes user-facing "admin" ClusterRole:
-	// grants CRUD on namespaced roles/rolebindings WITHOUT bind/escalate,
-	// allows localsubjectaccessreviews create, and does NOT grant writes to
-	// limitranges/resourcequotas or delete on namespaces.
-	rules = append(rules,
-		map[string]any{
-			"apiGroups": []any{"rbac.authorization.k8s.io"},
-			"resources": []any{"roles", "rolebindings"},
-			"verbs":     crud,
-		},
-		map[string]any{
-			"apiGroups": []any{"authorization.k8s.io"},
-			"resources": []any{"localsubjectaccessreviews"},
-			"verbs":     []any{"create"},
-		},
+	return append(eksEditRules(),
+		eksRule([]string{"authorization.k8s.io"}, []string{"localsubjectaccessreviews"}, "create"),
+		eksRule([]string{"rbac.authorization.k8s.io"}, []string{"rolebindings", "roles"},
+			"create", "delete", "deletecollection", "get", "list", "patch", "update", "watch"),
 	)
-	return rules
+}
+
+// eksScopeNamespaceMatch reports whether an access-scope namespace entry
+// matches ns. AWS allows wildcards in these names (for example dev-*); only
+// "*" is documented, so a "?" makes the match unknown.
+func eksScopeNamespaceMatch(pattern, ns string) evaluate.Value {
+	if strings.Contains(pattern, "?") {
+		return evaluate.Unknown
+	}
+	if pattern == ns || (strings.Contains(pattern, "*") && iamWildcardMatch(pattern, ns)) {
+		return evaluate.True
+	}
+	return evaluate.False
 }
 
 // eksAccessPolicyName extracts the short policy name from an EKS access policy ARN
@@ -210,10 +184,27 @@ func EKSAccessPolicyAllows(policyARN, scopeType string, namespaces []string, req
 			if len(namespaces) == 0 {
 				return evaluate.False, "eks_access_policy_namespace_mismatch"
 			}
-			return evaluate.Unknown, "eks_access_policy_wildcard_namespace"
-		}
-		if !has(namespaces, req.Namespace) {
-			return evaluate.False, "eks_access_policy_namespace_mismatch"
+			if !has(namespaces, "*") {
+				return evaluate.Unknown, "eks_access_policy_wildcard_namespace"
+			}
+		} else {
+			match := evaluate.False
+			for _, pattern := range namespaces {
+				switch eksScopeNamespaceMatch(pattern, req.Namespace) {
+				case evaluate.True:
+					match = evaluate.True
+				case evaluate.Unknown:
+					if match == evaluate.False {
+						match = evaluate.Unknown
+					}
+				}
+			}
+			switch match {
+			case evaluate.False:
+				return evaluate.False, "eks_access_policy_namespace_mismatch"
+			case evaluate.Unknown:
+				return evaluate.Unknown, "eks_access_policy_namespace_pattern_unknown"
+			}
 		}
 	default:
 		return evaluate.Unknown, "eks_access_policy_scope_unknown:" + scopeType
