@@ -25,6 +25,7 @@ type EKSIAMPrincipal struct {
 	PrincipalARN       string
 	Kind               string // "role" | "user" | "access_entry"
 	Username           string
+	Usernames          []string
 	Groups             []string
 	Sources            []string // "aws_auth", "access_entry"
 	AccessEntryType    string
@@ -121,10 +122,15 @@ func eksEditRules() []map[string]any {
 				"configmaps", "endpoints", "persistentvolumeclaims",
 				"pods", "pods/attach", "pods/exec", "pods/portforward", "pods/proxy",
 				"replicationcontrollers", "replicationcontrollers/scale",
-				"secrets", "serviceaccounts", "serviceaccounts/token",
+				"secrets", "serviceaccounts",
 				"services", "services/proxy",
 			},
 			"verbs": crud,
+		},
+		map[string]any{
+			"apiGroups": []any{""},
+			"resources": []any{"serviceaccounts/token"},
+			"verbs":     []any{"create"},
 		},
 		map[string]any{
 			"apiGroups": []any{"apps"},
@@ -161,26 +167,20 @@ func eksEditRules() []map[string]any {
 func eksAdminRules() []map[string]any {
 	crud := []any{"create", "delete", "deletecollection", "get", "list", "patch", "update", "watch"}
 	rules := append([]map[string]any{}, eksEditRules()...)
+	// Official AWS EKS docs + Kubernetes user-facing "admin" ClusterRole:
+	// grants CRUD on namespaced roles/rolebindings WITHOUT bind/escalate,
+	// allows localsubjectaccessreviews create, and does NOT grant writes to
+	// limitranges/resourcequotas or delete on namespaces.
 	rules = append(rules,
 		map[string]any{
 			"apiGroups": []any{"rbac.authorization.k8s.io"},
 			"resources": []any{"roles", "rolebindings"},
-			"verbs":     []any{"bind", "create", "delete", "deletecollection", "escalate", "get", "list", "patch", "update", "watch"},
+			"verbs":     crud,
 		},
 		map[string]any{
 			"apiGroups": []any{"authorization.k8s.io"},
 			"resources": []any{"localsubjectaccessreviews"},
 			"verbs":     []any{"create"},
-		},
-		map[string]any{
-			"apiGroups": []any{""},
-			"resources": []any{"limitranges", "resourcequotas"},
-			"verbs":     crud,
-		},
-		map[string]any{
-			"apiGroups": []any{""},
-			"resources": []any{"namespaces"},
-			"verbs":     []any{"delete", "get", "list", "watch"},
 		},
 	)
 	return rules
@@ -205,6 +205,12 @@ func EKSAccessPolicyAllows(policyARN, scopeType string, namespaces []string, req
 	case "namespace":
 		if req.Namespace == "" || req.NonResourcePath != "" {
 			return evaluate.False, "eks_access_policy_namespace_scoped"
+		}
+		if req.Namespace == Wildcard {
+			if len(namespaces) == 0 {
+				return evaluate.False, "eks_access_policy_namespace_mismatch"
+			}
+			return evaluate.Unknown, "eks_access_policy_wildcard_namespace"
 		}
 		if !has(namespaces, req.Namespace) {
 			return evaluate.False, "eks_access_policy_namespace_mismatch"
@@ -256,6 +262,7 @@ func EKSIAMPrincipalsOf(oc *observation.Context) []EKSIAMPrincipal {
 			if p.Username == "" {
 				p.Username = m.username
 			}
+			p.Usernames = appendUniqueStrings(p.Usernames, m.username)
 			p.Groups = appendUniqueStrings(p.Groups, m.groups...)
 			p.Sources = appendUniqueStrings(p.Sources, "aws_auth")
 		}
@@ -269,6 +276,7 @@ func EKSIAMPrincipalsOf(oc *observation.Context) []EKSIAMPrincipal {
 				// completely shadows any aws-auth mapping for the same IAM principal ARN.
 				p.Kind = "access_entry"
 				p.Username = ae.Username
+				p.Usernames = appendUniqueStrings(nil, ae.Username)
 				p.Groups = appendUniqueStrings(nil, ae.KubernetesGroups...)
 				p.Sources = []string{"access_entry"}
 			} else {
@@ -277,6 +285,7 @@ func EKSIAMPrincipalsOf(oc *observation.Context) []EKSIAMPrincipal {
 				}
 				if ae.Username != "" {
 					p.Username = ae.Username
+					p.Usernames = appendUniqueStrings(p.Usernames, ae.Username)
 				}
 				p.Groups = appendUniqueStrings(p.Groups, ae.KubernetesGroups...)
 				p.Sources = appendUniqueStrings(p.Sources, "access_entry")
@@ -288,6 +297,7 @@ func EKSIAMPrincipalsOf(oc *observation.Context) []EKSIAMPrincipal {
 
 	out := make([]EKSIAMPrincipal, 0, len(byARN))
 	for _, p := range byARN {
+		sort.Strings(p.Usernames)
 		sort.Strings(p.Groups)
 		sort.Strings(p.Sources)
 		p.SystemMasters = has(p.Groups, "system:masters")
@@ -383,10 +393,70 @@ func isEKSCluster(oc *observation.Context) bool {
 	return facts.ControlPlaneProfileOf(oc).Provider == "EKS"
 }
 
+func eksPrincipalMatchesUser(p EKSIAMPrincipal, user string) bool {
+	if user == "" {
+		return false
+	}
+	if user == p.PrincipalARN {
+		return true
+	}
+	if p.Username != "" && !strings.Contains(p.Username, "{{") && user == p.Username {
+		return true
+	}
+	for _, u := range p.Usernames {
+		if u != "" && !strings.Contains(u, "{{") && user == u {
+			return true
+		}
+	}
+	return false
+}
+
+// eksTemplateUsernameMayMatch reports whether an aws-auth or Access Entry
+// username template containing {{...}} placeholders (such as {{SessionName}}
+// or {{EC2PrivateDNSName}}) could match user.
+func eksTemplateUsernameMayMatch(tmpl, user string) bool {
+	if tmpl == "" || user == "" || !strings.Contains(tmpl, "{{") {
+		return false
+	}
+	var pat strings.Builder
+	s := tmpl
+	for {
+		i := strings.Index(s, "{{")
+		if i < 0 {
+			pat.WriteString(s)
+			break
+		}
+		pat.WriteString(s[:i])
+		j := strings.Index(s[i+2:], "}}")
+		if j < 0 {
+			// Unclosed template syntax: cannot prove non-match.
+			return true
+		}
+		pat.WriteByte('*')
+		s = s[i+2+j+2:]
+	}
+	return iamWildcardMatch(pat.String(), user)
+}
+
+func eksHasMatchingTemplateUsername(oc *observation.Context, user string) bool {
+	for _, p := range EKSIAMPrincipalsOf(oc) {
+		if eksTemplateUsernameMayMatch(p.Username, user) {
+			return true
+		}
+		for _, u := range p.Usernames {
+			if eksTemplateUsernameMayMatch(u, user) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // eksDirectAuthorize checks observed EKS IAM mappings (aws-auth + access entries)
 // and EKS access policies for subj without making any unverified assumptions.
-// It returns (result, unknownReason): non-nil result when explicitly granted;
-// non-empty unknownReason when an unmapped policy covers req's scope.
+// It returns (result, unknownReason): non-nil result when explicitly granted
+// (or denied by an observed AlwaysDeny before RBAC); non-empty unknownReason
+// when an unmapped policy covers req's scope.
 func eksDirectAuthorize(oc *observation.Context, v *RBACView, subj Subject, req Request, label string, details map[string]any) (*evaluate.Result, string) {
 	if oc == nil || subj.User == "" || strings.HasPrefix(subj.User, "system:serviceaccount:") {
 		return nil, ""
@@ -394,7 +464,7 @@ func eksDirectAuthorize(oc *observation.Context, v *RBACView, subj Subject, req 
 	principals := EKSIAMPrincipalsOf(oc)
 	unknownWhy := ""
 	for _, p := range principals {
-		if subj.User != p.PrincipalARN && (p.Username == "" || subj.User != p.Username) {
+		if !eksPrincipalMatchesUser(p, subj.User) {
 			continue
 		}
 		if p.SystemMasters {
@@ -412,10 +482,35 @@ func eksDirectAuthorize(oc *observation.Context, v *RBACView, subj Subject, req 
 				d := copyMap(details)
 				d["authorizer_basis"] = "EKS_IAM_RBAC_GROUP"
 				d["eks_principal_arn"] = p.PrincipalARN
-				r := evaluate.Decided(true, label+"_eks_iam_group_rbac_granted", d,
-					map[string]any{"binding": g.Binding, "role": g.Role, "rule": g.Rule})
-				r.Enablers = rbacEnabler(oc, v, expanded, req)
-				return r, ""
+				if modes, ok := authorizationModes(oc); ok {
+					rbacAt := -1
+					for i, m := range modes {
+						if strings.TrimSpace(m) == "RBAC" {
+							rbacAt = i
+							break
+						}
+					}
+					if rbacAt >= 0 {
+						for _, m := range modes[:rbacAt] {
+							switch strings.TrimSpace(m) {
+							case "AlwaysDeny":
+								return evaluate.Decided(false, label+"_always_deny_before_rbac", d), ""
+							case "Webhook":
+								return evaluate.Unresolved(evaluate.StatusInputMissing, "authorization_webhook_before_rbac_may_deny", d), ""
+							}
+						}
+						r := evaluate.Decided(true, label+"_eks_iam_group_rbac_granted", d,
+							map[string]any{"binding": g.Binding, "role": g.Role, "rule": g.Rule})
+						r.Enablers = rbacEnabler(oc, v, expanded, req)
+						return r, ""
+					}
+					// RBAC is not in the observed authorizer chain: skip RBAC grant.
+				} else {
+					r := evaluate.Decided(true, label+"_eks_iam_group_rbac_granted", d,
+						map[string]any{"binding": g.Binding, "role": g.Role, "rule": g.Rule})
+					r.Enablers = rbacEnabler(oc, v, expanded, req)
+					return r, ""
+				}
 			}
 		}
 		for _, ap := range p.AssociatedPolicies {
@@ -498,20 +593,33 @@ func eksDefaultChainAuthorize(env Env, oc *observation.Context, subj Subject, re
 	if oc.AWSSupplement == nil {
 		return evaluate.Unresolved(evaluate.StatusInputMissing, "eks_aws_supplement_not_collected", d)
 	}
-	if !oc.AWSSupplement.HasCompleteSection(observation.AWSSectionCluster) {
+	if !oc.AWSSupplement.HasCompleteSection(observation.AWSSectionCluster) || oc.AWSSupplement.Cluster == nil {
 		return evaluate.Unresolved(evaluate.StatusInputMissing, "eks_cluster_info_not_collected", d)
 	}
-	if !oc.AWSSupplement.HasCompleteSection(observation.AWSSectionAccessEntries) {
-		return evaluate.Unresolved(evaluate.StatusInputMissing, "eks_access_entries_not_collected", d)
-	}
-	authMode := ""
-	if oc.AWSSupplement.Cluster != nil {
-		authMode = oc.AWSSupplement.Cluster.AuthenticationMode
-	}
-	if authMode != "API" {
+	authMode := oc.AWSSupplement.Cluster.AuthenticationMode
+	switch authMode {
+	case "API":
+		if !oc.AWSSupplement.HasCompleteSection(observation.AWSSectionAccessEntries) {
+			return evaluate.Unresolved(evaluate.StatusInputMissing, "eks_access_entries_not_collected", d)
+		}
+	case "CONFIG_MAP":
+		// In CONFIG_MAP mode, EKS disables the Access Entries API, so only
+		// kube-system/aws-auth must be completely observed.
 		if ok, why := awsAuthObserved(oc); !ok {
 			return evaluate.Unresolved(evaluate.StatusInputMissing, why, d)
 		}
+	case "API_AND_CONFIG_MAP":
+		if !oc.AWSSupplement.HasCompleteSection(observation.AWSSectionAccessEntries) {
+			return evaluate.Unresolved(evaluate.StatusInputMissing, "eks_access_entries_not_collected", d)
+		}
+		if ok, why := awsAuthObserved(oc); !ok {
+			return evaluate.Unresolved(evaluate.StatusInputMissing, why, d)
+		}
+	default:
+		return evaluate.Unresolved(evaluate.StatusInputMissing, "eks_authentication_mode_unknown", d)
+	}
+	if eksHasMatchingTemplateUsername(oc, subj.User) {
+		return evaluate.Unresolved(evaluate.StatusInputMissing, "eks_iam_template_username_unresolved", d)
 	}
 	d["authorizer_basis"] = "EKS_RBAC_AND_ACCESS_ENTRIES_OBSERVED"
 	r := evaluate.Decided(false, label+"_eks_authz_denied", d)

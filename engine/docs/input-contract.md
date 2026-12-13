@@ -500,4 +500,4 @@ inventory 행 `properties`(API 객체 필드)다. 엔진은 kind를 가리지 �
 | `internal/wire` (`VerifySeal`) | 두 문서의 `integrity` | 봉인 검사. 수집기가 같은 규칙으로 봉인한다 |
 | `internal/contract` (`Validate`) | 두 문서 전체 | 스키마 검사(`schemas/*.json`) |
 | `internal/report/build.go` | `supplement:api_metadata` | 보고서 메타데이터. 판정에 쓰지 않는다 |
-| `internal/report/controlplane.go` | `field:scenarioCapturedAwsAuth`, `properties:metadata.annotations["eks.amazonaws.com/role-arn"]` | EKS aws-auth 매핑(보고서 사실)과 SA별 IRSA 연결 역할(보고서 사실; 판정은 `facts/cloudidentity.go`) |
+| `internal/report/controlplane.go` | `field:scenarioCapturedAwsAuth`, `properties:metadata.annotations["eks.amazonaws.com/role-arn"]` | EKS aws-auth 매핑(보고서 사실; 판정은 `operators/eks_authz.go`)과 SA별 IRSA 연결 역할(보고서 사실; 판정은 `facts/cloudidentity.go`) |

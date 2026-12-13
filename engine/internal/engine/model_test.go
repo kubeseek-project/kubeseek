@@ -84,7 +84,7 @@ func TestAssumptionCategory(t *testing.T) {
 	for name, want := range map[string]string{
 		"HOST_FILE_EXISTS": "VULNERABLE", "TOKEN_MODEL_GATE": "GUARD", "webhook_control_alternatives": "ENTRY",
 		"PSA_EXEMPTION": "GENERAL", "ATTACKER_CONTROLLED_EXTERNAL_RECEIVER": "ATTACKER",
-		"PSA_CONFIGURATION_DEFAULT": "GENERAL", "NOT_DECLARED": CategoryUnclassified,
+		"PSA_CONFIGURATION_DEFAULT": "GENERAL", "EKS_AUTHORIZER_CHAIN_DEFAULT": "GENERAL", "NOT_DECLARED": CategoryUnclassified,
 	} {
 		if got := plan.AssumptionCategory(name); got != want {
 			t.Errorf("%s: %s, want %s", name, got, want)
@@ -93,6 +93,9 @@ func TestAssumptionCategory(t *testing.T) {
 	var none *ModelPlan
 	if got := none.AssumptionCategory("PSA_EXEMPTION"); got != "VULNERABLE" {
 		t.Errorf("no plan, engine assumption: %s", got)
+	}
+	if got := none.AssumptionCategory("EKS_AUTHORIZER_CHAIN_DEFAULT"); got != "GENERAL" {
+		t.Errorf("no plan, EKS assumption: %s", got)
 	}
 	if got := none.AssumptionCategory("HOST_FILE_EXISTS"); got != CategoryUnclassified {
 		t.Errorf("no plan, plan assumption: %s", got)

@@ -62,6 +62,12 @@ func TestEKSAccessPolicyTable(t *testing.T) {
 	secretGet := Request{Verb: "get", APIGroup: "", Resource: "secrets", Namespace: "shop"}
 	podExec := Request{Verb: "create", APIGroup: "", Resource: "pods", Subresource: "exec", Namespace: "shop"}
 	roleCreate := Request{Verb: "create", APIGroup: "rbac.authorization.k8s.io", Resource: "roles", Namespace: "shop"}
+	roleBind := Request{Verb: "bind", APIGroup: "rbac.authorization.k8s.io", Resource: "roles", Namespace: "shop"}
+	roleEscalate := Request{Verb: "escalate", APIGroup: "rbac.authorization.k8s.io", Resource: "roles", Namespace: "shop"}
+	quotaCreate := Request{Verb: "create", APIGroup: "", Resource: "resourcequotas", Namespace: "shop"}
+	nsDelete := Request{Verb: "delete", APIGroup: "", Resource: "namespaces", Namespace: "shop"}
+	saTokenGet := Request{Verb: "get", APIGroup: "", Resource: "serviceaccounts", Subresource: "token", Namespace: "shop"}
+	saTokenCreate := Request{Verb: "create", APIGroup: "", Resource: "serviceaccounts", Subresource: "token", Namespace: "shop"}
 	clusterRoleCreate := Request{Verb: "create", APIGroup: "rbac.authorization.k8s.io", Resource: "clusterroles"}
 
 	cases := []struct {
@@ -73,16 +79,24 @@ func TestEKSAccessPolicyTable(t *testing.T) {
 		want   evaluate.Value
 	}{
 		{"cluster_admin_all", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy", "cluster", nil, clusterRoleCreate, evaluate.True},
+		{"cluster_admin_bind", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy", "cluster", nil, roleBind, evaluate.True},
 		{"admin_view_reads_secrets", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSAdminViewPolicy", "cluster", nil, secretGet, evaluate.True},
 		{"admin_view_no_exec", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSAdminViewPolicy", "cluster", nil, podExec, evaluate.False},
 		{"view_excludes_secrets", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy", "namespace", []string{"shop"}, secretGet, evaluate.False},
 		{"edit_allows_exec_in_ns", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSEditPolicy", "namespace", []string{"shop"}, podExec, evaluate.True},
+		{"edit_allows_sa_token_create", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSEditPolicy", "namespace", []string{"shop"}, saTokenCreate, evaluate.True},
+		{"edit_denies_sa_token_get", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSEditPolicy", "namespace", []string{"shop"}, saTokenGet, evaluate.False},
 		{"edit_denies_other_ns", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSEditPolicy", "namespace", []string{"other"}, podExec, evaluate.False},
 		{"edit_denies_roles", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSEditPolicy", "namespace", []string{"shop"}, roleCreate, evaluate.False},
 		{"admin_allows_roles_in_ns", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSAdminPolicy", "namespace", []string{"shop"}, roleCreate, evaluate.True},
+		{"admin_denies_bind", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSAdminPolicy", "namespace", []string{"shop"}, roleBind, evaluate.False},
+		{"admin_denies_escalate", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSAdminPolicy", "namespace", []string{"shop"}, roleEscalate, evaluate.False},
+		{"admin_denies_quota_write", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSAdminPolicy", "namespace", []string{"shop"}, quotaCreate, evaluate.False},
+		{"admin_denies_namespace_delete", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSAdminPolicy", "namespace", []string{"shop"}, nsDelete, evaluate.False},
 		{"admin_denies_clusterroles", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSAdminPolicy", "cluster", nil, clusterRoleCreate, evaluate.False},
 		{"unknown_policy_is_unknown", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSFutureCustomPolicy", "namespace", []string{"shop"}, secretGet, evaluate.Unknown},
 		{"unknown_policy_other_ns_is_false", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSFutureCustomPolicy", "namespace", []string{"other"}, secretGet, evaluate.False},
+		{"wildcard_ns_is_unknown", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy", "namespace", []string{"shop"}, Request{Verb: "get", APIGroup: "", Resource: "pods", Namespace: Wildcard}, evaluate.Unknown},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -197,5 +211,75 @@ func TestEKSAuthorizeModelAndK11Assumptions(t *testing.T) {
 		if p.PrincipalARN == masterARN && p.SystemMasters {
 			t.Fatalf("in API_AND_CONFIG_MAP, access entry must shadow aws-auth system:masters: %+v", p)
 		}
+	}
+
+	// 9. CONFIG_MAP mode: Access Entries API is disabled (NOT_COLLECTED), but complete aws-auth confirms F
+	ocCM := eksAuthzContext(t, "CONFIG_MAP", nil, awsAuth, false)
+	ocCM.AWSSupplement.Collections[observation.AWSSectionAccessEntries] = observation.AWSCollectionStatus{
+		Status: observation.AWSStatusNotCollected,
+		Reason: "authentication_mode_config_map_access_entries_disabled",
+	}
+	rCM := authorize(eksModelEnv{testEnv{ocCM}, "GENERAL"}, facts.Observed(ocCM), Subject{User: "other-iam-user"}, secretGet, "rbac")
+	if rCM.Value != evaluate.False || len(rCM.Assumptions) != 1 || rCM.Assumptions[0] != EKSAuthorizerChainDefault {
+		t.Fatalf("CONFIG_MAP mode denial: got %s (%s, %v), want F with %s", rCM.Value.Letter(), rCM.Reason, rCM.Assumptions, EKSAuthorizerChainDefault)
+	}
+
+	// 10. Unknown / empty authentication_mode -> MUST stay UNKNOWN (never false F)
+	ocUnknownMode := eksAuthzContext(t, "FUTURE_UNKNOWN_MODE", nil, awsAuth, true)
+	rUnkMode := authorize(eksModelEnv{testEnv{ocUnknownMode}, "GENERAL"}, facts.Observed(ocUnknownMode), Subject{User: "other-iam-user"}, secretGet, "rbac")
+	if rUnkMode.Value != evaluate.Unknown || rUnkMode.Reason != "eks_authentication_mode_unknown" {
+		t.Fatalf("unknown auth_mode denial: got %s (%s), want U/eks_authentication_mode_unknown", rUnkMode.Value.Letter(), rUnkMode.Reason)
+	}
+	ocUnknownMode.AWSSupplement.Cluster.AuthenticationMode = ""
+	rEmptyMode := authorize(eksModelEnv{testEnv{ocUnknownMode}, "GENERAL"}, facts.Observed(ocUnknownMode), Subject{User: "other-iam-user"}, secretGet, "rbac")
+	if rEmptyMode.Value != evaluate.Unknown || rEmptyMode.Reason != "eks_authentication_mode_unknown" {
+		t.Fatalf("empty auth_mode denial: got %s (%s), want U/eks_authentication_mode_unknown", rEmptyMode.Value.Letter(), rEmptyMode.Reason)
+	}
+
+	// 11. aws-auth template username (e.g. ops:{{SessionName}}) matching subj.User -> MUST stay UNKNOWN (never false F)
+	tmplAwsAuth := map[string]any{
+		"state": "PRESENT",
+		"value": map[string]any{
+			"map_roles": []any{
+				map[string]any{
+					"rolearn":  "arn:aws:iam::123456789012:role/ops-role",
+					"username": "ops:{{SessionName}}",
+					"groups":   []any{"system:masters"},
+				},
+			},
+		},
+	}
+	ocTmpl := eksAuthzContext(t, "API_AND_CONFIG_MAP", nil, tmplAwsAuth, true)
+	rTmplMatch := authorize(eksModelEnv{testEnv{ocTmpl}, "GENERAL"}, facts.Observed(ocTmpl), Subject{User: "ops:alice"}, secretGet, "rbac")
+	if rTmplMatch.Value != evaluate.Unknown || rTmplMatch.Reason != "eks_iam_template_username_unresolved" {
+		t.Fatalf("template username matching user: got %s (%s), want U/eks_iam_template_username_unresolved", rTmplMatch.Value.Letter(), rTmplMatch.Reason)
+	}
+	rTmplNoMatch := authorize(eksModelEnv{testEnv{ocTmpl}, "GENERAL"}, facts.Observed(ocTmpl), Subject{User: "dev:bob"}, secretGet, "rbac")
+	if rTmplNoMatch.Value != evaluate.False {
+		t.Fatalf("template username non-matching user: got %s (%s), want F", rTmplNoMatch.Value.Letter(), rTmplNoMatch.Reason)
+	}
+
+	// 12. rbac.rules_held skips escalation check for aws-auth system:masters principal
+	rulesRes := rbacRulesHeld(eksModelEnv{testEnv{oc}, "NONE"}, map[string]any{
+		"state":     st,
+		"actor":     "legacy-master",
+		"namespace": "shop",
+		"proposal": []any{
+			map[string]any{"apiGroups": []any{"*"}, "resources": []any{"*"}, "verbs": []any{"*"}},
+		},
+	})
+	if rulesRes.Value != evaluate.True || rulesRes.Reason != "rules_held_eks_iam_system_masters" {
+		t.Fatalf("rbac.rules_held for aws-auth system:masters: got %s (%s), want T/rules_held_eks_iam_system_masters", rulesRes.Value.Letter(), rulesRes.Reason)
+	}
+	tmplRulesRes := rbacRulesHeld(eksModelEnv{testEnv{ocTmpl}, "NONE"}, map[string]any{
+		"state":     facts.Observed(ocTmpl),
+		"actor":     "ops:alice",
+		"namespace": "shop",
+		"proposal": []any{
+			map[string]any{"apiGroups": []any{"*"}, "resources": []any{"*"}, "verbs": []any{"*"}},
+		},
+	})
+	if tmplRulesRes.Value != evaluate.Unknown || tmplRulesRes.Reason != "eks_iam_template_username_unresolved" {
+		t.Fatalf("rbac.rules_held for template username: got %s (%s), want U/eks_iam_template_username_unresolved", tmplRulesRes.Value.Letter(), tmplRulesRes.Reason)
 	}
 }

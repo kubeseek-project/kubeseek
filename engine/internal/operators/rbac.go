@@ -1291,6 +1291,19 @@ func rbacRulesHeld(env Env, args map[string]any) *evaluate.Result {
 		return evaluate.Decided(true, "rules_held_system_masters", nil)
 	}
 	oc := ctxOf(env)
+	if oc != nil && subj.User != "" && !strings.HasPrefix(subj.User, "system:serviceaccount:") {
+		for _, p := range EKSIAMPrincipalsOf(oc) {
+			if !eksPrincipalMatchesUser(p, subj.User) {
+				continue
+			}
+			if p.SystemMasters {
+				return evaluate.Decided(true, "rules_held_eks_iam_system_masters", map[string]any{"eks_principal_arn": p.PrincipalARN})
+			}
+			if len(p.Groups) > 0 {
+				subj.Groups = appendUniqueStrings(append([]string(nil), subj.Groups...), p.Groups...)
+			}
+		}
+	}
 	v := ViewOf(oc, st)
 	for _, rule := range rules {
 		rm, _ := rule.(map[string]any)
@@ -1307,6 +1320,9 @@ func rbacRulesHeld(env Env, args map[string]any) *evaluate.Result {
 				// the missing rule
 				if len(v.Unresolved) > 0 {
 					return evaluate.Unresolved(evaluate.StatusInputMissing, "hypothetical_rbac_change_unresolved", nil)
+				}
+				if oc != nil && subj.User != "" && !strings.HasPrefix(subj.User, "system:serviceaccount:") && eksHasMatchingTemplateUsername(oc, subj.User) {
+					return evaluate.Unresolved(evaluate.StatusInputMissing, "eks_iam_template_username_unresolved", nil)
 				}
 				return evaluate.Decided(false, "rules_not_held", map[string]any{"missing": fmt.Sprintf("%s %s/%s", req.Verb, req.APIGroup, req.Resource)})
 			}
