@@ -668,6 +668,7 @@ test("exceptions: a connection's names as conditions, acceptance", () => {
   assert.deepEqual(endRef({kind: "NodeStart", node_uid: "node"}, names), {kind: "Node", name: "w1"});
   assert.deepEqual(endRef({kind: "Receiver", name: "attacker"}, names), {kind: "Receiver", name: "attacker"});
   assert.deepEqual(endRef({kind: "CloudIdentity", id: "arn:aws:iam::123456789012:role/app", provider: "aws"}, names), {kind: "CloudIdentity", name: "arn:aws:iam::123456789012:role/app"});
+  assert.deepEqual(endRef({kind: "CloudIdentity", id: "arn:aws:iam::123456789012:role/node", provider: "aws", mechanism: "ec2_imds", node_uid: "n1"}, names), {kind: "CloudIdentity", name: "arn:aws:iam::123456789012:role/node"});
   assert.equal(endRef({kind: "Pod", uid: "gone"}, names), undefined);
   assert.equal(endRef({kind: "Receiver", name: "x".repeat(254)}, names), undefined);
   const refs = connectionRefs({source: {uid: "pod"}, via: ["pod", "sa", "sa", "sa2"], target: {uid: "sec"}}, names);

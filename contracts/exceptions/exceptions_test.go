@@ -214,13 +214,16 @@ func TestApplyResolvesEnds(t *testing.T) {
 			Target: map[string]any{"kind": "ServiceEndpoint", "service_ref": map[string]any{"kind": "Service", "uid": "svc"}, "backend_ref": map[string]any{"uid": "x"}}},
 		{Source: sa("sa-ci"), Target: map[string]any{"kind": "Receiver", "name": "attacker", "port": 443}},
 		{Source: sa("sa-ci"), Target: map[string]any{"kind": "CloudIdentity", "provider": "aws", "mechanism": "eks_irsa", "id": "arn:aws:iam::123456789012:role/app"}},
+		// EC2 IMDS targets also carry the node they are reached through.
+		{Source: sa("sa-ci"), Target: map[string]any{"kind": "CloudIdentity", "provider": "aws", "mechanism": "ec2_imds", "id": "arn:aws:iam::123456789012:role/node", "node_uid": "sa-ci"}},
 	}
 	set := mustParse(t, "format: kubeseek.exceptions.v1\nexceptions:\n"+
 		"  - {id: svc, scenario: KubeSeek-022, reason: r, expires: 2027-01-01, match: {target: {kind: Service, name: db}}}\n"+
 		"  - {id: rcv, scenario: KubeSeek-022, reason: r, expires: 2027-01-01, match: {target: {kind: Receiver, name: attacker}}}\n"+
-		"  - {id: ci, scenario: KubeSeek-022, reason: r, expires: 2027-01-01, match: {target: {kind: CloudIdentity, name: 'arn:aws:iam::123456789012:role/app'}}}\n")
+		"  - {id: ci, scenario: KubeSeek-022, reason: r, expires: 2027-01-01, match: {target: {kind: CloudIdentity, name: 'arn:aws:iam::123456789012:role/app'}}}\n"+
+		"  - {id: imds, scenario: KubeSeek-022, reason: r, expires: 2027-01-01, match: {target: {kind: CloudIdentity, name: 'arn:aws:iam::123456789012:role/node'}}}\n")
 	p := Apply(set, d, now).Path("KubeSeek-022", "p001")
-	if p.State != Accepted || strings.Join(p.Exceptions, ",") != "ci,rcv,svc" {
+	if p.State != Accepted || strings.Join(p.Exceptions, ",") != "ci,imds,rcv,svc" {
 		t.Fatalf("ends: %+v", p)
 	}
 }

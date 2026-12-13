@@ -277,6 +277,14 @@ func (d *Digest) resolve(o map[string]any) *Name {
 	if o == nil {
 		return nil
 	}
+	// A cloud identity is named by its own id even when it also carries the
+	// node it was reached through (EC2 IMDS targets have node_uid).
+	if kind, _ := o["kind"].(string); kind == "CloudIdentity" {
+		if id, _ := o["id"].(string); id != "" {
+			return &Name{Kind: kind, Name: id}
+		}
+		return nil
+	}
 	if uid, ok := o["uid"].(string); ok {
 		return d.name(uid)
 	}
@@ -293,10 +301,6 @@ func (d *Digest) resolve(o map[string]any) *Name {
 			return &Name{Kind: kind, Name: name}
 		}
 	}
-	if kind, _ := o["kind"].(string); kind == "CloudIdentity" {
-		if id, _ := o["id"].(string); id != "" {
-			return &Name{Kind: kind, Name: id}
-		}
-	}
 	return nil
 }
+

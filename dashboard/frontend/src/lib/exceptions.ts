@@ -24,6 +24,8 @@ function refOf(n: {kind?: string; namespace?: string; name?: string} | undefined
  */
 export function endRef(o: ObjectRef | undefined, names: Names): ExceptionRef | undefined {
   if (!o) return undefined;
+  // A cloud identity is named by its own id even when it also carries the node it was reached through.
+  if (o.kind === "CloudIdentity") return refOf({kind: "CloudIdentity", name: str(o.id)});
   const uid = str(o.uid);
   if (uid) return refOf(names[uid]);
   for (const k of ["service_ref", "node_ref"]) {
@@ -33,7 +35,6 @@ export function endRef(o: ObjectRef | undefined, names: Names): ExceptionRef | u
   const node = str(o.node_uid);
   if (node) return refOf(names[node]);
   if (o.kind === "Receiver") return refOf({kind: "Receiver", name: str(o.name)});
-  if (o.kind === "CloudIdentity") return refOf({kind: "CloudIdentity", name: str(o.id)});
   return undefined;
 }
 
