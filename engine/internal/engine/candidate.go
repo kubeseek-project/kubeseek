@@ -21,8 +21,34 @@ import (
 type StateRef = facts.State
 
 // emptyDomain marks a binding whose complete source produced no row.
+// Assumptions records comma-joined sorted assumption names when row pruning
+// relied on an approved assumption (e.g. EKS_AUTHORIZER_CHAIN_DEFAULT).
 type emptyDomain struct {
 	Key, Source string
+	Assumptions string
+}
+
+func (e emptyDomain) assumptionsList() []string {
+	if e.Assumptions == "" {
+		return nil
+	}
+	return strings.Split(e.Assumptions, ",")
+}
+
+func joinSortedAssumptions(list []string) string {
+	if len(list) == 0 {
+		return ""
+	}
+	seen := map[string]bool{}
+	out := make([]string, 0, len(list))
+	for _, a := range list {
+		if a != "" && !seen[a] {
+			seen[a] = true
+			out = append(out, a)
+		}
+	}
+	sort.Strings(out)
+	return strings.Join(out, ",")
 }
 
 // pathEval evaluates one path under one model.
@@ -288,21 +314,26 @@ func (c *candidateRun) bindValue(key string, decl map[string]any, state StateRef
 		return v
 	}
 	before := len(rows)
-	rows = c.pruneRows(key, rows, filterScope)
+	var prunedAssumptions []string
+	rows, prunedAssumptions = c.pruneRows(key, rows, filterScope)
 	if len(rows) == 0 && before > 0 {
 		from += "(all_rows_refused_by_mandatory_rbac)"
 	}
-	return c.chooseEach(key, "$bindings."+key, rows, res.Complete, statusOr(res.Status), res.Reason, from)
+	return c.chooseEachWithAssumptions(key, "$bindings."+key, rows, res.Complete, statusOr(res.Status), res.Reason, from, prunedAssumptions)
 }
 
 // chooseEach makes one row the candidate's choice for key and queues every
 // further row (and, for an incomplete domain, the unvisited rest) as a
 // sibling candidate. An empty complete domain is an emptyDomain value.
 func (c *candidateRun) chooseEach(key, ref string, rows []map[string]any, complete bool, status, reason, source string) any {
+	return c.chooseEachWithAssumptions(key, ref, rows, complete, status, reason, source, nil)
+}
+
+func (c *candidateRun) chooseEachWithAssumptions(key, ref string, rows []map[string]any, complete bool, status, reason, source string, assumptions []string) any {
 	unvisited := operators.Missing{Ref: ref, Status: status, Reason: "binding_source_incomplete:" + reason}
 	if len(rows) == 0 {
 		if complete {
-			v := emptyDomain{Key: key, Source: source}
+			v := emptyDomain{Key: key, Source: source, Assumptions: joinSortedAssumptions(assumptions)}
 			c.choices[key] = v
 			return v
 		}
@@ -358,24 +389,46 @@ func setMembers(v any) (members []map[string]any, complete bool, reason string, 
 }
 
 // pruneRows drops rows whose candidate is refuted by the step's mandatory
-// RBAC check (row-level form of the step gate).
-func (c *candidateRun) pruneRows(key string, rows []map[string]any, s *actionScope) []map[string]any {
+// RBAC check (row-level form of the step gate). When pruning relies on an
+// approved assumption (such as EKS_AUTHORIZER_CHAIN_DEFAULT), those assumption
+// names are returned so emptyDomain preserves them; if some rows survive while
+// others were pruned via an assumption, one representative pruned row is kept
+// so the surviving branch cannot produce an assumption-free FALSE.
+func (c *candidateRun) pruneRows(key string, rows []map[string]any, s *actionScope) ([]map[string]any, []string) {
 	if s == nil || s.pathLevel {
-		return rows
+		return rows, nil
 	}
 	name := strings.TrimPrefix(key, s.stepID+".")
 	rows = s.indexPrefilter(name, rows)
 	rows = s.namespacePrefilter(name, rows)
 	via := s.proposalAncestor(name)
-	var kept []map[string]any
+	var (
+		kept              []map[string]any
+		prunedAssumptions []string
+		assumedRep        map[string]any
+	)
 	for _, r := range rows {
-		if s.rowRefuted(name, r) || (via && s.rowRefutedVia(name, r)) {
+		refuted, asms := s.rowRefuted(name, r)
+		if !refuted && via {
+			refuted, asms = s.rowRefutedVia(name, r)
+		}
+		if refuted {
+			if len(asms) > 0 {
+				prunedAssumptions = append(prunedAssumptions, asms...)
+				if assumedRep == nil {
+					assumedRep = r
+				}
+			}
 			c.e.pruned++
 			continue
 		}
 		kept = append(kept, r)
 	}
-	return kept
+	if len(kept) > 0 && assumedRep != nil {
+		kept = append(kept, assumedRep)
+		c.e.pruned--
+	}
+	return kept, prunedAssumptions
 }
 
 // whereOps lists the operators of a `where` condition in key order

@@ -1,12 +1,18 @@
 package engine
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/kubeseek-project/kubeseek/contracts/observation"
 	"github.com/kubeseek-project/kubeseek/contracts/wire"
+	"github.com/kubeseek-project/kubeseek/engine/internal/catalog"
 	"github.com/kubeseek-project/kubeseek/engine/internal/connection"
 	"github.com/kubeseek-project/kubeseek/engine/internal/evaluate"
+	"github.com/kubeseek-project/kubeseek/engine/internal/operators"
 )
 
 const testIRSARoleARN = "arn:aws:iam::123456789012:role/eks-app-role"
@@ -399,5 +405,164 @@ func TestKubeSeek072IRSATrustPolicyWithAWSSupplement(t *testing.T) {
 	prUnobs := runPathAll(t, ocUnobs, "KubeSeek-072", "p001")
 	if prUnobs.Result.Value != evaluate.True {
 		t.Fatalf("p001 with unobservable aws:SourceIp condition: got %s, want T (%v)", prUnobs.Result.Value.Letter(), stepOutcomes(prUnobs))
+	}
+}
+
+// TestManagedEKSAuthorizationEndToEnd exercises the full engine execution
+// pipeline (including model reuse, refutation cover, and assumption tracking)
+// on a managed EKS cluster where kube-apiserver --authorization-mode is absent.
+func TestManagedEKSAuthorizationEndToEnd(t *testing.T) {
+	managedEKS := func(extra ...any) *observation.Context {
+		node := synObj("v1", "Node", "", "ip-10-0-1-10.ec2.internal", map[string]any{
+			"spec": map[string]any{"providerID": "aws:///us-east-1a/i-0123456789abcdef0"},
+			"status": map[string]any{
+				"addresses":   []any{map[string]any{"type": "InternalIP", "address": "10.0.1.10"}},
+				"allocatable": map[string]any{"pods": "110", "cpu": "4", "memory": "8Gi"},
+				"nodeInfo":    map[string]any{"containerRuntimeVersion": "containerd://1.7.0", "operatingSystem": "linux"},
+				"conditions":  []any{map[string]any{"type": "Ready", "status": "True"}},
+			},
+		}, map[string]any{"eks.amazonaws.com/nodegroup": "ng-1"})
+		defaultNS := synObj("v1", "Namespace", "", "default", map[string]any{}, map[string]any{"kubernetes.io/metadata.name": "default"})
+		apiSvc := synObj("v1", "Service", "default", "kubernetes", map[string]any{
+			"spec": map[string]any{
+				"clusterIP": "10.96.0.1",
+				"ports":     []any{map[string]any{"name": "https", "port": wire.NewInt(443), "protocol": "TCP", "targetPort": wire.NewInt(6443)}},
+			},
+		}, nil)
+		apiEP := synObj("v1", "Endpoints", "default", "kubernetes", map[string]any{
+			"subsets": []any{map[string]any{
+				"addresses": []any{map[string]any{"ip": "10.0.1.1"}},
+				"ports":     []any{map[string]any{"name": "https", "port": wire.NewInt(6443), "protocol": "TCP"}},
+			}},
+		}, nil)
+		ns := synObj("v1", "Namespace", "", "app", map[string]any{}, map[string]any{"kubernetes.io/metadata.name": "app"})
+		sa := synObj("v1", "ServiceAccount", "app", "attacker-sa", map[string]any{}, nil)
+		irsaSA := synObj("v1", "ServiceAccount", "app", "irsa-sa", map[string]any{
+			"metadata":                     map[string]any{"annotations": map[string]any{"eks.amazonaws.com/role-arn": testIRSARoleARN}},
+			"automountServiceAccountToken": false,
+		}, nil)
+		pod := synPod("app", "attacker", "ip-10-0-1-10.ec2.internal", "attacker-sa", "10.244.0.5")
+		secret := synObj("v1", "Secret", "app", "db-cred", map[string]any{"type": "Opaque"}, nil)
+		rows := append([]any{node, defaultNS, apiSvc, apiEP, ns, sa, irsaSA, pod, secret}, extra...)
+		// Managed EKS: components.process_arguments is NOT collectable (nil deletes default)
+		return synSnapshotWith(t, []string{
+			"K8S::Node", "K8S::Pod", "K8S::Namespace", "K8S::ServiceAccount", "K8S::Secret",
+			"K8S::Service", "K8S::Endpoints", "K8S::CustomResourceDefinition",
+			"K8S::Role", "K8S::ClusterRole", "K8S::RoleBinding", "K8S::ClusterRoleBinding",
+			"K8S::NetworkPolicy", "K8S::ValidatingAdmissionPolicy", "K8S::ValidatingAdmissionPolicyBinding",
+			"K8S::MutatingAdmissionPolicy", "K8S::MutatingAdmissionPolicyBinding",
+			"K8S::ValidatingWebhookConfiguration", "K8S::MutatingWebhookConfiguration",
+			"K8S::ResourceQuota", "K8S::LimitRange",
+		}, map[string]any{"components.process_arguments": nil}, rows...)
+	}
+
+	runMode := func(oc *observation.Context, mode, def, path string) *PathRun {
+		cat, err := catalog.Load(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sp := filepath.Join(t.TempDir(), "sel.json")
+		if err := os.WriteFile(sp, []byte(`{"mode":"KEYS","keys":[{"definition_ref":"builtin:`+def+`","path_id":"`+path+`"}]}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		sel, err := cat.ResolveSelection(sp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan, err := LoadModelPlan()
+		if err != nil {
+			t.Fatal(err)
+		}
+		models, err := ResolveModels(mode, plan)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := Execute(context.Background(), oc, cat, sel, Options{
+			Models: models, Started: time.Now(), ModelPlan: plan, MaxCandidates: 256,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.Definitions[0].Paths[0]
+	}
+
+	// 1. Unprivileged SA on managed EKS (KubeSeek-015/p001 Secret read):
+	//    NONE must stay U; AUTO (GENERAL+VULNERABLE) must confirm F with EKS_AUTHORIZER_CHAIN_DEFAULT
+	ocUnpriv := managedEKS()
+	prNone := runMode(ocUnpriv, "NONE", "KubeSeek-015", "p001")
+	if prNone.Result.Value != evaluate.Unknown {
+		t.Fatalf("managed EKS NONE KubeSeek-015/p001: got %s, want U", prNone.Result.Value.Letter())
+	}
+	prAuto := runMode(ocUnpriv, "AUTO", "KubeSeek-015", "p001")
+	if prAuto.Result.Value != evaluate.False {
+		t.Fatalf("managed EKS AUTO KubeSeek-015/p001: got %s (%v), want F", prAuto.Result.Value.Letter(), stepOutcomes(prAuto))
+	}
+	hasEKSAsm := false
+	for _, a := range prAuto.Result.Assumptions {
+		if a == operators.EKSAuthorizerChainDefault {
+			hasEKSAsm = true
+		}
+	}
+	if !hasEKSAsm {
+		t.Fatalf("managed EKS AUTO KubeSeek-015/p001 missing %s in result assumptions: %v (reason=%s models=%d m0=%+v steps=%v)",
+			operators.EKSAuthorizerChainDefault, prAuto.Result.Assumptions, prAuto.Result.Reason, len(prAuto.Models), prAuto.Models[0].Result, stepOutcomes(prAuto))
+	}
+
+	// 2. Privileged SA on managed EKS (RBAC grants secrets get):
+	//    BOTH NONE and AUTO must be T without needing EKS_AUTHORIZER_CHAIN_DEFAULT
+	ocPriv := managedEKS(roleGrant("read-secrets", "", "secrets", "get")...)
+	prPrivNone := runMode(ocPriv, "NONE", "KubeSeek-015", "p001")
+	if prPrivNone.Result.Value != evaluate.True {
+		t.Fatalf("managed EKS NONE privileged KubeSeek-015/p001: got %s, want T", prPrivNone.Result.Value.Letter())
+	}
+	prPrivAuto := runMode(ocPriv, "AUTO", "KubeSeek-015", "p001")
+	if prPrivAuto.Result.Value != evaluate.True {
+		t.Fatalf("managed EKS AUTO privileged KubeSeek-015/p001: got %s, want T", prPrivAuto.Result.Value.Letter())
+	}
+
+	// 3. Unprivileged SA on managed EKS (KubeSeek-072/p002 IRSA TokenRequest):
+	//    NONE must stay U; AUTO must confirm F with EKS_AUTHORIZER_CHAIN_DEFAULT
+	pr072None := runMode(ocUnpriv, "NONE", "KubeSeek-072", "p002")
+	if pr072None.Result.Value != evaluate.Unknown {
+		t.Fatalf("managed EKS NONE KubeSeek-072/p002: got %s, want U", pr072None.Result.Value.Letter())
+	}
+	pr072Auto := runMode(ocUnpriv, "AUTO", "KubeSeek-072", "p002")
+	if pr072Auto.Result.Value != evaluate.False {
+		t.Fatalf("managed EKS AUTO KubeSeek-072/p002: got %s, want F", pr072Auto.Result.Value.Letter())
+	}
+	has072Asm := false
+	for _, a := range pr072Auto.Result.Assumptions {
+		if a == operators.EKSAuthorizerChainDefault {
+			has072Asm = true
+		}
+	}
+	if !has072Asm {
+		t.Fatalf("managed EKS AUTO KubeSeek-072/p002 missing %s in result assumptions: %v", operators.EKSAuthorizerChainDefault, pr072Auto.Result.Assumptions)
+	}
+
+	// 4. Mixed-row case on managed EKS: 1 Secret denied by EKS_AUTHORIZER_CHAIN_DEFAULT,
+	//    1 Secret allowed by RBAC -> TRUE without EKS_AUTHORIZER_CHAIN_DEFAULT.
+	roleNamed := synObj("rbac.authorization.k8s.io/v1", "Role", "app", "read-one-secret", map[string]any{
+		"rules": []any{map[string]any{
+			"apiGroups":     []any{""},
+			"resources":     []any{"secrets"},
+			"resourceNames": []any{"allowed-cred"},
+			"verbs":         []any{"get"},
+		}},
+	}, nil)
+	rbNamed := synObj("rbac.authorization.k8s.io/v1", "RoleBinding", "app", "read-one-secret", map[string]any{
+		"roleRef":  map[string]any{"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "read-one-secret"},
+		"subjects": []any{map[string]any{"kind": "ServiceAccount", "namespace": "app", "name": "attacker-sa"}},
+	}, nil)
+	allowedSecret := synObj("v1", "Secret", "app", "allowed-cred", map[string]any{"type": "Opaque"}, nil)
+	ocMixed := managedEKS(roleNamed, rbNamed, allowedSecret)
+	prMixed := runMode(ocMixed, "AUTO", "KubeSeek-015", "p001")
+	if prMixed.Result.Value != evaluate.True {
+		t.Fatalf("managed EKS mixed-row KubeSeek-015/p001: got %s, want T", prMixed.Result.Value.Letter())
+	}
+	for _, a := range prMixed.Result.Assumptions {
+		if a == operators.EKSAuthorizerChainDefault {
+			t.Fatalf("managed EKS mixed-row T witness must not carry %s: %v", operators.EKSAuthorizerChainDefault, prMixed.Result.Assumptions)
+		}
 	}
 }

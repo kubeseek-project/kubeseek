@@ -747,6 +747,9 @@ func (s *actionScope) callCheck(def map[string]any) *evaluate.Result {
 		// a complete source without a matching row: the action has no
 		// candidate in this branch
 		r = evaluate.Decided(false, "binding_domain_empty:"+ed.Source, map[string]any{"binding": ed.Key})
+		if asms := ed.assumptionsList(); len(asms) > 0 {
+			r.Assumptions = asms
+		}
 	} else {
 		r = operators.Call(s.c.e, op, args)
 	}
@@ -823,6 +826,9 @@ func toWire(v any) any {
 	case operators.Missing:
 		return map[string]any{"$unresolved": x.Ref}
 	case emptyDomain:
+		if x.Assumptions != "" {
+			return map[string]any{"$empty_domain": x.Source, "assumptions": x.Assumptions}
+		}
 		return map[string]any{"$empty_domain": x.Source}
 	case map[string]any:
 		out := make(map[string]any, len(x))
@@ -889,7 +895,11 @@ func (c *candidateRun) inputAvailable(v any) *evaluate.Result {
 		case operators.Missing:
 			return evaluate.Unresolved(evaluate.StatusInputMissing, "entry_input_unavailable:"+strings.TrimPrefix(m.Ref, "$"), nil)
 		case emptyDomain:
-			return evaluate.Decided(false, "entry_domain_empty:"+m.Source, nil)
+			res := evaluate.Decided(false, "entry_domain_empty:"+m.Source, nil)
+			if asms := m.assumptionsList(); len(asms) > 0 {
+				res.Assumptions = asms
+			}
+			return res
 		}
 	}
 	return evaluate.Decided(true, "entry_inputs_available", nil)

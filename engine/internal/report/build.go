@@ -613,7 +613,13 @@ func sortedStrings(in []string) []string {
 func assumptionsUsed(run *engine.Run) bool {
 	for _, d := range run.Definitions {
 		for _, p := range d.Paths {
+			if p.Result != nil && len(p.Result.Assumptions) > 0 {
+				return true
+			}
 			for _, m := range p.Models {
+				if m.Result != nil && len(m.Result.Assumptions) > 0 {
+					return true
+				}
 				for _, c := range m.Candidates {
 					if len(c.Result.Assumptions) > 0 {
 						return true

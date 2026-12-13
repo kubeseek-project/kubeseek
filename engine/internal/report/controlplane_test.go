@@ -5,6 +5,9 @@ import (
 	"testing"
 
 	"github.com/kubeseek-project/kubeseek/contracts/observation"
+	"github.com/kubeseek-project/kubeseek/engine/internal/engine"
+	"github.com/kubeseek-project/kubeseek/engine/internal/evaluate"
+	"github.com/kubeseek-project/kubeseek/engine/internal/operators"
 )
 
 func TestControlPlaneEKSFacts(t *testing.T) {
@@ -226,5 +229,21 @@ func TestControlPlaneAWSSupplementSummaryAndGaps(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("controlPlaneText lacks %q:\n%s", want, text)
 		}
+	}
+}
+
+func TestAssumptionsUsedCountsFalsePathAssumptions(t *testing.T) {
+	f := evaluate.Decided(false, "binding_domain_empty:resources.Secret", nil)
+	f.Assumptions = []string{operators.EKSAuthorizerChainDefault}
+	run := &engine.Run{
+		Definitions: []*engine.DefinitionRun{{
+			Paths: []*engine.PathRun{{
+				Result: f,
+				Models: []*engine.ModelRun{{Result: f}},
+			}},
+		}},
+	}
+	if !assumptionsUsed(run) {
+		t.Fatal("assumptionsUsed must detect EKS_AUTHORIZER_CHAIN_DEFAULT on FALSE path even without retained candidates")
 	}
 }

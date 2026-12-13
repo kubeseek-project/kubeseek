@@ -1180,16 +1180,16 @@ func (s *actionScope) proposalAncestor(name string) bool {
 // the step's mandatory RBAC check: then every candidate with that row is F
 // and the row is not made a candidate. The proposal domain must be
 // complete and nothing new may be bound to find it.
-func (s *actionScope) rowRefutedVia(name string, row map[string]any) bool {
+func (s *actionScope) rowRefutedVia(name string, row map[string]any) (bool, []string) {
 	g := s.c.e.stepGateFor(s.action)
 	pdecl, _ := s.bindingDecl[g.proposalBinding].(map[string]any)
 	st, ok := s.states["before"].(StateRef)
 	if !ok || pdecl == nil {
-		return false
+		return false, nil
 	}
 	raw := s.c.e.canonOf(s.action+"/binding/"+g.proposalBinding, pdecl)
 	if strings.Contains(raw, "$requests.") || strings.Contains(raw, "$states.after") || strings.Contains(raw, "$outputs.") {
-		return false
+		return false, nil
 	}
 	for _, k := range sortedKeys(s.bindingDecl) {
 		if k == name || k == g.proposalBinding {
@@ -1197,7 +1197,7 @@ func (s *actionScope) rowRefutedVia(name string, row map[string]any) bool {
 		}
 		if strings.Contains(raw, "$bindings."+k+".") || strings.Contains(raw, "\"$bindings."+k+"\"") {
 			if _, bound := s.bindings[k]; !bound {
-				return false
+				return false, nil
 			}
 		}
 	}
@@ -1216,24 +1216,27 @@ func (s *actionScope) rowRefutedVia(name string, row map[string]any) bool {
 	from, _ := pdecl["from"].(string)
 	res := s.c.e.produce(st, nil, from, hintsOf(pdecl, &tmp))
 	if !res.Complete {
-		return false
+		return false, nil
 	}
 	where, _ := pdecl["where"].([]any)
+	var assumptions []string
 	for _, p := range res.Rows {
 		if len(where) > 0 {
 			match, unresolved := matchWhere(p, where, &tmp)
 			if unresolved != "" {
-				return false
+				return false, nil
 			}
 			if !match {
 				continue
 			}
 		}
-		if !tmp.rowRefuted(g.proposalBinding, p) {
-			return false
+		refuted, asms := tmp.rowRefuted(g.proposalBinding, p)
+		if !refuted {
+			return false, nil
 		}
+		assumptions = append(assumptions, asms...)
 	}
-	return true
+	return true, assumptions
 }
 
 // proposalBindingOf returns the binding whose fields a request reads.
@@ -1251,14 +1254,14 @@ func proposalBindingOf(req map[string]any) string {
 // rowRefuted reports whether the step's mandatory RBAC check is denied for
 // the request formed with `row` as the proposal binding. Used to drop
 // rows while the binding is generated: such a candidate is F anyway.
-func (s *actionScope) rowRefuted(name string, row map[string]any) bool {
+func (s *actionScope) rowRefuted(name string, row map[string]any) (bool, []string) {
 	g := s.c.e.stepGateFor(s.action)
 	if !g.prunable || g.proposalBinding != name || g.reqName == "" {
-		return false
+		return false, nil
 	}
 	st, ok := s.states["before"].(StateRef)
 	if !ok {
-		return false
+		return false, nil
 	}
 	// only the fields RBAC decides on are formed (a body or options the
 	// request also carries never change the authorization decision)
@@ -1281,12 +1284,12 @@ func (s *actionScope) rowRefuted(name string, row map[string]any) bool {
 		}
 		if strings.Contains(raw, "$bindings."+k+".") || strings.Contains(raw, "\"$bindings."+k+"\"") {
 			if _, bound := s.bindings[k]; !bound {
-				return false
+				return false, nil
 			}
 		}
 	}
 	if strings.Contains(raw, "$requests.") || strings.Contains(raw, "$states.after") || strings.Contains(raw, "$outputs.") {
-		return false
+		return false, nil
 	}
 	tmp := *s
 	tmp.bindings = map[string]any{}
@@ -1306,10 +1309,13 @@ func (s *actionScope) rowRefuted(name string, row map[string]any) bool {
 	req := tmp.rbacRequest(decl)
 	s.c.trackers = saved
 	if _, missing := req.(operators.Missing); missing {
-		return false
+		return false, nil
 	}
 	r := operators.Call(s.c.e, "rbac.allowed", map[string]any{"subject": g.subjectValue(s), "request": req, "state": st})
-	return r.Value == evaluate.False
+	if r.Value != evaluate.False {
+		return false, nil
+	}
+	return true, append([]string(nil), r.Assumptions...)
 }
 
 // canonOf caches the canonical text of a static declaration.
