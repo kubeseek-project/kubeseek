@@ -52,6 +52,7 @@ const noLimit = "876000h"
 var engineRun = []option{
 	{name: "timeout", spec: "timeout", tier: basic, arg: "DURATION", key: "f_timeout", kind: "string", def: "0", own: true, zero: noLimit},
 	{name: "scenarios-dir", spec: "scenarios", tier: advanced, arg: "DIR", key: "f_scenarios_dir", kind: "list"},
+	{name: "cloud-paths", spec: "cloud-paths", tier: advanced, arg: "auto|on|off", key: "f_cloud_paths", kind: "string", def: "auto"},
 	// engine tuning and measurement: accepted, not shown in help
 	{name: "models", spec: "models", tier: hidden, arg: "MODELS", key: "f_models", kind: "string", def: "AUTO"},
 	{name: "selection", spec: "selection", tier: hidden, arg: "FILE", key: "f_selection", kind: "string"},
@@ -214,6 +215,11 @@ func checkRun(fs *pflag.FlagSet) error {
 	}
 	if m := n("max-candidates"); m < 0 || m > 10000 {
 		return errors.New("--max-candidates must be within 1..10000 (0 selects the default 256)")
+	}
+	switch strings.ToLower(strings.TrimSpace(value(fs, "cloud-paths"))) {
+	case "", "auto", "on", "off":
+	default:
+		return fmt.Errorf("unsupported --cloud-paths %q (use auto, on or off)", value(fs, "cloud-paths"))
 	}
 	if s := n("input-limit-scale"); s < 1 || s > 64 {
 		return errors.New("--input-limit-scale must be within 1..64")

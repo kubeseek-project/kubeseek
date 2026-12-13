@@ -294,6 +294,9 @@ func (a *app) preflight(fs *pflag.FlagSet, o *evalFlags, output string, collecti
 		if missing != "" {
 			return nil, withHints(usageErr(errors.New(a.tf("e_unknown_scen", missing))), a.hint("h_list"))
 		}
+		if strings.EqualFold(strings.TrimSpace(value(fs, "cloud-paths")), "off") && cat.hasCloudKey(doc) {
+			return nil, usageErr(errors.New(a.t("e_cloud_paths_conflict")))
+		}
 		b, _ := json.Marshal(doc)
 		f, err := os.CreateTemp("", "kubeseek-selection-*.json")
 		if err != nil {

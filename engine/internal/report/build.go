@@ -35,6 +35,7 @@ type Meta struct {
 	ModelPlanUsed   bool
 	NativeHelperSHA string
 	SearchPolicy    string
+	CloudPaths      *catalog.CloudPathsDecision
 	// AssumptionsUsed is computed by Build: whether any result relied on a
 	// model assumption (the plan counts as applied only then).
 	AssumptionsUsed bool
@@ -104,8 +105,12 @@ func Build(run *engine.Run, m Meta) (map[string]any, error) {
 	for _, dg := range m.Catalog.Diagnostics {
 		reg = append(reg, dg.Wire())
 	}
+	cp := controlPlaneSection(oc)
+	if m.CloudPaths != nil {
+		cp["cloud_paths"] = m.CloudPaths.Wire()
+	}
 	doc := map[string]any{
-		"analysis_sha256": analysisSHA, "context_sha256": oc.ContextSHA, "control_plane": controlPlaneSection(oc),
+		"analysis_sha256": analysisSHA, "context_sha256": oc.ContextSHA, "control_plane": cp,
 		"evaluation_mode": m.EvaluationMode, "execution_kind": m.ExecutionKind, "execution_verified": false,
 		"format": FormatReport, "generated_analysis": analysis, "implementation": implementation(m),
 		"path_summary": map[string]any{"TRUE": pathT, "FALSE": pathF, "UNKNOWN": pathU, "total": pathT + pathF + pathU},

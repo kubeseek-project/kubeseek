@@ -106,6 +106,9 @@ func (a *app) listScenarios(dirs []string, format string) error {
 	for _, k := range cat.DefaultSelection.Keys {
 		byRef[k.Ref]++
 	}
+	for _, k := range cat.CloudSelection.Keys {
+		byRef[k.Ref]++
+	}
 	t := &table{right: map[int]bool{1: true}}
 	t.add(a.t("col_id"), a.t("col_paths"), a.t("col_name"))
 	paths := 0
@@ -162,7 +165,8 @@ type definitionDoc struct {
 		Steps []struct {
 			Name string `json:"name"`
 		} `json:"steps"`
-		Default bool `json:"default_selected"`
+		Default      bool `json:"default_selected"`
+		CloudDefault bool `json:"cloud_default"`
 	} `json:"paths"`
 }
 
@@ -189,7 +193,7 @@ func (a *app) showDefinition(d *definitionDoc) {
 	paths := &table{}
 	n := 0
 	for _, p := range d.Paths {
-		if builtin && !p.Default {
+		if builtin && !p.Default && !p.CloudDefault {
 			continue
 		}
 		var names []string

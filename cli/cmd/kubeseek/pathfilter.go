@@ -200,7 +200,7 @@ func refContains(d *digestDoc, ref map[string]any, q string) bool {
 			}
 		}
 	}
-	for _, k := range []string{"kind", "namespace", "name", "container"} {
+	for _, k := range []string{"kind", "namespace", "name", "container", "id", "provider", "mechanism"} {
 		if v, _ := ref[k].(string); v != "" && strings.Contains(strings.ToLower(v), q) {
 			return true
 		}

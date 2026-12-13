@@ -164,6 +164,12 @@ type catalogDoc struct {
 			Path string `json:"path_id"`
 		} `json:"keys"`
 	} `json:"default_selection"`
+	CloudSelection struct {
+		Keys []struct {
+			Ref  string `json:"definition_ref"`
+			Path string `json:"path_id"`
+		} `json:"keys"`
+	} `json:"cloud_selection"`
 	raw []byte
 }
 
@@ -196,6 +202,9 @@ func (c *catalogDoc) selection(ids []string) (doc map[string]any, missing string
 	for _, k := range c.DefaultSelection.Keys {
 		inDefault[[2]string{k.Ref, k.Path}] = true
 	}
+	for _, k := range c.CloudSelection.Keys {
+		inDefault[[2]string{k.Ref, k.Path}] = true
+	}
 	found := map[string]bool{}
 	keys := []any{}
 	for _, d := range c.Definitions {
@@ -217,6 +226,23 @@ func (c *catalogDoc) selection(ids []string) (doc map[string]any, missing string
 		}
 	}
 	return map[string]any{"mode": "KEYS", "keys": keys}, ""
+}
+
+func (c *catalogDoc) hasCloudKey(doc map[string]any) bool {
+	cloud := map[[2]string]bool{}
+	for _, k := range c.CloudSelection.Keys {
+		cloud[[2]string{k.Ref, k.Path}] = true
+	}
+	keys, _ := doc["keys"].([]any)
+	for _, item := range keys {
+		m, _ := item.(map[string]any)
+		ref, _ := m["definition_ref"].(string)
+		pid, _ := m["path_id"].(string)
+		if cloud[[2]string{ref, pid}] {
+			return true
+		}
+	}
+	return false
 }
 
 // reportDoc is the part of a report kubeseek reads, from

@@ -20,6 +20,7 @@ import (
 	"github.com/kubeseek-project/kubeseek/engine/internal/catalog"
 	"github.com/kubeseek-project/kubeseek/engine/internal/engine"
 	"github.com/kubeseek-project/kubeseek/engine/internal/evaluate"
+	"github.com/kubeseek-project/kubeseek/engine/internal/facts"
 	"github.com/kubeseek-project/kubeseek/engine/internal/native"
 	"github.com/kubeseek-project/kubeseek/engine/internal/progress"
 	"github.com/kubeseek-project/kubeseek/engine/internal/report"
@@ -152,6 +153,7 @@ type runFlags struct {
 	fieldReads, shapeOnly, rowSharing, queryGate bool
 	controllerCatalog                            string
 	builtinControllerCatalog                     bool
+	cloudPaths                                   string
 	memoryGuard                                  int64
 	search                                       string
 	nativeV133, nativeV134, nativeV136           string
@@ -192,6 +194,7 @@ func cmdRun(args []string, stdout, stderr io.Writer) error {
 	fs.BoolVar(&f.queryGate, "query-gate", true, "start gate on permission query shapes")
 	fs.StringVar(&f.controllerCatalog, "controller-catalog", "", "controller behavior catalog laid over the built-in one (KubeSeek-070/071)")
 	fs.BoolVar(&f.builtinControllerCatalog, "builtin-controller-catalog", true, "use the built-in controller catalog")
+	fs.StringVar(&f.cloudPaths, "cloud-paths", catalog.CloudPathsAuto, "cloud identity paths mode: auto, on, or off")
 	fs.Int64Var(&f.memoryGuard, "memory-guard", resources.GuardBytes, "")
 	fs.StringVar(&f.timeout, "timeout", "30s", "")
 	fs.StringVar(&f.reportFormat, "report-format", "findings", "")
@@ -241,6 +244,11 @@ func cmdRun(args []string, stdout, stderr io.Writer) error {
 	}
 	if f.search != engine.SearchGraph && f.search != engine.SearchEnumerate {
 		return fmt.Errorf("--search must be graph or enumerate")
+	}
+	switch strings.ToLower(strings.TrimSpace(f.cloudPaths)) {
+	case "", catalog.CloudPathsAuto, catalog.CloudPathsOn, catalog.CloudPathsOff:
+	default:
+		return fmt.Errorf("unsupported --cloud-paths value %q (use auto, on or off)", f.cloudPaths)
 	}
 	switch f.workers {
 	case 0, 1, 2, 4:
@@ -334,6 +342,11 @@ func cmdRun(args []string, stdout, stderr io.Writer) error {
 		oc.UseBuiltinControllerCatalog(builtinCatalog)
 	}
 	sel, err := cat.ResolveSelection(f.selection)
+	if err != nil {
+		return err
+	}
+	cp := facts.ControlPlaneProfileOf(oc)
+	cloudDecision, err := cat.ApplyCloudPaths(sel, f.cloudPaths, cp.Provider, cp.CloudProvider)
 	if err != nil {
 		return err
 	}
@@ -431,7 +444,7 @@ func cmdRun(args []string, stdout, stderr io.Writer) error {
 	doc, err := report.Build(run, report.Meta{
 		Detail: detail, ExecutionKind: f.executionKind, EvaluationMode: f.evaluationMode,
 		Selection: sel, Catalog: cat, ModelPlanDigest: planDigest, ModelPlanUsed: plan != nil,
-		NativeHelperSHA: helperSHA, SearchPolicy: "DISTINCT_RELATIONS",
+		NativeHelperSHA: helperSHA, SearchPolicy: "DISTINCT_RELATIONS", CloudPaths: cloudDecision,
 	})
 	if err != nil {
 		return fail(err)

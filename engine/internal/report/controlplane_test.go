@@ -134,3 +134,41 @@ func TestControlPlaneEKSAwsAuthParseFailedGap(t *testing.T) {
 		t.Errorf("controlPlaneText lacks parse-failed message:\n%s", text)
 	}
 }
+
+func TestControlPlaneCloudPathsText(t *testing.T) {
+	cases := []struct {
+		name string
+		cl   map[string]any
+		want string
+	}{
+		{
+			name: "applied_unverified",
+			cl:   map[string]any{"status": "APPLIED", "mode": "auto", "reason": "aws_evidence_detected", "provider": "aws", "paths_added": int64(5), "unverified_on_live_eks": true},
+			want: "클라우드 신원 경로: 적용됨 (5개 경로, 실제 EKS 미검증)",
+		},
+		{
+			name: "no_cloud_evidence",
+			cl:   map[string]any{"status": "NOT_APPLICABLE", "mode": "auto", "reason": "no_cloud_evidence", "provider": nil, "paths_added": int64(0), "unverified_on_live_eks": false},
+			want: "클라우드 신원 경로: 적용 안 됨 — 클라우드 근거 없음",
+		},
+		{
+			name: "gke_adapter_missing",
+			cl:   map[string]any{"status": "NOT_APPLICABLE", "mode": "auto", "reason": "adapter_not_implemented", "provider": "GKE", "paths_added": int64(0), "unverified_on_live_eks": false},
+			want: "클라우드 신원 경로: 적용 안 됨 — GKE 어댑터 미구현",
+		},
+		{
+			name: "forced_off",
+			cl:   map[string]any{"status": "NOT_APPLICABLE", "mode": "off", "reason": "forced_off", "provider": "EKS", "paths_added": int64(0), "unverified_on_live_eks": false},
+			want: "클라우드 신원 경로: 적용 안 됨 — --cloud-paths off",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := map[string]any{"control_plane": map[string]any{"hosting": "UNKNOWN", "cloud_paths": tc.cl}}
+			got := controlPlaneText(doc)
+			if !strings.Contains(got, tc.want) {
+				t.Fatalf("controlPlaneText = %q, want substring %q", got, tc.want)
+			}
+		})
+	}
+}

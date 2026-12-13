@@ -25,9 +25,19 @@ type digestDoc struct {
 	} `json:"names"`
 	// Self is the identity KubeSeek itself ran as in the cluster, when the
 	// snapshot names it (collector.self)
-	Self  *digestSelf  `json:"self"`
-	Paths []digestPath `json:"paths"`
-	raw   []byte       // the digest as the engine wrote it
+	Self       *digestSelf       `json:"self"`
+	CloudPaths *digestCloudPaths `json:"cloud_paths"`
+	Paths      []digestPath      `json:"paths"`
+	raw        []byte            // the digest as the engine wrote it
+}
+
+type digestCloudPaths struct {
+	Status     string `json:"status"`
+	Mode       string `json:"mode"`
+	Reason     string `json:"reason"`
+	Provider   string `json:"provider"`
+	PathsAdded int    `json:"paths_added"`
+	Unverified bool   `json:"unverified_on_live_eks"`
 }
 
 type digestSelf struct {
@@ -405,6 +415,25 @@ func (a *app) writeSummary(w io.Writer, d *digestDoc, in summaryIn) (int, error)
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, c(cBold, a.t("sum_notes")))
 	fmt.Fprintln(w, "  "+a.t("sum_config"))
+	if cp := d.CloudPaths; cp != nil {
+		switch cp.Status {
+		case "APPLIED":
+			if cp.Unverified {
+				fmt.Fprintln(w, "  "+a.tf("sum_cloud_paths_applied_unverified", cp.PathsAdded))
+			} else {
+				fmt.Fprintln(w, "  "+a.tf("sum_cloud_paths_applied", cp.PathsAdded))
+			}
+		case "NOT_APPLICABLE":
+			switch cp.Reason {
+			case "no_cloud_evidence":
+				fmt.Fprintln(w, "  "+a.t("sum_cloud_paths_no_evidence"))
+			case "adapter_not_implemented":
+				fmt.Fprintln(w, "  "+a.tf("sum_cloud_paths_no_adapter", cp.Provider))
+			case "forced_off":
+				fmt.Fprintln(w, "  "+a.t("sum_cloud_paths_forced_off"))
+			}
+		}
+	}
 	if in.chk.note != "" {
 		fmt.Fprintln(w, "  "+in.chk.note)
 	}
@@ -561,6 +590,8 @@ func (a *app) objText(d *digestDoc, ref map[string]any) string {
 			s += ":" + port
 		}
 		return a.tf("obj_receiver", s)
+	case "CloudIdentity":
+		return a.tf("obj_cloud_identity", refStr(ref, "id"))
 	case "NodeClientStart":
 		return a.tf("obj_node", a.objName(d, refStr(refSub(ref, "node_ref"), "uid")))
 	}

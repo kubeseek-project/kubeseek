@@ -74,6 +74,12 @@ func cmdShow(args []string, stdout io.Writer) error {
 			inDefault[k.PathID] = true
 		}
 	}
+	inCloud := map[string]bool{}
+	for _, e := range cat.CloudDefault {
+		if e.Key.DefinitionRef == d.Ref {
+			inCloud[e.Key.PathID] = true
+		}
+	}
 	info, _ := d.Doc["info"].(map[string]any)
 	actions, _ := d.Doc["actions"].(map[string]any)
 	paths := []any{}
@@ -92,8 +98,12 @@ func cmdShow(args []string, stdout io.Writer) error {
 			steps = append(steps, map[string]any{"use": use, "name": name})
 		}
 		// a user definition is evaluated whole: every path is in its default
-		paths = append(paths, map[string]any{"id": p.ID, "steps": steps,
-			"default_selected": d.Namespace != "builtin" || inDefault[p.ID]})
+		prow := map[string]any{"id": p.ID, "steps": steps,
+			"default_selected": d.Namespace != "builtin" || inDefault[p.ID]}
+		if inCloud[p.ID] {
+			prow["cloud_default"] = true
+		}
+		paths = append(paths, prow)
 	}
 	out := map[string]any{"format": "kubeseek.scenario-definition.v1", "definition_ref": d.Ref, "namespace": d.Namespace,
 		"id": d.ID, "name": d.Name, "file": d.File, "overview": info["overview"], "start": info["start"], "paths": paths}
@@ -396,6 +406,11 @@ func cmdDigest(args []string, stdout io.Writer) error {
 	}
 
 	out := map[string]any{"format": "kubeseek.report-digest.v1", "object_names": false}
+	if cp, ok := stored.Doc["control_plane"].(map[string]any); ok {
+		if cl, ok := cp["cloud_paths"].(map[string]any); ok {
+			out["cloud_paths"] = cl
+		}
+	}
 	if *snapshotPath != "" {
 		snap, err := observation.LoadSnapshot(*snapshotPath)
 		if err != nil {

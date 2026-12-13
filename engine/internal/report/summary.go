@@ -104,6 +104,37 @@ func controlPlaneText(doc map[string]any) string {
 			fmt.Fprintf(&b, "  - %s/%s -> %s\n", strOr(im["namespace"]), strOr(im["name"]), strOr(im["role_arn"]))
 		}
 	}
+	if cl, ok := cp["cloud_paths"].(map[string]any); ok {
+		status := strOr(cl["status"])
+		reason := strOr(cl["reason"])
+		prov := strOr(cl["provider"])
+		added, _ := wire.AsInt64(cl["paths_added"])
+		switch status {
+		case "APPLIED":
+			suffix := ""
+			if cl["unverified_on_live_eks"] == true {
+				suffix = ", 실제 EKS 미검증"
+			}
+			fmt.Fprintf(&b, "클라우드 신원 경로: 적용됨 (%d개 경로%s)\n", added, suffix)
+		case "NOT_APPLICABLE":
+			switch reason {
+			case "no_cloud_evidence":
+				b.WriteString("클라우드 신원 경로: 적용 안 됨 — 클라우드 근거 없음\n")
+			case "adapter_not_implemented":
+				if prov != "" {
+					fmt.Fprintf(&b, "클라우드 신원 경로: 적용 안 됨 — %s 어댑터 미구현\n", prov)
+				} else {
+					b.WriteString("클라우드 신원 경로: 적용 안 됨 — 어댑터 미구현\n")
+				}
+			case "forced_off":
+				b.WriteString("클라우드 신원 경로: 적용 안 됨 — --cloud-paths off\n")
+			case "explicit_selection_without_cloud_paths":
+				b.WriteString("클라우드 신원 경로: 적용 안 됨 — 명시적 시나리오 선택에 포함되지 않음\n")
+			default:
+				fmt.Fprintf(&b, "클라우드 신원 경로: 적용 안 됨 (%s)\n", reason)
+			}
+		}
+	}
 	recs, _ := cp["recommendations"].([]any)
 	for _, r := range recs {
 		rm, _ := r.(map[string]any)
