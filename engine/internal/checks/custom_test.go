@@ -8,6 +8,7 @@ import (
 
 	ch "github.com/kubeseek-project/kubeseek/contracts/checks"
 	"github.com/kubeseek-project/kubeseek/contracts/observation"
+	"github.com/kubeseek-project/kubeseek/engine/internal/cel"
 )
 
 const sampleCustomYAML = `format: kubeseek.custom-checks.v1
@@ -245,5 +246,35 @@ func TestCustomChecksRejectsInvalid(t *testing.T) {
 				t.Errorf("LoadCustom error = %v, want %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// On a snapshot without posture fields the match still runs first: objects it
+// excludes are skipped, not counted unknown.
+func TestCustomRuleMatchBeforePostureGate(t *testing.T) {
+	match, err := cel.Parse(`object.metadata.namespace == "shop"`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expr, err := cel.Parse(`true`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule := &CustomRule{Expr: expr, Match: match, Field: "rule", NeedsPosture: true}
+	obj := func(ns string) map[string]any {
+		return cel.ResourceObject(&observation.Resource{Ref: observation.ResourceRef{APIVersion: "v1", Kind: "Service", Namespace: ns, Name: "x"}})
+	}
+	if j := evalCustomRule(rule, obj("other"), false); !j.skip {
+		t.Fatalf("excluded object: %+v, want skip", j)
+	}
+	if j := evalCustomRule(rule, obj("shop"), false); j.skip || j.result != ch.Unknown {
+		t.Fatalf("matched object on legacy snapshot: %+v, want unknown", j)
+	}
+	if j := evalCustomRule(rule, obj("shop"), true); j.result != ch.Pass {
+		t.Fatalf("matched object with posture fields: %+v, want pass", j)
+	}
+	rule.MatchPosture = true
+	if j := evalCustomRule(rule, obj("other"), false); j.skip || j.result != ch.Unknown {
+		t.Fatalf("posture match on legacy snapshot: %+v, want unknown", j)
 	}
 }

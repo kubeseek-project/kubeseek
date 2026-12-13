@@ -38,7 +38,8 @@ type CustomRule struct {
 	Expr         *cel.Program
 	Match        *cel.Program
 	Field        string
-	NeedsPosture bool // references fields collected only with collector.posture_fields
+	NeedsPosture bool // the expression references fields collected only with collector.posture_fields
+	MatchPosture bool // the match references such fields
 }
 
 // customTargetCollections are the inventory collection keys supported by
@@ -236,7 +237,7 @@ func (c *Catalog) mergeCustomFile(path string, raw []byte, defaultCustomGroup ch
 				return fmt.Errorf("custom checks %s: check %s rule.match: %w", path, cd.ID, err)
 			}
 		}
-		needsPosture := false
+		needsPosture, matchNeedsPosture := false, false
 		for _, kind := range cd.Target {
 			p, err := expr.ValidateFields(kind)
 			if err != nil {
@@ -248,7 +249,7 @@ func (c *Catalog) mergeCustomFile(path string, raw []byte, defaultCustomGroup ch
 				if err != nil {
 					return fmt.Errorf("custom checks %s: check %s rule.match: %w", path, cd.ID, err)
 				}
-				needsPosture = needsPosture || mp
+				matchNeedsPosture = matchNeedsPosture || mp
 			}
 		}
 		field := cd.Rule.Field
@@ -275,6 +276,7 @@ func (c *Catalog) mergeCustomFile(path string, raw []byte, defaultCustomGroup ch
 				Match:        match,
 				Field:        field,
 				NeedsPosture: needsPosture,
+				MatchPosture: matchNeedsPosture,
 			},
 		})
 		// Register placeholder entries immediately so duplicate IDs/aliases
@@ -303,9 +305,15 @@ func (c *Catalog) rebuildIndex() {
 	}
 }
 
-func evalCustomRule(rule *CustomRule, obj map[string]any) judgement {
+// evalCustomRule applies the match first, so objects it excludes are skipped
+// even on a snapshot without posture fields; a match or expression that reads
+// posture fields there is unknown.
+func evalCustomRule(rule *CustomRule, obj map[string]any, posture bool) judgement {
 	roots := map[string]any{"object": obj}
 	if rule.Match != nil {
+		if rule.MatchPosture && !posture {
+			return customUnknown(rule.Field, false)
+		}
 		m := rule.Match.EvalBool(roots)
 		if !m.Decided {
 			return customUnknown(rule.Field, m.Withheld)
@@ -313,6 +321,9 @@ func evalCustomRule(rule *CustomRule, obj map[string]any) judgement {
 		if !m.Value {
 			return judgement{skip: true}
 		}
+	}
+	if rule.NeedsPosture && !posture {
+		return customUnknown(rule.Field, false)
 	}
 	out := rule.Expr.EvalBool(roots)
 	if !out.Decided {
@@ -354,18 +365,12 @@ func customUnknown(field string, withheld bool) judgement {
 
 func customPodJudge(rule *CustomRule) judge {
 	return func(p *podView) judgement {
-		if rule.NeedsPosture && !p.posture {
-			return customUnknown(rule.Field, false)
-		}
-		return evalCustomRule(rule, cel.PodObject(p.res, p.spec))
+		return evalCustomRule(rule, cel.PodObject(p.res, p.spec), p.posture)
 	}
 }
 
 func customObjectJudge(rule *CustomRule) objectJudge {
 	return func(e *env, r *observation.Resource) judgement {
-		if rule.NeedsPosture && !e.posture {
-			return customUnknown(rule.Field, false)
-		}
-		return evalCustomRule(rule, cel.ResourceObject(r))
+		return evalCustomRule(rule, cel.ResourceObject(r), e.posture)
 	}
 }
