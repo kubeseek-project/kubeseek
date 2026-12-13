@@ -7,6 +7,13 @@ import (
 	"github.com/kubeseek-project/kubeseek/contracts/observation"
 )
 
+const (
+	eksPodIdentityAudience  = "pods.eks.amazonaws.com"
+	eksPodIdentityMountPath = "/var/run/secrets/pods.eks.amazonaws.com/serviceaccount"
+	eksPodIdentityTokenPath = "eks-pod-identity-token"
+	podIdentityTokenVolName = "eks-pod-identity-token"
+)
+
 func init() {
 	Register("facts.cloud_pod_identity_bindings", cloudPodIdentityBindings)
 	Register("facts.cloud_pod_identity_executions", cloudPodIdentityExecutions)
@@ -133,12 +140,20 @@ func cloudPodIdentityExecutions(env *Env) Result {
 			if runState == RunNotRunning {
 				continue
 			}
+			paths, unresolved := containerWebIdentityTokenPaths(spec, c, eksPodIdentityAudience)
 			rowState := "OBSERVED"
 			if runState != RunRunning {
 				rowState = "UNRESOLVED"
 			}
-			for _, a := range matched {
-				rows = append(rows, podIdentityRow(cid, sa, a, pod.Ref.Wire(), cname, rowState))
+			for _, tokenPath := range paths {
+				for _, a := range matched {
+					rows = append(rows, podIdentityRow(cid, sa, a, pod.Ref.Wire(), cname, tokenPath, rowState))
+				}
+			}
+			if len(paths) == 0 && unresolved {
+				for _, a := range matched {
+					rows = append(rows, podIdentityRow(cid, sa, a, pod.Ref.Wire(), cname, eksPodIdentityMountPath+"/"+eksPodIdentityTokenPath, "UNRESOLVED"))
+				}
 			}
 		}
 	}
@@ -155,9 +170,10 @@ func cloudPodIdentityExecutions(env *Env) Result {
 			ns := strOf(ex["namespace"])
 			saRefMap, _ := ex["serviceaccount_ref"].(map[string]any)
 			saName := strOf(saRefMap["name"])
+			spec, _ := ex["pod_spec"].(map[string]any)
 			podRef, _ := ex["pod_ref"].(map[string]any)
 			cname := strOf(get(ex, "container_ref", "name"))
-			if ex["runtime_direct"] == true || ns == "" || saName == "" {
+			if ex["runtime_direct"] == true || ns == "" || saName == "" || spec == nil {
 				continue
 			}
 			matched := bySA[ns+"/"+saName]
@@ -174,8 +190,21 @@ func cloudPodIdentityExecutions(env *Env) Result {
 				}
 				continue
 			}
-			for _, a := range matched {
-				rows = append(rows, podIdentityRow(cid, sa, a, podRef, cname, "STANDARD"))
+			for _, c := range RunningContainerSpecs(spec) {
+				if cname != "" && strOf(c["name"]) != cname {
+					continue
+				}
+				paths, unresolved := containerWebIdentityTokenPaths(spec, c, eksPodIdentityAudience)
+				for _, tokenPath := range paths {
+					for _, a := range matched {
+						rows = append(rows, podIdentityRow(cid, sa, a, podRef, strOf(c["name"]), tokenPath, "STANDARD"))
+					}
+				}
+				if len(paths) == 0 && unresolved {
+					for _, a := range matched {
+						rows = append(rows, podIdentityRow(cid, sa, a, podRef, strOf(c["name"]), eksPodIdentityMountPath+"/"+eksPodIdentityTokenPath, "UNRESOLVED"))
+					}
+				}
 			}
 		}
 	}
@@ -186,9 +215,9 @@ func cloudPodIdentityExecutions(env *Env) Result {
 	return Complete(rows...)
 }
 
-func podIdentityRow(cid string, sa *observation.Resource, a observation.AWSPodIdentityAssociation, podRef map[string]any, cname, state string) map[string]any {
+func podIdentityRow(cid string, sa *observation.Resource, a observation.AWSPodIdentityAssociation, podRef map[string]any, cname, path, state string) map[string]any {
 	saWire := sa.Ref.Wire()
-	loc := map[string]any{"execution_ref": podRef}
+	loc := map[string]any{"execution_ref": podRef, "path": path}
 	if cname != "" {
 		loc["container_name"] = cname
 	}
@@ -203,11 +232,13 @@ func podIdentityRow(cid string, sa *observation.Resource, a observation.AWSPodId
 		"mechanism":      "eks_pod_identity",
 		"cloud_identity": a.RoleARN,
 		"association_id": a.AssociationID,
+		"audience":       eksPodIdentityAudience,
 		"location":       loc,
 		"authentication": map[string]any{
 			"kind":           "CLOUD_POD_IDENTITY",
 			"state":          state,
 			"obtained":       true,
+			"audience":       eksPodIdentityAudience,
 			"cloud_provider": "aws",
 			"mechanism":      "eks_pod_identity",
 			"cloud_identity": a.RoleARN,
@@ -255,11 +286,13 @@ func createWithPodIdentitySA(action string, kinds []workloadKind) proposalGenera
 				}
 				name := workloadName(k.Kind, "kubeseek-pi-"+strings.ToLower(k.Kind)+"-"+sa.Ref.Name)
 				body := workloadBody(k, ns, name, sa.Ref.Name, psc)
+				attachPodIdentityTokenProjection(body)
 				p := proposal(action, target, k, ns, name, sa.Ref.Wire(), body)
 				p["cloud_provider"] = "aws"
 				p["mechanism"] = "eks_pod_identity"
 				p["cloud_identity"] = matched[0].RoleARN
 				p["association_id"] = matched[0].AssociationID
+				p["audience"] = eksPodIdentityAudience
 				rows = append(rows, p)
 			}
 		}
@@ -267,6 +300,39 @@ func createWithPodIdentitySA(action string, kinds []workloadKind) proposalGenera
 			return Incomplete("INPUT_MISSING", reason, rows...)
 		}
 		return Complete(rows...)
+	}
+}
+
+func attachPodIdentityTokenProjection(body map[string]any) {
+	spec := templateSpecOf(body)
+	if spec == nil {
+		return
+	}
+	vol := map[string]any{
+		"name": podIdentityTokenVolName,
+		"projected": map[string]any{
+			"sources": []any{
+				map[string]any{
+					"serviceAccountToken": map[string]any{
+						"audience":          eksPodIdentityAudience,
+						"expirationSeconds": int64(86400),
+						"path":              eksPodIdentityTokenPath,
+					},
+				},
+			},
+		},
+	}
+	spec["volumes"] = []any{vol}
+	mount := map[string]any{
+		"name":      podIdentityTokenVolName,
+		"mountPath": eksPodIdentityMountPath,
+		"readOnly":  true,
+	}
+	cs, _ := spec["containers"].([]any)
+	for _, c := range cs {
+		if cm, ok := c.(map[string]any); ok {
+			cm["volumeMounts"] = []any{mount}
+		}
 	}
 }
 

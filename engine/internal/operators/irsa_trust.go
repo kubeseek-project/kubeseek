@@ -248,6 +248,7 @@ func evalConditionOperator(op string, block map[string]any, ctxVals map[string]s
 	var (
 		matcher func(pattern, value string) bool
 		negated bool
+		isARN   bool
 	)
 	switch baseOp {
 	case "StringEquals":
@@ -267,9 +268,11 @@ func evalConditionOperator(op string, block map[string]any, ctxVals map[string]s
 		negated = true
 	case "ArnEquals", "ArnLike":
 		matcher = iamARNMatch
+		isARN = true
 	case "ArnNotEquals", "ArnNotLike":
 		matcher = iamARNMatch
 		negated = true
+		isARN = true
 	default:
 		return evaluate.Unknown, "unsupported_condition_operator:" + op
 	}
@@ -303,6 +306,21 @@ func evalConditionOperator(op string, block map[string]any, ctxVals map[string]s
 				unknownWhy = "policy_variable_unsupported:" + key
 			}
 			continue
+		}
+		if isARN {
+			invalidARN := false
+			for _, pat := range patterns {
+				if len(strings.SplitN(pat, ":", 6)) != 6 {
+					invalidARN = true
+					break
+				}
+			}
+			if invalidARN || len(strings.SplitN(ctxVal, ":", 6)) != 6 {
+				if unknownWhy == "" {
+					unknownWhy = "arn_pattern_invalid:" + key
+				}
+				continue
+			}
 		}
 		anyMatch := false
 		for _, pat := range patterns {

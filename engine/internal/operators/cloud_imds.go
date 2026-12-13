@@ -147,20 +147,23 @@ func cloudIMDSReachable(env Env, args map[string]any) *evaluate.Result {
 		if hasHop {
 			setting += ",hop_limit:" + strconv.FormatInt(hop, 10)
 		}
+		enDetail := map[string]any{
+			"settings":      []any{setting},
+			"node_name":     targetNode,
+			"instance_id":   instanceID,
+			"http_endpoint": endpoint,
+			"http_tokens":   tokens,
+			"host_network":  hostNet,
+			"role_arn":      roleARN,
+		}
+		if hasHop {
+			enDetail["http_put_response_hop_limit"] = hop
+		}
 		r.Enablers = &evaluate.Enablers{List: []*evaluate.Enabler{{
 			Kind:    "NODE_SETTING",
 			Key:     "NODE_SETTING|imds|" + targetNode,
 			Objects: []map[string]any{nodeRef},
-			Detail: map[string]any{
-				"settings":                    []any{setting},
-				"node_name":                   targetNode,
-				"instance_id":                 instanceID,
-				"http_endpoint":               endpoint,
-				"http_tokens":                 tokens,
-				"http_put_response_hop_limit": hop,
-				"host_network":                hostNet,
-				"role_arn":                    roleARN,
-			},
+			Detail:  enDetail,
 			Request: "IMDS " + targetNode + " -> " + roleARN,
 			Fix:     "enforce_imdsv2_hop_limit_1",
 		}}}

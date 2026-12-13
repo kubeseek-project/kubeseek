@@ -152,6 +152,23 @@ func TestEvaluatePodIdentityTrustPolicy(t *testing.T) {
 	if v != TrustDenied {
 		t.Fatalf("ArnEquals mismatched region SourceArn: got %s, want DENIED", v)
 	}
+	// Non-6-part ARN wildcard in ArnLike must stay UNKNOWN (never false DENIED)
+	v, _ = EvaluatePodIdentityTrustPolicy(podIdentityCtx(map[string]any{
+		"Version": "2012-10-17",
+		"Statement": []any{map[string]any{
+			"Effect":    "Allow",
+			"Principal": map[string]any{"Service": "pods.eks.amazonaws.com"},
+			"Action":    []any{"sts:AssumeRole", "sts:TagSession"},
+			"Condition": map[string]any{
+				"ArnLike": map[string]any{
+					"aws:SourceArn": "*",
+				},
+			},
+		}},
+	}), "shop", "checkout", roleARN)
+	if v != TrustUnknown {
+		t.Fatalf("ArnLike bare wildcard: got %s, want UNKNOWN", v)
+	}
 
 	// 7. Single-object Statement (valid IAM JSON) -> ALLOWED
 	v, _ = EvaluatePodIdentityTrustPolicy(podIdentityCtx(map[string]any{

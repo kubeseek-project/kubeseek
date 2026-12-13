@@ -470,8 +470,8 @@ scenarios:
     basis: "클라우드 신원(EKS IRSA 등)이 연결된 ServiceAccount의 웹 신원 토큰을 획득한다(final_effect CLOUD_WEB_IDENTITY_TOKEN_OBTAINED). IAM 신뢰 정책과 역할 권한 자체는 평가 범위 밖이다."
   - id: KubeSeek-073
     definition_ref: "builtin:KubeSeek-073"
-    scenario_sha256: a91641ac918f913c013eebcf1812e95259d75cc9bda990c0cc564d47c7543157
-    scenario_file_sha256: 05c426de2899c2237fb2db657e2177570741116dff1b07619075d235a48b7dac
+    scenario_sha256: 4b8d7ef0f41ebb302f887fcd25ae9ebdac2172591cbbb97c2b0d50ff606c5ab9
+    scenario_file_sha256: 3b6128aba148b8edd068461af5bdc18cbc57460f5c79508f44a3f1a27afdb301
     class: credential_access
     score: 7
     basis: "클라우드 Pod Identity(EKS Pod Identity Association 등)가 연결된 ServiceAccount로 IAM 역할 임시 자격 증명을 획득한다(final_effect CLOUD_POD_IDENTITY_OBTAINED). 역할 권한 정책 자체는 평가 범위 밖이다."

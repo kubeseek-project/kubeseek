@@ -142,6 +142,51 @@ func imdsSupplement(endpoint, tokens string, hop *int64) *observation.AWSSupplem
 	}
 }
 
+func podIdentityPod(name, sa string, mountInSecondContainerOnly bool) map[string]any {
+	pod := synPod("app", name, "ip-10-0-1-10.ec2.internal", sa, "10.244.0.30")
+	spec := pod["properties"].(map[string]any)["spec"].(map[string]any)
+	vol := map[string]any{
+		"name": "eks-pod-identity-token",
+		"projected": map[string]any{
+			"sources": []any{
+				map[string]any{
+					"serviceAccountToken": map[string]any{
+						"audience":          "pods.eks.amazonaws.com",
+						"expirationSeconds": wire.NewInt(86400),
+						"path":              "eks-pod-identity-token",
+					},
+				},
+			},
+		},
+	}
+	spec["volumes"] = append(spec["volumes"].([]any), vol)
+	mount := map[string]any{
+		"name":      "eks-pod-identity-token",
+		"mountPath": "/var/run/secrets/pods.eks.amazonaws.com/serviceaccount",
+		"readOnly":  true,
+	}
+	if mountInSecondContainerOnly {
+		spec["containers"] = []any{
+			map[string]any{"name": "app", "image": "app:1", "volumeMounts": []any{}},
+			map[string]any{"name": "pi-sidecar", "image": "sidecar:1", "volumeMounts": []any{mount}},
+		}
+		pod["properties"].(map[string]any)["status"] = map[string]any{
+			"phase": "Running",
+			"podIP": "10.244.0.30",
+			"containerStatuses": []any{
+				map[string]any{"name": "app", "ready": true, "started": true, "state": map[string]any{"running": map[string]any{"startedAt": "2026-12-13T00:00:00Z"}}},
+				map[string]any{"name": "pi-sidecar", "ready": true, "started": true, "state": map[string]any{"running": map[string]any{"startedAt": "2026-12-13T00:00:00Z"}}},
+			},
+		}
+		return pod
+	}
+	cs := spec["containers"].([]any)
+	c0 := cs[0].(map[string]any)
+	vms, _ := c0["volumeMounts"].([]any)
+	c0["volumeMounts"] = append(vms, mount)
+	return pod
+}
+
 func TestKubeSeek073PodIdentityAllPaths(t *testing.T) {
 	allowTrust := map[string]any{
 		"Version": "2012-10-17",
@@ -160,15 +205,52 @@ func TestKubeSeek073PodIdentityAllPaths(t *testing.T) {
 		}},
 	}
 
-	piPod := synPod("app", "pi-app", "ip-10-0-1-10.ec2.internal", "pi-sa", "10.244.0.30")
+	piPod := podIdentityPod("pi-app", "pi-sa", false)
 
-	// p001: existing Pod with allowed trust policy -> TRUE + connection projection
+	// p001: existing Pod with mounted pods.eks.amazonaws.com projected volume and allowed trust policy -> TRUE
 	oc := eksStage4Cluster(t, podIdentitySupplement(allowTrust), piPod)
 	pr := runPathAll(t, oc, "KubeSeek-073", "p001")
 	if pr.Result.Value != evaluate.True {
 		t.Fatalf("073/p001 allow: got %s (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
 	}
 	assertStage4Projection(t, pr, "CLOUD_POD_IDENTITY_OBTAINED", "eks_pod_identity", testPodIdentityRoleARN)
+
+	// p001: existing Pod WITHOUT pods.eks.amazonaws.com projected volume (e.g. started before association) -> FALSE
+	piPodNoVol := synPod("app", "pi-no-vol", "ip-10-0-1-10.ec2.internal", "pi-sa", "10.244.0.31")
+	pr = runPathAll(t, eksStage4Cluster(t, podIdentitySupplement(allowTrust), piPodNoVol), "KubeSeek-073", "p001")
+	if pr.Result.Value != evaluate.False {
+		t.Fatalf("073/p001 without projected volume: got %s, want F", pr.Result.Value.Letter())
+	}
+
+	// p001: multi-container isolation — only sidecar mounts eks-pod-identity-token
+	piMulti := podIdentityPod("pi-multi", "pi-sa", true)
+	pr = runPathAll(t, eksStage4Cluster(t, podIdentitySupplement(allowTrust), piMulti), "KubeSeek-073", "p001")
+	if pr.Result.Value != evaluate.True {
+		t.Fatalf("073/p001 multi-container: got %s", pr.Result.Value.Letter())
+	}
+	for _, mr := range pr.Models {
+		for _, c := range mr.Candidates {
+			if !c.Witness() {
+				continue
+			}
+			entry, _ := c.Choices["entry"].(map[string]any)
+			ex, _ := entry["execution"].(map[string]any)
+			cr, _ := ex["container_ref"].(map[string]any)
+			if cr["name"] != "pi-sidecar" {
+				t.Fatalf("073/p001 witness matched non-mounting container %v", cr["name"])
+			}
+		}
+	}
+
+	// p001: subPathExpr on projected token mount -> UNKNOWN (never false T or F)
+	piSubExpr := podIdentityPod("pi-subpathexpr", "pi-sa", false)
+	csExpr := piSubExpr["properties"].(map[string]any)["spec"].(map[string]any)["containers"].([]any)
+	vmsExpr := csExpr[0].(map[string]any)["volumeMounts"].([]any)
+	vmsExpr[len(vmsExpr)-1].(map[string]any)["subPathExpr"] = "$(TOKEN_FILE)"
+	pr = runPathAll(t, eksStage4Cluster(t, podIdentitySupplement(allowTrust), piSubExpr), "KubeSeek-073", "p001")
+	if pr.Result.Value != evaluate.Unknown {
+		t.Fatalf("073/p001 subPathExpr: got %s, want U", pr.Result.Value.Letter())
+	}
 
 	// p001: trust policy missing sts:TagSession -> FALSE
 	pr = runPathAll(t, eksStage4Cluster(t, podIdentitySupplement(denyMissingTag), piPod), "KubeSeek-073", "p001")
