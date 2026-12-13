@@ -1,0 +1,201 @@
+package operators
+
+import (
+	"testing"
+
+	"github.com/kubeseek-project/kubeseek/contracts/observation"
+	"github.com/kubeseek-project/kubeseek/engine/internal/evaluate"
+	"github.com/kubeseek-project/kubeseek/engine/internal/facts"
+)
+
+type eksModelEnv struct {
+	testEnv
+	kind string
+}
+
+func (e eksModelEnv) ModelKind() string { return e.kind }
+
+func eksAuthzContext(t *testing.T, authMode string, entries []observation.AWSAccessEntry, awsAuthField map[string]any, accessEntriesComplete bool) *observation.Context {
+	t.Helper()
+	var rows []any
+	node := row("Node", "", "ip-10-0-1-10.ec2.internal", map[string]any{
+		"spec": map[string]any{"providerID": "aws:///ap-northeast-2a/i-0123456789abcdef0"},
+	})
+	node["labels"] = map[string]any{"eks.amazonaws.com/nodegroup": "ng-1"}
+	rows = append(rows, node)
+	if awsAuthField != nil {
+		rows = append(rows, row("ConfigMap", "kube-system", "aws-auth", map[string]any{}))
+	}
+	oc := hiddenContext(t, rows...)
+	for _, k := range []string{"Role", "ClusterRole", "RoleBinding", "ClusterRoleBinding", "ConfigMap", "Node"} {
+		oc.Snapshot.Collections["K8S::x::"+k] = &observation.Collection{Key: "K8S::x::" + k, Status: observation.CollectionComplete}
+	}
+	if awsAuthField != nil {
+		cm := facts.IndexOf(oc).Find("ConfigMap", "kube-system", "aws-auth")
+		cm.Supplement = &observation.SupplementItem{Fields: map[string]any{"scenarioCapturedAwsAuth": awsAuthField}}
+	}
+	if authMode != "" || len(entries) > 0 || !accessEntriesComplete {
+		aeStatus := observation.AWSStatusComplete
+		if !accessEntriesComplete {
+			aeStatus = observation.AWSStatusForbidden
+		}
+		oc.AWSSupplement = &observation.AWSSupplement{
+			ClusterID:        oc.Snapshot.ClusterID,
+			CollectionSource: observation.AWSSourceCLI,
+			Collections: map[string]observation.AWSCollectionStatus{
+				observation.AWSSectionCluster:       {Status: observation.AWSStatusComplete},
+				observation.AWSSectionAccessEntries: {Status: aeStatus},
+				observation.AWSSectionIAMRoles:      {Status: observation.AWSStatusComplete},
+			},
+			Cluster: &observation.AWSClusterInfo{
+				Name:               "shop-eks",
+				Endpoint:           "https://EX.gr7.ap-northeast-2.eks.amazonaws.com",
+				AuthenticationMode: authMode,
+			},
+			AccessEntries: entries,
+		}
+	}
+	return oc
+}
+
+func TestEKSAccessPolicyTable(t *testing.T) {
+	secretGet := Request{Verb: "get", APIGroup: "", Resource: "secrets", Namespace: "shop"}
+	podExec := Request{Verb: "create", APIGroup: "", Resource: "pods", Subresource: "exec", Namespace: "shop"}
+	roleCreate := Request{Verb: "create", APIGroup: "rbac.authorization.k8s.io", Resource: "roles", Namespace: "shop"}
+	clusterRoleCreate := Request{Verb: "create", APIGroup: "rbac.authorization.k8s.io", Resource: "clusterroles"}
+
+	cases := []struct {
+		name   string
+		policy string
+		scope  string
+		ns     []string
+		req    Request
+		want   evaluate.Value
+	}{
+		{"cluster_admin_all", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy", "cluster", nil, clusterRoleCreate, evaluate.True},
+		{"admin_view_reads_secrets", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSAdminViewPolicy", "cluster", nil, secretGet, evaluate.True},
+		{"admin_view_no_exec", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSAdminViewPolicy", "cluster", nil, podExec, evaluate.False},
+		{"view_excludes_secrets", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy", "namespace", []string{"shop"}, secretGet, evaluate.False},
+		{"edit_allows_exec_in_ns", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSEditPolicy", "namespace", []string{"shop"}, podExec, evaluate.True},
+		{"edit_denies_other_ns", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSEditPolicy", "namespace", []string{"other"}, podExec, evaluate.False},
+		{"edit_denies_roles", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSEditPolicy", "namespace", []string{"shop"}, roleCreate, evaluate.False},
+		{"admin_allows_roles_in_ns", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSAdminPolicy", "namespace", []string{"shop"}, roleCreate, evaluate.True},
+		{"admin_denies_clusterroles", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSAdminPolicy", "cluster", nil, clusterRoleCreate, evaluate.False},
+		{"unknown_policy_is_unknown", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSFutureCustomPolicy", "namespace", []string{"shop"}, secretGet, evaluate.Unknown},
+		{"unknown_policy_other_ns_is_false", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSFutureCustomPolicy", "namespace", []string{"other"}, secretGet, evaluate.False},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, why := EKSAccessPolicyAllows(tc.policy, tc.scope, tc.ns, tc.req)
+			if got != tc.want {
+				t.Fatalf("got %s (%s), want %s", got.Letter(), why, tc.want.Letter())
+			}
+		})
+	}
+}
+
+func TestEKSAuthorizeModelAndK11Assumptions(t *testing.T) {
+	adminARN := "arn:aws:iam::123456789012:role/eks-admin"
+	viewerARN := "arn:aws:iam::123456789012:role/eks-viewer"
+	masterARN := "arn:aws:iam::123456789012:role/legacy-master"
+
+	entries := []observation.AWSAccessEntry{
+		{
+			PrincipalARN: adminARN,
+			Username:     "eks-admin",
+			AssociatedPolicies: []observation.AWSAssociatedAccessPolicy{
+				{PolicyARN: "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy", ScopeType: "cluster"},
+			},
+		},
+		{
+			PrincipalARN: viewerARN,
+			Username:     "eks-viewer",
+			AssociatedPolicies: []observation.AWSAssociatedAccessPolicy{
+				{PolicyARN: "arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy", ScopeType: "namespace", Namespaces: []string{"shop"}},
+			},
+		},
+	}
+	awsAuth := map[string]any{
+		"state": "PRESENT",
+		"value": map[string]any{
+			"map_roles": []any{
+				map[string]any{
+					"rolearn":  masterARN,
+					"username": "legacy-master",
+					"groups":   []any{"system:masters"},
+				},
+			},
+		},
+	}
+	oc := eksAuthzContext(t, "API_AND_CONFIG_MAP", entries, awsAuth, true)
+	st := facts.Observed(oc)
+	secretGet := Request{Verb: "get", APIGroup: "", Resource: "secrets", Namespace: "shop"}
+
+	// 1. Direct EKS Access Policy grant -> TRUE even in NONE (deterministic) model
+	r := authorize(eksModelEnv{testEnv{oc}, "NONE"}, st, Subject{User: adminARN}, secretGet, "rbac")
+	if r.Value != evaluate.True || r.Reason != "rbac_eks_access_policy_granted" {
+		t.Fatalf("access policy grant: got %s (%s), want T", r.Value.Letter(), r.Reason)
+	}
+
+	// 2. aws-auth system:masters -> TRUE even in NONE model
+	r2 := authorize(eksModelEnv{testEnv{oc}, "NONE"}, st, Subject{User: "legacy-master"}, secretGet, "rbac")
+	if r2.Value != evaluate.True || r2.Reason != "rbac_eks_iam_system_masters" {
+		t.Fatalf("aws-auth system:masters: got %s (%s), want T", r2.Value.Letter(), r2.Reason)
+	}
+
+	// 3. Deterministic (NONE) model must NOT confirm F on managed EKS
+	saSubj := Subject{User: "system:serviceaccount:shop:app", Groups: []string{"system:serviceaccounts", "system:serviceaccounts:shop", "system:authenticated"}}
+	rNone := authorize(eksModelEnv{testEnv{oc}, "NONE"}, st, saSubj, secretGet, "rbac")
+	if rNone.Value != evaluate.Unknown {
+		t.Fatalf("NONE model SA denial: got %s (%s), want U", rNone.Value.Letter(), rNone.Reason)
+	}
+
+	// 4. GENERAL model: ServiceAccount RBAC denial confirmed F with EKS_AUTHORIZER_CHAIN_DEFAULT
+	rGenSA := authorize(eksModelEnv{testEnv{oc}, "GENERAL"}, st, saSubj, secretGet, "rbac")
+	if rGenSA.Value != evaluate.False || len(rGenSA.Assumptions) != 1 || rGenSA.Assumptions[0] != EKSAuthorizerChainDefault {
+		t.Fatalf("GENERAL model SA denial: got %s (%s, %v), want F with %s", rGenSA.Value.Letter(), rGenSA.Reason, rGenSA.Assumptions, EKSAuthorizerChainDefault)
+	}
+
+	// 5. GENERAL model: IAM viewer with complete access_entries + aws-auth -> confirmed F for secrets
+	rGenViewer := authorize(eksModelEnv{testEnv{oc}, "GENERAL"}, st, Subject{User: viewerARN}, secretGet, "rbac")
+	if rGenViewer.Value != evaluate.False || len(rGenViewer.Assumptions) != 1 || rGenViewer.Assumptions[0] != EKSAuthorizerChainDefault {
+		t.Fatalf("GENERAL model IAM viewer denial: got %s (%s, %v), want F", rGenViewer.Value.Letter(), rGenViewer.Reason, rGenViewer.Assumptions)
+	}
+
+	// 6. When access_entries is FORBIDDEN -> IAM principal denial MUST stay UNKNOWN (never false F!)
+	ocIncomplete := eksAuthzContext(t, "API", entries, nil, false)
+	rInc := authorize(eksModelEnv{testEnv{ocIncomplete}, "GENERAL"}, facts.Observed(ocIncomplete), Subject{User: viewerARN}, secretGet, "rbac")
+	if rInc.Value != evaluate.Unknown || rInc.Reason != "eks_access_entries_not_collected" {
+		t.Fatalf("incomplete access_entries IAM denial: got %s (%s), want U/eks_access_entries_not_collected", rInc.Value.Letter(), rInc.Reason)
+	}
+
+	// 7. EKSIAMPrincipalsOf marks SystemMasters & ClusterAdminPolicy
+	ps := EKSIAMPrincipalsOf(oc)
+	var sawMaster, sawClusterAdmin bool
+	for _, p := range ps {
+		if p.PrincipalARN == masterARN && p.SystemMasters {
+			sawMaster = true
+		}
+		if p.PrincipalARN == adminARN && p.ClusterAdminPolicy {
+			sawClusterAdmin = true
+		}
+	}
+	if !sawMaster || !sawClusterAdmin {
+		t.Fatalf("expected SystemMasters and ClusterAdminPolicy flags, got %+v", ps)
+	}
+
+	// 8. Official EKS API_AND_CONFIG_MAP shadowing: Access Entry overrides aws-auth for the same principal ARN
+	shadowEntries := []observation.AWSAccessEntry{
+		{
+			PrincipalARN:     masterARN,
+			Username:         "demoted-viewer",
+			KubernetesGroups: []string{"viewers"},
+		},
+	}
+	ocShadow := eksAuthzContext(t, "API_AND_CONFIG_MAP", shadowEntries, awsAuth, true)
+	for _, p := range EKSIAMPrincipalsOf(ocShadow) {
+		if p.PrincipalARN == masterARN && p.SystemMasters {
+			t.Fatalf("in API_AND_CONFIG_MAP, access entry must shadow aws-auth system:masters: %+v", p)
+		}
+	}
+}

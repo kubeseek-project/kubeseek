@@ -63,6 +63,12 @@ func controlPlaneSection(oc *observation.Context) map[string]any {
 	if awsSup != nil {
 		out["aws_supplement"] = awsSup
 	}
+	if principals, sysMasters := eksIAMPrincipalsSection(oc); len(principals) > 0 {
+		out["eks_iam_principals"] = principals
+		if len(sysMasters) > 0 {
+			out["eks_system_masters"] = sysMasters
+		}
+	}
 	if irsa := eksIRSAServiceAccounts(oc); len(irsa) > 0 {
 		out["eks_irsa_service_accounts"] = irsa
 	}
@@ -145,9 +151,73 @@ func eksIRSAServiceAccounts(oc *observation.Context) []any {
 	})
 	out := make([]any, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, map[string]any{"namespace": r.ns, "name": r.name, "role_arn": r.arn})
+		item := map[string]any{"namespace": r.ns, "name": r.name, "role_arn": r.arn}
+		if oc.AWSSupplement != nil {
+			verdict, _ := operators.EvaluateIRSATrustPolicy(oc, r.ns, r.name, r.arn, "sts.amazonaws.com")
+			item["trust_policy"] = string(verdict)
+		}
+		out = append(out, item)
 	}
 	return out
+}
+
+// eksIAMPrincipalsSection reports the merged IAM-to-Kubernetes identity mappings
+// from aws-auth and EKS Access Entries, highlighting system:masters and
+// cluster-wide AmazonEKSClusterAdminPolicy principals separately.
+func eksIAMPrincipalsSection(oc *observation.Context) ([]any, []any) {
+	ps := operators.EKSIAMPrincipalsOf(oc)
+	if len(ps) == 0 {
+		return nil, nil
+	}
+	out := make([]any, 0, len(ps))
+	var sysMasters []any
+	for _, p := range ps {
+		groups := make([]any, len(p.Groups))
+		for i, g := range p.Groups {
+			groups[i] = g
+		}
+		sources := make([]any, len(p.Sources))
+		for i, s := range p.Sources {
+			sources[i] = s
+		}
+		pols := make([]any, 0, len(p.AssociatedPolicies))
+		for _, ap := range p.AssociatedPolicies {
+			ns := make([]any, len(ap.Namespaces))
+			for i, n := range ap.Namespaces {
+				ns[i] = n
+			}
+			pols = append(pols, map[string]any{
+				"policy_arn": ap.PolicyARN,
+				"scope_type": ap.ScopeType,
+				"namespaces": ns,
+			})
+		}
+		out = append(out, map[string]any{
+			"principal_arn":        p.PrincipalARN,
+			"username":             p.Username,
+			"groups":               groups,
+			"sources":              sources,
+			"access_entry_type":    p.AccessEntryType,
+			"associated_policies":  pols,
+			"system_masters":       p.SystemMasters,
+			"cluster_admin_policy": p.ClusterAdminPolicy,
+		})
+		if p.SystemMasters || p.ClusterAdminPolicy {
+			basis := "system:masters"
+			if !p.SystemMasters && p.ClusterAdminPolicy {
+				basis = "AmazonEKSClusterAdminPolicy"
+			} else if p.SystemMasters && p.ClusterAdminPolicy {
+				basis = "system:masters+AmazonEKSClusterAdminPolicy"
+			}
+			sysMasters = append(sysMasters, map[string]any{
+				"principal_arn": p.PrincipalARN,
+				"username":      p.Username,
+				"basis":         basis,
+				"sources":       sources,
+			})
+		}
+	}
+	return out, sysMasters
 }
 
 // awsSupplementSection summarizes an attached kubeseek.aws-supplement.v1

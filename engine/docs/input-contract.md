@@ -198,6 +198,9 @@ supplement 문서의 최상위 값이다.
 | `field:["spec.template.spec.affinity"].{state,value}` | `facts/method_relocate.go:templatePlacement` (KubeSeek-039 재생성 Pod 배치) | API 원본 (ReplicaSet·StatefulSet·Job·RC Pod 템플릿) |
 | `field:["status.allocatable"].{state,value}` | `operators/resources.go:nodeResourcesFit` | API 원본 (Node status) |
 | `field:["status.hard"].{state,value}` | `operators/resources.go:quotaStatus` | API 원본 (ResourceQuota status) |
+| `field:scenarioCapturedAwsAuth.{state,reason}` | `operators/eks_authz.go:awsAuthObserved`, `operators/eks_authz.go:readAwsAuthMappings` | 수집기 가공 (EKS `kube-system/aws-auth` 매핑 상태) |
+| `field:scenarioCapturedAwsAuth.value.map_roles.{rolearn,username,groups}` | `operators/eks_authz.go:readAwsAuthMappings` | 수집기 가공 (EKS `aws-auth` 역할 매핑) |
+| `field:scenarioCapturedAwsAuth.value.map_users.{userarn,username,groups}` | `operators/eks_authz.go:readAwsAuthMappings` | 수집기 가공 (EKS `aws-auth` 사용자 매핑) |
 | `field:["status.used"].{state,value}` | `operators/resources.go:quotaStatus` | API 원본 (ResourceQuota status) |
 | `field:scenarioCELInput.state` | `facts/runstate.go:PodStatus`, `operators/statusip.go:fullPodObject` | 수집기 가공 (원본 객체를 CEL 입력 형태로) |
 | `field:scenarioCELInput.value.object.status.{phase,podIP}` | `facts/method_statusip.go:PodIPOf` | 수집기 가공 (Pod status 원본) |

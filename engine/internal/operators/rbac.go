@@ -989,6 +989,10 @@ func authorize(env Env, st facts.State, subj Subject, req Request, label string)
 			return r
 		}
 	}
+	eksRes, eksPolicyUnknown := eksDirectAuthorize(oc, v, subj, req, label, details)
+	if eksRes != nil {
+		return eksRes
+	}
 	if !v.Complete {
 		return evaluate.Unresolved(evaluate.StatusInputMissing, "rbac_collection_incomplete:"+v.Reason, details)
 	}
@@ -996,6 +1000,11 @@ func authorize(env Env, st facts.State, subj Subject, req Request, label string)
 		return evaluate.Unresolved(evaluate.StatusInputMissing, "hypothetical_rbac_change_unresolved", details)
 	}
 	if may, why := NonRBACMayAllow(oc, subj, req.Verb, req.APIGroup, req.Resource, req.Subresource); may {
+		if why == "authorization_modes_not_observed" {
+			if r := eksDefaultChainAuthorize(env, oc, subj, req, label, eksPolicyUnknown, details); r != nil {
+				return r
+			}
+		}
 		// the Node authorizer decides object requests by the node graph:
 		// only objects the Pods bound to the node use are reachable
 		if why == "node_authorizer_may_allow" {

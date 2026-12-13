@@ -197,6 +197,15 @@ func TestControlPlaneAWSSupplementSummaryAndGaps(t *testing.T) {
 				AuthenticationMode: "API_AND_CONFIG_MAP",
 				OIDCIssuer:         "https://oidc.eks.ap-northeast-2.amazonaws.com/id/EX",
 			},
+			AccessEntries: []observation.AWSAccessEntry{
+				{
+					PrincipalARN: "arn:aws:iam::123456789012:role/cluster-admin-role",
+					Username:     "cluster-admin",
+					AssociatedPolicies: []observation.AWSAssociatedAccessPolicy{
+						{PolicyARN: "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy", ScopeType: "cluster"},
+					},
+				},
+			},
 			IAMRoles: []observation.AWSIAMRole{{RoleName: "r1", ARN: "arn:aws:iam::123456789012:role/r1"}},
 		},
 	}
@@ -204,10 +213,15 @@ func TestControlPlaneAWSSupplementSummaryAndGaps(t *testing.T) {
 	if cp["aws_supplement_attached"] != true {
 		t.Fatalf("aws_supplement_attached = %v, want true", cp["aws_supplement_attached"])
 	}
+	if sm, _ := cp["eks_system_masters"].([]any); len(sm) != 1 {
+		t.Fatalf("eks_system_masters = %v, want 1", sm)
+	}
 	text := controlPlaneText(map[string]any{"control_plane": cp})
 	for _, want := range []string{
-		"AWS EKS 보충: 클러스터 shop-eks (리전 ap-northeast-2, 출처 aws_cli, 액세스 항목 0건, IRSA 역할 1건, 실제 EKS 미검증)",
+		"AWS EKS 보충: 클러스터 shop-eks (리전 ap-northeast-2, 출처 aws_cli, 액세스 항목 1건, IRSA 역할 1건, 실제 EKS 미검증)",
 		"수집 공백: AWS EKS supplement (access_entries) — 권한 부족(FORBIDDEN)",
+		"EKS 클러스터 관리자 대응(system:masters / ClusterAdminPolicy): 1건",
+		"arn:aws:iam::123456789012:role/cluster-admin-role (AmazonEKSClusterAdminPolicy)",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("controlPlaneText lacks %q:\n%s", want, text)

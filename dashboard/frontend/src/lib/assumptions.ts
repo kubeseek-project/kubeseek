@@ -55,6 +55,7 @@ const TEXT: Record<string, string> = {
   aggregation_tls: "통제한 백엔드가 APIService caBundle에 맞는 인증서를 낸다",
   ASSUMED_ADMISSION_ALLOW: "수집하지 못한 ValidatingAdmissionPolicy 본문이 요청을 허용한다",
   PSA_CONFIGURATION_DEFAULT: "Pod Security Admission 설정이 기본값이다",
+  EKS_AUTHORIZER_CHAIN_DEFAULT: "EKS 기본 인가 체인(Node, RBAC, EKS 액세스 정책)을 따른다",
 };
 
 /** The sentence for an assumption; its code when there is none. */

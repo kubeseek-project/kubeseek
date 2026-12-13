@@ -107,7 +107,19 @@ func controlPlaneText(doc map[string]any) string {
 		fmt.Fprintf(&b, "EKS IRSA 연결 ServiceAccount: %d개\n", len(irsa))
 		for _, item := range irsa {
 			im, _ := item.(map[string]any)
-			fmt.Fprintf(&b, "  - %s/%s -> %s\n", strOr(im["namespace"]), strOr(im["name"]), strOr(im["role_arn"]))
+			tp := strOr(im["trust_policy"])
+			if tp != "" {
+				fmt.Fprintf(&b, "  - %s/%s -> %s (신뢰 정책: %s)\n", strOr(im["namespace"]), strOr(im["name"]), strOr(im["role_arn"]), tp)
+			} else {
+				fmt.Fprintf(&b, "  - %s/%s -> %s\n", strOr(im["namespace"]), strOr(im["name"]), strOr(im["role_arn"]))
+			}
+		}
+	}
+	if sm, _ := cp["eks_system_masters"].([]any); len(sm) > 0 {
+		fmt.Fprintf(&b, "EKS 클러스터 관리자 대응(system:masters / ClusterAdminPolicy): %d건\n", len(sm))
+		for _, item := range sm {
+			im, _ := item.(map[string]any)
+			fmt.Fprintf(&b, "  - %s (%s)\n", strOr(im["principal_arn"]), strOr(im["basis"]))
 		}
 	}
 	if awsSup, ok := cp["aws_supplement"].(map[string]any); ok {
