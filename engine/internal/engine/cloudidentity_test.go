@@ -1,0 +1,256 @@
+package engine
+
+import (
+	"testing"
+
+	"github.com/kubeseek-project/kubeseek/contracts/observation"
+	"github.com/kubeseek-project/kubeseek/contracts/wire"
+	"github.com/kubeseek-project/kubeseek/engine/internal/connection"
+	"github.com/kubeseek-project/kubeseek/engine/internal/evaluate"
+)
+
+const testIRSARoleARN = "arn:aws:iam::123456789012:role/eks-app-role"
+
+func eksIRSACluster(t *testing.T, extra ...any) *observation.Context {
+	t.Helper()
+	node := synObj("v1", "Node", "", "ip-10-0-1-10.ec2.internal", map[string]any{
+		"spec": map[string]any{"providerID": "aws:///us-east-1a/i-0123456789abcdef0"},
+		"status": map[string]any{
+			"addresses":   []any{map[string]any{"type": "InternalIP", "address": "10.0.1.10"}},
+			"allocatable": map[string]any{"pods": "110", "cpu": "4", "memory": "8Gi"},
+			"nodeInfo":    map[string]any{"containerRuntimeVersion": "containerd://1.7.0", "operatingSystem": "linux"},
+			"conditions":  []any{map[string]any{"type": "Ready", "status": "True"}},
+		},
+	}, map[string]any{"eks.amazonaws.com/nodegroup": "ng-1"})
+	defaultNS := synObj("v1", "Namespace", "", "default", map[string]any{}, map[string]any{"kubernetes.io/metadata.name": "default"})
+	apiSvc := synObj("v1", "Service", "default", "kubernetes", map[string]any{
+		"spec": map[string]any{
+			"clusterIP": "10.96.0.1",
+			"ports":     []any{map[string]any{"name": "https", "port": wire.NewInt(443), "protocol": "TCP", "targetPort": wire.NewInt(6443)}},
+		},
+	}, nil)
+	apiEP := synObj("v1", "Endpoints", "default", "kubernetes", map[string]any{
+		"subsets": []any{map[string]any{
+			"addresses": []any{map[string]any{"ip": "10.0.1.1"}},
+			"ports":     []any{map[string]any{"name": "https", "port": wire.NewInt(6443), "protocol": "TCP"}},
+		}},
+	}, nil)
+	ns := synObj("v1", "Namespace", "", "app", map[string]any{}, map[string]any{"kubernetes.io/metadata.name": "app"})
+	irsaSA := synObj("v1", "ServiceAccount", "app", "irsa-sa", map[string]any{
+		"metadata": map[string]any{
+			"annotations": map[string]any{"eks.amazonaws.com/role-arn": testIRSARoleARN},
+		},
+		"automountServiceAccountToken": false,
+	}, nil)
+	plainSA := synObj("v1", "ServiceAccount", "app", "attacker-sa", map[string]any{}, nil)
+	attackerPod := synPod("app", "attacker", "ip-10-0-1-10.ec2.internal", "attacker-sa", "10.244.0.5")
+	rows := []any{node, defaultNS, apiSvc, apiEP, ns, irsaSA, plainSA, attackerPod}
+	rows = append(rows, extra...)
+	return synSnapshot(t, []string{
+		"K8S::Node", "K8S::Pod", "K8S::Namespace", "K8S::ServiceAccount",
+		"K8S::Service", "K8S::Endpoints", "K8S::CustomResourceDefinition",
+		"K8S::Role", "K8S::ClusterRole", "K8S::RoleBinding", "K8S::ClusterRoleBinding",
+		"K8S::NetworkPolicy", "K8S::ValidatingAdmissionPolicy", "K8S::ValidatingAdmissionPolicyBinding",
+		"K8S::MutatingAdmissionPolicy", "K8S::MutatingAdmissionPolicyBinding",
+		"K8S::ValidatingWebhookConfiguration", "K8S::MutatingWebhookConfiguration",
+		"K8S::ResourceQuota", "K8S::LimitRange",
+	}, rows...)
+}
+
+func irsaPod(name, sa, audience string, mountInSecondContainerOnly bool) map[string]any {
+	pod := synPod("app", name, "ip-10-0-1-10.ec2.internal", sa, "10.244.0.20")
+	spec := pod["properties"].(map[string]any)["spec"].(map[string]any)
+	vol := map[string]any{
+		"name": "aws-iam-token",
+		"projected": map[string]any{
+			"sources": []any{
+				map[string]any{
+					"serviceAccountToken": map[string]any{
+						"audience":          audience,
+						"expirationSeconds": wire.NewInt(86400),
+						"path":              "token",
+					},
+				},
+			},
+		},
+	}
+	spec["volumes"] = append(spec["volumes"].([]any), vol)
+	mount := map[string]any{
+		"name":      "aws-iam-token",
+		"mountPath": "/var/run/secrets/eks.amazonaws.com/serviceaccount",
+		"readOnly":  true,
+	}
+	cs := spec["containers"].([]any)
+	if mountInSecondContainerOnly {
+		sidecar := map[string]any{
+			"name":         "aws-sidecar",
+			"image":        "app:latest",
+			"volumeMounts": []any{mount},
+		}
+		spec["containers"] = append(cs, sidecar)
+		st, _ := pod["properties"].(map[string]any)["status"].(map[string]any)
+		css, _ := st["containerStatuses"].([]any)
+		st["containerStatuses"] = append(css, map[string]any{
+			"name": "aws-sidecar", "ready": true, "started": true, "state": map[string]any{"running": map[string]any{}},
+		})
+	} else {
+		c0 := cs[0].(map[string]any)
+		c0["volumeMounts"] = append(c0["volumeMounts"].([]any), mount)
+	}
+	return pod
+}
+
+func roleGrant(name, apiGroup, resource, verb string) []any {
+	role := synObj("rbac.authorization.k8s.io/v1", "Role", "app", name, map[string]any{
+		"rules": []any{map[string]any{
+			"apiGroups": []any{apiGroup},
+			"resources": []any{resource},
+			"verbs":     []any{verb},
+		}},
+	}, nil)
+	rb := synObj("rbac.authorization.k8s.io/v1", "RoleBinding", "app", name, map[string]any{
+		"roleRef":  map[string]any{"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": name},
+		"subjects": []any{map[string]any{"kind": "ServiceAccount", "namespace": "app", "name": "attacker-sa"}},
+	}, nil)
+	return []any{role, rb}
+}
+
+func TestKubeSeek072IRSAExistingPodP001(t *testing.T) {
+	// Mounted sts.amazonaws.com projected volume -> TRUE
+	oc := eksIRSACluster(t, irsaPod("irsa-app", "irsa-sa", "sts.amazonaws.com", false))
+	pr := runPathAll(t, oc, "KubeSeek-072", "p001")
+	if pr.Result.Value != evaluate.True {
+		t.Fatalf("p001 with sts.amazonaws.com mount: got %s (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
+	}
+
+	// Verify connection projection yields CloudIdentity target
+	var projected []connection.Projected
+	for _, mr := range pr.Models {
+		for _, c := range mr.Candidates {
+			if !c.Witness() {
+				continue
+			}
+			steps := make([][2]string, len(c.Steps))
+			for i, st := range c.Steps {
+				steps[i] = [2]string{st.Step, st.Action}
+			}
+			projected = append(projected, connection.Project(connection.Witness{
+				EffectKey: "CLOUD_WEB_IDENTITY_TOKEN_OBTAINED",
+				Choices:   c.Choices,
+				Steps:     steps,
+			})...)
+		}
+	}
+	if len(projected) == 0 {
+		t.Fatal("p001 produced no projected connections")
+	}
+	foundTarget := false
+	for _, p := range projected {
+		if p.Status != connection.Verifiable {
+			t.Fatalf("unverifiable projection: %+v", p)
+		}
+		tgt, _ := p.Object["target"].(map[string]any)
+		if tgt["kind"] == "CloudIdentity" && tgt["id"] == testIRSARoleARN && tgt["provider"] == "aws" && tgt["mechanism"] == "eks_irsa" {
+			foundTarget = true
+		}
+	}
+	if !foundTarget {
+		t.Fatalf("expected CloudIdentity target %s, got %+v", testIRSARoleARN, projected)
+	}
+
+	// Wrong audience (e.g. "vault") -> FALSE (not sts.amazonaws.com)
+	ocWrongAud := eksIRSACluster(t, irsaPod("irsa-app", "irsa-sa", "vault", false))
+	pr = runPathAll(t, ocWrongAud, "KubeSeek-072", "p001")
+	if pr.Result.Value != evaluate.False {
+		t.Fatalf("p001 wrong audience: got %s (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
+	}
+
+	// Container isolation: only sidecar mounts aws-iam-token; app container must NOT appear as source
+	ocMulti := eksIRSACluster(t, irsaPod("multi-app", "irsa-sa", "sts.amazonaws.com", true))
+	pr = runPathAll(t, ocMulti, "KubeSeek-072", "p001")
+	if pr.Result.Value != evaluate.True {
+		t.Fatalf("p001 multi-container: got %s (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
+	}
+	for _, mr := range pr.Models {
+		for _, c := range mr.Candidates {
+			if !c.Witness() {
+				continue
+			}
+			entry, _ := c.Choices["entry"].(map[string]any)
+			ex, _ := entry["execution"].(map[string]any)
+			cr, _ := ex["container_ref"].(map[string]any)
+			if cr["name"] != "aws-sidecar" {
+				t.Fatalf("p001 witness matched non-mounting container %v", cr["name"])
+			}
+		}
+	}
+
+	// Incomplete ServiceAccount collection -> UNKNOWN (never false F)
+	ocIncomplete := eksIRSACluster(t)
+	ocIncomplete.Snapshot.Collections["K8S::ServiceAccount"].Status = "partial"
+	pr = runPathAll(t, ocIncomplete, "KubeSeek-072", "p001")
+	if pr.Result.Value != evaluate.Unknown {
+		t.Fatalf("p001 incomplete SA collection: got %s, want U", pr.Result.Value.Letter())
+	}
+}
+
+func TestKubeSeek072IRSATokenRequestP002(t *testing.T) {
+	// Without serviceaccounts/token create -> FALSE
+	pr := runPathAll(t, eksIRSACluster(t), "KubeSeek-072", "p002")
+	if pr.Result.Value != evaluate.False {
+		t.Fatalf("p002 without grant: got %s (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
+	}
+
+	// With serviceaccounts/token create -> TRUE
+	oc := eksIRSACluster(t, roleGrant("mint-token", "", "serviceaccounts/token", "create")...)
+	pr = runPathAll(t, oc, "KubeSeek-072", "p002")
+	if pr.Result.Value != evaluate.True {
+		t.Fatalf("p002 with grant: got %s (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
+	}
+}
+
+func TestKubeSeek072IRSACreatePodP003(t *testing.T) {
+	// Without pods create -> FALSE
+	pr := runPathAll(t, eksIRSACluster(t), "KubeSeek-072", "p003")
+	if pr.Result.Value != evaluate.False {
+		t.Fatalf("p003 without grant: got %s (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
+	}
+
+	// With pods create -> TRUE (even though irsa-sa has automountServiceAccountToken: false)
+	oc := eksIRSACluster(t, roleGrant("create-pods", "", "pods", "create")...)
+	pr = runPathAll(t, oc, "KubeSeek-072", "p003")
+	if pr.Result.Value != evaluate.True {
+		t.Fatalf("p003 with grant: got %s (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
+	}
+}
+
+func TestKubeSeek072IRSACreateControllerP004(t *testing.T) {
+	// Without controller create -> FALSE
+	pr := runPathAll(t, eksIRSACluster(t), "KubeSeek-072", "p004")
+	if pr.Result.Value != evaluate.False {
+		t.Fatalf("p004 without grant: got %s (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
+	}
+
+	// With deployments create -> TRUE
+	oc := eksIRSACluster(t, roleGrant("create-deploys", "apps", "deployments", "create")...)
+	pr = runPathAll(t, oc, "KubeSeek-072", "p004")
+	if pr.Result.Value != evaluate.True {
+		t.Fatalf("p004 with grant: got %s (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
+	}
+}
+
+func TestKubeSeek072IRSAExecInPodP005(t *testing.T) {
+	// With pods/exec create targeting Pod WITH sts.amazonaws.com projected volume -> TRUE
+	extra := append([]any{irsaPod("irsa-app", "irsa-sa", "sts.amazonaws.com", false)}, roleGrant("exec-pods", "", "pods/exec", "create")...)
+	pr := runPathAll(t, eksIRSACluster(t, extra...), "KubeSeek-072", "p005")
+	if pr.Result.Value != evaluate.True {
+		t.Fatalf("p005 with grant and mounted token: got %s (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
+	}
+
+	// With pods/exec create targeting Pod WITHOUT sts.amazonaws.com volume -> FALSE
+	extraNoToken := append([]any{synPod("app", "irsa-no-token", "ip-10-0-1-10.ec2.internal", "irsa-sa", "10.244.0.21")}, roleGrant("exec-pods", "", "pods/exec", "create")...)
+	pr = runPathAll(t, eksIRSACluster(t, extraNoToken...), "KubeSeek-072", "p005")
+	if pr.Result.Value != evaluate.False {
+		t.Fatalf("p005 without mounted token: got %s (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
+	}
+}

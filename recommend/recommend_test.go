@@ -474,7 +474,7 @@ func TestEmbeddedPoliciesLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if im.Status != "APPROVED" || len(im.Scenarios) != 60 {
+	if im.Status != "APPROVED" || len(im.Scenarios) != 61 {
 		t.Fatalf("impact: status %s, %d rows", im.Status, len(im.Scenarios))
 	}
 	if _, err := policy.LoadProcedures(""); err != nil {

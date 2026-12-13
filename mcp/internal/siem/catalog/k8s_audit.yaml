@@ -75,6 +75,35 @@ actions:
         field: user.username
         modifier: startswith
         values: ['system:node:']
+  issue_cloud_web_identity_token:
+    title: Kubernetes ServiceAccount Cloud Web Identity Token Requested
+    level: high
+    attack_tags: [attack.credential-access, attack.t1528]
+    scope_fields: [objectRef.namespace, objectRef.name, user.username]
+    falsepositives:
+      - kubelet requesting projected tokens for IRSA workloads (system:node:*)
+    tuning_hints:
+      - id: exclude-kubelet
+        text: Exclude kubelets, which request projected tokens constantly.
+        suggested_op: add_filter
+        field: user.username
+        modifier: startswith
+        values: ['system:node:']
+  create_pod_with_cloud_sa:
+    title: Kubernetes Pod Created With Cloud-Bound ServiceAccount
+    level: high
+    attack_tags: [attack.execution, attack.t1610, attack.t1528]
+    scope_fields: [objectRef.namespace, user.username]
+    falsepositives:
+      - Controllers creating pods for cloud-integrated workloads
+  create_controller_with_cloud_sa:
+    title: Kubernetes Workload Controller Created With Cloud-Bound ServiceAccount
+    level: high
+    defaults:
+      api_group: [apps, batch]
+      resource: [deployments, daemonsets, statefulsets, replicasets, jobs, cronjobs, replicationcontrollers]
+    attack_tags: [attack.execution, attack.t1610, attack.t1528]
+    scope_fields: [objectRef.namespace, user.username]
   request_bound_pod_token:
     title: Kubernetes ServiceAccount Token Requested by Node Identity
     level: high

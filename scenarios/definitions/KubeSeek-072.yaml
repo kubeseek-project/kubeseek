@@ -1,0 +1,1168 @@
+schema_version: '2.4'
+type: scenario
+id: KubeSeek-072
+scenario_no: KubeSeek-072
+engine_contract: kubeseek-scenario-engine/2.4
+info:
+  name: ServiceAccount 연결 클라우드 신원 웹 토큰 획득
+  name_en: Cloud Web Identity Token Acquisition via ServiceAccount
+  overview: "클라우드 신원(예: EKS IRSA)이 연결된 ServiceAccount의 웹 신원 토큰을 기존 실행 Pod, TokenRequest API, 새 Pod·컨트롤러 생성 또는 기존 Pod exec 경로로 획득한다. IAM 신뢰 정책은 평가하지 않으므로 최종 효과는 역할의 웹 신원 토큰 획득까지다."
+  start: 이미 확보한 워크로드 실행 위치 / 대상 SA token create / 지정한 서비스 계정으로 Pod를 만들 수 있는 권한 / 지정한 서비스 계정이 들어간 컨트롤러를 만들 수 있는 권한 / 기존 Pod exec 권한
+  final_effect: CLOUD_WEB_IDENTITY_TOKEN_OBTAINED
+input:
+  preprocessing:
+  - admission
+  - credentials
+  - evidence
+  - identity
+  - network
+  - rbac
+  - resources
+  - scheduling
+  - selectors
+  - workloads
+  missing_input: UNKNOWN
+  unsupported_engine_operation: ENGINE_UNSUPPORTED
+  common_operations:
+  - admission.allowed
+  - api.reachable
+  - authn.accepted
+  - cloud.web_identity_token_provided
+  - cloud.web_identity_token_readable
+  - cloud.web_identity_token_valid
+  - execution.controlled
+  - execution.interface_supported
+  - identity.usable
+  - observation.matches_action
+  - observation.matches_chain
+  - rbac.allowed
+  - scheduling.allowed
+entry:
+  scope: SELECTED_PATH_ONLY
+  acquisition: OUTSIDE_SCENARIO
+  description: 이미 확보한 워크로드 실행 위치 / 대상 SA token create / 지정한 서비스 계정으로 Pod를 만들 수 있는 권한 / 지정한 서비스 계정이 들어간 컨트롤러를 만들 수 있는 권한 / 기존 Pod exec 권한
+  alternatives:
+  - predicate: EXISTING_WORKLOAD_EXEC
+    description: 이미 확보한 워크로드 실행 위치
+    source_relation: REL-002
+  - predicate: API_IDENTITY
+    description: 보유한 API 신원으로 요청을 보낼 수 있음
+    source_relation: REL-027
+  - predicate: CREATE_POD_WITH_IDENTITY
+    description: 지정한 서비스 계정으로 Pod를 만들 수 있는 권한
+    source_relation: REL-004
+  - predicate: CREATE_CONTROLLER_WITH_IDENTITY
+    description: 지정한 서비스 계정이 들어간 컨트롤러를 만들 수 있는 권한
+    source_relation: REL-005
+  binding: NAMED_INPUTS_FOR_SELECTED_PATH
+  inputs:
+    execution:
+      from: context.entry.execution
+      type: Execution
+    operator:
+      from: context.entry.operator
+      type: Identity
+    source:
+      from: context.entry.source
+      type: NetworkPosition
+  assumption_policy: CHECK_ONLY_SELECTED_START_CAPABILITY; EVALUATE_ACTION_PERMISSIONS_SEPARATELY
+  assumptions:
+  - 선택 경로의 실행 위치·API 신원을 시작 가정으로 사용
+  - API 신원의 사용 가능성과 작업 권한을 공통 계산으로 평가
+  - IAM 신뢰 정책은 확인하지 않으며 최종 효과는 웹 신원 토큰 획득까지다
+bindings: {}
+states:
+  current:
+    source: snapshot
+conditions:
+- id: c01
+  description: 선택 경로의 시작 입력(실행 위치 또는 API 신원)이 유효해야 함.
+  purpose: ENTRY_ASSUMPTION
+  apply_to:
+    kind: PATH
+    actions: []
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    input_available: $entry_requirements
+- id: c02
+  description: 실행 위치에 클라우드 신원 대상 audience의 웹 신원 토큰이 마운트돼 있고 읽을 수 있어야 함.
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - read_cloud_web_identity_token
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      read_cloud_web_identity_token:
+        all:
+        - result: token_provided
+        - result: token_readable
+        - result: token_valid
+- id: c03
+  description: 클라우드 신원이 연결된 ServiceAccount의 웹 신원 토큰 발급 요청이 허용되고 유효한 토큰을 얻어야 함.
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - issue_cloud_web_identity_token
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      issue_cloud_web_identity_token:
+        all:
+        - result: rbac_allowed
+        - result: api_reachable
+        - result: authn_accepted
+        - result: identity_usable
+        - result: admission_allowed
+        - result: token_valid
+- id: c04
+  description: 대상 Pod에 대한 pods/exec 권한과 실행 인터페이스가 충족돼야 함.
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - exec_in_pod
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      exec_in_pod:
+        result: rbac_allowed
+- id: c05
+  description: 웹 신원 토큰 획득과 실제 클라우드 역할 가정(IAM 신뢰 정책 통과)을 구분해야 함.
+  purpose: CLAIM_LIMIT
+  claim_limit:
+    limit: IAM_TRUST_POLICY_NOT_EVALUATED
+    meaning: ServiceAccount에 연결된 클라우드 신원 대상 웹 신원 토큰 획득까지만 판정한다. IAM 신뢰 정책과 실제 STS 역할 가정은 별도 확인이 필요하다.
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - read_cloud_web_identity_token
+    - issue_cloud_web_identity_token
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+actions:
+  read_cloud_web_identity_token:
+    source_relation: REL-002
+    name: 실행 위치에 마운트된 클라우드 웹 신원 토큰 획득
+    inputs:
+      state:
+        type: State
+      execution:
+        type: Execution
+    bindings:
+      target:
+        from: facts.cloud_web_identity_tokens
+        state: before
+        select: EACH
+        where:
+        - field: location.execution_ref
+          eq: $inputs.execution.resource_ref
+    requests:
+      selected:
+        subject: $inputs.execution
+        operation: read
+        target: $bindings.target.location
+    states:
+      before:
+        from: $inputs.state
+      after:
+        same_as: before
+    checks:
+      token_provided:
+        check: cloud.web_identity_token_provided
+        with:
+          execution: $inputs.execution
+          credential: $bindings.target
+          state: $states.before
+      token_readable:
+        check: cloud.web_identity_token_readable
+        with:
+          execution: $inputs.execution
+          credential: $bindings.target
+          state: $states.before
+      token_valid:
+        check: cloud.web_identity_token_valid
+        with:
+          credential: $bindings.target
+          state: $states.before
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            credential: $outputs.credential
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+    requires:
+      all:
+      - all:
+        - result: token_provided
+        - result: token_readable
+        - result: token_valid
+      - condition: c02
+        mode: POTENTIAL
+    outputs:
+      state: $states.after
+      credential: $bindings.target
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - all:
+        - result: token_provided
+        - result: token_readable
+        - result: token_valid
+      - condition: c02
+        mode: FULL
+    confirmation_correlation:
+      result: observation_matches_action
+  issue_cloud_web_identity_token:
+    source_relation: REL-027
+    name: TokenRequest로 클라우드 신원 대상 웹 신원 토큰 발급
+    inputs:
+      state:
+        type: State
+      operator:
+        type: Identity
+      source:
+        type: NetworkPosition
+    bindings:
+      target:
+        from: facts.cloud_identity_bindings
+        state: before
+        select: EACH
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: issue_cloud_web_identity_token
+        - field: target_ref
+          eq: $bindings.target.resource_ref
+      issued_token:
+        from: facts.issued_cloud_web_identity_tokens
+        state: after
+        select: EACH
+        where:
+        - field: request_fingerprint
+          eq: $requests.selected.fingerprint
+    requests:
+      selected:
+        subject: $inputs.operator
+        target: $bindings.target.resource_ref
+        api_group: ''
+        resource: serviceaccounts
+        subresource: token
+        verb: create
+        namespace: $bindings.proposal.namespace
+        name: $bindings.proposal.name
+        body: $bindings.proposal.body
+    states:
+      before:
+        from: $inputs.state
+      after:
+        same_as: before
+    checks:
+      rbac_allowed:
+        check: rbac.allowed
+        with:
+          request: $requests.selected
+          state: $states.before
+          subject: $inputs.operator
+      api_reachable:
+        check: api.reachable
+        with:
+          source: $inputs.source
+          target: $context.kubernetes_api_endpoint
+          request: $requests.selected
+          state: $states.before
+      authn_accepted:
+        check: authn.accepted
+        with:
+          subject: $inputs.operator
+          credential: $inputs.operator.authentication
+          target: $context.kubernetes_api_endpoint
+          state: $states.before
+      identity_usable:
+        check: identity.usable
+        with:
+          actor: $inputs.operator
+          subject: $inputs.operator
+          evidence: $inputs.operator.authentication
+          request: $requests.selected
+          state: $states.before
+      admission_allowed:
+        check: admission.allowed
+        with:
+          actor: $inputs.operator
+          request: $requests.selected
+          proposal: $bindings.proposal
+          state: $states.before
+      token_valid:
+        check: cloud.web_identity_token_valid
+        with:
+          credential: $bindings.issued_token
+          state: $states.after
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            credential: $outputs.credential
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+    requires:
+      all:
+      - all:
+        - result: rbac_allowed
+        - result: api_reachable
+        - result: authn_accepted
+        - result: identity_usable
+        - result: admission_allowed
+        - result: token_valid
+      - condition: c03
+        mode: POTENTIAL
+    outputs:
+      state: $states.after
+      credential: $bindings.issued_token
+      effect_target: $bindings.issued_token
+    confirmation_requires:
+      all:
+      - all:
+        - result: rbac_allowed
+        - result: api_reachable
+        - result: authn_accepted
+        - result: identity_usable
+        - result: admission_allowed
+        - result: token_valid
+      - condition: c03
+        mode: FULL
+    confirmation_correlation:
+      result: observation_matches_action
+  create_pod_with_cloud_sa:
+    source_relation: REL-004
+    name: 클라우드 신원 연결 SA로 웹 토큰 볼륨을 마운트한 Pod 생성
+    inputs:
+      state:
+        type: State
+      operator:
+        type: Identity
+      source:
+        type: NetworkPosition
+    bindings:
+      target:
+        from: resources.Namespace
+        state: before
+        select: EACH
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: create_pod_with_cloud_sa
+        - field: target_ref
+          eq: $bindings.target.resource_ref
+      result_execution:
+        from: facts.execution_candidates
+        state: after
+        select: EACH
+        where:
+        - field: request_fingerprint
+          eq: $requests.selected.fingerprint
+        - field: node_ref
+          eq: $bindings.deployment_node.resource_ref
+      deployment_node:
+        from: resources.Node
+        state: before
+        select: EACH
+    requests:
+      selected:
+        subject: $inputs.operator
+        target: $bindings.target.resource_ref
+        api_group: ''
+        resource: pods
+        subresource: ''
+        verb: create
+        namespace: $bindings.target.resource_ref.name
+        name: $bindings.proposal.name
+        body: $bindings.proposal.body
+        serviceaccount_ref: $bindings.proposal.serviceaccount_ref
+        target_scope: NAMESPACE_COLLECTION
+    states:
+      before:
+        from: $inputs.state
+      after:
+        base: before
+        apply_request: $requests.selected
+        mode: HYPOTHETICAL_READ_ONLY
+    checks:
+      rbac_allowed:
+        check: rbac.allowed
+        with:
+          request: $requests.selected
+          state: $states.before
+          subject: $inputs.operator
+      admission_allowed:
+        check: admission.allowed
+        with:
+          actor: $inputs.operator
+          request: $requests.selected
+          proposal: $bindings.proposal
+          state: $states.before
+      scheduling_allowed:
+        check: scheduling.allowed
+        with:
+          proposal: $bindings.proposal
+          nodes:
+          - $bindings.deployment_node
+          state: $states.before
+      execution_controlled_after:
+        check: execution.controlled
+        with:
+          actor: $inputs.operator
+          execution: $bindings.result_execution
+          proposal: $bindings.proposal
+          state: $states.after
+      identity_usable:
+        check: identity.usable
+        with:
+          actor: $inputs.operator
+          subject: $inputs.operator
+          evidence: $inputs.operator.authentication
+          request: $requests.selected
+          state: $states.before
+      api_reachable:
+        check: api.reachable
+        with:
+          source: $inputs.source
+          target: $context.kubernetes_api_endpoint
+          request: $requests.selected
+          state: $states.before
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            execution: $outputs.execution
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+    requires:
+      all:
+      - all:
+        - result: rbac_allowed
+        - result: admission_allowed
+        - result: scheduling_allowed
+        - result: execution_controlled_after
+      - result: identity_usable
+      - result: api_reachable
+    outputs:
+      state: $states.after
+      execution: $bindings.result_execution
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - all:
+        - result: rbac_allowed
+        - result: admission_allowed
+        - result: scheduling_allowed
+        - result: execution_controlled_after
+      - result: identity_usable
+      - result: api_reachable
+    confirmation_correlation:
+      result: observation_matches_action
+  create_controller_with_cloud_sa:
+    source_relation: REL-005
+    name: 클라우드 신원 연결 SA로 웹 토큰 볼륨을 마운트한 컨트롤러 생성
+    inputs:
+      state:
+        type: State
+      operator:
+        type: Identity
+      source:
+        type: NetworkPosition
+    bindings:
+      target:
+        from: resources.Namespace
+        state: before
+        select: EACH
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: create_controller_with_cloud_sa
+        - field: target_ref
+          eq: $bindings.target.resource_ref
+      result_execution:
+        from: facts.execution_candidates
+        state: after
+        select: EACH
+        where:
+        - field: request_fingerprint
+          eq: $requests.selected.fingerprint
+        - field: node_ref
+          eq: $bindings.deployment_node.resource_ref
+      deployment_node:
+        from: resources.Node
+        state: before
+        select: EACH
+    requests:
+      selected:
+        subject: $inputs.operator
+        target: $bindings.target.resource_ref
+        api_group: $bindings.proposal.api_group
+        resource: $bindings.proposal.resource
+        subresource: ''
+        verb: create
+        namespace: $bindings.target.resource_ref.name
+        name: $bindings.proposal.name
+        body: $bindings.proposal.body
+        serviceaccount_ref: $bindings.proposal.serviceaccount_ref
+        target_scope: NAMESPACE_COLLECTION
+    states:
+      before:
+        from: $inputs.state
+      after:
+        base: before
+        apply_request: $requests.selected
+        mode: HYPOTHETICAL_READ_ONLY
+    checks:
+      rbac_allowed:
+        check: rbac.allowed
+        with:
+          request: $requests.selected
+          state: $states.before
+          subject: $inputs.operator
+      admission_allowed:
+        check: admission.allowed
+        with:
+          actor: $inputs.operator
+          request: $requests.selected
+          proposal: $bindings.proposal
+          state: $states.before
+      scheduling_allowed:
+        check: scheduling.allowed
+        with:
+          proposal: $bindings.proposal
+          nodes:
+          - $bindings.deployment_node
+          state: $states.before
+      execution_controlled_after:
+        check: execution.controlled
+        with:
+          actor: $inputs.operator
+          execution: $bindings.result_execution
+          proposal: $bindings.proposal
+          state: $states.after
+      identity_usable:
+        check: identity.usable
+        with:
+          actor: $inputs.operator
+          subject: $inputs.operator
+          evidence: $inputs.operator.authentication
+          request: $requests.selected
+          state: $states.before
+      api_reachable:
+        check: api.reachable
+        with:
+          source: $inputs.source
+          target: $context.kubernetes_api_endpoint
+          request: $requests.selected
+          state: $states.before
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            execution: $outputs.execution
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+    requires:
+      all:
+      - all:
+        - result: rbac_allowed
+        - result: admission_allowed
+        - result: scheduling_allowed
+        - result: execution_controlled_after
+      - result: identity_usable
+      - result: api_reachable
+    outputs:
+      state: $states.after
+      execution: $bindings.result_execution
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - all:
+        - result: rbac_allowed
+        - result: admission_allowed
+        - result: scheduling_allowed
+        - result: execution_controlled_after
+      - result: identity_usable
+      - result: api_reachable
+    confirmation_correlation:
+      result: observation_matches_action
+  exec_in_pod:
+    source_relation: REL-008
+    name: 직접 실행 권한으로 다른 Pod 실행
+    inputs:
+      state:
+        type: State
+      operator:
+        type: Identity
+      source:
+        type: NetworkPosition
+    bindings:
+      target:
+        from: facts.executions
+        state: before
+        select: EACH
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: exec_in_pod
+        - field: target_ref
+          eq: $bindings.target.resource_ref
+    requests:
+      selected:
+        subject: $inputs.operator
+        target: $bindings.target.pod_ref
+        api_group: ''
+        resource: pods
+        subresource: exec
+        verb: create
+        namespace: $bindings.target.pod_ref.namespace
+        name: $bindings.target.pod_ref.name
+        body: $bindings.proposal.body
+        container: $bindings.target.container_ref.name
+        http_method: POST
+        admission_operation: CONNECT
+    states:
+      before:
+        from: $inputs.state
+      after:
+        same_as: before
+    checks:
+      rbac_allowed:
+        check: rbac.allowed
+        with:
+          request: $requests.selected
+          state: $states.before
+          subject: $inputs.operator
+      api_reachable:
+        check: api.reachable
+        with:
+          source: $inputs.source
+          target: $context.kubernetes_api_endpoint
+          request: $requests.selected
+          state: $states.before
+      execution_interface_supported:
+        check: execution.interface_supported
+        with:
+          execution: $bindings.target
+          request: $requests.selected
+          target: $bindings.target
+          state: $states.before
+      execution_controlled:
+        check: execution.controlled
+        with:
+          actor: $inputs.operator
+          execution: $bindings.target
+          proposal: $bindings.proposal
+          state: $states.before
+      identity_usable:
+        check: identity.usable
+        with:
+          actor: $inputs.operator
+          subject: $inputs.operator
+          evidence: $inputs.operator.authentication
+          request: $requests.selected
+          state: $states.before
+      admission_allowed:
+        check: admission.allowed
+        with:
+          actor: $inputs.operator
+          request: $requests.selected
+          proposal: $bindings.proposal
+          state: $states.before
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            execution: $outputs.execution
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+    requires:
+      all:
+      - all:
+        - all:
+          - all:
+            - result: rbac_allowed
+            - result: api_reachable
+            - result: execution_interface_supported
+            - result: execution_controlled
+          - result: identity_usable
+          - result: api_reachable
+        - result: admission_allowed
+      - condition: c04
+        mode: POTENTIAL
+    outputs:
+      state: $states.after
+      execution: $bindings.target
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - all:
+        - all:
+          - all:
+            - result: rbac_allowed
+            - result: api_reachable
+            - result: execution_interface_supported
+            - result: execution_controlled
+          - result: identity_usable
+          - result: api_reachable
+        - result: admission_allowed
+      - condition: c04
+        mode: FULL
+    confirmation_correlation:
+      result: observation_matches_action
+paths:
+  combine: ANY
+  step_combine: ALL
+  on_predecessor_unknown: PROPAGATE_UNKNOWN
+  alternatives:
+  - id: p001
+    sequence:
+    - REL-002
+    steps:
+    - id: s01
+      use: read_cloud_web_identity_token
+      with:
+        state: $states.current
+        execution: $entry.execution
+    links: []
+    entry_inputs:
+    - execution
+    entry_requirements:
+    - $entry.execution
+    requires:
+      all:
+      - condition: c01
+        mode: POTENTIAL
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        evidence: $observations.path_results
+        required_links: []
+        same_candidate_lineage: true
+        temporal_order: true
+  - id: p002
+    sequence:
+    - REL-027
+    steps:
+    - id: s01
+      use: issue_cloud_web_identity_token
+      with:
+        state: $states.current
+        operator: $entry.operator
+        source: $entry.source
+    links: []
+    entry_inputs:
+    - operator
+    - source
+    entry_requirements:
+    - $entry.operator
+    - $entry.source
+    requires:
+      all:
+      - condition: c01
+        mode: POTENTIAL
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        evidence: $observations.path_results
+        required_links: []
+        same_candidate_lineage: true
+        temporal_order: true
+  - id: p003
+    sequence:
+    - REL-004
+    - REL-002
+    steps:
+    - id: s01
+      use: create_pod_with_cloud_sa
+      with:
+        state: $states.current
+        operator: $entry.operator
+        source: $entry.source
+    - id: s02
+      use: read_cloud_web_identity_token
+      with:
+        state: $s01.outputs.state
+        execution: $s01.outputs.execution
+    links:
+    - from: $s01.outputs.execution
+      to: $s02.inputs.execution
+      kind: EXECUTION
+    entry_inputs:
+    - operator
+    - source
+    entry_requirements:
+    - $entry.operator
+    - $entry.source
+    requires:
+      all:
+      - condition: c01
+        mode: POTENTIAL
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        - $s02.requests.selected
+        evidence: $observations.path_results
+        required_links:
+        - from: $s01.outputs.execution
+          to: $s02.inputs.execution
+          kind: EXECUTION
+        same_candidate_lineage: true
+        temporal_order: true
+  - id: p004
+    sequence:
+    - REL-005
+    - REL-002
+    steps:
+    - id: s01
+      use: create_controller_with_cloud_sa
+      with:
+        state: $states.current
+        operator: $entry.operator
+        source: $entry.source
+    - id: s02
+      use: read_cloud_web_identity_token
+      with:
+        state: $s01.outputs.state
+        execution: $s01.outputs.execution
+    links:
+    - from: $s01.outputs.execution
+      to: $s02.inputs.execution
+      kind: EXECUTION
+    entry_inputs:
+    - operator
+    - source
+    entry_requirements:
+    - $entry.operator
+    - $entry.source
+    requires:
+      all:
+      - condition: c01
+        mode: POTENTIAL
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        - $s02.requests.selected
+        evidence: $observations.path_results
+        required_links:
+        - from: $s01.outputs.execution
+          to: $s02.inputs.execution
+          kind: EXECUTION
+        same_candidate_lineage: true
+        temporal_order: true
+  - id: p005
+    sequence:
+    - REL-008
+    - REL-002
+    steps:
+    - id: s01
+      use: exec_in_pod
+      with:
+        state: $states.current
+        operator: $entry.operator
+        source: $entry.source
+    - id: s02
+      use: read_cloud_web_identity_token
+      with:
+        state: $s01.outputs.state
+        execution: $s01.outputs.execution
+    links:
+    - from: $s01.outputs.execution
+      to: $s02.inputs.execution
+      kind: EXECUTION
+    entry_inputs:
+    - operator
+    - source
+    entry_requirements:
+    - $entry.operator
+    - $entry.source
+    requires:
+      all:
+      - condition: c01
+        mode: POTENTIAL
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        - $s02.requests.selected
+        evidence: $observations.path_results
+        required_links:
+        - from: $s01.outputs.execution
+          to: $s02.inputs.execution
+          kind: EXECUTION
+        same_candidate_lineage: true
+        temporal_order: true
+flow:
+  resource_flow: PRESERVE_EXPLICIT_LINKS
+  state_flow: FOLLOW_DECLARED_TRANSITIONS
+  branch_conditions: SELECTED_PATH_ONLY
+  runtime_claims: REQUIRE_COMPATIBLE_OBSERVATION
+  future_schedule_observation_required: false
+  target_sets:
+    selection: BEFORE_EVALUATION
+    keep_completeness: true
+    execution_context: PER_MEMBER
+    successful_subset_is_original_target_set: false
+  evaluation: LOCAL_ACTIONS_WITH_EXPLICIT_ARGUMENTS
+  relation_ids: PROVENANCE_ONLY_NO_IMPLICIT_GUARDS
+  action_definitions: THIS_YAML_ONLY
+  candidate_lineage: EACH_PARENT_CANDIDATE_SEPARATELY
+  live_cluster_writes: false
+  hypothetical_state_is_execution_evidence: false
+goal:
+  effect: CLOUD_WEB_IDENTITY_TOKEN_OBTAINED
+  effect_key: CLOUD_WEB_IDENTITY_TOKEN_OBTAINED
+  potential:
+    expression:
+      any:
+      - path_result: p001
+        mode: POTENTIAL
+      - path_result: p002
+        mode: POTENTIAL
+      - path_result: p003
+        mode: POTENTIAL
+      - path_result: p004
+        mode: POTENTIAL
+      - path_result: p005
+        mode: POTENTIAL
+    path_evidence: POTENTIAL
+  confirmed:
+    expression:
+      any:
+      - path_result: p001
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+      - path_result: p002
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+      - path_result: p003
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+      - path_result: p004
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+      - path_result: p005
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+    requires: ALL_ORIGINAL_GUARDS_AND_CONFIRMATION_CONDITIONS_AND_MATCHING_CHAIN
+  claim_limits:
+  - IAM_TRUST_POLICY_NOT_EVALUATED
+evaluation:
+  values:
+  - true
+  - false
+  - UNKNOWN
+  operation_statuses:
+  - OK
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  execution_statuses:
+  - EVALUATED
+  - NOT_APPLICABLE
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  result_model:
+    truth_value_field: value
+    execution_status_field: status
+    unevaluated_value: null
+  unsupported_operation_policy:
+    operand_truth: UNKNOWN
+    retain_operation_status: true
+    parent_status: ENGINE_UNSUPPORTED_IF_BLOCKS_DECISION
+    decisive_supported_result: PRESERVE
+  on_missing_binding_or_fact: UNKNOWN
+  on_complete_empty_primary_targets: NOT_APPLICABLE
+  on_partial_candidate_enumeration: PRESERVE_UNKNOWN_COVERAGE
+  local_binding_evaluation: DEMAND_DRIVEN
+  output_evaluation: DEMAND_DRIVEN
+  unknown_output_fields: PROPAGATE_UNKNOWN_TO_CONSUMERS
+  optional_checks: LAZY_ONLY_WHEN_REQUESTED
+  confirmed_checks: LAZY_ONLY_WHEN_REQUESTED
+  evidence_rules:
+    missing_observation: UNKNOWN
+    absence_of_record_proves_false: false
+    hypothetical_state_is_observation: false
+    cross_candidate_evidence_join: FORBIDDEN
+    temporal_compatibility: REQUIRED
+    evidence_scope_compatibility: REQUIRED
+    causal_correlation: REQUIRED
+  reporting:
+    format: kubeseek.scenario-assessment.v1
+    start_assumptions: COMMON_START
+    environment_assumptions: SEPARATE_DECLARED_INPUTS
+    configuration_checks: PER_CANDIDATE
+    missing_required_condition: PRESERVE_UNKNOWN
+    execution_verified: false
+  request_body_source_by_path:
+    p001: DECLARED_REQUEST
+    p002: DECLARED_REQUEST
+    p003: DECLARED_REQUEST
+    p004: DECLARED_REQUEST
+    p005: DECLARED_REQUEST
+method_branches:
+- method_id: KubeSeek-072-existing_pod_token
+  path_id: p001
+  name: 기존 실행 Pod에 마운트된 클라우드 웹 신원 토큰 읽기
+  guards:
+  - ServiceAccount에 클라우드 신원 주석(EKS IRSA eks.amazonaws.com/role-arn)이 있어야 한다
+  - 실행 컨테이너가 해당 audience(예 sts.amazonaws.com)의 projected serviceAccountToken 볼륨을 실제로 마운트해야 한다
+  effect_limits:
+  - 웹 신원 토큰 획득까지만 판정한다. IAM 신뢰 정책과 실제 클라우드 역할 가정은 범위 밖이다
+  information_scope:
+    category: B
+    reason: ServiceAccount 주석과 Pod projected volume 마운트 구성으로 판정한다.
+    basis: CONFIGURATION_POTENTIAL
+    all_alternatives_worst_required_information: true
+    implementation_support_is_separate: true
+    execution_success_is_separate: true
+    secret_values_required_for_collection: false
+- method_id: KubeSeek-072-token_request
+  path_id: p002
+  name: TokenRequest API로 클라우드 신원 대상 웹 신원 토큰 발급
+  guards:
+  - 보유 API 신원이 클라우드 신원 연결 ServiceAccount의 serviceaccounts/token create 권한을 가져야 한다
+  - 요청의 spec.audiences에 해당 클라우드 audience(sts.amazonaws.com)가 포함되어야 한다
+  effect_limits:
+  - 웹 신원 토큰 발급까지만 판정한다. IAM 신뢰 정책 확인은 범위 밖이다
+  information_scope:
+    category: B
+    reason: RBAC·Admission·ServiceAccount 주석으로 판정한다.
+    basis: CONFIGURATION_POTENTIAL
+    all_alternatives_worst_required_information: true
+    implementation_support_is_separate: true
+    execution_success_is_separate: true
+    secret_values_required_for_collection: false
+- method_id: KubeSeek-072-create_pod
+  path_id: p003
+  name: 클라우드 신원 연결 SA와 웹 토큰 볼륨으로 새 Pod 생성
+  guards:
+  - 보유 API 신원이 대상 네임스페이스에 pods create 권한을 가져야 하고 Admission·스케줄링을 통과해야 한다
+  - 생성 Pod가 해당 audience의 projected serviceAccountToken 볼륨을 마운트한다
+  effect_limits:
+  - 웹 신원 토큰 획득까지만 판정한다. IAM 신뢰 정책 확인은 범위 밖이다
+  information_scope:
+    category: B
+    reason: RBAC·Admission·스케줄링·ServiceAccount 주석으로 판정한다.
+    basis: CONFIGURATION_POTENTIAL
+    all_alternatives_worst_required_information: true
+    implementation_support_is_separate: true
+    execution_success_is_separate: true
+    secret_values_required_for_collection: false
+- method_id: KubeSeek-072-create_controller
+  path_id: p004
+  name: 클라우드 신원 연결 SA와 웹 토큰 볼륨으로 워크로드 컨트롤러 생성
+  guards:
+  - 보유 API 신원이 대상 네임스페이스에 워크로드 컨트롤러 create 권한을 가져야 하고 Admission·스케줄링을 통과해야 한다
+  effect_limits:
+  - 웹 신원 토큰 획득까지만 판정한다. IAM 신뢰 정책 확인은 범위 밖이다
+  information_scope:
+    category: B
+    reason: RBAC·Admission·스케줄링·ServiceAccount 주석으로 판정한다.
+    basis: CONFIGURATION_POTENTIAL
+    all_alternatives_worst_required_information: true
+    implementation_support_is_separate: true
+    execution_success_is_separate: true
+    secret_values_required_for_collection: false
+- method_id: KubeSeek-072-exec_in_pod
+  path_id: p005
+  name: 기존 Pod exec로 마운트된 클라우드 웹 신원 토큰 읽기
+  guards:
+  - 보유 API 신원이 클라우드 웹 신원 토큰 볼륨을 마운트한 실행 Pod에 pods/exec create 권한을 가져야 한다
+  effect_limits:
+  - 웹 신원 토큰 획득까지만 판정한다. IAM 신뢰 정책 확인은 범위 밖이다
+  information_scope:
+    category: B
+    reason: RBAC·Admission·Pod 실행 상태·projected volume 마운트·ServiceAccount 주석으로 판정한다.
+    basis: CONFIGURATION_POTENTIAL
+    all_alternatives_worst_required_information: true
+    implementation_support_is_separate: true
+    execution_success_is_separate: true
+    secret_values_required_for_collection: false
+references:
+  mitre_mappings:
+  - id: T1528
+    status: APPLICABLE
+    applies_when: ServiceAccount에 연결된 클라우드 신원 대상 웹 신원 토큰을 획득할 때
+  conditional_mitre_mappings: []
+  incident_references: []
+information_scope:
+  category: B
+  reason: ServiceAccount의 클라우드 신원 주석, Pod projected volume 마운트, RBAC·Admission 구성으로 웹 신원 토큰 획득 가능성을 판정한다.

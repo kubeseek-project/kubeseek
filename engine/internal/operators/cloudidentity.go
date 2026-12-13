@@ -1,0 +1,121 @@
+package operators
+
+import (
+	"github.com/kubeseek-project/kubeseek/engine/internal/evaluate"
+	"github.com/kubeseek-project/kubeseek/engine/internal/facts"
+)
+
+func init() {
+	Register("cloud.web_identity_token_provided", cloudWebIdentityTokenProvided)
+	Register("cloud.web_identity_token_readable", cloudWebIdentityTokenReadable)
+	Register("cloud.web_identity_token_valid", cloudWebIdentityTokenValid)
+}
+
+// cloudWebIdentityTokenProvided verifies that a projected cloud web identity
+// token is mounted into the specific execution container.
+func cloudWebIdentityTokenProvided(env Env, args map[string]any) *evaluate.Result {
+	cred, _ := args["credential"].(map[string]any)
+	exec, _ := args["execution"].(map[string]any)
+	if cred == nil || exec == nil {
+		return evaluate.Unresolved(evaluate.StatusInputInvalid, "cloud_token_or_execution_argument_invalid", nil)
+	}
+	loc, _ := cred["location"].(map[string]any)
+	if !SameRefLoose(refOf(loc["execution_ref"]), refOf(exec)) && !SameRefLoose(refOf(loc["execution_ref"]), refOf(exec["pod_ref"])) {
+		return evaluate.Decided(false, "cloud_token_not_in_execution", nil)
+	}
+	if cname := str(loc["container_name"]); cname != "" {
+		if ec := str(get(exec, "container_ref", "name")); ec != "" && ec != cname {
+			return evaluate.Decided(false, "cloud_token_not_mounted_in_container", map[string]any{"expected_container": ec, "mounted_container": cname})
+		}
+	}
+	if r := undecidedState(cred, "cloud_token_provided"); r != nil {
+		return r
+	}
+	return evaluate.Decided(true, "cloud_web_identity_token_provided", map[string]any{
+		"path":           loc["path"],
+		"audience":       cred["audience"],
+		"cloud_provider": cred["cloud_provider"],
+		"mechanism":      cred["mechanism"],
+		"cloud_identity": cred["cloud_identity"],
+	})
+}
+
+// cloudWebIdentityTokenReadable verifies that code in the execution can read
+// the projected web identity token file (projected volume default mode 0644).
+func cloudWebIdentityTokenReadable(env Env, args map[string]any) *evaluate.Result {
+	cred, _ := args["credential"].(map[string]any)
+	exec, _ := args["execution"].(map[string]any)
+	if cred == nil || exec == nil {
+		return evaluate.Unresolved(evaluate.StatusInputInvalid, "cloud_token_or_execution_argument_invalid", nil)
+	}
+	if r := undecidedState(cred, "cloud_token_readable"); r != nil {
+		return r
+	}
+	return evaluate.Decided(true, "cloud_web_identity_token_readable_default_mode", map[string]any{
+		"audience":       cred["audience"],
+		"cloud_identity": cred["cloud_identity"],
+	})
+}
+
+// cloudWebIdentityTokenValid verifies that the obtained or issued web identity
+// token belongs to an existing ServiceAccount carrying a cloud identity
+// binding and matches the adapter's required audience. Because IAM trust
+// policies are not evaluated here, the verdict covers web identity token
+// acquisition only (claim limit IAM_TRUST_POLICY_NOT_EVALUATED).
+func cloudWebIdentityTokenValid(env Env, args map[string]any) *evaluate.Result {
+	cred, _ := args["credential"].(map[string]any)
+	if cred == nil {
+		return evaluate.Unresolved(evaluate.StatusInputInvalid, "cloud_token_argument_invalid", nil)
+	}
+	if r := undecidedState(cred, "cloud_token_valid"); r != nil {
+		return r
+	}
+	sref, _ := cred["subject_ref"].(map[string]any)
+	if sref == nil || str(sref["kind"]) != "ServiceAccount" {
+		return evaluate.Decided(false, "cloud_token_subject_not_serviceaccount", nil)
+	}
+	ns, name := str(sref["namespace"]), str(sref["name"])
+	if ns == "" || name == "" {
+		return evaluate.Decided(false, "cloud_token_subject_incomplete", nil)
+	}
+	oc := ctxOf(env)
+	ix := facts.IndexOf(oc)
+	sa := ix.Find("ServiceAccount", ns, name)
+	if sa == nil {
+		if st, ok := stateOf(args, "state"); ok && st.Hypothetical {
+			var known bool
+			sa, known = facts.FindInState(&facts.Env{Ctx: oc, Index: ix, State: st},
+				map[string]any{"kind": "ServiceAccount", "namespace": ns, "name": name})
+			if sa == nil && !known {
+				return evaluate.Unresolved(evaluate.StatusInputMissing, "serviceaccount_not_observed:state_objects_incomplete", nil)
+			}
+		}
+		if sa == nil {
+			return absentObject(ix, "ServiceAccount", "serviceaccount_not_observed")
+		}
+	}
+	binding, ok := facts.CloudIdentityBindingOf(sa)
+	if !ok {
+		return evaluate.Decided(false, "serviceaccount_has_no_cloud_identity_binding", nil)
+	}
+	aud := str(cred["audience"])
+	if aud == "" {
+		if auth, ok := cred["authentication"].(map[string]any); ok {
+			aud = str(auth["audience"])
+		}
+	}
+	if aud != binding.Audience {
+		return evaluate.Decided(false, "cloud_token_audience_mismatch", map[string]any{
+			"expected": binding.Audience,
+			"got":      aud,
+		})
+	}
+	return evaluate.Decided(true, "cloud_web_identity_token_valid", map[string]any{
+		"cloud_provider": binding.Provider,
+		"mechanism":      binding.Mechanism,
+		"cloud_identity": binding.Identity,
+		"audience":       binding.Audience,
+		"claim_limit":    "IAM_TRUST_POLICY_NOT_EVALUATED",
+		"verification":   "unverified_on_live_eks",
+	})
+}

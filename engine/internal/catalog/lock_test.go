@@ -108,7 +108,7 @@ func TestEmbeddedSourceLock(t *testing.T) {
 	for name, b := range checks {
 		files[name] = b
 	}
-	if len(defs) != 60 {
+	if len(defs) != 61 {
 		t.Fatalf("%d built-in definitions", len(defs))
 	}
 	lock, _ := contract.Policy("source-lock.json")

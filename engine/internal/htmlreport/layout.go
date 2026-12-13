@@ -274,7 +274,7 @@ func displayLines(n *node) (string, string) {
 	if n.Kind == "PodContainer" && n.Sub != "" {
 		meta = "" // "컨테이너 x" already says what it is
 	}
-	if n.Kind != "HostFile" && !strings.HasPrefix(label, "uid:") {
+	if n.Kind != "HostFile" && n.Kind != "CloudIdentity" && !strings.HasPrefix(label, "uid:") {
 		if ns, name, ok := strings.Cut(label, "/"); ok {
 			label = name
 			meta = strings.TrimSuffix(ns+" · "+meta, " · ")
@@ -283,7 +283,7 @@ func displayLines(n *node) (string, string) {
 	if n.Sub != "" {
 		meta = strings.TrimPrefix(meta+" · "+n.Sub, " · ")
 	}
-	if n.Kind == "HostFile" {
+	if n.Kind == "HostFile" || n.Kind == "CloudIdentity" {
 		label = fitLeft(label, labelPx, 12.5*1.05)
 	} else {
 		label = fitRight(label, labelPx, 12.5*1.05)

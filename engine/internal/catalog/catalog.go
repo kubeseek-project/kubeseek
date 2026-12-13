@@ -63,10 +63,12 @@ func (d Diagnostic) Wire() map[string]any {
 
 // Catalog holds the registered definitions in registration order.
 type Catalog struct {
-	Definitions []*Definition
-	ByRef       map[string]*Definition
-	Diagnostics []Diagnostic
-	Default     []Key // DEFAULT_382 in scope.json order
+	Definitions  []*Definition
+	ByRef        map[string]*Definition
+	Diagnostics  []Diagnostic
+	Default      []Key            // DEFAULT_382 in scope.json order
+	CloudDefault []CloudPathEntry // cloud-scope.json entries appended per scan
+	cloudPathSet map[Key]bool
 	// ControllerCatalog: the built-in controller behavior catalog bytes,
 	// checked against the source lock
 	ControllerCatalog []byte
@@ -136,6 +138,9 @@ func Load(userDirs []string) (*Catalog, error) {
 		}
 	}
 	if err := c.loadDefault(); err != nil {
+		return nil, err
+	}
+	if err := c.loadCloudDefault(); err != nil {
 		return nil, err
 	}
 	for i, dir := range userDirs {
@@ -392,7 +397,7 @@ func (c *Catalog) loadDefault() error {
 // LockFiles are the policy files the built-in source lock pins besides the
 // definitions (controller-catalog.json: the built-in controller behavior
 // catalog).
-var LockFiles = []string{"scope.json", "model-plan.json", ControllerCatalogFile}
+var LockFiles = []string{"scope.json", "model-plan.json", ControllerCatalogFile, CloudScopeFile}
 
 // ControllerCatalogFile is the built-in controller behavior catalog.
 const ControllerCatalogFile = "controller-catalog.json"
@@ -603,13 +608,19 @@ func (c *Catalog) Wire() map[string]any {
 	for _, k := range c.Default {
 		def = append(def, k.Wire())
 	}
+	cloudDef := []any{}
+	for _, e := range c.CloudDefault {
+		cloudDef = append(cloudDef, e.Key.Wire())
+	}
 	counts := map[string]any{
 		"builtin_definitions": countNS(c, "builtin"), "builtin_declared_paths": c.DeclaredPaths("builtin"),
-		"default_selected_paths": len(c.Default),
+		"default_selected_paths": len(c.Default), "cloud_selected_paths": len(c.CloudDefault),
 	}
 	out := map[string]any{
 		"format": "kubeseek.scenario-catalog.v1", "definitions": defs, "registration": diags,
-		"default_selection": map[string]any{"mode": DefaultMode, "keys": def}, "counts": counts,
+		"default_selection": map[string]any{"mode": DefaultMode, "keys": def},
+		"cloud_selection":   map[string]any{"keys": cloudDef},
+		"counts":            counts,
 	}
 	return out
 }

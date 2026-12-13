@@ -461,3 +461,10 @@ scenarios:
     score: 7
     basis: "작성자가 직접 못 읽는 다른 네임스페이스 Secret을 컨트롤러가 자기 권한으로 읽어 작성자가 읽을 수 있는 곳에 기록한다. 경계를 넘는 것은 시나리오 조건(author_reads_target_directly F)이 보장한다."
     review: R7
+  - id: KubeSeek-072
+    definition_ref: "builtin:KubeSeek-072"
+    scenario_sha256: cf0ec9d402c1dde124ae6690201abcbff1af0b14a22b358b10d362bec47cbfbe
+    scenario_file_sha256: 6cb67db51efb7241ed426bd9cbe6f5203bb5e4eaec5b22969cc594509b6e1c39
+    class: credential_access
+    score: 7
+    basis: "클라우드 신원(EKS IRSA 등)이 연결된 ServiceAccount의 웹 신원 토큰을 획득한다(final_effect CLOUD_WEB_IDENTITY_TOKEN_OBTAINED). IAM 신뢰 정책과 역할 권한 자체는 평가 범위 밖이다."

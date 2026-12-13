@@ -15,16 +15,17 @@ const (
 // effect vocabulary.
 // The mapping is by effect meaning, never by scenario or path ID.
 var EffectVocabulary = map[string]string{
-	"HOST_FILE_READ":                "HOST_FILE_READ",
-	"NODE_SCOPED_CREDENTIAL_ACCESS": "NODE_SCOPED_CREDENTIAL_ACCESS",
-	"SERVICE_REACHABLE":             "INTERNAL_DISCOVERY_REACHABILITY",
-	"INTERNAL_SERVICE_ACCESS":       "INTERNAL_DISCOVERY_REACHABILITY",
-	"SECRET_READ":                   "SECRET_READ",
-	"SECRET_EXPORTED":               "SECRET_EXFILTRATION",
-	"TARGET_POD_EXEC":               "OTHER_WORKLOAD_EXECUTION",
-	"SCHEDULED_EXEC":                "SCHEDULED_PERSISTENCE",
-	"POD_EXEC":                      "WORKLOAD_TEMPLATE_INJECTION",
-	"SERVICE_DENIAL":                "SERVICE_DENIAL",
+	"HOST_FILE_READ":                    "HOST_FILE_READ",
+	"NODE_SCOPED_CREDENTIAL_ACCESS":     "NODE_SCOPED_CREDENTIAL_ACCESS",
+	"SERVICE_REACHABLE":                 "INTERNAL_DISCOVERY_REACHABILITY",
+	"INTERNAL_SERVICE_ACCESS":           "INTERNAL_DISCOVERY_REACHABILITY",
+	"SECRET_READ":                       "SECRET_READ",
+	"SECRET_EXPORTED":                   "SECRET_EXFILTRATION",
+	"TARGET_POD_EXEC":                   "OTHER_WORKLOAD_EXECUTION",
+	"SCHEDULED_EXEC":                    "SCHEDULED_PERSISTENCE",
+	"POD_EXEC":                          "WORKLOAD_TEMPLATE_INJECTION",
+	"SERVICE_DENIAL":                    "SERVICE_DENIAL",
+	"CLOUD_WEB_IDENTITY_TOKEN_OBTAINED": "CLOUD_WEB_IDENTITY_TOKEN_OBTAINED",
 }
 
 // Generation roles of the comparison vocabulary.
@@ -198,7 +199,8 @@ func (b *builder) step(id, action string, final bool) {
 			b.intermediate = append(b.intermediate, ref)
 		}
 		b.addRole(RoleTemplateConsumed, map[string]any{"parent_uid": uidOf(tgt["resource_ref"])})
-	case "create_pod_with_sa", "create_workload", "create_controller_with_sa":
+	case "create_pod_with_sa", "create_workload", "create_controller_with_sa",
+		"create_pod_with_cloud_sa", "create_controller_with_cloud_sa":
 		b.settlePending("")
 		b.pending = &generated{index: len(b.roles), namespaceUID: uidOf(tgt["resource_ref"]), sa: prop["serviceaccount_ref"]}
 		b.roles = append(b.roles, nil) // role fixed by its later use
@@ -290,6 +292,21 @@ func (b *builder) step(id, action string, final bool) {
 		if len(pods) == 0 && len(addrs) == 0 {
 			b.unverifiable = append(b.unverifiable, "service_backend_not_observed")
 		}
+	case "read_cloud_web_identity_token":
+		b.settlePending(RoleIdentityExecution)
+		subject := uidOf(tgt["subject_ref"])
+		if s, ok := subject.(string); ok && s != b.identity {
+			b.identities = append(b.identities, s)
+			b.identity = s
+		}
+		b.cloudIdentityTarget(tgt, tgt["subject_ref"])
+	case "issue_cloud_web_identity_token":
+		subject := uidOf(tgt["resource_ref"])
+		if s, ok := subject.(string); ok && s != b.identity {
+			b.identities = append(b.identities, s)
+			b.identity = s
+		}
+		b.cloudIdentityTarget(tgt, tgt["resource_ref"])
 	case "request_bound_pod_token":
 		b.nodeCredentialAccess(prop, tgt, true)
 	case "read_pod_referenced_secret":
@@ -349,6 +366,28 @@ func (b *builder) nodeCredentialAccess(prop, tgt map[string]any, token bool) {
 		b.intermediate = append(b.intermediate, pod)
 	}
 	b.target = sec
+}
+
+func (b *builder) cloudIdentityTarget(src map[string]any, saRef any) {
+	id := str(src["cloud_identity"])
+	if id == "" {
+		b.unverifiable = append(b.unverifiable, "cloud_identity_not_reconstructed")
+		return
+	}
+	t := map[string]any{
+		"kind":      "CloudIdentity",
+		"provider":  str(src["cloud_provider"]),
+		"mechanism": str(src["mechanism"]),
+		"id":        id,
+	}
+	if u := uidOf(saRef); u != nil {
+		t["service_account_uid"] = u
+	}
+	b.target = t
+	b.details = map[string]any{
+		"audience":    str(src["audience"]),
+		"claim_limit": "IAM_TRUST_POLICY_NOT_EVALUATED",
+	}
 }
 
 func (b *builder) addRole(name string, extra map[string]any) {

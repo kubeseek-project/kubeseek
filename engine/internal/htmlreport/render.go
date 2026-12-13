@@ -185,15 +185,16 @@ type pageData struct {
 }
 
 var effectLabels = map[string]string{
-	"INTERNAL_DISCOVERY_REACHABILITY": "내부 서비스 도달",
-	"SECRET_READ":                     "Secret 읽기",
-	"SECRET_EXFILTRATION":             "Secret 외부 유출",
-	"NODE_SCOPED_CREDENTIAL_ACCESS":   "노드 범위 자격 증명 획득",
-	"HOST_FILE_READ":                  "호스트 파일 읽기",
-	"OTHER_WORKLOAD_EXECUTION":        "다른 워크로드에서 코드 실행",
-	"SCHEDULED_PERSISTENCE":           "예약 실행으로 지속",
-	"WORKLOAD_TEMPLATE_INJECTION":     "워크로드 템플릿 주입",
-	"SERVICE_DENIAL":                  "서비스 거부",
+	"INTERNAL_DISCOVERY_REACHABILITY":   "내부 서비스 도달",
+	"SECRET_READ":                       "Secret 읽기",
+	"SECRET_EXFILTRATION":               "Secret 외부 유출",
+	"NODE_SCOPED_CREDENTIAL_ACCESS":     "노드 범위 자격 증명 획득",
+	"HOST_FILE_READ":                    "호스트 파일 읽기",
+	"OTHER_WORKLOAD_EXECUTION":          "다른 워크로드에서 코드 실행",
+	"SCHEDULED_PERSISTENCE":             "예약 실행으로 지속",
+	"WORKLOAD_TEMPLATE_INJECTION":       "워크로드 템플릿 주입",
+	"SERVICE_DENIAL":                    "서비스 거부",
+	"CLOUD_WEB_IDENTITY_TOKEN_OBTAINED": "클라우드 웹 신원 토큰 획득",
 }
 
 var roleLabels = map[string]string{
@@ -322,6 +323,15 @@ func (b *builder) nodeFor(ref map[string]any) *node {
 		name, port, tr := str(ref, "name"), str(ref, "port"), str(ref, "transport")
 		return b.get("rx|"+name+"|"+port+"|"+tr, func() *node {
 			return &node{Kind: kind, KindLabel: "외부 수신기", Label: name, Sub: tr + " " + port, Group: "external"}
+		})
+	case "CloudIdentity":
+		cid, prov, mech := str(ref, "id"), str(ref, "provider"), str(ref, "mechanism")
+		sub := prov
+		if mech != "" {
+			sub = strings.TrimPrefix(sub+" · "+mech, " · ")
+		}
+		return b.get("ci|"+prov+"|"+cid, func() *node {
+			return &node{Kind: kind, KindLabel: "클라우드 신원", Label: cid, Sub: sub, Group: "external"}
 		})
 	case "NodeClientStart":
 		nodeUID := str(sub(ref, "node_ref"), "uid")

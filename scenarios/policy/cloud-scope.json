@@ -1,0 +1,42 @@
+{
+  "format": "kubeseek.cloud-scope.v1",
+  "status": "UNVERIFIED_ON_LIVE_EKS",
+  "rule": "Provider-neutral cloud identity paths appended to default selection per scan when matching cloud evidence is observed (or forced with --cloud-paths on).",
+  "paths": [
+    {
+      "id": "KubeSeek-072",
+      "path_id": "p001",
+      "providers": [
+        "aws"
+      ]
+    },
+    {
+      "id": "KubeSeek-072",
+      "path_id": "p002",
+      "providers": [
+        "aws"
+      ]
+    },
+    {
+      "id": "KubeSeek-072",
+      "path_id": "p003",
+      "providers": [
+        "aws"
+      ]
+    },
+    {
+      "id": "KubeSeek-072",
+      "path_id": "p004",
+      "providers": [
+        "aws"
+      ]
+    },
+    {
+      "id": "KubeSeek-072",
+      "path_id": "p005",
+      "providers": [
+        "aws"
+      ]
+    }
+  ]
+}

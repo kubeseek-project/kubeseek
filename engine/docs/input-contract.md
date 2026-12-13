@@ -247,6 +247,7 @@ inventory 행 `properties`(API 객체 필드)다. 엔진은 kind를 가리지 �
 | `properties:metadata.annotations["service.beta.kubernetes.io/aws-load-balancer-scheme"]` | `facts/exposure.go:awsLoadBalancerInternal` | API 원본 (Service annotation; AWS LB 공개 범위) |
 | `properties:metadata.annotations["service.beta.kubernetes.io/aws-load-balancer-internal"]` | `facts/exposure.go:awsLoadBalancerInternal` | API 원본 (Service annotation; AWS 내부 LB 지정) |
 | `properties:metadata.annotations["service.beta.kubernetes.io/aws-load-balancer-type"]` | `facts/exposure.go:awsLoadBalancerInternal` | API 원본 (Service annotation; AWS LB 컨트롤러 구분) |
+| `properties:metadata.annotations["eks.amazonaws.com/role-arn"]` | `facts/cloudidentity.go:CloudIdentityBindingOf` | API 원본 (ServiceAccount annotation; EKS IRSA 연결 IAM 역할 ARN) |
 | `properties:type` | `facts/credentials.go:secretTokenHolders` | API 원본 (Secret `type`) |
 | `properties:rules.{apiGroups,resources,verbs,resourceNames,nonResourceURLs}` | `facts/goals.go:namedInRules`, `operators/rbac.go:AllowsAnywhere`, `operators/rbac.go:Authorize`, `operators/rbac.go:NamespacesAllowing` 외 3곳 | API 원본 (Role·ClusterRole) |
 | `properties:aggregationRule.clusterRoleSelectors.**` | `operators/rbac.go:aggregate.matches` | API 원본 (ClusterRole) |
@@ -271,7 +272,7 @@ inventory 행 `properties`(API 객체 필드)다. 엔진은 kind를 가리지 �
 | `properties:spec.volumes.configMap.name` | `operators/rbac.go:nodeGraphReachesObjects` | API 원본 (ConfigMap 볼륨) |
 | `properties:spec.volumes.persistentVolumeClaim.claimName` | `facts/method.go:nodeCredentialRequests`, `operators/credential.go:hostFileProvided`, `operators/node.go:nodePodReferenceScope`, `operators/nodeaudience.go:podDeclaresAudience` 외 1곳 | API 원본 (PVC 볼륨) |
 | `properties:spec.volumes.projected.sources.{secret,configMap}.name` | `facts/credentials.go:secretTokenRows`, `facts/entry.go:secretTokenFootholds`, `facts/method.go:nodeCredentialRequests`, `operators/node.go:nodePodReferenceScope` 외 1곳 | API 원본 (projected 볼륨) |
-| `properties:spec.volumes.projected.sources.serviceAccountToken.audience` | `operators/credential.go:credentialValidFor`, `operators/nodeaudience.go:podDeclaresAudience` | API 원본 (projected SA 토큰) |
+| `properties:spec.volumes.projected.sources.serviceAccountToken.{audience,path}` | `facts/cloudidentity.go:cloudWebIdentityTokens`, `operators/credential.go:credentialValidFor`, `operators/nodeaudience.go:podDeclaresAudience` | API 원본 (projected SA 토큰) |
 | `properties:spec.volumes.csi.{driver}` | `operators/nodeaudience.go:podDeclaresAudience` | API 원본 (CSI 인라인 볼륨) |
 | `properties:spec.volumes.csi.nodePublishSecretRef.name` | `facts/method.go:nodeCredentialRequests`, `operators/node.go:nodePodReferenceScope`, `operators/rbac.go:nodeGraphReachesObjects` | API 원본 (CSI 인라인 볼륨) |
 | `properties:spec.volumes.azureFile.secretName` | `facts/method.go:nodeCredentialRequests`, `operators/node.go:nodePodReferenceScope`, `operators/rbac.go:nodeGraphReachesObjects` | API 원본 (in-tree 볼륨 Secret 참조) |
@@ -477,4 +478,4 @@ inventory 행 `properties`(API 객체 필드)다. 엔진은 kind를 가리지 �
 | `internal/wire` (`VerifySeal`) | 두 문서의 `integrity` | 봉인 검사. 수집기가 같은 규칙으로 봉인한다 |
 | `internal/contract` (`Validate`) | 두 문서 전체 | 스키마 검사(`schemas/*.json`) |
 | `internal/report/build.go` | `supplement:api_metadata` | 보고서 메타데이터. 판정에 쓰지 않는다 |
-| `internal/report/controlplane.go` | `field:scenarioCapturedAwsAuth`, `properties:metadata.annotations["eks.amazonaws.com/role-arn"]` | EKS aws-auth 매핑과 SA별 IRSA 연결 역할. 보고서 사실로만 남기고 판정에 쓰지 않는다 |
+| `internal/report/controlplane.go` | `field:scenarioCapturedAwsAuth`, `properties:metadata.annotations["eks.amazonaws.com/role-arn"]` | EKS aws-auth 매핑(보고서 사실)과 SA별 IRSA 연결 역할(보고서 사실; 판정은 `facts/cloudidentity.go`) |
