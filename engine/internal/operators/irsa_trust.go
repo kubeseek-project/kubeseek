@@ -171,6 +171,9 @@ func matchIRSAPrincipal(sm map[string]any, expectedProviderARN string) (evaluate
 		}
 		return evaluate.False, "principal_mismatch"
 	case map[string]any:
+		if wildcardAWSPrincipal(v) {
+			return evaluate.True, ""
+		}
 		fed, hasFed := v["Federated"]
 		if !hasFed {
 			return evaluate.False, "principal_not_federated"

@@ -172,6 +172,9 @@ func matchServicePrincipal(sm map[string]any, expectedService string) (evaluate.
 		}
 		return evaluate.False, "principal_mismatch"
 	case map[string]any:
+		if wildcardAWSPrincipal(v) {
+			return evaluate.True, ""
+		}
 		svc, hasSvc := v["Service"]
 		if !hasSvc {
 			return evaluate.False, "principal_not_service"
@@ -283,4 +286,19 @@ func cloudPodIdentityAvailable(env Env, args map[string]any) *evaluate.Result {
 		details["trust_policy_details"] = tDetails
 		return evaluate.Decided(true, "cloud_pod_identity_available", details)
 	}
+}
+
+// wildcardAWSPrincipal reports whether a Principal map names every AWS
+// principal ({"AWS": "*"}), which IAM treats the same as "Principal": "*".
+func wildcardAWSPrincipal(v map[string]any) bool {
+	list, ok := stringOrSlice(v["AWS"])
+	if !ok {
+		return false
+	}
+	for _, s := range list {
+		if s == "*" {
+			return true
+		}
+	}
+	return false
 }

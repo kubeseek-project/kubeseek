@@ -170,6 +170,26 @@ func TestEvaluatePodIdentityTrustPolicy(t *testing.T) {
 		t.Fatalf("ArnLike bare wildcard: got %s, want UNKNOWN", v)
 	}
 
+	// 6c. A Deny naming every AWS principal ({"AWS": "*"}) applies like "*".
+	v, _ = EvaluatePodIdentityTrustPolicy(podIdentityCtx(map[string]any{
+		"Version": "2012-10-17",
+		"Statement": []any{
+			map[string]any{
+				"Effect":    "Allow",
+				"Principal": map[string]any{"Service": "pods.eks.amazonaws.com"},
+				"Action":    []any{"sts:AssumeRole", "sts:TagSession"},
+			},
+			map[string]any{
+				"Effect":    "Deny",
+				"Principal": map[string]any{"AWS": "*"},
+				"Action":    "sts:AssumeRole",
+			},
+		},
+	}), "shop", "checkout", roleARN)
+	if v != TrustDenied {
+		t.Fatalf("Deny with AWS wildcard principal: got %s, want DENIED", v)
+	}
+
 	// 7. Single-object Statement (valid IAM JSON) -> ALLOWED
 	v, _ = EvaluatePodIdentityTrustPolicy(podIdentityCtx(map[string]any{
 		"Version": "2012-10-17",
