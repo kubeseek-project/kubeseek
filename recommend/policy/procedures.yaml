@@ -71,7 +71,7 @@ families:
         recover: [RH, RW, RQ]
         note: "미러 Pod는 API로 못 고친다. 노드의 static Pod manifest를 고치면 kubelet이 Pod를 다시 만든다"
   node.setting:
-    label: "노드 kubelet 설정 변경"
+    label: "노드 설정 변경"
     modes:
       kubelet_config:
         operation: HOST_FILE
@@ -80,6 +80,13 @@ families:
         verify: [Q, E]
         recover: [RH, RK, RQ]
         note: "kubelet 설정 파일에서 staticPodPath를 비우고 kubelet을 다시 시작한다. 그 디렉터리의 static Pod가 멈춘다"
+      ec2_imds_options:
+        operation: UPDATE
+        rollout: false
+        apply: [U]
+        verify: [Q, E]
+        recover: [RU, RQ]
+        note: "AWS EC2 modify-instance-metadata-options로 http-tokens=required, http-put-response-hop-limit=1을 적용하고 노드 그룹 Launch Template에도 반영한다(일반 Pod 차단; hostNetwork Pod 차단 또는 169.254.169.254/32 Egress NetworkPolicy 병행 검토)"
   serviceaccount.automount:
     label: "서비스 계정 토큰 자동 마운트 끄기"
     modes:

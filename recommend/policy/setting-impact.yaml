@@ -232,6 +232,7 @@ workload:
 # 노드 설정
 node:
   - {id: N-01, doc: "static Pod 실행 (영향 등급표처럼 특권을 가정하지 않음)", settings: [staticPodPath], class: workload_execution}
+  - {id: N-02, doc: "(자체 분류: EC2 IMDSv1 허용 또는 IMDSv2 hop limit >= 2로 일반 Pod가 노드 IAM 역할 자격 증명에 접근)", settings: [ec2_imds_metadata_options], class: credential_access}
 
 # 자동 마운트 토큰: 그 ServiceAccount가 가진 RBAC 권한에 rbac 표를 적용한 등급
 token:

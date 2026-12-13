@@ -236,3 +236,80 @@ func TestSettingAlternativeNeedsSettings(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestEC2IMDSHardeningRecommendation(t *testing.T) {
+	imdsAlt := settingAlt("NODE_SETTING", "enforce_imdsv2_hop_limit_1", ref("Node", "", "w1", "node-w1"),
+		map[string]any{"settings": settingsOf("ec2_imds_metadata_options=http_tokens:optional,hop_limit:2")},
+		"IMDS w1 -> arn:aws:iam::123456789012:role/eks-node-role")
+	doc := map[string]any{
+		"format": "kubeseek.scenario-report.v1", "snapshot_sha256": snapSHA, "supplement_sha256": nil,
+		"results": []any{
+			map[string]any{"id": "KubeSeek-074", "definition_ref": "builtin:KubeSeek-074", "scenario_sha256": "h-imds",
+				"paths": []any{tpath("p001", 3, point(3, imdsAlt))}},
+		},
+	}
+	raw, err := wire.Canonical(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := wire.Decode(raw, wire.Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep, err := adapter.Parse(v.(map[string]any))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep.SHA256 = wire.SHA256Hex(raw)
+	proc, err := policy.LoadProcedures("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	imp := loadImpact(t, `format: kubeseek.recommend.impact.v1
+policy_version: test/1
+status: APPROVED
+classes:
+  - {key: cluster_control, score: 9, severity: CRITICAL, label: "x"}
+  - {key: workload_execution, score: 7, severity: HIGH, label: "y"}
+  - {key: node_control, score: 9, severity: CRITICAL, label: "n"}
+  - {key: credential_access, score: 7, severity: HIGH, label: "c"}
+  - {key: service_control, score: 7, severity: HIGH, label: "s"}
+  - {key: limited_read, score: 5, severity: MEDIUM, label: "l"}
+  - {key: evidence_deletion, score: 4, severity: MEDIUM, label: "e"}
+  - {key: internal_reach, score: 2, severity: LOW, label: "i"}
+scenarios:
+  - {id: KubeSeek-074, definition_ref: "builtin:KubeSeek-074", scenario_sha256: "h-imds", class: credential_access, score: 7, basis: "b"}
+`)
+	ctx := &observation.Context{Snapshot: settingSnapshot(), SnapshotSHA: snapSHA}
+	o, err := Build(Inputs{Report: rep, Context: ctx, Impact: imp, Procedures: proc, clusterScope: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(o.Candidates) != 1 {
+		t.Fatalf("candidates = %d, want 1", len(o.Candidates))
+	}
+	c := o.Candidates[0]
+	if c.Family != candidate.FamilyNodeSetting || len(c.Changes) != 1 || c.Changes[0].Mode != "ec2_imds_options" {
+		t.Fatalf("unexpected candidate: %+v", c)
+	}
+	if !strings.Contains(c.Description, "IMDSv2") {
+		t.Fatalf("unexpected description: %q", c.Description)
+	}
+	// Must NOT restart mirror pods (restarted=0) and must classify as credential_access (7, N-02)
+	if rm := c.Metrics[criteria.Risk]; rm["setting_score"] != 7 || rm["setting_class"] != "credential_access" {
+		t.Fatalf("risk metrics = %v, want setting_score=7 credential_access", rm)
+	}
+	if sm := c.Metrics[criteria.ServiceImpact]; sm["restarted_pods"] != 0 {
+		t.Fatalf("service metrics = %v, want restarted_pods=0", sm)
+	}
+	if err := CheckReferences(o); err != nil {
+		t.Fatal(err)
+	}
+	outRaw, err := json.Marshal(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateJSON(outRaw); err != nil {
+		t.Fatalf("output schema validation failed: %v", err)
+	}
+}

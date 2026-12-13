@@ -37,15 +37,16 @@ const (
 	LimitFieldNotVerified    = "field_revision_not_verified"
 	LimitObservedWitnessOnly = "observed_witnesses_only"
 	// workload.security, node.setting
-	LimitWorkloadFunction  = "workload_function_not_evaluated"
-	LimitControlPlane      = "control_plane_component"
-	LimitStaticManifest    = "static_pod_manifest_on_node"
-	LimitPodsNotReplaced   = "pods_not_replaced_automatically"
-	LimitNextRunsOnly      = "applies_to_next_runs"
-	LimitImmutableTemplate = "pod_template_immutable_recreate"
-	LimitNodeFile          = "node_file_change_outside_api"
-	LimitSettingAssumed    = "setting_assumed_not_observed"
-	LimitStaticPodsStop    = "static_pods_on_node_stop"
+	LimitWorkloadFunction    = "workload_function_not_evaluated"
+	LimitControlPlane        = "control_plane_component"
+	LimitStaticManifest      = "static_pod_manifest_on_node"
+	LimitPodsNotReplaced     = "pods_not_replaced_automatically"
+	LimitNextRunsOnly        = "applies_to_next_runs"
+	LimitImmutableTemplate   = "pod_template_immutable_recreate"
+	LimitNodeFile            = "node_file_change_outside_api"
+	LimitCloudInstanceConfig = "cloud_instance_config_outside_k8s_api"
+	LimitSettingAssumed      = "setting_assumed_not_observed"
+	LimitStaticPodsStop      = "static_pods_on_node_stop"
 	// LimitNodeInfrastructure: the setting belongs to a node infrastructure
 	// DaemonSet (cluster.InfraDaemonSet); the component may not work without it.
 	LimitNodeInfrastructure = "node_infrastructure_component"
@@ -574,6 +575,9 @@ func (c *Candidate) Describe() string {
 	case FamilyWorkloadSecurity:
 		return fmt.Sprintf("호스트 접근 설정 제거: %s 컨테이너 %s (%s)", strings.Join(names, ", "), c.container, describeSettings(c.settings))
 	case FamilyNodeSetting:
+		if c.Fix == "enforce_imdsv2_hop_limit_1" {
+			return fmt.Sprintf("EC2 IMDSv2·hop limit 1 적용: %s (%s → http-tokens=required, hop-limit=1; 169.254.169.254 차단 병행 검토)", strings.Join(names, ", "), describeSettings(c.settings))
+		}
 		s := fmt.Sprintf("kubelet 설정 변경: %s (%s → 비움)", strings.Join(names, ", "), describeSettings(c.settings))
 		if c.Assumed != "" {
 			s += ", 설정 미수집·" + c.Assumed + " 가정"

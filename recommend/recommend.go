@@ -278,6 +278,7 @@ var LimitationNotes = map[string]string{
 	candidate.LimitNextRunsOnly:          "CronJob은 다음 실행부터 적용된다. 실행 중인 Job은 그대로다",
 	candidate.LimitImmutableTemplate:     "Pod spec을 바꿀 수 없어 지우고 다시 만들어야 한다",
 	candidate.LimitNodeFile:              "노드의 kubelet 설정 파일을 고치고 kubelet을 다시 시작한다(API 밖)",
+	candidate.LimitCloudInstanceConfig:   "AWS EC2 API·Launch Template 설정을 바꾼다(Kubernetes API 밖; hostNetwork Pod는 1홉으로 계속 닿을 수 있다)",
 	candidate.LimitSettingAssumed:        "노드 설정이 수집되지 않아 엔진이 kubeadm 기본값을 가정한 근거다",
 	candidate.LimitStaticPodsStop:        "그 노드의 static Pod가 멈춘다",
 	candidate.UnsupportedWorkloadKind:    "이 종류의 객체는 Pod 템플릿을 고치는 절차가 없다",

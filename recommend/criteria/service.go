@@ -149,6 +149,10 @@ func settingImpact(r *Result, c *candidate.Candidate, ix *cluster.Index) {
 				restarted += len(affected)
 			}
 		case candidate.FamilyNodeSetting:
+			if ch.Mode == "ec2_imds_options" {
+				// AWS EC2 metadata option changes apply live without restarting kubelet or mirror pods.
+				break
+			}
 			affected = ix.MirrorPodsOfNode(ch.Node)
 			for _, p := range affected {
 				workloads[label(cluster.RefOf(p))] = true

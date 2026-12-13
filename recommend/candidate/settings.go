@@ -132,13 +132,27 @@ func (c *Candidate) Grants() []adapter.Grant { return c.grants }
 
 // ---- node.setting (NODE_SETTING) ----
 
-// planNodeSetting changes the node's kubelet configuration (today only
-// staticPodPath, emptied so the kubelet runs no static Pod). The change is
-// a file on the node and a kubelet restart, outside the API. The static
-// Pods the kubelet runs from that directory stop with it.
+// planNodeSetting changes either the node's kubelet configuration
+// (staticPodPath, file + kubelet restart) or cloud instance metadata options
+// (EC2 IMDSv2 + hop limit 1, AWS EC2 API + Launch Template).
 func (c *Candidate) planNodeSetting(ix *cluster.Index) {
 	if c.Assumed != "" {
 		c.addLimit(LimitSettingAssumed)
+	}
+	if c.Fix == "enforce_imdsv2_hop_limit_1" {
+		for _, o := range c.Alternative {
+			c.Targets = append(c.Targets, o)
+			ch := Change{
+				Object:      o,
+				Mode:        "ec2_imds_options",
+				Settings:    append([]string{}, c.settings...),
+				Node:        o.Name,
+				Limitations: []string{LimitCloudInstanceConfig},
+			}
+			_, ch.Observed = ix.Lookup(o)
+			c.Changes = append(c.Changes, ch)
+		}
+		return
 	}
 	for _, o := range c.Alternative {
 		c.Targets = append(c.Targets, o)
