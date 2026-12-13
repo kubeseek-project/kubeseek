@@ -129,3 +129,44 @@ func TestNodeTokenAudienceRestriction(t *testing.T) {
 		}
 	}
 }
+
+func TestAdmissionNodeRestrictionTokenRequest(t *testing.T) {
+	restricted := map[string]any{"enable-admission-plugins": []any{"NodeRestriction"}}
+	stsVol := map[string]any{"name": "aws-iam-token", "projected": map[string]any{"sources": []any{
+		map[string]any{"serviceAccountToken": map[string]any{"audience": "sts.amazonaws.com", "expirationSeconds": wire.NewInt(3600), "path": "token"}},
+	}}}
+	runAdm := func(t *testing.T, oc *observation.Context, auds []any) *evaluate.Result {
+		t.Helper()
+		for _, k := range []string{"ValidatingAdmissionPolicy", "ValidatingAdmissionPolicyBinding",
+			"MutatingAdmissionPolicy", "MutatingAdmissionPolicyBinding",
+			"ValidatingWebhookConfiguration", "MutatingWebhookConfiguration",
+			"ResourceQuota", "LimitRange"} {
+			oc.Snapshot.Collections["K8S::x::"+k] = &observation.Collection{Status: "COMPLETE"}
+		}
+		req := map[string]any{
+			"verb": "create", "api_group": "", "resource": "serviceaccounts", "subresource": "token",
+			"namespace": "app", "name": "web",
+			"subject": map[string]any{"kind": "User", "username": "system:node:n1", "groups": []any{"system:nodes", "system:authenticated"}},
+			"body":    map[string]any{"apiVersion": "authentication.k8s.io/v1", "kind": "TokenRequest", "spec": map[string]any{"audiences": auds}},
+		}
+		return admissionAllowed(testEnv{oc}, map[string]any{"request": req, "state": facts.Observed(oc)})
+	}
+
+	// Pod on n1 does NOT declare sts.amazonaws.com + NodeRestriction active -> FALSE (not false T)
+	ocNoSTS := audienceContext(t, audienceCase{volumes: []any{kubeAPIAccess}, options: activeOptions(), opts: restricted})
+	if r := runAdm(t, ocNoSTS, []any{"sts.amazonaws.com"}); r.Value != evaluate.False {
+		t.Fatalf("node TokenRequest without sts.amazonaws.com volume: got (%v, %s), want False", r.Value, r.Reason)
+	}
+
+	// Pod on n1 DOES declare sts.amazonaws.com + NodeRestriction active -> TRUE
+	ocWithSTS := audienceContext(t, audienceCase{volumes: []any{kubeAPIAccess, stsVol}, options: activeOptions(), opts: restricted})
+	if r := runAdm(t, ocWithSTS, []any{"sts.amazonaws.com"}); r.Value != evaluate.True {
+		t.Fatalf("node TokenRequest with sts.amazonaws.com volume: got (%v, %s), want True", r.Value, r.Reason)
+	}
+
+	// Managed control plane (apiserver options not captured) + Pod does NOT declare sts.amazonaws.com -> UNKNOWN
+	ocManagedNoSTS := audienceContext(t, audienceCase{volumes: []any{kubeAPIAccess}})
+	if r := runAdm(t, ocManagedNoSTS, []any{"sts.amazonaws.com"}); r.Value != evaluate.Unknown {
+		t.Fatalf("managed node TokenRequest without sts.amazonaws.com volume: got (%v, %s), want Unknown", r.Value, r.Reason)
+	}
+}

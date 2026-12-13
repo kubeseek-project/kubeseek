@@ -159,7 +159,13 @@ func admissionAllowed(env Env, args map[string]any) *evaluate.Result {
 		subj, ok = SubjectOf(args["actor"])
 	}
 	if node, isNode := nodeNameOfSubject(subj); ok && isNode {
-		ops = append(ops, evaluate.Lazy{Eval: func() *evaluate.Result { return nodeRestriction(oc, ix, node, req) }})
+		if str(req["resource"]) == "serviceaccounts" && str(req["subresource"]) == "token" && str(req["api_group"]) == "" && verb == "create" {
+			ops = append(ops, evaluate.Lazy{Eval: func() *evaluate.Result {
+				return nodeRestrictionServiceAccountToken(env, oc, ix, node, req, args)
+			}})
+		} else {
+			ops = append(ops, evaluate.Lazy{Eval: func() *evaluate.Result { return nodeRestriction(oc, ix, node, req) }})
+		}
 	}
 
 	// Pod Security Admission

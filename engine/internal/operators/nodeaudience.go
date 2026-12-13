@@ -201,4 +201,126 @@ func claimDriver(ix *facts.Index, ns, claim string) (string, string) {
 	return "", ""
 }
 
+// nodeRestrictionServiceAccountToken enforces the NodeRestriction admission
+// rules on a node identity's serviceaccounts/token create request: the token
+// must be bound to a Pod scheduled on that node (spec.boundObjectRef), and
+// when ServiceAccountNodeAudienceRestriction is active the requested audience
+// must be declared by that bound Pod (or explicitly granted via RBAC).
+//
+// When the proposal omits boundObjectRef (attacker-choosable TokenRequest
+// body), any Pod on the node running as the target ServiceAccount may serve as
+// the bound Pod: the request is admitted if any such Pod passes
+// nodeTokenAudience, denied if Pods are completely observed and none passes,
+// and unresolved otherwise.
+func nodeRestrictionServiceAccountToken(env Env, oc *observation.Context, ix *facts.Index, node string, req, args map[string]any) *evaluate.Result {
+	d := map[string]any{"node": node}
+	on, known, why := facts.AdmissionPluginEnabled(oc, "NodeRestriction", false)
+	if known && !on {
+		return evaluate.Decided(true, "node_restriction_disabled", d)
+	}
+	ns, saName := str(req["namespace"]), str(req["name"])
+	if ns == "" || saName == "" {
+		return evaluate.Unresolved(evaluate.StatusInputMissing, "node_restriction_token_target_unresolved", d)
+	}
+	st, ok := stateOf(args, "state")
+	if !ok {
+		st = facts.Observed(oc)
+	}
+	// If the request explicitly names a bound Pod, check that Pod only.
+	if bref, ok := get(req, "body", "spec", "boundObjectRef").(map[string]any); ok && len(bref) > 0 {
+		if str(bref["kind"]) != "Pod" || str(bref["name"]) == "" {
+			if !known {
+				return evaluate.Unresolved(evaluate.StatusInputMissing, "node_restriction_not_observed:"+why, d)
+			}
+			return evaluate.Decided(false, "node_restriction_token_not_bound_to_pod", d)
+		}
+		pod := ix.Find("Pod", ns, str(bref["name"]))
+		if pod == nil {
+			if ok, cwhy := ix.CollectionComplete("Pod"); !ok {
+				return evaluate.Unresolved(evaluate.StatusInputMissing, "node_restriction_pod_collection_incomplete:"+cwhy, d)
+			}
+			if !known {
+				return evaluate.Unresolved(evaluate.StatusInputMissing, "node_restriction_not_observed:"+why, d)
+			}
+			return evaluate.Decided(false, "node_restriction_bound_pod_not_found", d)
+		}
+		spec := facts.PodSpec(pod)
+		if spec == nil {
+			return evaluate.Unresolved(evaluate.StatusInputMissing, "node_restriction_bound_pod_spec_not_observed", d)
+		}
+		if str(spec["nodeName"]) != node {
+			if !known {
+				return evaluate.Unresolved(evaluate.StatusInputMissing, "node_restriction_not_observed:"+why, d)
+			}
+			return evaluate.Decided(false, "node_restriction_pod_bound_elsewhere", d)
+		}
+		if ps, hasSA := facts.PodServiceAccount(pod); !hasSA || ps != saName {
+			if !known {
+				return evaluate.Unresolved(evaluate.StatusInputMissing, "node_restriction_not_observed:"+why, d)
+			}
+			return evaluate.Decided(false, "node_restriction_bound_pod_serviceaccount_mismatch", d)
+		}
+		return nodeTokenAudience(env, map[string]any{"before_state": st, "target": pod.Ref.Wire()}, req)
+	}
+
+	// Attacker-choosable boundObjectRef: any Pod on node using ns/saName.
+	var candidates []*observation.Resource
+	podUnknown := false
+	for _, p := range ix.InNamespace("Pod", ns) {
+		spec := facts.PodSpec(p)
+		if spec == nil {
+			podUnknown = true
+			continue
+		}
+		if str(spec["nodeName"]) != node {
+			continue
+		}
+		if ps, hasSA := facts.PodServiceAccount(p); hasSA && ps == saName {
+			candidates = append(candidates, p)
+		}
+	}
+	podsComplete, podsWhy := ix.CollectionComplete("Pod")
+	if len(candidates) == 0 {
+		if !podsComplete {
+			return evaluate.Unresolved(evaluate.StatusInputMissing, "node_restriction_pod_collection_incomplete:"+podsWhy, d)
+		}
+		if podUnknown {
+			return evaluate.Unresolved(evaluate.StatusInputMissing, "node_restriction_pod_spec_not_observed", d)
+		}
+		if !known {
+			return evaluate.Unresolved(evaluate.StatusInputMissing, "node_restriction_not_observed:"+why, d)
+		}
+		return evaluate.Decided(false, "node_restriction_no_bound_pod_on_node", d)
+	}
+	var firstUnknown, firstFalse *evaluate.Result
+	for _, p := range candidates {
+		r := nodeTokenAudience(env, map[string]any{"before_state": st, "target": p.Ref.Wire()}, req)
+		switch r.Value {
+		case evaluate.True:
+			return r
+		case evaluate.Unknown:
+			if firstUnknown == nil {
+				firstUnknown = r
+			}
+		default:
+			if firstFalse == nil {
+				firstFalse = r
+			}
+		}
+	}
+	if firstUnknown != nil {
+		return firstUnknown
+	}
+	if !podsComplete {
+		return evaluate.Unresolved(evaluate.StatusInputMissing, "node_restriction_pod_collection_incomplete:"+podsWhy, d)
+	}
+	if podUnknown {
+		return evaluate.Unresolved(evaluate.StatusInputMissing, "node_restriction_pod_spec_not_observed", d)
+	}
+	if firstFalse != nil {
+		return firstFalse
+	}
+	return evaluate.Decided(false, "node_restriction_no_bound_pod_on_node", d)
+}
+
 func mapOf(v any) map[string]any { m, _ := v.(map[string]any); return m }
