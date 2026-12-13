@@ -158,4 +158,24 @@ func TestParseAWSSupplementRejectsTamperingAndExtraFields(t *testing.T) {
 	if _, err := ParseAWSSupplement(doc3); err == nil {
 		t.Fatal("expected schema validation failure for excluded security_groups field")
 	}
+
+	// Semantic consistency: COMPLETE cluster without cluster object must be rejected
+	doc4 := sampleAWSSupplementDoc("k8s:cluster-1")
+	delete(doc4, "cluster")
+	if _, err := wire.Seal(doc4); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ParseAWSSupplement(doc4); err == nil {
+		t.Fatal("expected error when collections.cluster is COMPLETE without cluster object")
+	}
+
+	// Semantic consistency: FORBIDDEN access_entries with populated array must be rejected
+	doc5 := sampleAWSSupplementDoc("k8s:cluster-1")
+	doc5["collections"].(map[string]any)["access_entries"] = map[string]any{"status": AWSStatusForbidden}
+	if _, err := wire.Seal(doc5); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ParseAWSSupplement(doc5); err == nil {
+		t.Fatal("expected error when collections.access_entries is FORBIDDEN with non-empty access_entries")
+	}
 }

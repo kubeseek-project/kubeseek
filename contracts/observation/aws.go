@@ -215,7 +215,29 @@ func ParseAWSSupplement(doc map[string]any) (*AWSSupplement, error) {
 			})
 		}
 	}
+	if err := validateAWSSupplementConsistency(out); err != nil {
+		return nil, err
+	}
 	return out, nil
+}
+
+func validateAWSSupplementConsistency(a *AWSSupplement) error {
+	clSt := a.SectionStatus(AWSSectionCluster).Status
+	if clSt == AWSStatusComplete && a.Cluster == nil {
+		return inputErr("aws_supplement_invalid: collections.cluster is COMPLETE but cluster is absent")
+	}
+	if (clSt == AWSStatusForbidden || clSt == AWSStatusNotCollected) && a.Cluster != nil {
+		return inputErr("aws_supplement_invalid: collections.cluster is %s but cluster is present", clSt)
+	}
+	aeSt := a.SectionStatus(AWSSectionAccessEntries).Status
+	if (aeSt == AWSStatusForbidden || aeSt == AWSStatusNotCollected) && len(a.AccessEntries) > 0 {
+		return inputErr("aws_supplement_invalid: collections.access_entries is %s but access_entries is non-empty", aeSt)
+	}
+	irSt := a.SectionStatus(AWSSectionIAMRoles).Status
+	if (irSt == AWSStatusForbidden || irSt == AWSStatusNotCollected) && len(a.IAMRoles) > 0 {
+		return inputErr("aws_supplement_invalid: collections.iam_roles is %s but iam_roles is non-empty", irSt)
+	}
+	return nil
 }
 
 func stringSlice(v any) []string {
