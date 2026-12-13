@@ -192,6 +192,54 @@ func TestKubeSeek072IRSAExistingPodP001(t *testing.T) {
 	if pr.Result.Value != evaluate.Unknown {
 		t.Fatalf("p001 incomplete SA collection: got %s, want U", pr.Result.Value.Letter())
 	}
+
+	// subPathExpr on projected token volume mount -> UNKNOWN (never false T)
+	podExpr := irsaPod("irsa-subpathexpr", "irsa-sa", "sts.amazonaws.com", false)
+	csExpr := podExpr["properties"].(map[string]any)["spec"].(map[string]any)["containers"].([]any)
+	vmsExpr := csExpr[0].(map[string]any)["volumeMounts"].([]any)
+	vmsExpr[len(vmsExpr)-1].(map[string]any)["subPathExpr"] = "$(TOKEN_FILE)"
+	pr = runPathAll(t, eksIRSACluster(t, podExpr), "KubeSeek-072", "p001")
+	if pr.Result.Value != evaluate.Unknown {
+		t.Fatalf("p001 subPathExpr mount: got %s, want U (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
+	}
+
+	// Container in Waiting / unconfirmed run state -> UNKNOWN (never false T)
+	podWaiting := irsaPod("irsa-waiting", "irsa-sa", "sts.amazonaws.com", false)
+	waitName := podWaiting["properties"].(map[string]any)["spec"].(map[string]any)["containers"].([]any)[0].(map[string]any)["name"]
+	podWaiting["properties"].(map[string]any)["status"] = map[string]any{
+		"phase": "Pending",
+		"containerStatuses": []any{map[string]any{
+			"name": waitName, "ready": false, "started": false,
+			"state": map[string]any{"waiting": map[string]any{"reason": "ImagePullBackOff"}},
+		}},
+	}
+	pr = runPathAll(t, eksIRSACluster(t, podWaiting), "KubeSeek-072", "p001")
+	if pr.Result.Value != evaluate.Unknown {
+		t.Fatalf("p001 waiting container: got %s, want U (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
+	}
+
+	// Deprecated spec.serviceAccount alias (without serviceAccountName) -> TRUE
+	podLegacySA := irsaPod("irsa-legacy-sa", "irsa-sa", "sts.amazonaws.com", false)
+	specLegacy := podLegacySA["properties"].(map[string]any)["spec"].(map[string]any)
+	delete(specLegacy, "serviceAccountName")
+	specLegacy["serviceAccount"] = "irsa-sa"
+	pr = runPathAll(t, eksIRSACluster(t, podLegacySA), "KubeSeek-072", "p001")
+	if pr.Result.Value != evaluate.True {
+		t.Fatalf("p001 spec.serviceAccount alias: got %s, want T (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
+	}
+
+	// Mirror Pod without ServiceAccount must not inherit default SA's IRSA binding -> FALSE
+	defaultIRSASA := synObj("v1", "ServiceAccount", "app", "default", map[string]any{
+		"metadata": map[string]any{"annotations": map[string]any{"eks.amazonaws.com/role-arn": testIRSARoleARN}},
+	}, nil)
+	mirrorPod := irsaPod("static-mirror", "", "sts.amazonaws.com", false)
+	mProps := mirrorPod["properties"].(map[string]any)
+	mProps["metadata"] = map[string]any{"annotations": map[string]any{"kubernetes.io/config.mirror": "mirror-hash"}}
+	delete(mProps["spec"].(map[string]any), "serviceAccountName")
+	pr = runPathAll(t, eksIRSACluster(t, defaultIRSASA, mirrorPod), "KubeSeek-072", "p001")
+	if pr.Result.Value != evaluate.False {
+		t.Fatalf("p001 mirror pod without SA: got %s, want F (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
+	}
 }
 
 func TestKubeSeek072IRSATokenRequestP002(t *testing.T) {

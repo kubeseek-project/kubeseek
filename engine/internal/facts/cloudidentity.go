@@ -121,7 +121,15 @@ func cloudWebIdentityTokens(env *Env) Result {
 	})
 	var rows []map[string]any
 	for _, pod := range pods {
-		saName := ServiceAccountOf(pod)
+		spec := PodSpec(pod)
+		if spec == nil || isUnknown(spec) {
+			complete, reason = false, "pod_spec_not_observed:"+pod.Ref.Namespace+"/"+pod.Ref.Name
+			continue
+		}
+		saName, ok := PodServiceAccount(pod)
+		if !ok {
+			continue
+		}
 		sa := env.Index.Find("ServiceAccount", pod.Ref.Namespace, saName)
 		if sa == nil {
 			continue
@@ -130,19 +138,19 @@ func cloudWebIdentityTokens(env *Env) Result {
 		if !ok {
 			continue
 		}
-		spec := PodSpec(pod)
-		if spec == nil || isUnknown(spec) {
-			rows = append(rows, cloudWebIdentityTokenRow(cid, sa, binding, pod.Ref.Wire(), "", binding.MountPath+"/token", "projected_web_identity_token_volume", "UNRESOLVED"))
-			continue
-		}
 		for _, c := range RunningContainerSpecs(spec) {
 			cname := strOf(c["name"])
-			if ContainerRunState(pod, cname) == RunNotRunning {
+			runState := ContainerRunState(pod, cname)
+			if runState == RunNotRunning {
 				continue
 			}
 			paths, unresolved := containerWebIdentityTokenPaths(spec, c, binding.Audience)
+			rowState := "OBSERVED"
+			if runState != RunRunning {
+				rowState = "UNRESOLVED"
+			}
 			for _, tokenPath := range paths {
-				rows = append(rows, cloudWebIdentityTokenRow(cid, sa, binding, pod.Ref.Wire(), cname, tokenPath, "projected_web_identity_token_volume", "OBSERVED"))
+				rows = append(rows, cloudWebIdentityTokenRow(cid, sa, binding, pod.Ref.Wire(), cname, tokenPath, "projected_web_identity_token_volume", rowState))
 			}
 			if len(paths) == 0 && unresolved {
 				rows = append(rows, cloudWebIdentityTokenRow(cid, sa, binding, pod.Ref.Wire(), cname, binding.MountPath+"/token", "projected_web_identity_token_volume", "UNRESOLVED"))
@@ -210,6 +218,10 @@ func containerWebIdentityTokenPaths(spec, container map[string]any, audience str
 	unresolved := false
 	for _, v := range asAnyList(spec["volumes"]) {
 		vm, _ := v.(map[string]any)
+		if isUnknown(vm) {
+			unresolved = true
+			continue
+		}
 		vname := strOf(vm["name"])
 		if vname == "" {
 			continue
@@ -222,6 +234,10 @@ func containerWebIdentityTokenPaths(spec, container map[string]any, audience str
 		}
 		for _, s := range asAnyList(get(vm, "projected", "sources")) {
 			sm, _ := s.(map[string]any)
+			if isUnknown(sm) {
+				unresolved = true
+				continue
+			}
 			sat, ok := sm["serviceAccountToken"].(map[string]any)
 			if !ok {
 				continue
@@ -247,24 +263,35 @@ func containerWebIdentityTokenPaths(spec, container map[string]any, audience str
 	var paths []string
 	for _, m := range asAnyList(container["volumeMounts"]) {
 		mm, _ := m.(map[string]any)
+		if isUnknown(mm) {
+			unresolved = true
+			continue
+		}
 		rels := volTokenRel[strOf(mm["name"])]
 		if len(rels) == 0 {
+			continue
+		}
+		if strOf(mm["subPathExpr"]) != "" {
+			// subPathExpr expands environment variables at runtime; whether
+			// it exposes the token file cannot be decided statically.
+			unresolved = true
 			continue
 		}
 		mp := strings.TrimSuffix(strOf(mm["mountPath"]), "/")
 		if mp == "" {
 			continue
 		}
-		sub := strOf(mm["subPath"])
+		sub := strings.Trim(strOf(mm["subPath"]), "/")
 		for _, rel := range rels {
-			p := mp + "/" + strings.TrimPrefix(rel, "/")
+			cleanRel := strings.TrimPrefix(rel, "/")
+			p := mp + "/" + cleanRel
 			if sub != "" {
-				if sub != rel && !strings.HasPrefix(rel, sub+"/") {
+				if sub != cleanRel && !strings.HasPrefix(cleanRel, sub+"/") {
 					continue
 				}
 				p = mp
-				if rel != sub {
-					p = mp + "/" + strings.TrimPrefix(strings.TrimPrefix(rel, sub), "/")
+				if cleanRel != sub {
+					p = mp + "/" + strings.TrimPrefix(strings.TrimPrefix(cleanRel, sub), "/")
 				}
 			}
 			if !seen[p] {
@@ -357,6 +384,7 @@ func issueCloudWebIdentityToken(env *Env, target map[string]any) Result {
 // audiences include the target ServiceAccount's cloud identity audience.
 func issuedCloudWebIdentityTokens(env *Env) Result {
 	cid := env.Ctx.Snapshot.ClusterID
+	complete, reason := env.Index.CollectionComplete("ServiceAccount")
 	var rows []map[string]any
 	for _, k := range wire.SortedKeys(env.Requests) {
 		req, ok := env.Requests[k].(map[string]any)
@@ -364,8 +392,11 @@ func issuedCloudWebIdentityTokens(env *Env) Result {
 			continue
 		}
 		ns, name := strOf(req["namespace"]), strOf(req["name"])
-		sa, _ := findInState(env, map[string]any{"kind": "ServiceAccount", "namespace": ns, "name": name})
+		sa, known := findInState(env, map[string]any{"kind": "ServiceAccount", "namespace": ns, "name": name})
 		if sa == nil {
+			if !known {
+				complete, reason = false, "serviceaccount_collection_incomplete"
+			}
 			continue
 		}
 		b, ok := CloudIdentityBindingOf(sa)
@@ -401,8 +432,8 @@ func issuedCloudWebIdentityTokens(env *Env) Result {
 			},
 		})
 	}
-	if ok, why := env.Index.CollectionComplete("ServiceAccount"); !ok {
-		return Incomplete("INPUT_MISSING", why, rows...)
+	if !complete {
+		return Incomplete("INPUT_MISSING", reason, rows...)
 	}
 	return Complete(rows...)
 }

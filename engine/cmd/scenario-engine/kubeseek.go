@@ -564,7 +564,7 @@ func objectNames(snap map[string]any, paths []*digestPath) map[string]any {
 		switch x := v.(type) {
 		case map[string]any:
 			for k, e := range x {
-				if s, ok := e.(string); ok && (k == "uid" || k == "node_uid") {
+				if s, ok := e.(string); ok && (k == "uid" || k == "node_uid" || k == "service_account_uid") {
 					want[s] = true
 				}
 				walk(e)

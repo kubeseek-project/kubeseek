@@ -49,12 +49,12 @@ func TestApplyCloudPaths(t *testing.T) {
 		t.Fatalf("auto+onprem: dec=%+v len=%d", dec, len(sel.Keys))
 	}
 
-	// auto + GKE / AKS -> NOT_APPLICABLE adapter_not_implemented
+	// auto + GKE/gce / AKS/azure -> NOT_APPLICABLE adapter_not_implemented
 	for _, tc := range []struct{ prov, cloud, want string }{
 		{"GKE", "gce", "GKE"},
-		{"", "gce", "GKE"},
+		{"", "gce", "gce"},
 		{"AKS", "azure", "AKS"},
-		{"", "azure", "AKS"},
+		{"", "azure", "azure"},
 	} {
 		sel, _ = c.ResolveSelection("")
 		dec, err = c.ApplyCloudPaths(sel, CloudPathsAuto, tc.prov, tc.cloud)

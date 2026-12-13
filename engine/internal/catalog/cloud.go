@@ -213,14 +213,14 @@ func (c *Catalog) ApplyCloudPaths(sel *Selection, mode, provider, cloudProvider 
 			Status:   "NOT_APPLICABLE",
 			Mode:     CloudPathsAuto,
 			Reason:   "adapter_not_implemented",
-			Provider: "GKE",
+			Provider: detected,
 		}, nil
 	case provider == "AKS" || cloudProvider == "azure":
 		return &CloudPathsDecision{
 			Status:   "NOT_APPLICABLE",
 			Mode:     CloudPathsAuto,
 			Reason:   "adapter_not_implemented",
-			Provider: "AKS",
+			Provider: detected,
 		}, nil
 	default:
 		return &CloudPathsDecision{
