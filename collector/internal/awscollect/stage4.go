@@ -107,7 +107,7 @@ func loadSavedPodIdentityAssociations(dir string) ([]any, map[string]any, error)
 	)
 	seen := map[string]bool{}
 	if hasList {
-		if next, _ := listRaw["nextToken"].(string); next != "" {
+		if savedListTruncated(listRaw) {
 			listTruncated = true
 		}
 		if items, ok := listRaw["associations"].([]any); ok {

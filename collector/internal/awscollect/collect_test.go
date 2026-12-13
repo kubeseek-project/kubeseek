@@ -724,6 +724,20 @@ func TestCollectStage4PodIdentityEC2IMDSAndCanaryLeaks(t *testing.T) {
 	if truncRes.Supplement.SectionStatus(observation.AWSSectionPodIdentityAssociations).Status != observation.AWSStatusPartial {
 		t.Fatalf("truncated pod_identity_associations must be PARTIAL, got %+v", truncRes.Supplement.SectionStatus(observation.AWSSectionPodIdentityAssociations))
 	}
+
+	// The CLI writes its own NextToken (capital N) when --max-items cuts the
+	// list; that is truncated too.
+	writeTrunc("list-access-entries.json", map[string]any{"accessEntries": []any{}, "NextToken": "eyJ0b2tlbiI6IDJ9"})
+	writeTrunc("list-pod-identity-associations.json", map[string]any{"associations": []any{}, "NextToken": "eyJ0b2tlbiI6IDJ9"})
+	maxRes, err := Collect(context.Background(), Options{Snapshot: snap, ExpectedEndpoint: endpoint, InputDir: truncDir})
+	if err != nil {
+		t.Fatalf("Collect max-items saved files: %v", err)
+	}
+	for _, sec := range []string{observation.AWSSectionAccessEntries, observation.AWSSectionPodIdentityAssociations} {
+		if got := maxRes.Supplement.SectionStatus(sec).Status; got != observation.AWSStatusPartial {
+			t.Fatalf("%s with CLI NextToken must be PARTIAL, got %s", sec, got)
+		}
+	}
 }
 
 func TestSafeCLIArg(t *testing.T) {

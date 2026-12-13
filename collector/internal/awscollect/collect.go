@@ -200,6 +200,18 @@ func Collect(ctx context.Context, o Options) (*Result, error) {
 	return &Result{Doc: canonDoc, Supplement: parsed}, nil
 }
 
+// savedListTruncated reports whether a saved list output is one page of
+// more: the API's nextToken (written with --no-paginate) or the CLI's own
+// NextToken (written with --max-items or --page-size limits).
+func savedListTruncated(raw map[string]any) bool {
+	for _, k := range []string{"nextToken", "NextToken"} {
+		if next, _ := raw[k].(string); next != "" {
+			return true
+		}
+	}
+	return false
+}
+
 func verifyEndpointMatch(expected, actual, clusterName string) error {
 	if strings.TrimSpace(expected) == "" {
 		return nil
@@ -620,7 +632,7 @@ func loadSavedAccessEntries(dir string) ([]any, map[string]any, error) {
 	)
 	listedSet := map[string]bool{}
 	if hasList {
-		if next, _ := listRaw["nextToken"].(string); next != "" {
+		if savedListTruncated(listRaw) {
 			listTruncated = true
 		}
 		if items, ok := listRaw["accessEntries"].([]any); ok {
