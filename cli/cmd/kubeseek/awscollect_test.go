@@ -103,7 +103,7 @@ func TestSummaryAWSSupplementNotes(t *testing.T) {
 	if _, err := a.writeSummary(&buf, dComplete, summaryIn{shown: "out"}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(buf.String(), "AWS EKS 보충: 적용됨 (클러스터 shop-eks, 액세스 항목 2건, IRSA 역할 1건, 실제 EKS 미검증).") {
+	if !strings.Contains(buf.String(), "AWS EKS 보충: 적용됨 (클러스터 shop-eks, 액세스 항목 2건, IAM 역할(신뢰 정책) 1건, 실제 EKS 미검증).") {
 		t.Fatalf("complete summary missing AWS note:\n%s", buf.String())
 	}
 
@@ -129,7 +129,7 @@ func TestSummaryAWSSupplementNotes(t *testing.T) {
 	if _, err := a.writeSummary(&buf, dGaps, summaryIn{shown: "out"}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(buf.String(), "AWS EKS 보충: 일부 공백 포함 적용 (클러스터 shop-eks, 액세스 항목 0건, IRSA 역할 1건, 미완료: access_entries=FORBIDDEN, 실제 EKS 미검증).") {
+	if !strings.Contains(buf.String(), "AWS EKS 보충: 일부 공백 포함 적용 (클러스터 shop-eks, 액세스 항목 0건, IAM 역할(신뢰 정책) 1건, 미완료: access_entries=FORBIDDEN, 실제 EKS 미검증).") {
 		t.Fatalf("gaps summary missing AWS gap note:\n%s", buf.String())
 	}
 }
@@ -200,7 +200,7 @@ func TestScanWithAWSSupplementEndToEnd(t *testing.T) {
 	if r.code != 0 {
 		t.Fatalf("scan with aws-supplement failed (exit %d): %s", r.code, r.stderr)
 	}
-	if !strings.Contains(r.stdout, "AWS EKS supplement: applied (cluster shop-eks, 0 access entries, 0 IRSA roles, unverified on live EKS).") {
+	if !strings.Contains(r.stdout, "AWS EKS supplement: applied (cluster shop-eks, 0 access entries, 0 IAM roles (trust policies), unverified on live EKS).") {
 		t.Fatalf("scan stdout missing AWS supplement summary note:\n%s", r.stdout)
 	}
 	repRaw, err := os.ReadFile(filepath.Join(outDir, "report.json"))

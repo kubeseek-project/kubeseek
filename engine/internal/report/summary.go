@@ -162,7 +162,7 @@ func controlPlaneText(doc map[string]any) string {
 		if reg == "" {
 			reg = "-"
 		}
-		fmt.Fprintf(&b, "AWS EKS 보충: 클러스터 %s (리전 %s, 출처 %s, 액세스 항목 %d건, IRSA 역할 %d건%s%s)\n",
+		fmt.Fprintf(&b, "AWS EKS 보충: 클러스터 %s (리전 %s, 출처 %s, 액세스 항목 %d건, IAM 역할(신뢰 정책) %d건%s%s)\n",
 			cname, reg, strOr(awsSup["source"]), aeCount, roleCount, extra, suffix)
 	}
 	if cl, ok := cp["cloud_paths"].(map[string]any); ok {

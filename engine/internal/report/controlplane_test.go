@@ -221,7 +221,7 @@ func TestControlPlaneAWSSupplementSummaryAndGaps(t *testing.T) {
 	}
 	text := controlPlaneText(map[string]any{"control_plane": cp})
 	for _, want := range []string{
-		"AWS EKS 보충: 클러스터 shop-eks (리전 ap-northeast-2, 출처 aws_cli, 액세스 항목 1건, IRSA 역할 1건, 실제 EKS 미검증)",
+		"AWS EKS 보충: 클러스터 shop-eks (리전 ap-northeast-2, 출처 aws_cli, 액세스 항목 1건, IAM 역할(신뢰 정책) 1건, 실제 EKS 미검증)",
 		"수집 공백: AWS EKS supplement (access_entries) — 권한 부족(FORBIDDEN)",
 		"EKS 클러스터 관리자 대응(system:masters / ClusterAdminPolicy): 1건",
 		"arn:aws:iam::123456789012:role/cluster-admin-role (AmazonEKSClusterAdminPolicy)",
