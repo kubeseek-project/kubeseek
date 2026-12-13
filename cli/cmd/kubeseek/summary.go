@@ -33,13 +33,16 @@ type digestDoc struct {
 }
 
 type digestAWSSupplement struct {
-	Source             string `json:"source"`
-	ClusterName        string `json:"cluster_name"`
-	Region             string `json:"region"`
-	Unverified         bool   `json:"unverified_on_live_eks"`
-	AccessEntriesCount int    `json:"access_entries_count"`
-	IAMRolesCount      int    `json:"iam_roles_count"`
-	Collections        map[string]struct {
+	Source                   string `json:"source"`
+	ClusterName              string `json:"cluster_name"`
+	Region                   string `json:"region"`
+	Unverified               bool   `json:"unverified_on_live_eks"`
+	AccessEntriesCount       int    `json:"access_entries_count"`
+	IAMRolesCount            int    `json:"iam_roles_count"`
+	PodIdentityCount         int    `json:"pod_identity_associations_count"`
+	EC2InstancesCount        int    `json:"ec2_instances_count"`
+	IAMInstanceProfilesCount int    `json:"iam_instance_profiles_count"`
+	Collections              map[string]struct {
 		Status string `json:"status"`
 		Reason string `json:"reason"`
 	} `json:"collections"`
@@ -464,9 +467,15 @@ func (a *app) writeSummary(w io.Writer, d *digestDoc, in summaryIn) (int, error)
 		if name == "" {
 			name = "-"
 		}
-		if len(gaps) > 0 {
+		hasExtra := aw.PodIdentityCount > 0 || aw.EC2InstancesCount > 0 || aw.IAMInstanceProfilesCount > 0
+		switch {
+		case len(gaps) > 0 && hasExtra:
+			fmt.Fprintln(w, "  "+a.tf("sum_aws_supplement_ext_gaps", name, aw.AccessEntriesCount, aw.IAMRolesCount, aw.PodIdentityCount, aw.EC2InstancesCount, aw.IAMInstanceProfilesCount, strings.Join(gaps, ", ")))
+		case len(gaps) > 0:
 			fmt.Fprintln(w, "  "+a.tf("sum_aws_supplement_gaps", name, aw.AccessEntriesCount, aw.IAMRolesCount, strings.Join(gaps, ", ")))
-		} else {
+		case hasExtra:
+			fmt.Fprintln(w, "  "+a.tf("sum_aws_supplement_ext", name, aw.AccessEntriesCount, aw.IAMRolesCount, aw.PodIdentityCount, aw.EC2InstancesCount, aw.IAMInstanceProfilesCount))
+		default:
 			fmt.Fprintln(w, "  "+a.tf("sum_aws_supplement", name, aw.AccessEntriesCount, aw.IAMRolesCount))
 		}
 	}

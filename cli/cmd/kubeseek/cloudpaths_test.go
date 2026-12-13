@@ -251,6 +251,65 @@ func TestCloudIdentityExportDiffAndFilter(t *testing.T) {
 	if strings.Contains(buf.String(), "Cloud identity paths:") {
 		t.Fatalf("legacy report without cloud_paths should not print cloud paths note:\n%s", buf.String())
 	}
+
+	// Stage 4 AWS supplement counts + Pod Identity & IMDS effect rendering in CLI summary
+	aKo := &app{lang: "ko"}
+	buf.Reset()
+	dStage4 := &digestDoc{
+		ClusterID:   "k8s:eks-stage4",
+		CollectedAt: "2026-12-13T05:00:00Z",
+		ObjectNames: true,
+		Names: map[string]struct{ Kind, Namespace, Name string }{
+			"pod-1": {Kind: "Pod", Namespace: "app", Name: "web"},
+		},
+		AWSSupplement: &digestAWSSupplement{
+			ClusterName:              "shop-eks",
+			AccessEntriesCount:       2,
+			IAMRolesCount:            3,
+			PodIdentityCount:         1,
+			EC2InstancesCount:        4,
+			IAMInstanceProfilesCount: 1,
+		},
+		Paths: []digestPath{
+			{
+				Scenario: "KubeSeek-073",
+				Name:     "ServiceAccount 연결 클라우드 Pod Identity 자격 증명 획득",
+				Path:     "p001",
+				Value:    "TRUE",
+				Effect:   "CLOUD_POD_IDENTITY_OBTAINED",
+				Connections: []digestConn{{
+					Effect: "CLOUD_POD_IDENTITY_OBTAINED",
+					Source: map[string]any{"kind": "PodContainer", "uid": "pod-1", "container": "app"},
+					Target: map[string]any{"kind": "CloudIdentity", "provider": "aws", "mechanism": "eks_pod_identity", "id": roleA},
+				}},
+			},
+			{
+				Scenario: "KubeSeek-074",
+				Name:     "노드 메타데이터 서비스(IMDS)로 노드 클라우드 IAM 역할 획득",
+				Path:     "p001",
+				Value:    "TRUE",
+				Effect:   "CLOUD_NODE_IAM_ROLE_OBTAINED",
+				Connections: []digestConn{{
+					Effect: "CLOUD_NODE_IAM_ROLE_OBTAINED",
+					Source: map[string]any{"kind": "PodContainer", "uid": "pod-1", "container": "app"},
+					Target: map[string]any{"kind": "CloudIdentity", "provider": "aws", "mechanism": "ec2_imds", "id": roleB},
+				}},
+			},
+		},
+	}
+	if _, err := aKo.writeSummary(&buf, dStage4, summaryIn{shown: "out"}); err != nil {
+		t.Fatal(err)
+	}
+	outS4 := buf.String()
+	for _, want := range []string{
+		"Pod Identity 1건, EC2 4건, 인스턴스 프로파일 1건",
+		"클라우드 Pod Identity 역할 획득",
+		"노드 IMDS로 노드 IAM 역할 획득",
+	} {
+		if !strings.Contains(outS4, want) {
+			t.Errorf("Stage 4 summary missing %q:\n%s", want, outS4)
+		}
+	}
 }
 
 func TestCloudPathsConflictExit2(t *testing.T) {
