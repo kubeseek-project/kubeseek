@@ -159,4 +159,58 @@ func TestEvaluateIRSATrustPolicy(t *testing.T) {
 	if v, _ := EvaluateIRSATrustPolicy(&observation.Context{}, "shop", "api", roleARN, "sts.amazonaws.com"); v != TrustNotEvaluated {
 		t.Fatalf("no supplement: got %s, want NOT_EVALUATED", v)
 	}
+
+	// 7. Single-object Statement (valid AWS IAM grammar) -> ALLOWED
+	polSingleStmt := map[string]any{
+		"Version": "2012-10-17",
+		"Statement": map[string]any{
+			"Effect":    "Allow",
+			"Principal": map[string]any{"Federated": fedARN},
+			"Action":    "sts:AssumeRoleWithWebIdentity",
+			"Condition": map[string]any{
+				"StringEquals": map[string]any{
+					audKey: "sts.amazonaws.com",
+					subKey: "system:serviceaccount:shop:api",
+				},
+			},
+		},
+	}
+	if v, _ := EvaluateIRSATrustPolicy(irsaTrustContext(roleARN, issuer, polSingleStmt), "shop", "api", roleARN, "sts.amazonaws.com"); v != TrustAllowed {
+		t.Fatalf("single-object Statement: got %s, want ALLOWED", v)
+	}
+
+	// 8. IAM policy variable (${...}) in Condition -> UNKNOWN (never false DENIED)
+	polVar := map[string]any{
+		"Version": "2012-10-17",
+		"Statement": []any{
+			map[string]any{
+				"Effect":    "Allow",
+				"Principal": map[string]any{"Federated": fedARN},
+				"Action":    "sts:AssumeRoleWithWebIdentity",
+				"Condition": map[string]any{
+					"StringEquals": map[string]any{
+						subKey: "system:serviceaccount:shop:${aws:PrincipalTag/sa}",
+					},
+				},
+			},
+		},
+	}
+	if v, _ := EvaluateIRSATrustPolicy(irsaTrustContext(roleARN, issuer, polVar), "shop", "api", roleARN, "sts.amazonaws.com"); v != TrustUnknown {
+		t.Fatalf("policy variable condition: got %s, want UNKNOWN", v)
+	}
+
+	// 9. Malformed Principal.Federated / Action type -> UNKNOWN (never false DENIED)
+	polMalformed := map[string]any{
+		"Version": "2012-10-17",
+		"Statement": []any{
+			map[string]any{
+				"Effect":    "Allow",
+				"Principal": map[string]any{"Federated": 12345},
+				"Action":    "sts:AssumeRoleWithWebIdentity",
+			},
+		},
+	}
+	if v, _ := EvaluateIRSATrustPolicy(irsaTrustContext(roleARN, issuer, polMalformed), "shop", "api", roleARN, "sts.amazonaws.com"); v != TrustUnknown {
+		t.Fatalf("malformed Principal.Federated: got %s, want UNKNOWN", v)
+	}
 }

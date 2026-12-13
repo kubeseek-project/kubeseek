@@ -379,9 +379,25 @@ func TestKubeSeek072IRSATrustPolicyWithAWSSupplement(t *testing.T) {
 		t.Fatalf("p001 with allowing trust policy: got %s (%v)", prAllow.Result.Value.Letter(), stepOutcomes(prAllow))
 	}
 
-	// Trust policy only allows a different SA -> FALSE
+	// Trust policy only allows a different SA -> FALSE (p001 and p002)
 	prDeny := runPathAll(t, withTrust("system:serviceaccount:app:different-sa"), "KubeSeek-072", "p001")
 	if prDeny.Result.Value != evaluate.False {
 		t.Fatalf("p001 with mismatched trust policy: got %s (%v)", prDeny.Result.Value.Letter(), stepOutcomes(prDeny))
+	}
+
+	ocP002Deny := eksIRSACluster(t, roleGrant("mint-token", "", "serviceaccounts/token", "create")...)
+	ocP002Deny.AttachAWSSupplement(withTrust("system:serviceaccount:app:different-sa").AWSSupplement)
+	prP002Deny := runPathAll(t, ocP002Deny, "KubeSeek-072", "p002")
+	if prP002Deny.Result.Value != evaluate.False {
+		t.Fatalf("p002 with mismatched trust policy: got %s (%v)", prP002Deny.Result.Value.Letter(), stepOutcomes(prP002Deny))
+	}
+
+	// Trust policy with unobservable aws:SourceIp condition -> keeps TRUE (never falsely denied to FALSE)
+	ocUnobs := withTrust("system:serviceaccount:app:irsa-sa")
+	stmt0 := ocUnobs.AWSSupplement.IAMRoles[0].AssumeRolePolicyDocument["Statement"].([]any)[0].(map[string]any)
+	stmt0["Condition"].(map[string]any)["IpAddress"] = map[string]any{"aws:SourceIp": "10.0.0.0/8"}
+	prUnobs := runPathAll(t, ocUnobs, "KubeSeek-072", "p001")
+	if prUnobs.Result.Value != evaluate.True {
+		t.Fatalf("p001 with unobservable aws:SourceIp condition: got %s, want T (%v)", prUnobs.Result.Value.Letter(), stepOutcomes(prUnobs))
 	}
 }

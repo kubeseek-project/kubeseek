@@ -139,7 +139,9 @@ func cloudWebIdentityTokenValid(env Env, args map[string]any) *evaluate.Result {
 			details["trust_policy_details"] = tDetails
 			return evaluate.Decided(false, "cloud_iam_trust_policy_denied", details)
 		case TrustUnknown:
+			details["claim_limit"] = "IAM_TRUST_POLICY_UNRESOLVED"
 			details["trust_policy_details"] = tDetails
+			return evaluate.Decided(true, "cloud_web_identity_token_valid_trust_policy_unknown", details)
 		}
 	}
 	return evaluate.Decided(true, "cloud_web_identity_token_valid", details)

@@ -64,8 +64,13 @@ func EvaluateIRSATrustPolicy(oc *observation.Context, saNamespace, saName, roleA
 		details["reason"] = "trust_policy_document_missing"
 		return TrustUnknown, details
 	}
-	rawStmts, ok := role.AssumeRolePolicyDocument["Statement"].([]any)
-	if !ok {
+	var rawStmts []any
+	switch s := role.AssumeRolePolicyDocument["Statement"].(type) {
+	case []any:
+		rawStmts = s
+	case map[string]any:
+		rawStmts = []any{s}
+	default:
 		details["reason"] = "trust_policy_statements_invalid"
 		return TrustUnknown, details
 	}
@@ -170,7 +175,11 @@ func matchIRSAPrincipal(sm map[string]any, expectedProviderARN string) (evaluate
 		if !hasFed {
 			return evaluate.False, "principal_not_federated"
 		}
-		for _, candidate := range stringOrSlice(fed) {
+		fedList, ok := stringOrSlice(fed)
+		if !ok {
+			return evaluate.Unknown, "federated_principal_shape_unsupported"
+		}
+		for _, candidate := range fedList {
 			if candidate == "*" || candidate == expectedProviderARN {
 				return evaluate.True, ""
 			}
@@ -190,7 +199,11 @@ func matchIRSAAction(sm map[string]any) (evaluate.Value, string) {
 		return evaluate.False, "action_missing"
 	}
 	const want = "sts:assumerolewithwebidentity"
-	for _, pat := range stringOrSlice(a) {
+	actions, ok := stringOrSlice(a)
+	if !ok {
+		return evaluate.Unknown, "action_shape_unsupported"
+	}
+	for _, pat := range actions {
 		if iamWildcardMatch(strings.ToLower(pat), want) {
 			return evaluate.True, ""
 		}
@@ -266,10 +279,23 @@ func evalConditionOperator(op string, block map[string]any, ctxVals map[string]s
 			}
 			continue
 		}
-		patterns := stringOrSlice(rawExpected)
-		if len(patterns) == 0 {
+		patterns, ok := stringOrSlice(rawExpected)
+		if !ok || len(patterns) == 0 {
 			if unknownWhy == "" {
-				unknownWhy = "condition_values_empty:" + key
+				unknownWhy = "condition_values_invalid:" + key
+			}
+			continue
+		}
+		hasVar := false
+		for _, pat := range patterns {
+			if strings.Contains(pat, "${") {
+				hasVar = true
+				break
+			}
+		}
+		if hasVar {
+			if unknownWhy == "" {
+				unknownWhy = "policy_variable_unsupported:" + key
 			}
 			continue
 		}
@@ -324,22 +350,24 @@ func iamWildcardMatch(pattern, value string) bool {
 	return pi == len(p)
 }
 
-func stringOrSlice(v any) []string {
+func stringOrSlice(v any) ([]string, bool) {
 	switch x := v.(type) {
 	case string:
-		return []string{x}
+		return []string{x}, true
 	case []any:
 		out := make([]string, 0, len(x))
 		for _, it := range x {
-			if s, ok := it.(string); ok {
-				out = append(out, s)
+			s, ok := it.(string)
+			if !ok {
+				return nil, false
 			}
+			out = append(out, s)
 		}
-		return out
+		return out, true
 	case []string:
-		return x
+		return x, true
 	default:
-		return nil
+		return nil, false
 	}
 }
 

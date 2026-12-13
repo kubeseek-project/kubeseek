@@ -2,7 +2,6 @@ package report
 
 import (
 	"sort"
-	"strings"
 
 	"github.com/kubeseek-project/kubeseek/contracts/observation"
 	"github.com/kubeseek-project/kubeseek/engine/internal/facts"
@@ -132,16 +131,14 @@ func eksAwsAuthSection(oc *observation.Context) (map[string]any, map[string]any)
 // eks.amazonaws.com/role-arn (facts only).
 func eksIRSAServiceAccounts(oc *observation.Context) []any {
 	ix := facts.IndexOf(oc)
-	type row struct{ ns, name, arn string }
+	type row struct{ ns, name, arn, aud string }
 	var rows []row
 	for _, sa := range ix.Kind("ServiceAccount") {
-		md, _ := sa.Properties["metadata"].(map[string]any)
-		ann, _ := md["annotations"].(map[string]any)
-		arn := strings.TrimSpace(strOr(ann["eks.amazonaws.com/role-arn"]))
-		if arn == "" {
+		b, ok := facts.CloudIdentityBindingOf(sa)
+		if !ok || b.Mechanism != "eks_irsa" {
 			continue
 		}
-		rows = append(rows, row{ns: sa.Ref.Namespace, name: sa.Ref.Name, arn: arn})
+		rows = append(rows, row{ns: sa.Ref.Namespace, name: sa.Ref.Name, arn: b.Identity, aud: b.Audience})
 	}
 	sort.Slice(rows, func(i, j int) bool {
 		if rows[i].ns != rows[j].ns {
@@ -153,7 +150,7 @@ func eksIRSAServiceAccounts(oc *observation.Context) []any {
 	for _, r := range rows {
 		item := map[string]any{"namespace": r.ns, "name": r.name, "role_arn": r.arn}
 		if oc.AWSSupplement != nil {
-			verdict, _ := operators.EvaluateIRSATrustPolicy(oc, r.ns, r.name, r.arn, "sts.amazonaws.com")
+			verdict, _ := operators.EvaluateIRSATrustPolicy(oc, r.ns, r.name, r.arn, r.aud)
 			item["trust_policy"] = string(verdict)
 		}
 		out = append(out, item)
