@@ -698,4 +698,30 @@ func TestCollectStage4PodIdentityEC2IMDSAndCanaryLeaks(t *testing.T) {
 	if !savedRes.Supplement.HasCompleteSection(observation.AWSSectionPodIdentityAssociations) || !savedRes.Supplement.HasCompleteSection(observation.AWSSectionEC2Instances) || !savedRes.Supplement.HasCompleteSection(observation.AWSSectionIAMInstanceProfiles) {
 		t.Fatalf("saved Stage 4 statuses = %+v", savedRes.Supplement.Collections)
 	}
+
+	// Truncated saved list files (non-empty nextToken) must never be marked COMPLETE
+	truncDir := t.TempDir()
+	writeTrunc := func(rel string, v any) {
+		t.Helper()
+		b, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(truncDir, rel), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeTrunc("describe-cluster.json", map[string]any{"cluster": map[string]any{"name": "shop-eks", "endpoint": endpoint}})
+	writeTrunc("list-access-entries.json", map[string]any{"accessEntries": []any{}, "nextToken": "page-2"})
+	writeTrunc("list-pod-identity-associations.json", map[string]any{"associations": []any{}, "nextToken": "page-2"})
+	truncRes, err := Collect(context.Background(), Options{Snapshot: snap, ExpectedEndpoint: endpoint, InputDir: truncDir})
+	if err != nil {
+		t.Fatalf("Collect truncated saved files: %v", err)
+	}
+	if truncRes.Supplement.SectionStatus(observation.AWSSectionAccessEntries).Status != observation.AWSStatusPartial {
+		t.Fatalf("truncated access_entries must be PARTIAL, got %+v", truncRes.Supplement.SectionStatus(observation.AWSSectionAccessEntries))
+	}
+	if truncRes.Supplement.SectionStatus(observation.AWSSectionPodIdentityAssociations).Status != observation.AWSStatusPartial {
+		t.Fatalf("truncated pod_identity_associations must be PARTIAL, got %+v", truncRes.Supplement.SectionStatus(observation.AWSSectionPodIdentityAssociations))
+	}
 }

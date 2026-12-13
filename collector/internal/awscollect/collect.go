@@ -614,9 +614,15 @@ func loadSavedAccessEntries(dir string) ([]any, map[string]any, error) {
 		return nil, statusEntry(observation.AWSStatusNotCollected, "saved_file_not_present"), nil
 	}
 
-	var listedARNs []string
+	var (
+		listedARNs    []string
+		listTruncated bool
+	)
 	listedSet := map[string]bool{}
 	if hasList {
+		if next, _ := listRaw["nextToken"].(string); next != "" {
+			listTruncated = true
+		}
 		if items, ok := listRaw["accessEntries"].([]any); ok {
 			for _, it := range items {
 				if s, ok := it.(string); ok && s != "" && !listedSet[s] {
@@ -626,7 +632,7 @@ func loadSavedAccessEntries(dir string) ([]any, map[string]any, error) {
 			}
 		}
 		sort.Strings(listedARNs)
-		if len(listedARNs) == 0 {
+		if len(listedARNs) == 0 && !listTruncated {
 			return nil, statusEntry(observation.AWSStatusComplete, ""), nil
 		}
 	}
@@ -660,7 +666,7 @@ func loadSavedAccessEntries(dir string) ([]any, map[string]any, error) {
 
 	// Determine target principals
 	principals := listedARNs
-	if len(principals) == 0 {
+	if len(principals) == 0 && !hasList {
 		for arn := range byPrincipal {
 			principals = append(principals, arn)
 		}
@@ -671,6 +677,9 @@ func loadSavedAccessEntries(dir string) ([]any, map[string]any, error) {
 		out      []any
 		failures []string
 	)
+	if listTruncated {
+		failures = append(failures, "list_access_entries_truncated")
+	}
 	for _, arn := range principals {
 		ae, ok := byPrincipal[arn]
 		if !ok {

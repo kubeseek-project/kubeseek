@@ -101,9 +101,15 @@ func loadSavedPodIdentityAssociations(dir string) ([]any, map[string]any, error)
 		return nil, statusEntry(observation.AWSStatusNotCollected, "saved_file_not_present"), nil
 	}
 
-	var listedIDs []string
+	var (
+		listedIDs     []string
+		listTruncated bool
+	)
 	seen := map[string]bool{}
 	if hasList {
+		if next, _ := listRaw["nextToken"].(string); next != "" {
+			listTruncated = true
+		}
 		if items, ok := listRaw["associations"].([]any); ok {
 			for _, it := range items {
 				m, ok := it.(map[string]any)
@@ -117,7 +123,7 @@ func loadSavedPodIdentityAssociations(dir string) ([]any, map[string]any, error)
 			}
 		}
 		sort.Strings(listedIDs)
-		if len(listedIDs) == 0 {
+		if len(listedIDs) == 0 && !listTruncated {
 			return nil, statusEntry(observation.AWSStatusComplete, ""), nil
 		}
 	}
@@ -133,7 +139,7 @@ func loadSavedPodIdentityAssociations(dir string) ([]any, map[string]any, error)
 	}
 
 	targets := listedIDs
-	if len(targets) == 0 {
+	if len(targets) == 0 && !hasList {
 		for id := range byID {
 			targets = append(targets, id)
 		}
@@ -144,6 +150,9 @@ func loadSavedPodIdentityAssociations(dir string) ([]any, map[string]any, error)
 		out      []any
 		failures []string
 	)
+	if listTruncated {
+		failures = append(failures, "list_pod_identity_associations_truncated")
+	}
 	for _, id := range targets {
 		proj, ok := byID[id]
 		if !ok {

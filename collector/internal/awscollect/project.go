@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+
+	"github.com/kubeseek-project/kubeseek/contracts/wire"
 )
 
 // NormalizeEndpoint canonicalizes an HTTP(S) API server endpoint for equality
@@ -359,19 +361,8 @@ func projectEC2Instance(raw map[string]any) (map[string]any, error) {
 		if v, ok := rawMO["HttpTokens"].(string); ok && v != "" {
 			mo["http_tokens"] = strings.ToLower(strings.TrimSpace(v))
 		}
-		switch h := rawMO["HttpPutResponseHopLimit"].(type) {
-		case float64:
-			if h >= 0 && h == float64(int64(h)) {
-				mo["http_put_response_hop_limit"] = int64(h)
-			}
-		case int64:
-			if h >= 0 {
-				mo["http_put_response_hop_limit"] = h
-			}
-		case int:
-			if h >= 0 {
-				mo["http_put_response_hop_limit"] = int64(h)
-			}
+		if h, ok := nonNegativeInt64(rawMO["HttpPutResponseHopLimit"]); ok {
+			mo["http_put_response_hop_limit"] = h
 		}
 	}
 	out := map[string]any{
@@ -454,4 +445,14 @@ func joinAnyStrings(v any) string {
 		}
 	}
 	return strings.Join(ss, ",")
+}
+
+func nonNegativeInt64(v any) (int64, bool) {
+	if n, ok := wire.AsInt64(v); ok && n >= 0 {
+		return n, true
+	}
+	if f, ok := v.(float64); ok && f >= 0 && f == float64(int64(f)) {
+		return int64(f), true
+	}
+	return 0, false
 }
