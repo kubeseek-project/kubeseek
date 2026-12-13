@@ -27,6 +27,7 @@ const (
 	SchemaControllerPublic = "collector-controller-public-v1.json"
 	SchemaSupplementV1     = "scenario-supplement-v1.json"
 	SchemaSupplementV4     = "component-metric-supplement-v4.json"
+	SchemaAWSSupplementV1  = "aws-supplement-v1.json"
 	SchemaNativeRegistry   = "native-registry.schema.json"
 	// SchemaFixPoints is report/: a path's witness_coverage.fix_points
 	SchemaFixPoints = "fix-points-v1.json"

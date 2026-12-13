@@ -1,0 +1,154 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "KubeSeek AWS EKS supplement v1",
+  "description": "Read-only AWS EKS cluster, access entry, and IRSA IAM trust policy supplement collected outside the cluster.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "cluster_id",
+    "collected_at",
+    "source",
+    "unverified_on_live_eks",
+    "collections",
+    "integrity"
+  ],
+  "properties": {
+    "format": {"const": "kubeseek.aws-supplement.v1"},
+    "cluster_id": {"type": "string", "minLength": 1},
+    "collected_at": {"type": "string", "minLength": 1},
+    "source": {"enum": ["aws_cli", "saved_files"]},
+    "unverified_on_live_eks": {"type": "boolean"},
+    "cluster_name": {"type": "string"},
+    "region": {"type": "string"},
+    "account_id": {"type": "string"},
+    "collections": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cluster", "access_entries", "iam_roles"],
+      "properties": {
+        "cluster": {"$ref": "#/$defs/collectionStatus"},
+        "access_entries": {"$ref": "#/$defs/collectionStatus"},
+        "iam_roles": {"$ref": "#/$defs/collectionStatus"}
+      }
+    },
+    "cluster": {"$ref": "#/$defs/cluster"},
+    "access_entries": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/accessEntry"}
+    },
+    "iam_roles": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/iamRole"}
+    },
+    "integrity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "value"],
+      "properties": {
+        "algorithm": {"const": "sha256"},
+        "value": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    }
+  },
+  "$defs": {
+    "collectionStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": {"enum": ["COMPLETE", "PARTIAL", "NOT_COLLECTED", "FORBIDDEN", "ERROR"]},
+        "reason": {"type": "string"}
+      }
+    },
+    "cluster": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string"},
+        "arn": {"type": "string"},
+        "endpoint": {"type": "string"},
+        "version": {"type": "string"},
+        "platform_version": {"type": "string"},
+        "authentication_mode": {"type": "string"},
+        "oidc_issuer": {"type": "string"},
+        "endpoint_public_access": {"type": "boolean"},
+        "endpoint_private_access": {"type": "boolean"},
+        "public_access_cidrs": {
+          "type": "array",
+          "items": {"type": "string"}
+        }
+      }
+    },
+    "accessEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["principal_arn"],
+      "properties": {
+        "principal_arn": {"type": "string", "minLength": 1},
+        "username": {"type": "string"},
+        "kubernetes_groups": {
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "type": {"type": "string"},
+        "associated_policies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["policy_arn", "access_scope"],
+            "properties": {
+              "policy_arn": {"type": "string", "minLength": 1},
+              "access_scope": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["type"],
+                "properties": {
+                  "type": {"type": "string"},
+                  "namespaces": {
+                    "type": "array",
+                    "items": {"type": "string"}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "iamRole": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role_name", "arn", "assume_role_policy_document"],
+      "properties": {
+        "role_name": {"type": "string", "minLength": 1},
+        "arn": {"type": "string", "minLength": 1},
+        "assume_role_policy_document": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["Statement"],
+          "properties": {
+            "Version": {"type": "string"},
+            "Statement": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["Effect"],
+                "properties": {
+                  "Effect": {"enum": ["Allow", "Deny"]},
+                  "Principal": {},
+                  "NotPrincipal": {},
+                  "Action": {},
+                  "NotAction": {},
+                  "Condition": {"type": "object"}
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

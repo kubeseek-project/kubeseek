@@ -115,6 +115,9 @@ type Context struct {
 	// ControllerCatalog is the optional controller behavior catalog
 	// (ctrlcatalog.go, KubeSeek-070/071)
 	ControllerCatalog *ControllerCatalog
+	// AWSSupplement is the optional read-only AWS EKS supplement
+	// (aws.go, kubeseek.aws-supplement.v1)
+	AWSSupplement *AWSSupplement
 }
 
 // InitialStateID is the identifier of the observed (unmodified) state.
