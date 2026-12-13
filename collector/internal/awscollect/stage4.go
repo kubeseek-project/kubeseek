@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/kubeseek-project/kubeseek/contracts/observation"
 )
@@ -201,7 +202,9 @@ func collectLiveEC2Instances(ctx context.Context, runner Runner, instanceIDs []s
 		batches++
 		token := ""
 		for page := 0; page < 100; page++ {
-			args := append([]string{"ec2", "describe-instances", "--instance-ids"}, batch...)
+			// A filter, unlike --instance-ids, does not fail the whole batch
+			// when one instance no longer exists (a node removed by scaling).
+			args := []string{"ec2", "describe-instances", "--filters", "Name=instance-id,Values=" + strings.Join(batch, ",")}
 			if token != "" {
 				args = append(args, "--starting-token", token)
 			}

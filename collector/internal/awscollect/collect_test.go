@@ -585,7 +585,7 @@ func TestCollectStage4PodIdentityEC2IMDSAndCanaryLeaks(t *testing.T) {
 					},
 				},
 			})
-		case "ec2 describe-instances --instance-ids " + instID:
+		case "ec2 describe-instances --filters Name=instance-id,Values=" + instID:
 			return json.Marshal(map[string]any{
 				"Reservations": []any{map[string]any{
 					"Instances": []any{map[string]any{
