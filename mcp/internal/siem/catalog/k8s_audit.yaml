@@ -103,6 +103,27 @@ actions:
       resource: [deployments, daemonsets, statefulsets, replicasets, jobs, cronjobs, replicationcontrollers]
     attack_tags: [attack.execution, attack.t1610, attack.t1528]
     scope_fields: [objectRef.namespace, user.username]
+  create_pod_with_pod_identity_sa:
+    title: Kubernetes Pod Created With Pod Identity ServiceAccount
+    level: high
+    attack_tags: [attack.execution, attack.t1610, attack.t1528]
+    scope_fields: [objectRef.namespace, user.username]
+    falsepositives:
+      - Controllers creating pods for workloads that use EKS Pod Identity
+  create_controller_with_pod_identity_sa:
+    title: Kubernetes Workload Controller Created With Pod Identity ServiceAccount
+    level: high
+    defaults:
+      resource: [deployments, daemonsets, statefulsets, replicasets, jobs, cronjobs, replicationcontrollers]
+    attack_tags: [attack.execution, attack.t1610, attack.t1528]
+    scope_fields: [objectRef.namespace, user.username]
+  create_pod_for_imds:
+    title: Kubernetes Pod Created On A Node With Instance Metadata Access
+    level: medium
+    attack_tags: [attack.execution, attack.t1610, attack.t1552.005]
+    scope_fields: [objectRef.namespace, user.username]
+    falsepositives:
+      - Any workload scheduling; scope to namespaces that should not reach node credentials
   request_bound_pod_token:
     title: Kubernetes ServiceAccount Token Requested by Node Identity
     level: high
