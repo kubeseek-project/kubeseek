@@ -417,6 +417,8 @@ var messages = map[string][2]string{
 	"eff_HOST_ROOT":                         {"gets root on the node", "노드 root 확보"},
 	"eff_POD_EXEC":                          {"runs code in a Pod", "Pod에서 코드 실행"},
 	"eff_CLOUD_WEB_IDENTITY_TOKEN_OBTAINED": {"obtains a cloud web identity token", "클라우드 웹 신원 토큰 획득"},
+	"eff_CLOUD_POD_IDENTITY_OBTAINED":       {"obtains a cloud Pod Identity IAM role", "클라우드 Pod Identity 역할 획득"},
+	"eff_CLOUD_NODE_IAM_ROLE_OBTAINED":      {"obtains the node IAM role via IMDS", "노드 IMDS로 노드 IAM 역할 획득"},
 
 	// why a path stayed undetermined (the engine's reason codes)
 	"why_network_policy_extension_not_collected":                      {"network policy extensions were not collected", "네트워크 정책 확장을 수집하지 못함"},

@@ -37,6 +37,55 @@
       "providers": [
         "aws"
       ]
+    },
+    {
+      "id": "KubeSeek-073",
+      "path_id": "p001",
+      "providers": [
+        "aws"
+      ]
+    },
+    {
+      "id": "KubeSeek-073",
+      "path_id": "p002",
+      "providers": [
+        "aws"
+      ]
+    },
+    {
+      "id": "KubeSeek-073",
+      "path_id": "p003",
+      "providers": [
+        "aws"
+      ]
+    },
+    {
+      "id": "KubeSeek-073",
+      "path_id": "p004",
+      "providers": [
+        "aws"
+      ]
+    },
+    {
+      "id": "KubeSeek-074",
+      "path_id": "p001",
+      "providers": [
+        "aws"
+      ]
+    },
+    {
+      "id": "KubeSeek-074",
+      "path_id": "p002",
+      "providers": [
+        "aws"
+      ]
+    },
+    {
+      "id": "KubeSeek-074",
+      "path_id": "p003",
+      "providers": [
+        "aws"
+      ]
     }
   ]
 }

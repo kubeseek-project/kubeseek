@@ -26,6 +26,8 @@ var EffectVocabulary = map[string]string{
 	"POD_EXEC":                          "WORKLOAD_TEMPLATE_INJECTION",
 	"SERVICE_DENIAL":                    "SERVICE_DENIAL",
 	"CLOUD_WEB_IDENTITY_TOKEN_OBTAINED": "CLOUD_WEB_IDENTITY_TOKEN_OBTAINED",
+	"CLOUD_POD_IDENTITY_OBTAINED":       "CLOUD_POD_IDENTITY_OBTAINED",
+	"CLOUD_NODE_IAM_ROLE_OBTAINED":      "CLOUD_NODE_IAM_ROLE_OBTAINED",
 }
 
 // Generation roles of the comparison vocabulary.
@@ -200,7 +202,9 @@ func (b *builder) step(id, action string, final bool) {
 		}
 		b.addRole(RoleTemplateConsumed, map[string]any{"parent_uid": uidOf(tgt["resource_ref"])})
 	case "create_pod_with_sa", "create_workload", "create_controller_with_sa",
-		"create_pod_with_cloud_sa", "create_controller_with_cloud_sa":
+		"create_pod_with_cloud_sa", "create_controller_with_cloud_sa",
+		"create_pod_with_pod_identity_sa", "create_controller_with_pod_identity_sa",
+		"create_pod_for_imds":
 		b.settlePending("")
 		b.pending = &generated{index: len(b.roles), namespaceUID: uidOf(tgt["resource_ref"]), sa: prop["serviceaccount_ref"]}
 		b.roles = append(b.roles, nil) // role fixed by its later use
@@ -307,6 +311,17 @@ func (b *builder) step(id, action string, final bool) {
 			b.identity = s
 		}
 		b.cloudIdentityTarget(tgt, tgt["resource_ref"])
+	case "obtain_cloud_pod_identity":
+		b.settlePending(RoleIdentityExecution)
+		subject := uidOf(tgt["subject_ref"])
+		if s, ok := subject.(string); ok && s != b.identity {
+			b.identities = append(b.identities, s)
+			b.identity = s
+		}
+		b.cloudIdentityTarget(tgt, tgt["subject_ref"])
+	case "query_cloud_imds":
+		b.settlePending(RoleIdentityExecution)
+		b.cloudIMDSTarget(tgt)
 	case "request_bound_pod_token":
 		b.nodeCredentialAccess(prop, tgt, true)
 	case "read_pod_referenced_secret":
@@ -387,6 +402,28 @@ func (b *builder) cloudIdentityTarget(src map[string]any, saRef any) {
 	b.details = map[string]any{
 		"audience":    str(src["audience"]),
 		"claim_limit": "IAM_TRUST_POLICY_NOT_EVALUATED",
+	}
+}
+
+func (b *builder) cloudIMDSTarget(src map[string]any) {
+	id := str(src["cloud_identity"])
+	if id == "" {
+		b.unverifiable = append(b.unverifiable, "cloud_imds_identity_not_reconstructed")
+		return
+	}
+	t := map[string]any{
+		"kind":      "CloudIdentity",
+		"provider":  str(src["cloud_provider"]),
+		"mechanism": str(src["mechanism"]),
+		"id":        id,
+	}
+	if u := uidOf(src["node_ref"]); u != nil {
+		t["node_uid"] = u
+	}
+	b.target = t
+	b.details = map[string]any{
+		"instance_id": str(src["instance_id"]),
+		"claim_limit": "IAM_PERMISSIONS_NOT_EVALUATED",
 	}
 }
 

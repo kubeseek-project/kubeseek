@@ -115,6 +115,18 @@ func controlPlaneText(doc map[string]any) string {
 			}
 		}
 	}
+	if pi, _ := cp["eks_pod_identity_associations"].([]any); len(pi) > 0 {
+		fmt.Fprintf(&b, "EKS Pod Identity 연결: %d건\n", len(pi))
+		for _, item := range pi {
+			im, _ := item.(map[string]any)
+			tp := strOr(im["trust_policy"])
+			if tp != "" {
+				fmt.Fprintf(&b, "  - %s/%s -> %s (신뢰 정책: %s)\n", strOr(im["namespace"]), strOr(im["service_account"]), strOr(im["role_arn"]), tp)
+			} else {
+				fmt.Fprintf(&b, "  - %s/%s -> %s\n", strOr(im["namespace"]), strOr(im["service_account"]), strOr(im["role_arn"]))
+			}
+		}
+	}
 	if sm, _ := cp["eks_system_masters"].([]any); len(sm) > 0 {
 		fmt.Fprintf(&b, "EKS 클러스터 관리자 대응(system:masters / ClusterAdminPolicy): %d건\n", len(sm))
 		for _, item := range sm {
@@ -125,6 +137,19 @@ func controlPlaneText(doc map[string]any) string {
 	if awsSup, ok := cp["aws_supplement"].(map[string]any); ok {
 		aeCount, _ := wire.AsInt64(awsSup["access_entries_count"])
 		roleCount, _ := wire.AsInt64(awsSup["iam_roles_count"])
+		piCount, _ := wire.AsInt64(awsSup["pod_identity_associations_count"])
+		ec2Count, _ := wire.AsInt64(awsSup["ec2_instances_count"])
+		profCount, _ := wire.AsInt64(awsSup["iam_instance_profiles_count"])
+		extra := ""
+		if piCount > 0 {
+			extra += fmt.Sprintf(", Pod Identity %d건", piCount)
+		}
+		if ec2Count > 0 {
+			extra += fmt.Sprintf(", EC2 %d건", ec2Count)
+		}
+		if profCount > 0 {
+			extra += fmt.Sprintf(", 인스턴스 프로파일 %d건", profCount)
+		}
 		suffix := ""
 		if awsSup["unverified_on_live_eks"] == true {
 			suffix = ", 실제 EKS 미검증"
@@ -137,8 +162,8 @@ func controlPlaneText(doc map[string]any) string {
 		if reg == "" {
 			reg = "-"
 		}
-		fmt.Fprintf(&b, "AWS EKS 보충: 클러스터 %s (리전 %s, 출처 %s, 액세스 항목 %d건, IRSA 역할 %d건%s)\n",
-			cname, reg, strOr(awsSup["source"]), aeCount, roleCount, suffix)
+		fmt.Fprintf(&b, "AWS EKS 보충: 클러스터 %s (리전 %s, 출처 %s, 액세스 항목 %d건, IRSA 역할 %d건%s%s)\n",
+			cname, reg, strOr(awsSup["source"]), aeCount, roleCount, extra, suffix)
 	}
 	if cl, ok := cp["cloud_paths"].(map[string]any); ok {
 		status := strOr(cl["status"])

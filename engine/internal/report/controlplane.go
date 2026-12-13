@@ -71,6 +71,9 @@ func controlPlaneSection(oc *observation.Context) map[string]any {
 	if irsa := eksIRSAServiceAccounts(oc); len(irsa) > 0 {
 		out["eks_irsa_service_accounts"] = irsa
 	}
+	if pi := eksPodIdentityAssociations(oc); len(pi) > 0 {
+		out["eks_pod_identity_associations"] = pi
+	}
 	return out
 }
 
@@ -154,6 +157,36 @@ func eksIRSAServiceAccounts(oc *observation.Context) []any {
 			item["trust_policy"] = string(verdict)
 		}
 		out = append(out, item)
+	}
+	return out
+}
+
+// eksPodIdentityAssociations reports EKS Pod Identity associations from an
+// attached aws-supplement.json along with their evaluated IAM trust policy verdict.
+func eksPodIdentityAssociations(oc *observation.Context) []any {
+	if oc == nil || oc.AWSSupplement == nil || len(oc.AWSSupplement.PodIdentityAssociations) == 0 {
+		return nil
+	}
+	assocs := append([]observation.AWSPodIdentityAssociation(nil), oc.AWSSupplement.PodIdentityAssociations...)
+	sort.Slice(assocs, func(i, j int) bool {
+		if assocs[i].Namespace != assocs[j].Namespace {
+			return assocs[i].Namespace < assocs[j].Namespace
+		}
+		if assocs[i].ServiceAccount != assocs[j].ServiceAccount {
+			return assocs[i].ServiceAccount < assocs[j].ServiceAccount
+		}
+		return assocs[i].AssociationID < assocs[j].AssociationID
+	})
+	out := make([]any, 0, len(assocs))
+	for _, a := range assocs {
+		verdict, _ := operators.EvaluatePodIdentityTrustPolicy(oc, a.Namespace, a.ServiceAccount, a.RoleARN)
+		out = append(out, map[string]any{
+			"association_id":  a.AssociationID,
+			"namespace":       a.Namespace,
+			"service_account": a.ServiceAccount,
+			"role_arn":        a.RoleARN,
+			"trust_policy":    string(verdict),
+		})
 	}
 	return out
 }
@@ -245,14 +278,17 @@ func awsSupplementSection(oc *observation.Context) (map[string]any, []map[string
 		}
 	}
 	out := map[string]any{
-		"source":                 a.CollectionSource,
-		"cluster_name":           a.ClusterName,
-		"region":                 a.Region,
-		"account_id":             a.AccountID,
-		"unverified_on_live_eks": a.UnverifiedOnLiveEKS,
-		"collections":            cols,
-		"access_entries_count":   len(a.AccessEntries),
-		"iam_roles_count":        len(a.IAMRoles),
+		"source":                          a.CollectionSource,
+		"cluster_name":                    a.ClusterName,
+		"region":                          a.Region,
+		"account_id":                      a.AccountID,
+		"unverified_on_live_eks":          a.UnverifiedOnLiveEKS,
+		"collections":                     cols,
+		"access_entries_count":            len(a.AccessEntries),
+		"iam_roles_count":                 len(a.IAMRoles),
+		"pod_identity_associations_count": len(a.PodIdentityAssociations),
+		"ec2_instances_count":             len(a.EC2Instances),
+		"iam_instance_profiles_count":     len(a.IAMInstanceProfiles),
 	}
 	if a.Cluster != nil {
 		cl := map[string]any{

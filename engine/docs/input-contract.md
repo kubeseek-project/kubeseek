@@ -408,7 +408,11 @@ inventory 행 `properties`(API 객체 필드)다. 엔진은 kind를 가리지 �
 | `aws:access_entries.{principal_arn,username,kubernetes_groups,type}` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (`eks describe-access-entry`) |
 | `aws:access_entries.associated_policies.policy_arn` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (`eks list-associated-access-policies`) |
 | `aws:access_entries.associated_policies.access_scope.{type,namespaces}` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (`eks list-associated-access-policies`) |
-| `aws:iam_roles.{role_name,arn,assume_role_policy_document}` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (`iam get-role`, IRSA 역할 신뢰 정책만) |
+| `aws:iam_roles.{role_name,arn,assume_role_policy_document}` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (`iam get-role`, IRSA·Pod Identity 역할 신뢰 정책만) |
+| `aws:pod_identity_associations.{association_id,namespace,service_account,role_arn}` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (`eks list-pod-identity-associations`·`describe-pod-identity-association`) |
+| `aws:ec2_instances.{instance_id,iam_instance_profile_arn}` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (`ec2 describe-instances`) |
+| `aws:ec2_instances.metadata_options.{http_endpoint,http_tokens,http_put_response_hop_limit}` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (`ec2 describe-instances`, IMDSv1/v2·hop limit) |
+| `aws:iam_instance_profiles.{instance_profile_name,arn,role_arns}` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (`iam get-instance-profile`, 노드 인스턴스 프로파일 역할 매핑) |
 
 <!-- contract:end -->
 

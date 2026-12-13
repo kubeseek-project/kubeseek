@@ -247,3 +247,84 @@ func TestAssumptionsUsedCountsFalsePathAssumptions(t *testing.T) {
 		t.Fatal("assumptionsUsed must detect EKS_AUTHORIZER_CHAIN_DEFAULT on FALSE path even without retained candidates")
 	}
 }
+
+func TestControlPlaneStage4PodIdentityAndIMDSCounts(t *testing.T) {
+	hop := int64(2)
+	oc := &observation.Context{
+		Snapshot: &observation.Snapshot{
+			ClusterID:   "k8s:eks-stage4",
+			Collections: map[string]*observation.Collection{},
+		},
+		AWSSupplement: &observation.AWSSupplement{
+			ClusterID:           "k8s:eks-stage4",
+			CollectionSource:    observation.AWSSourceCLI,
+			UnverifiedOnLiveEKS: true,
+			ClusterName:         "shop-eks",
+			Region:              "ap-northeast-2",
+			AccountID:           "123456789012",
+			Collections: map[string]observation.AWSCollectionStatus{
+				observation.AWSSectionCluster:                 {Status: observation.AWSStatusComplete},
+				observation.AWSSectionAccessEntries:           {Status: observation.AWSStatusComplete},
+				observation.AWSSectionIAMRoles:                {Status: observation.AWSStatusComplete},
+				observation.AWSSectionPodIdentityAssociations: {Status: observation.AWSStatusComplete},
+				observation.AWSSectionEC2Instances:            {Status: observation.AWSStatusComplete},
+				observation.AWSSectionIAMInstanceProfiles:     {Status: observation.AWSStatusComplete},
+			},
+			Cluster: &observation.AWSClusterInfo{
+				Name:               "shop-eks",
+				ARN:                "arn:aws:eks:ap-northeast-2:123456789012:cluster/shop-eks",
+				AuthenticationMode: "API",
+			},
+			IAMRoles: []observation.AWSIAMRole{{
+				RoleName: "pi-role",
+				ARN:      "arn:aws:iam::123456789012:role/pi-role",
+				AssumeRolePolicyDocument: map[string]any{
+					"Version": "2012-10-17",
+					"Statement": []any{map[string]any{
+						"Effect":    "Allow",
+						"Principal": map[string]any{"Service": "pods.eks.amazonaws.com"},
+						"Action":    []any{"sts:AssumeRole", "sts:TagSession"},
+					}},
+				},
+			}},
+			PodIdentityAssociations: []observation.AWSPodIdentityAssociation{{
+				AssociationID:  "a-1",
+				Namespace:      "shop",
+				ServiceAccount: "checkout",
+				RoleARN:        "arn:aws:iam::123456789012:role/pi-role",
+			}},
+			EC2Instances: []observation.AWSEC2Instance{{
+				InstanceID:            "i-0123456789abcdef0",
+				IAMInstanceProfileARN: "arn:aws:iam::123456789012:instance-profile/node-prof",
+				MetadataOptions: observation.AWSEC2MetadataOptions{
+					HttpEndpoint:            "enabled",
+					HttpTokens:              "required",
+					HttpPutResponseHopLimit: &hop,
+				},
+			}},
+			IAMInstanceProfiles: []observation.AWSIAMInstanceProfile{{
+				InstanceProfileName: "node-prof",
+				ARN:                 "arn:aws:iam::123456789012:instance-profile/node-prof",
+				RoleARNs:            []string{"arn:aws:iam::123456789012:role/node-role"},
+			}},
+		},
+	}
+	cp := controlPlaneSection(oc)
+	pi, _ := cp["eks_pod_identity_associations"].([]any)
+	if len(pi) != 1 {
+		t.Fatalf("eks_pod_identity_associations = %v, want 1", pi)
+	}
+	if got := strOr(pi[0].(map[string]any)["trust_policy"]); got != "ALLOWED" {
+		t.Fatalf("pod identity trust_policy = %q, want ALLOWED", got)
+	}
+	text := controlPlaneText(map[string]any{"control_plane": cp})
+	for _, want := range []string{
+		"EKS Pod Identity 연결: 1건",
+		"shop/checkout -> arn:aws:iam::123456789012:role/pi-role (신뢰 정책: ALLOWED)",
+		"Pod Identity 1건, EC2 1건, 인스턴스 프로파일 1건",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("controlPlaneText missing %q:\n%s", want, text)
+		}
+	}
+}

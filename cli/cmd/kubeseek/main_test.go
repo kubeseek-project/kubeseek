@@ -828,12 +828,20 @@ func TestErrorHints(t *testing.T) {
 
 func TestScenarios(t *testing.T) {
 	r := runApp(t, "", "scenarios")
-	if r.code != exitOK || !strings.Contains(r.stdout, scenario) || !strings.Contains(r.stdout, "61 scenarios · 387 paths") || !strings.Contains(r.stdout, "kubeseek scenarios <ID>") {
+	if r.code != exitOK || !strings.Contains(r.stdout, scenario) || !strings.Contains(r.stdout, "63 scenarios · 394 paths") || !strings.Contains(r.stdout, "kubeseek scenarios <ID>") {
 		t.Errorf("list: exit %d\n%s%s", r.code, r.stdout, r.stderr)
 	}
 	r = runApp(t, "", "scenarios", "KubeSeek-072")
 	if r.code != exitOK || !strings.Contains(r.stdout, "Paths (5)") {
 		t.Errorf("show 072: exit %d\n%s%s", r.code, r.stdout, r.stderr)
+	}
+	r = runApp(t, "", "scenarios", "KubeSeek-073")
+	if r.code != exitOK || !strings.Contains(r.stdout, "Paths (4)") {
+		t.Errorf("show 073: exit %d\n%s%s", r.code, r.stdout, r.stderr)
+	}
+	r = runApp(t, "", "scenarios", "KubeSeek-074")
+	if r.code != exitOK || !strings.Contains(r.stdout, "Paths (3)") {
+		t.Errorf("show 074: exit %d\n%s%s", r.code, r.stdout, r.stderr)
 	}
 	r = runApp(t, "", "scenarios")
 	// the paths scan evaluates only: 049 has 80, 26 in the default selection

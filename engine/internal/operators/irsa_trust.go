@@ -265,6 +265,11 @@ func evalConditionOperator(op string, block map[string]any, ctxVals map[string]s
 	case "StringNotLike":
 		matcher = iamWildcardMatch
 		negated = true
+	case "ArnEquals", "ArnLike":
+		matcher = iamARNMatch
+	case "ArnNotEquals", "ArnNotLike":
+		matcher = iamARNMatch
+		negated = true
 	default:
 		return evaluate.Unknown, "unsupported_condition_operator:" + op
 	}
@@ -321,6 +326,24 @@ func evalConditionOperator(op string, block map[string]any, ctxVals map[string]s
 		return evaluate.Unknown, unknownWhy
 	}
 	return evaluate.True, ""
+}
+
+// iamARNMatch implements AWS IAM ArnEquals / ArnLike semantics: the six
+// colon-delimited ARN components (arn:partition:service:region:account:resource)
+// are matched separately with IAM wildcards ('*' and '?'). Because the resource
+// component itself may contain colons, SplitN(..., 6) keeps it intact.
+func iamARNMatch(pattern, value string) bool {
+	pParts := strings.SplitN(pattern, ":", 6)
+	vParts := strings.SplitN(value, ":", 6)
+	if len(pParts) != 6 || len(vParts) != 6 {
+		return false
+	}
+	for i := 0; i < 6; i++ {
+		if !iamWildcardMatch(pParts[i], vParts[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 // iamWildcardMatch matches AWS IAM wildcard patterns ('*' = 0+ chars, '?' = 1 char).
