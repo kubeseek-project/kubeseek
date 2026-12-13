@@ -66,7 +66,57 @@ Amazon EKS에서는 클러스터 안에 Pod나 이미지를 두지 않고, 클�
    kubeseek scan --html
    ```
 
-4. **네트워크 접근 안내:**
+4. **선택: AWS EKS 보충 자료 수집 (`--aws` / `--aws-input-dir`, 실제 EKS 미검증):**
+   - Kubernetes API만으로는 볼 수 없는 EKS 클러스터 메타데이터(`authenticationMode`, `oidc.issuer`, `endpoint`), EKS 액세스 항목·연결 정책, 스냅샷 IRSA ServiceAccount가 참조하는 IAM 역할의 **신뢰 정책(`AssumeRolePolicyDocument`)**을 에이전트리스 실행에서 추가로 수집해 `aws-supplement.json`으로 저장할 수 있습니다(인클러스터 실행에서는 AWS CLI를 호출하지 않고 건너뜁니다).
+   - 클러스터 이름·리전·`AWS_PROFILE`은 kubeconfig `exec` 플러그인(`aws eks get-token`)에서 자동 추출하며, 필요하면 `--aws-cluster`, `--aws-region`, `--aws-profile`로 덮어쓸 수 있습니다. 수집 시 `describe-cluster`의 `cluster.endpoint`를 kubeconfig `server` URL과 대조해 다른 클러스터 정보가 붙지 않도록 막습니다.
+   - **최소 읽기 전용 IAM 권한 (정책 예시):**
+     - `eks:DescribeCluster`
+     - `eks:ListAccessEntries`
+     - `eks:DescribeAccessEntry`
+     - `eks:ListAssociatedAccessPolicies`
+     - `iam:GetRole` (스냅샷 IRSA 역할의 신뢰 정책만 읽으며 권한 정책·태그·설명은 저장하지 않습니다)
+     ```json
+     {
+       "Version": "2012-10-17",
+       "Statement": [
+         {
+           "Sid": "KubeSeekEKSReadOnly",
+           "Effect": "Allow",
+           "Action": [
+             "eks:DescribeCluster",
+             "eks:ListAccessEntries",
+             "eks:DescribeAccessEntry",
+             "eks:ListAssociatedAccessPolicies"
+           ],
+           "Resource": [
+             "arn:aws:eks:<REGION>:<ACCOUNT>:cluster/<CLUSTER>",
+             "arn:aws:eks:<REGION>:<ACCOUNT>:access-entry/<CLUSTER>/*"
+           ]
+         },
+         {
+           "Sid": "KubeSeekIAMTrustPolicyReadOnly",
+           "Effect": "Allow",
+           "Action": [
+             "iam:GetRole"
+           ],
+           "Resource": "arn:aws:iam::<ACCOUNT>:role/*"
+         }
+       ]
+     }
+     ```
+     권한이 일부 없는 계정으로 실행해도 실패하지 않고 해당 섹션만 `FORBIDDEN`·`PARTIAL` 공백으로 기록됩니다.
+   - **실행 예시:**
+     ```sh
+     # 라이브 AWS CLI 수집 (kubeconfig exec에서 클러스터·리전·프로필 자동 추출)
+     kubeseek scan --aws --html
+
+     # 오프라인: 미리 저장해 둔 AWS CLI JSON 출력 디렉터리로 aws-supplement.json 생성 후 평가
+     # (지원 파일: describe-cluster.json, list-access-entries.json, access-entries/*.json,
+     #  associated-access-policies/*.json, iam-roles/*.json)
+     kubeseek scan snap/ --aws-input-dir aws-raw/
+     ```
+
+5. **네트워크 접근 안내:**
    - 수집 단계만 클러스터 API 엔드포인트에 닿으면 되고, 평가와 보고서 생성은 오프라인입니다.
    - **public 엔드포인트:** `publicAccessCidrs`에 스캔을 실행하는 호스트/CI 러너의 송신 IP 대역이 포함되어 있어야 합니다.
    - **private 전용 엔드포인트:** 클러스터 VPC 안의 EC2·CI 러너나 VPN/Direct Connect처럼 API 엔드포인트에 도달할 수 있는 네트워크에서 `kubeseek collect -o snap/`을 실행한 뒤, `snap/`을 옮겨 오프라인에서 `kubeseek scan snap/`을 실행할 수 있습니다.
