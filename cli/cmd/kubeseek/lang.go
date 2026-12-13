@@ -434,6 +434,7 @@ var messages = map[string][2]string{
 	"sum_cloud_paths_applied_unverified":                              {"Cloud identity paths: applied (%d paths, unverified on live EKS).", "클라우드 신원 경로: 적용됨 (경로 %d개, 실제 EKS 미검증)."},
 	"sum_cloud_paths_no_evidence":                                     {"Cloud identity paths: not applicable (no cloud evidence).", "클라우드 신원 경로: 적용 안 됨 (클라우드 근거 없음)."},
 	"sum_cloud_paths_no_adapter":                                      {"Cloud identity paths: not applicable (%s adapter not implemented).", "클라우드 신원 경로: 적용 안 됨 (%s 어댑터 미구현)."},
+	"sum_cloud_paths_no_adapter_generic":                              {"Cloud identity paths: not applicable (adapter not implemented).", "클라우드 신원 경로: 적용 안 됨 (어댑터 미구현)."},
 	"sum_cloud_paths_forced_off":                                      {"Cloud identity paths: not applicable (disabled with --cloud-paths off).", "클라우드 신원 경로: 적용 안 됨 (--cloud-paths off로 비활성화)."},
 	"sum_undet_note":                                                  {"Undetermined: the input or the model could not decide the path.", "미확정: 입력이나 모델로 판정하지 못한 경로입니다."},
 	"sum_share":                                                       {"The results contain cluster object names and settings. Share them only within the cluster's audience.", "결과에는 클러스터 오브젝트 이름과 설정이 들어 있습니다. 클러스터를 볼 수 있는 범위 안에서만 공유하세요."},

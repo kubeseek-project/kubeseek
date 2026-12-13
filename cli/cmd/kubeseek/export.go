@@ -395,9 +395,22 @@ func exportPaths(d *digestDoc, paths []digestPath, recs map[string]pathRec) ([]f
 			}
 			f.resources = append(f.resources, res)
 		}
+		addRef := func(ref map[string]any) {
+			if ref == nil {
+				return
+			}
+			add(refStr(ref, "uid"))
+			add(refStr(ref, "service_account_uid"))
+			if refStr(ref, "kind") == "CloudIdentity" {
+				if id := refStr(ref, "id"); id != "" && !seen["CloudIdentity:"+id] {
+					seen["CloudIdentity:"+id] = true
+					f.resources = append(f.resources, findingResource{UID: id, Kind: "CloudIdentity", Name: id})
+				}
+			}
+		}
 		for _, c := range p.Connections {
-			add(refStr(c.Source, "uid"))
-			add(refStr(c.Target, "uid"))
+			addRef(c.Source)
+			addRef(c.Target)
 		}
 		out = append(out, f)
 	}
@@ -512,7 +525,9 @@ func asffFindings(ev exportEval, fs []finding, t asffTarget) []map[string]any {
 				break
 			}
 			id := "k8s://" + ev.cluster + "/" + r.Kind + "/" + r.Namespace + "/" + r.Name
-			if r.Name == "" {
+			if r.Kind == "CloudIdentity" {
+				id = r.UID
+			} else if r.Name == "" {
 				id = "k8s://" + ev.cluster + "/uid/" + r.UID
 			}
 			resources = append(resources, map[string]any{

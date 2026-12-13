@@ -2,8 +2,12 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/pflag"
 )
@@ -149,5 +153,120 @@ func TestCatalogSelectionIncludesCloudPaths(t *testing.T) {
 	}
 	if !c.hasCloudKey(doc) {
 		t.Fatalf("hasCloudKey(KubeSeek-072) = false, want true")
+	}
+}
+
+func TestCloudIdentityExportDiffAndFilter(t *testing.T) {
+	roleA := "arn:aws:iam::123456789012:role/eks-app-a"
+	roleB := "arn:aws:iam::123456789012:role/eks-app-b"
+	mkDigest := func(role string) *digestDoc {
+		return &digestDoc{
+			ClusterID:   "k8s:eks-test",
+			CollectedAt: "2026-12-13T05:00:00Z",
+			ObjectNames: true,
+			Names: map[string]struct{ Kind, Namespace, Name string }{
+				"pod-1": {Kind: "Pod", Namespace: "app", Name: "web"},
+				"sa-1":  {Kind: "ServiceAccount", Namespace: "app", Name: "irsa-sa"},
+			},
+			Paths: []digestPath{
+				{
+					Scenario: "KubeSeek-072",
+					Name:     "ServiceAccount 연결 클라우드 신원 웹 토큰 획득",
+					Path:     "p001",
+					Value:    "TRUE",
+					Effect:   "CLOUD_WEB_IDENTITY_TOKEN_OBTAINED",
+					Connections: []digestConn{
+						{
+							Effect: "CLOUD_WEB_IDENTITY_TOKEN_OBTAINED",
+							Source: map[string]any{"kind": "PodContainer", "uid": "pod-1", "container": "app"},
+							Via:    []string{"sa-1"},
+							Target: map[string]any{
+								"kind":                "CloudIdentity",
+								"provider":            "aws",
+								"mechanism":           "eks_irsa",
+								"id":                  role,
+								"service_account_uid": "sa-1",
+							},
+						},
+					},
+				},
+			},
+		}
+	}
+
+	dA := mkDigest(roleA)
+	dB := mkDigest(roleB)
+
+	// Export (OCSF & ASFF) must include CloudIdentity ARN (without k8s:// prefix in ASFF) and linked SA.
+	fs, _ := exportPaths(dA, dA.Paths, map[string]pathRec{})
+	if len(fs) != 1 {
+		t.Fatalf("findings = %d, want 1", len(fs))
+	}
+	ev := exportEval{id: "ev1", cluster: dA.ClusterID, collected: dA.CollectedAt, at: time.Date(2026, 12, 13, 5, 0, 0, 0, time.UTC)}
+	ocsf := ocsfFindings(ev, fs)
+	rawOCSF, _ := json.Marshal(ocsf)
+	if !strings.Contains(string(rawOCSF), `"uid":"`+roleA+`"`) || !strings.Contains(string(rawOCSF), `"uid":"sa-1"`) {
+		t.Fatalf("OCSF missing CloudIdentity or SA resource: %s", rawOCSF)
+	}
+	asff := asffFindings(ev, fs, asffTarget{account: "123456789012", region: "ap-northeast-2", product: "arn:aws:securityhub:ap-northeast-2:123456789012:product/123456789012/default"})
+	rawASFF, _ := json.Marshal(asff)
+	if !strings.Contains(string(rawASFF), `"Id":"`+roleA+`"`) {
+		t.Fatalf("ASFF missing direct CloudIdentity ARN Id: %s", rawASFF)
+	}
+	if strings.Contains(string(rawASFF), "k8s://k8s:eks-test/CloudIdentity/") {
+		t.Fatalf("ASFF must not prefix CloudIdentity ARN with k8s://: %s", rawASFF)
+	}
+
+	// diff must detect IAM role ARN change as ConnectionsChanged=true.
+	diff := compareResults(dA, dB, [2]*snapDoc{})
+	if len(diff.Paths) != 1 || diff.Paths[0].Change != changeKept || !diff.Paths[0].ConnectionsChanged {
+		t.Fatalf("diff failed to detect CloudIdentity role ARN change: %+v", diff.Paths)
+	}
+
+	// namespace filter must match CloudIdentity target via service_account_uid even if source is in another namespace.
+	dCross := mkDigest(roleA)
+	dCross.Names["pod-1"] = struct{ Kind, Namespace, Name string }{Kind: "Pod", Namespace: "other", Name: "web"}
+	dCross.Paths[0].Connections[0].Via = nil
+	if !pathInNamespace(dCross, dCross.Paths[0], "app") {
+		t.Fatalf("pathInNamespace did not match CloudIdentity via service_account_uid")
+	}
+
+	// Summary in English, empty provider adapter_not_implemented, and legacy digest (CloudPaths == nil).
+	aEn := &app{lang: "en"}
+	var buf bytes.Buffer
+	dNoProv := &digestDoc{
+		ClusterID:  "k8s:test",
+		CloudPaths: &digestCloudPaths{Status: "NOT_APPLICABLE", Mode: "auto", Reason: "adapter_not_implemented"},
+	}
+	if _, err := aEn.writeSummary(&buf, dNoProv, summaryIn{shown: "out"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "Cloud identity paths: not applicable (adapter not implemented).") {
+		t.Fatalf("unexpected en summary for generic adapter_not_implemented:\n%s", buf.String())
+	}
+	buf.Reset()
+	if _, err := aEn.writeSummary(&buf, &digestDoc{ClusterID: "k8s:legacy"}, summaryIn{shown: "out"}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(buf.String(), "Cloud identity paths:") {
+		t.Fatalf("legacy report without cloud_paths should not print cloud paths note:\n%s", buf.String())
+	}
+}
+
+func TestCloudPathsConflictExit2(t *testing.T) {
+	// --scenario KubeSeek-072 --cloud-paths off -> exit 2 before collection
+	r := runApp(t, collectorFails, "scan", "--scenario", "KubeSeek-072", "--cloud-paths", "off")
+	if r.code != exitUsage {
+		t.Fatalf("--scenario KubeSeek-072 --cloud-paths off: code=%d want %d (stderr=%s)", r.code, exitUsage, r.stderr)
+	}
+
+	// --selection FILE (with KubeSeek-072) --cloud-paths off -> exit 2 before collection
+	selFile := filepath.Join(t.TempDir(), "sel.json")
+	if err := os.WriteFile(selFile, []byte(`{"mode":"KEYS","keys":[{"definition_ref":"builtin:KubeSeek-072","path_id":"p001"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r = runApp(t, collectorFails, "scan", "--selection", selFile, "--cloud-paths", "off")
+	if r.code != exitUsage {
+		t.Fatalf("--selection KubeSeek-072 --cloud-paths off: code=%d want %d (stderr=%s)", r.code, exitUsage, r.stderr)
 	}
 }

@@ -33,6 +33,7 @@ export function endRef(o: ObjectRef | undefined, names: Names): ExceptionRef | u
   const node = str(o.node_uid);
   if (node) return refOf(names[node]);
   if (o.kind === "Receiver") return refOf({kind: "Receiver", name: str(o.name)});
+  if (o.kind === "CloudIdentity") return refOf({kind: "CloudIdentity", name: str(o.id)});
   return undefined;
 }
 

@@ -428,7 +428,11 @@ func (a *app) writeSummary(w io.Writer, d *digestDoc, in summaryIn) (int, error)
 			case "no_cloud_evidence":
 				fmt.Fprintln(w, "  "+a.t("sum_cloud_paths_no_evidence"))
 			case "adapter_not_implemented":
-				fmt.Fprintln(w, "  "+a.tf("sum_cloud_paths_no_adapter", cp.Provider))
+				if cp.Provider != "" {
+					fmt.Fprintln(w, "  "+a.tf("sum_cloud_paths_no_adapter", cp.Provider))
+				} else {
+					fmt.Fprintln(w, "  "+a.t("sum_cloud_paths_no_adapter_generic"))
+				}
 			case "forced_off":
 				fmt.Fprintln(w, "  "+a.t("sum_cloud_paths_forced_off"))
 			}

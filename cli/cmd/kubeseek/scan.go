@@ -308,6 +308,19 @@ func (a *app) preflight(fs *pflag.FlagSet, o *evalFlags, output string, collecti
 			return nil, runtimeErr(err)
 		}
 		pl.selection = f.Name()
+	} else if o != nil && value(fs, "selection") != "" && strings.EqualFold(strings.TrimSpace(value(fs, "cloud-paths")), "off") {
+		if raw, err := os.ReadFile(value(fs, "selection")); err == nil {
+			var doc map[string]any
+			if json.Unmarshal(raw, &doc) == nil && doc["mode"] == "KEYS" {
+				cat, err := a.catalog(list(fs, "scenarios-dir"))
+				if err != nil {
+					return nil, err
+				}
+				if cat.hasCloudKey(doc) {
+					return nil, usageErr(errors.New(a.t("e_cloud_paths_conflict")))
+				}
+			}
+		}
 	}
 	return pl, nil
 }

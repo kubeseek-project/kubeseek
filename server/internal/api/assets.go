@@ -160,15 +160,19 @@ type digestPath struct {
 	Connections   []struct {
 		Effect string `json:"effect"`
 		Source *struct {
-			Kind      string `json:"kind"`
-			UID       string `json:"uid"`
-			Container string `json:"container"`
+			Kind              string `json:"kind"`
+			UID               string `json:"uid"`
+			Container         string `json:"container"`
+			ID                string `json:"id"`
+			ServiceAccountUID string `json:"service_account_uid"`
 		} `json:"source"`
 		Via    []string `json:"via"`
 		Target *struct {
-			Kind      string `json:"kind"`
-			UID       string `json:"uid"`
-			Container string `json:"container"`
+			Kind              string `json:"kind"`
+			UID               string `json:"uid"`
+			Container         string `json:"container"`
+			ID                string `json:"id"`
+			ServiceAccountUID string `json:"service_account_uid"`
 		} `json:"target"`
 	} `json:"connections"`
 }
@@ -227,13 +231,21 @@ func (d *comparedDigest) connections(p *digestPath) []string {
 		var b strings.Builder
 		b.WriteString(c.Effect)
 		if c.Source != nil {
-			b.WriteString("|" + d.name(c.Source.UID) + "[" + c.Source.Container + "]")
+			if c.Source.Kind == "CloudIdentity" && c.Source.ID != "" {
+				b.WriteString("|CloudIdentity/" + c.Source.ID)
+			} else {
+				b.WriteString("|" + d.name(c.Source.UID) + "[" + c.Source.Container + "]")
+			}
 		}
 		for _, v := range c.Via {
 			b.WriteString(">" + d.name(v))
 		}
 		if c.Target != nil {
-			b.WriteString("|" + d.name(c.Target.UID) + "[" + c.Target.Container + "]")
+			if c.Target.Kind == "CloudIdentity" && c.Target.ID != "" {
+				b.WriteString("|CloudIdentity/" + c.Target.ID)
+			} else {
+				b.WriteString("|" + d.name(c.Target.UID) + "[" + c.Target.Container + "]")
+			}
 		}
 		out = append(out, b.String())
 	}
@@ -246,10 +258,16 @@ func (d *comparedDigest) uids(p *digestPath) []string {
 	for _, c := range p.Connections {
 		if c.Source != nil {
 			out = append(out, c.Source.UID)
+			if c.Source.ServiceAccountUID != "" {
+				out = append(out, c.Source.ServiceAccountUID)
+			}
 		}
 		out = append(out, c.Via...)
 		if c.Target != nil {
 			out = append(out, c.Target.UID)
+			if c.Target.ServiceAccountUID != "" {
+				out = append(out, c.Target.ServiceAccountUID)
+			}
 		}
 	}
 	return out

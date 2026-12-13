@@ -21,7 +21,7 @@ export const FAMILIES = Object.keys(FAMILY_LABEL) as KindFamily[];
 export function kindFamily(kind: string): KindFamily {
   if (kind === "Namespace") return "scope";
   if (kind === "Node" || /^Host/.test(kind)) return "node";
-  if (kind === "ServiceAccount" || /Role|Binding|User|Group/.test(kind)) return "identity";
+  if (kind === "ServiceAccount" || kind === "CloudIdentity" || /Role|Binding|User|Group/.test(kind)) return "identity";
   if (/Service$|Endpoint|Receiver|Ingress|NetworkPolicy|Gateway/.test(kind)) return "network";
   if (kind === "Secret" || kind === "ConfigMap" || /Volume|DB|Database|Token|Credential|Key/i.test(kind)) return "config";
   if (/^Pod/.test(kind)) return "pod";

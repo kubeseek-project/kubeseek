@@ -18,7 +18,7 @@ export function iconFor(node: Pick<GraphNode, "kind" | "effect">) {
   if (kind === "Node") return Server;
   if (/Host|Volume|Path/i.test(kind)) return HardDrive;
   if (/File|ConfigMap/i.test(kind)) return FileText;
-  if (kind === "ServiceAccount" || /Role|Binding|User|Group/.test(kind)) return Shield;
+  if (kind === "ServiceAccount" || kind === "CloudIdentity" || /Role|Binding|User|Group/.test(kind)) return Shield;
   if (/DB|Database/i.test(kind)) return Database;
   return Layers;
 }

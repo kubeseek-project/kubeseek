@@ -405,18 +405,26 @@ func diffName(d *digestDoc, uid string) string {
 // diffConnections is a path's connections by name, so the same connection
 // to a recreated object compares equal.
 func diffConnections(d *digestDoc, p *digestPath) []string {
+	end := func(ref map[string]any) string {
+		if refStr(ref, "kind") == "CloudIdentity" {
+			if id := refStr(ref, "id"); id != "" {
+				return "CloudIdentity/" + id
+			}
+		}
+		return diffName(d, refStr(ref, "uid")) + "[" + refStr(ref, "container") + "]"
+	}
 	var out []string
 	for _, c := range p.Connections {
 		var b strings.Builder
 		b.WriteString(c.Effect)
 		if c.Source != nil {
-			b.WriteString("|" + diffName(d, refStr(c.Source, "uid")) + "[" + refStr(c.Source, "container") + "]")
+			b.WriteString("|" + end(c.Source))
 		}
 		for _, v := range c.Via {
 			b.WriteString(">" + diffName(d, v))
 		}
 		if c.Target != nil {
-			b.WriteString("|" + diffName(d, refStr(c.Target, "uid")) + "[" + refStr(c.Target, "container") + "]")
+			b.WriteString("|" + end(c.Target))
 		}
 		out = append(out, b.String())
 	}
@@ -429,10 +437,16 @@ func diffUIDs(p *digestPath) []string {
 	for _, c := range p.Connections {
 		if c.Source != nil {
 			out = append(out, refStr(c.Source, "uid"))
+			if u := refStr(c.Source, "service_account_uid"); u != "" {
+				out = append(out, u)
+			}
 		}
 		out = append(out, c.Via...)
 		if c.Target != nil {
 			out = append(out, refStr(c.Target, "uid"))
+			if u := refStr(c.Target, "service_account_uid"); u != "" {
+				out = append(out, u)
+			}
 		}
 	}
 	return out

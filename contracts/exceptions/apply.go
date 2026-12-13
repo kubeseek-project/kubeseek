@@ -293,5 +293,10 @@ func (d *Digest) resolve(o map[string]any) *Name {
 			return &Name{Kind: kind, Name: name}
 		}
 	}
+	if kind, _ := o["kind"].(string); kind == "CloudIdentity" {
+		if id, _ := o["id"].(string); id != "" {
+			return &Name{Kind: kind, Name: id}
+		}
+	}
 	return nil
 }

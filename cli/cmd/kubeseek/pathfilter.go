@@ -144,6 +144,11 @@ func refInNamespace(d *digestDoc, ref map[string]any, ns string) bool {
 			}
 		}
 	}
+	if saUID, _ := ref["service_account_uid"].(string); saUID != "" {
+		if n, ok := d.Names[saUID]; ok && n.Namespace == ns {
+			return true
+		}
+	}
 	if rns, _ := ref["namespace"].(string); rns == ns {
 		return true
 	}
