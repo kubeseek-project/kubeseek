@@ -169,4 +169,20 @@ func TestAdmissionNodeRestrictionTokenRequest(t *testing.T) {
 	if r := runAdm(t, ocManagedNoSTS, []any{"sts.amazonaws.com"}); r.Value != evaluate.Unknown {
 		t.Fatalf("managed node TokenRequest without sts.amazonaws.com volume: got (%v, %s), want Unknown", r.Value, r.Reason)
 	}
+
+	// Masked spec.volumes ($kubeseek_unknown) -> UNKNOWN (never false F)
+	ocUnknownVols := audienceContext(t, audienceCase{options: activeOptions(), opts: restricted})
+	podU := facts.IndexOf(ocUnknownVols).Find("Pod", "app", "web")
+	facts.PodSpec(podU)["volumes"] = map[string]any{"$kubeseek_unknown": true}
+	if r := runAdm(t, ocUnknownVols, []any{"sts.amazonaws.com"}); r.Value != evaluate.Unknown {
+		t.Fatalf("masked spec.volumes: got (%v, %s), want Unknown", r.Value, r.Reason)
+	}
+
+	// Masked spec.nodeName ($kubeseek_unknown) -> UNKNOWN (never false F)
+	ocUnknownNode := audienceContext(t, audienceCase{volumes: []any{kubeAPIAccess}, options: activeOptions(), opts: restricted})
+	podUN := facts.IndexOf(ocUnknownNode).Find("Pod", "app", "web")
+	facts.PodSpec(podUN)["nodeName"] = map[string]any{"$kubeseek_unknown": true}
+	if r := runAdm(t, ocUnknownNode, []any{"sts.amazonaws.com"}); r.Value != evaluate.Unknown {
+		t.Fatalf("masked spec.nodeName: got (%v, %s), want Unknown", r.Value, r.Reason)
+	}
 }

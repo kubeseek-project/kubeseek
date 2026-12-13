@@ -115,15 +115,8 @@ func roleGrant(name, apiGroup, resource, verb string) []any {
 	return []any{role, rb}
 }
 
-func TestKubeSeek072IRSAExistingPodP001(t *testing.T) {
-	// Mounted sts.amazonaws.com projected volume -> TRUE
-	oc := eksIRSACluster(t, irsaPod("irsa-app", "irsa-sa", "sts.amazonaws.com", false))
-	pr := runPathAll(t, oc, "KubeSeek-072", "p001")
-	if pr.Result.Value != evaluate.True {
-		t.Fatalf("p001 with sts.amazonaws.com mount: got %s (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
-	}
-
-	// Verify connection projection yields CloudIdentity target
+func assertCloudIdentityProjection(t *testing.T, pr *PathRun, pathLabel string) {
+	t.Helper()
 	var projected []connection.Projected
 	for _, mr := range pr.Models {
 		for _, c := range mr.Candidates {
@@ -142,21 +135,31 @@ func TestKubeSeek072IRSAExistingPodP001(t *testing.T) {
 		}
 	}
 	if len(projected) == 0 {
-		t.Fatal("p001 produced no projected connections")
+		t.Fatalf("%s produced no projected connections", pathLabel)
 	}
 	foundTarget := false
 	for _, p := range projected {
 		if p.Status != connection.Verifiable {
-			t.Fatalf("unverifiable projection: %+v", p)
+			t.Fatalf("%s unverifiable projection: %+v", pathLabel, p)
 		}
 		tgt, _ := p.Object["target"].(map[string]any)
-		if tgt["kind"] == "CloudIdentity" && tgt["id"] == testIRSARoleARN && tgt["provider"] == "aws" && tgt["mechanism"] == "eks_irsa" {
+		if tgt["kind"] == "CloudIdentity" && tgt["id"] == testIRSARoleARN && tgt["provider"] == "aws" && tgt["mechanism"] == "eks_irsa" && tgt["service_account_uid"] != "" {
 			foundTarget = true
 		}
 	}
 	if !foundTarget {
-		t.Fatalf("expected CloudIdentity target %s, got %+v", testIRSARoleARN, projected)
+		t.Fatalf("%s expected CloudIdentity target %s, got %+v", pathLabel, testIRSARoleARN, projected)
 	}
+}
+
+func TestKubeSeek072IRSAExistingPodP001(t *testing.T) {
+	// Mounted sts.amazonaws.com projected volume -> TRUE
+	oc := eksIRSACluster(t, irsaPod("irsa-app", "irsa-sa", "sts.amazonaws.com", false))
+	pr := runPathAll(t, oc, "KubeSeek-072", "p001")
+	if pr.Result.Value != evaluate.True {
+		t.Fatalf("p001 with sts.amazonaws.com mount: got %s (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
+	}
+	assertCloudIdentityProjection(t, pr, "p001")
 
 	// Wrong audience (e.g. "vault") -> FALSE (not sts.amazonaws.com)
 	ocWrongAud := eksIRSACluster(t, irsaPod("irsa-app", "irsa-sa", "vault", false))
@@ -255,6 +258,7 @@ func TestKubeSeek072IRSATokenRequestP002(t *testing.T) {
 	if pr.Result.Value != evaluate.True {
 		t.Fatalf("p002 with grant: got %s (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
 	}
+	assertCloudIdentityProjection(t, pr, "p002")
 }
 
 func TestKubeSeek072IRSACreatePodP003(t *testing.T) {
@@ -269,6 +273,22 @@ func TestKubeSeek072IRSACreatePodP003(t *testing.T) {
 	pr = runPathAll(t, oc, "KubeSeek-072", "p003")
 	if pr.Result.Value != evaluate.True {
 		t.Fatalf("p003 with grant: got %s (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
+	}
+	assertCloudIdentityProjection(t, pr, "p003")
+	// Proposal must only mount the cloud web identity token volume (no unneeded kube-root-ca.crt / kubeseek-token)
+	for _, mr := range pr.Models {
+		for _, c := range mr.Candidates {
+			if !c.Witness() {
+				continue
+			}
+			prop, _ := c.Choices["s01.proposal"].(map[string]any)
+			body, _ := prop["body"].(map[string]any)
+			spec, _ := body["spec"].(map[string]any)
+			vols, _ := spec["volumes"].([]any)
+			if len(vols) != 1 || vols[0].(map[string]any)["name"] != "kubeseek-cloud-web-identity" {
+				t.Fatalf("p003 proposal volumes = %v, want only kubeseek-cloud-web-identity", vols)
+			}
+		}
 	}
 }
 
@@ -285,6 +305,7 @@ func TestKubeSeek072IRSACreateControllerP004(t *testing.T) {
 	if pr.Result.Value != evaluate.True {
 		t.Fatalf("p004 with grant: got %s (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
 	}
+	assertCloudIdentityProjection(t, pr, "p004")
 }
 
 func TestKubeSeek072IRSAExecInPodP005(t *testing.T) {
@@ -294,6 +315,7 @@ func TestKubeSeek072IRSAExecInPodP005(t *testing.T) {
 	if pr.Result.Value != evaluate.True {
 		t.Fatalf("p005 with grant and mounted token: got %s (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
 	}
+	assertCloudIdentityProjection(t, pr, "p005")
 
 	// With pods/exec create targeting Pod WITHOUT sts.amazonaws.com volume -> FALSE
 	extraNoToken := append([]any{synPod("app", "irsa-no-token", "ip-10-0-1-10.ec2.internal", "irsa-sa", "10.244.0.21")}, roleGrant("exec-pods", "", "pods/exec", "create")...)

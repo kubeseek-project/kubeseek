@@ -50,6 +50,9 @@ func nodeTokenAudience(env Env, args map[string]any, req map[string]any) *evalua
 	}
 	st, ok := stateOf(args, "before_state")
 	subj, sok := SubjectOf(req["subject"])
+	if !sok {
+		subj, sok = SubjectOf(args["actor"])
+	}
 	if !ok || !sok {
 		return evaluate.Unresolved(evaluate.StatusInputInvalid, "audience_authorization_arguments_invalid", nil)
 	}
@@ -118,6 +121,9 @@ var inTreeMigratable = []string{"awsElasticBlockStore", "gcePersistentDisk", "az
 func podDeclaresAudience(oc *observation.Context, pod *observation.Resource, aud string) (bool, string) {
 	ix := facts.IndexOf(oc)
 	spec := facts.PodSpec(pod)
+	if spec == nil || isUnknownMarker(spec) || isUnknownMarker(spec["volumes"]) {
+		return false, "pod_volumes_not_observed:" + pod.Ref.Namespace + "/" + pod.Ref.Name
+	}
 	vols, _ := spec["volumes"].([]any)
 	unresolved := ""
 	note := func(r string) {
@@ -127,11 +133,31 @@ func podDeclaresAudience(oc *observation.Context, pod *observation.Resource, aud
 	}
 	for _, v := range vols {
 		vm, _ := v.(map[string]any)
+		if isUnknownMarker(vm) {
+			note("pod_volumes_not_observed:" + pod.Ref.Namespace + "/" + pod.Ref.Name)
+			continue
+		}
+		if proj, ok := vm["projected"].(map[string]any); ok {
+			if isUnknownMarker(proj) || isUnknownMarker(proj["sources"]) {
+				note("pod_projected_volume_not_observed:" + pod.Ref.Namespace + "/" + pod.Ref.Name)
+				continue
+			}
+		}
 		srcs, _ := get(vm, "projected", "sources").([]any)
 		for _, s := range srcs {
 			sm, _ := s.(map[string]any)
-			if t, ok := sm["serviceAccountToken"].(map[string]any); ok && str(t["audience"]) == aud {
-				return true, "projected_service_account_token:" + str(vm["name"])
+			if isUnknownMarker(sm) {
+				note("pod_projected_volume_not_observed:" + pod.Ref.Namespace + "/" + pod.Ref.Name)
+				continue
+			}
+			if t, ok := sm["serviceAccountToken"].(map[string]any); ok {
+				if isUnknownMarker(t) {
+					note("pod_projected_token_not_observed:" + pod.Ref.Namespace + "/" + pod.Ref.Name)
+					continue
+				}
+				if str(t["audience"]) == aud {
+					return true, "projected_service_account_token:" + str(vm["name"])
+				}
 			}
 		}
 		driver, why := volumeDriver(ix, pod, vm)
@@ -245,7 +271,7 @@ func nodeRestrictionServiceAccountToken(env Env, oc *observation.Context, ix *fa
 			return evaluate.Decided(false, "node_restriction_bound_pod_not_found", d)
 		}
 		spec := facts.PodSpec(pod)
-		if spec == nil {
+		if spec == nil || isUnknownMarker(spec) || isUnknownMarker(spec["nodeName"]) {
 			return evaluate.Unresolved(evaluate.StatusInputMissing, "node_restriction_bound_pod_spec_not_observed", d)
 		}
 		if str(spec["nodeName"]) != node {
@@ -260,7 +286,7 @@ func nodeRestrictionServiceAccountToken(env Env, oc *observation.Context, ix *fa
 			}
 			return evaluate.Decided(false, "node_restriction_bound_pod_serviceaccount_mismatch", d)
 		}
-		return nodeTokenAudience(env, map[string]any{"before_state": st, "target": pod.Ref.Wire()}, req)
+		return nodeTokenAudience(env, map[string]any{"before_state": st, "actor": args["actor"], "target": pod.Ref.Wire()}, req)
 	}
 
 	// Attacker-choosable boundObjectRef: any Pod on node using ns/saName.
@@ -268,7 +294,7 @@ func nodeRestrictionServiceAccountToken(env Env, oc *observation.Context, ix *fa
 	podUnknown := false
 	for _, p := range ix.InNamespace("Pod", ns) {
 		spec := facts.PodSpec(p)
-		if spec == nil {
+		if spec == nil || isUnknownMarker(spec) || isUnknownMarker(spec["nodeName"]) {
 			podUnknown = true
 			continue
 		}
@@ -294,7 +320,7 @@ func nodeRestrictionServiceAccountToken(env Env, oc *observation.Context, ix *fa
 	}
 	var firstUnknown, firstFalse *evaluate.Result
 	for _, p := range candidates {
-		r := nodeTokenAudience(env, map[string]any{"before_state": st, "target": p.Ref.Wire()}, req)
+		r := nodeTokenAudience(env, map[string]any{"before_state": st, "actor": args["actor"], "target": p.Ref.Wire()}, req)
 		switch r.Value {
 		case evaluate.True:
 			return r

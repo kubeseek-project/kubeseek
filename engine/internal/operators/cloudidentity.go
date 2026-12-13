@@ -94,9 +94,18 @@ func cloudWebIdentityTokenValid(env Env, args map[string]any) *evaluate.Result {
 			return absentObject(ix, "ServiceAccount", "serviceaccount_not_observed")
 		}
 	}
+	if uid := str(sref["uid"]); uid != "" && sa.Ref.UID != "" && uid != sa.Ref.UID {
+		return evaluate.Decided(false, "cloud_token_serviceaccount_uid_mismatch", nil)
+	}
 	binding, ok := facts.CloudIdentityBindingOf(sa)
 	if !ok {
 		return evaluate.Decided(false, "serviceaccount_has_no_cloud_identity_binding", nil)
+	}
+	if cid := str(cred["cloud_identity"]); cid != "" && cid != binding.Identity {
+		return evaluate.Decided(false, "cloud_token_identity_mismatch", map[string]any{
+			"expected": binding.Identity,
+			"got":      cid,
+		})
 	}
 	aud := str(cred["audience"])
 	if aud == "" {

@@ -509,8 +509,10 @@ func attachCloudTokenProjection(body map[string]any, b CloudIdentityBinding) {
 			},
 		},
 	}
-	vols, _ := spec["volumes"].([]any)
-	spec["volumes"] = append(vols, vol)
+	// Replace the default Kubernetes API token volume/mount with only the
+	// cloud web identity projected token volume so the proposal stays minimal
+	// and does not trigger policies targeting kube-root-ca.crt or default tokens.
+	spec["volumes"] = []any{vol}
 	mount := map[string]any{
 		"name":      cloudTokenVolumeName,
 		"mountPath": b.MountPath,
@@ -519,8 +521,7 @@ func attachCloudTokenProjection(body map[string]any, b CloudIdentityBinding) {
 	cs, _ := spec["containers"].([]any)
 	for _, c := range cs {
 		if cm, ok := c.(map[string]any); ok {
-			mounts, _ := cm["volumeMounts"].([]any)
-			cm["volumeMounts"] = append(mounts, mount)
+			cm["volumeMounts"] = []any{mount}
 		}
 	}
 }
