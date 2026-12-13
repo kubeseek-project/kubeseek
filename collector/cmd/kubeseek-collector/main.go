@@ -34,6 +34,10 @@ const usage = `usage:
   kubeseek-collector collect --out SNAPSHOT --supplement-out SUPPLEMENT
       [--kubeconfig FILE] [--context NAME] [--timeout DURATION] [--page-size N]
       [--allow-insecure-tls] [--progress-json] [--exclude-self]
+  kubeseek-collector collect-aws --snapshot SNAPSHOT --out AWS_SUPPLEMENT
+      [--aws-cluster NAME] [--aws-region REGION] [--aws-profile PROFILE]
+      [--aws-input-dir DIR] [--expected-endpoint URL]
+      [--kubeconfig FILE] [--context NAME] [--timeout DURATION]
   kubeseek-collector target [--kubeconfig FILE] [--context NAME] [--allow-insecure-tls]`
 
 func main() {
@@ -85,6 +89,9 @@ func (o *options) client() (*kubeapi.Client, error) {
 
 // run executes the command. getter replaces the API client in tests.
 func run(ctx context.Context, args []string, stdout, stderr io.Writer, getter collect.Getter) int {
+	if len(args) > 0 && args[0] == "collect-aws" {
+		return runCollectAWS(ctx, args[1:], stdout, stderr, nil)
+	}
 	if len(args) == 0 || (args[0] != "collect" && args[0] != "target") {
 		fmt.Fprintln(stderr, usage)
 		return 2
@@ -199,8 +206,8 @@ func target(o *options, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "kubeseek-collector: %v\n", err)
 		return 1
 	}
-	name, server := c.Target()
-	out, _ := json.Marshal(map[string]any{"context": name, "server": server})
+	h := c.EKSHint()
+	out, _ := json.Marshal(h)
 	fmt.Fprintln(stdout, string(out))
 	return 0
 }

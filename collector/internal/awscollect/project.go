@@ -1,0 +1,327 @@
+package awscollect
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"sort"
+	"strings"
+)
+
+// NormalizeEndpoint canonicalizes an HTTP(S) API server endpoint for equality
+// comparison between kubeconfig server and EKS cluster.endpoint.
+func NormalizeEndpoint(raw string) (string, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return "", errors.New("endpoint is empty")
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.Host == "" {
+		return "", fmt.Errorf("invalid endpoint URL %q", raw)
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "https" && scheme != "http" {
+		return "", fmt.Errorf("unsupported endpoint scheme %q", u.Scheme)
+	}
+	host := strings.ToLower(u.Hostname())
+	port := u.Port()
+	if (scheme == "https" && port == "443") || (scheme == "http" && port == "80") {
+		port = ""
+	}
+	hostPort := host
+	if strings.Contains(host, ":") {
+		hostPort = "[" + host + "]"
+	}
+	if port != "" {
+		hostPort += ":" + port
+	}
+	path := strings.TrimRight(u.Path, "/")
+	return scheme + "://" + hostPort + path, nil
+}
+
+// ParseIAMRoleARN parses an AWS IAM role ARN (including optional path prefix)
+// and returns the 12-digit account ID and the IAM role name (last path segment).
+func ParseIAMRoleARN(arn string) (accountID, roleName string, ok bool) {
+	parts := strings.SplitN(strings.TrimSpace(arn), ":", 6)
+	if len(parts) != 6 || parts[0] != "arn" || parts[2] != "iam" || parts[3] != "" {
+		return "", "", false
+	}
+	if !strings.HasPrefix(parts[1], "aws") {
+		return "", "", false
+	}
+	if len(parts[4]) != 12 {
+		return "", "", false
+	}
+	for _, r := range parts[4] {
+		if r < '0' || r > '9' {
+			return "", "", false
+		}
+	}
+	if !strings.HasPrefix(parts[5], "role/") {
+		return "", "", false
+	}
+	rest := strings.TrimPrefix(parts[5], "role/")
+	if rest == "" || strings.HasSuffix(rest, "/") {
+		return "", "", false
+	}
+	idx := strings.LastIndex(rest, "/")
+	name := rest[idx+1:]
+	if name == "" {
+		return "", "", false
+	}
+	return parts[4], name, true
+}
+
+func accountFromEKSARN(arn string) string {
+	parts := strings.SplitN(strings.TrimSpace(arn), ":", 6)
+	if len(parts) == 6 && parts[0] == "arn" && parts[2] == "eks" {
+		return parts[4]
+	}
+	return ""
+}
+
+func regionFromEKSARN(arn string) string {
+	parts := strings.SplitN(strings.TrimSpace(arn), ":", 6)
+	if len(parts) == 6 && parts[0] == "arn" && parts[2] == "eks" {
+		return parts[3]
+	}
+	return ""
+}
+
+// projectCluster extracts strictly the approved EKS cluster keys.
+func projectCluster(raw map[string]any) (map[string]any, error) {
+	cl := raw
+	if inner, ok := raw["cluster"].(map[string]any); ok {
+		cl = inner
+	}
+	if len(cl) == 0 {
+		return nil, errors.New("empty describe-cluster payload")
+	}
+	out := map[string]any{}
+	copyStr := func(dstKey string, src any) {
+		if s, ok := src.(string); ok && s != "" {
+			out[dstKey] = s
+		}
+	}
+	copyStr("name", cl["name"])
+	copyStr("arn", cl["arn"])
+	copyStr("endpoint", cl["endpoint"])
+	copyStr("version", cl["version"])
+	copyStr("platform_version", cl["platformVersion"])
+
+	if ac, ok := cl["accessConfig"].(map[string]any); ok {
+		copyStr("authentication_mode", ac["authenticationMode"])
+	}
+	if id, ok := cl["identity"].(map[string]any); ok {
+		if oidc, ok := id["oidc"].(map[string]any); ok {
+			copyStr("oidc_issuer", oidc["issuer"])
+		}
+	}
+	if vpc, ok := cl["resourcesVpcConfig"].(map[string]any); ok {
+		if b, ok := vpc["endpointPublicAccess"].(bool); ok {
+			out["endpoint_public_access"] = b
+		}
+		if b, ok := vpc["endpointPrivateAccess"].(bool); ok {
+			out["endpoint_private_access"] = b
+		}
+		if cidrs := copySortedStrings(vpc["publicAccessCidrs"]); len(cidrs) > 0 {
+			out["public_access_cidrs"] = cidrs
+		}
+	}
+	if len(out) == 0 {
+		return nil, errors.New("describe-cluster payload contained no recognized cluster fields")
+	}
+	return out, nil
+}
+
+// projectAccessEntry extracts strictly the approved access entry and associated
+// access policy keys.
+func projectAccessEntry(entryRaw map[string]any, policies []map[string]any) (map[string]any, error) {
+	ae := entryRaw
+	if inner, ok := entryRaw["accessEntry"].(map[string]any); ok {
+		ae = inner
+	}
+	principal, _ := ae["principalArn"].(string)
+	if principal == "" {
+		return nil, errors.New("access entry missing principalArn")
+	}
+	out := map[string]any{
+		"principal_arn": principal,
+	}
+	if u, ok := ae["username"].(string); ok && u != "" {
+		out["username"] = u
+	}
+	if groups := copySortedStrings(ae["kubernetesGroups"]); len(groups) > 0 {
+		out["kubernetes_groups"] = groups
+	}
+	if typ, ok := ae["type"].(string); ok && typ != "" {
+		out["type"] = typ
+	}
+	var assoc []map[string]any
+	for _, p := range policies {
+		arn, _ := p["policyArn"].(string)
+		if arn == "" {
+			continue
+		}
+		scMap := map[string]any{"type": ""}
+		if sc, ok := p["accessScope"].(map[string]any); ok {
+			if st, ok := sc["type"].(string); ok {
+				scMap["type"] = st
+			}
+			if ns := copySortedStrings(sc["namespaces"]); len(ns) > 0 {
+				scMap["namespaces"] = ns
+			}
+		}
+		assoc = append(assoc, map[string]any{
+			"policy_arn":   arn,
+			"access_scope": scMap,
+		})
+	}
+	sort.Slice(assoc, func(i, j int) bool {
+		ai, _ := assoc[i]["policy_arn"].(string)
+		aj, _ := assoc[j]["policy_arn"].(string)
+		if ai != aj {
+			return ai < aj
+		}
+		sci := assoc[i]["access_scope"].(map[string]any)
+		scj := assoc[j]["access_scope"].(map[string]any)
+		si, _ := sci["type"].(string)
+		sj, _ := scj["type"].(string)
+		if si != sj {
+			return si < sj
+		}
+		return joinAnyStrings(sci["namespaces"]) < joinAnyStrings(scj["namespaces"])
+	})
+	if len(assoc) > 0 {
+		list := make([]any, len(assoc))
+		for i := range assoc {
+			list[i] = assoc[i]
+		}
+		out["associated_policies"] = list
+	}
+	return out, nil
+}
+
+// projectIAMRole extracts strictly role_name, arn, and the sanitized trust
+// policy document (AssumeRolePolicyDocument).
+func projectIAMRole(raw map[string]any) (map[string]any, error) {
+	role := raw
+	if inner, ok := raw["Role"].(map[string]any); ok {
+		role = inner
+	}
+	name, _ := role["RoleName"].(string)
+	arn, _ := role["Arn"].(string)
+	if name == "" || arn == "" {
+		return nil, errors.New("iam role missing RoleName or Arn")
+	}
+	pol, err := projectTrustPolicy(role["AssumeRolePolicyDocument"])
+	if err != nil {
+		return nil, fmt.Errorf("iam role %s trust policy: %w", name, err)
+	}
+	return map[string]any{
+		"role_name":                   name,
+		"arn":                         arn,
+		"assume_role_policy_document": pol,
+	}, nil
+}
+
+// projectTrustPolicy parses an IAM AssumeRolePolicyDocument (either a JSON
+// object, a URL-encoded JSON string, or a raw JSON string) and keeps strictly
+// Version and Statement[].{Effect, Principal, NotPrincipal, Action, NotAction, Condition}.
+func projectTrustPolicy(raw any) (map[string]any, error) {
+	var doc map[string]any
+	switch v := raw.(type) {
+	case map[string]any:
+		doc = v
+	case string:
+		s := strings.TrimSpace(v)
+		if s == "" {
+			return nil, errors.New("empty trust policy document")
+		}
+		if !strings.HasPrefix(s, "{") {
+			decoded, err := url.PathUnescape(s)
+			if err != nil {
+				return nil, fmt.Errorf("url-decode trust policy: %w", err)
+			}
+			s = strings.TrimSpace(decoded)
+		}
+		if err := json.Unmarshal([]byte(s), &doc); err != nil {
+			return nil, fmt.Errorf("parse trust policy json: %w", err)
+		}
+	default:
+		return nil, errors.New("missing or non-object trust policy document")
+	}
+
+	var stmts []any
+	switch st := doc["Statement"].(type) {
+	case []any:
+		stmts = st
+	case map[string]any:
+		stmts = []any{st}
+	default:
+		return nil, errors.New("trust policy missing Statement")
+	}
+
+	outStmts := make([]any, 0, len(stmts))
+	for i, it := range stmts {
+		sm, ok := it.(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("trust policy Statement[%d] is not an object", i)
+		}
+		eff, _ := sm["Effect"].(string)
+		if eff != "Allow" && eff != "Deny" {
+			return nil, fmt.Errorf("trust policy Statement[%d] invalid Effect %q", i, eff)
+		}
+		clean := map[string]any{"Effect": eff}
+		for _, k := range []string{"Principal", "NotPrincipal", "Action", "NotAction"} {
+			if val, exists := sm[k]; exists && val != nil {
+				clean[k] = val
+			}
+		}
+		if cond, ok := sm["Condition"].(map[string]any); ok && len(cond) > 0 {
+			clean["Condition"] = cond
+		}
+		outStmts = append(outStmts, clean)
+	}
+	out := map[string]any{"Statement": outStmts}
+	if ver, ok := doc["Version"].(string); ok && ver != "" {
+		out["Version"] = ver
+	}
+	return out, nil
+}
+
+func copySortedStrings(v any) []any {
+	list, ok := v.([]any)
+	if !ok || len(list) == 0 {
+		return nil
+	}
+	seen := map[string]bool{}
+	var ss []string
+	for _, it := range list {
+		if s, ok := it.(string); ok && s != "" && !seen[s] {
+			seen[s] = true
+			ss = append(ss, s)
+		}
+	}
+	sort.Strings(ss)
+	out := make([]any, len(ss))
+	for i, s := range ss {
+		out[i] = s
+	}
+	return out
+}
+
+func joinAnyStrings(v any) string {
+	list, ok := v.([]any)
+	if !ok || len(list) == 0 {
+		return ""
+	}
+	ss := make([]string, 0, len(list))
+	for _, it := range list {
+		if s, ok := it.(string); ok {
+			ss = append(ss, s)
+		}
+	}
+	return strings.Join(ss, ",")
+}
