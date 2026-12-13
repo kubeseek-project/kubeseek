@@ -279,12 +279,13 @@ func cloudPodIdentityAvailable(env Env, args map[string]any) *evaluate.Result {
 		details["trust_policy_details"] = tDetails
 		return evaluate.Decided(false, "cloud_pod_identity_trust_policy_denied", details)
 	case TrustUnknown:
-		details["claim_limit"] = "IAM_TRUST_POLICY_UNRESOLVED"
+		// The final effect is the role's credentials, so a trust policy that
+		// could not be decided leaves the step unknown.
 		details["trust_policy_details"] = tDetails
-		return evaluate.Decided(true, "cloud_pod_identity_available_trust_policy_unknown", details)
+		return evaluate.Unresolved(evaluate.StatusInputMissing, "cloud_pod_identity_trust_policy_unknown", details)
 	default:
 		details["trust_policy_details"] = tDetails
-		return evaluate.Decided(true, "cloud_pod_identity_available", details)
+		return evaluate.Unresolved(evaluate.StatusInputMissing, "cloud_pod_identity_trust_policy_not_collected", details)
 	}
 }
 

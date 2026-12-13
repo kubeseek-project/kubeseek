@@ -398,13 +398,15 @@ func TestKubeSeek072IRSATrustPolicyWithAWSSupplement(t *testing.T) {
 		t.Fatalf("p002 with mismatched trust policy: got %s (%v)", prP002Deny.Result.Value.Letter(), stepOutcomes(prP002Deny))
 	}
 
-	// Trust policy with unobservable aws:SourceIp condition -> keeps TRUE (never falsely denied to FALSE)
+	// Trust policy with unobservable aws:SourceIp condition -> UNKNOWN: the
+	// read trust policy decides the role, so it is neither denied to FALSE
+	// nor claimed TRUE.
 	ocUnobs := withTrust("system:serviceaccount:app:irsa-sa")
 	stmt0 := ocUnobs.AWSSupplement.IAMRoles[0].AssumeRolePolicyDocument["Statement"].([]any)[0].(map[string]any)
 	stmt0["Condition"].(map[string]any)["IpAddress"] = map[string]any{"aws:SourceIp": "10.0.0.0/8"}
 	prUnobs := runPathAll(t, ocUnobs, "KubeSeek-072", "p001")
-	if prUnobs.Result.Value != evaluate.True {
-		t.Fatalf("p001 with unobservable aws:SourceIp condition: got %s, want T (%v)", prUnobs.Result.Value.Letter(), stepOutcomes(prUnobs))
+	if prUnobs.Result.Value != evaluate.Unknown {
+		t.Fatalf("p001 with unobservable aws:SourceIp condition: got %s, want U (%v)", prUnobs.Result.Value.Letter(), stepOutcomes(prUnobs))
 	}
 }
 
