@@ -136,6 +136,7 @@ Amazon EKS에서는 클러스터 안에 Pod나 이미지를 두지 않고, 클�
      #  ec2-instances.json, iam-instance-profiles/*.json)
      kubeseek scan snap/ --aws-input-dir aws-raw/
      ```
+   - AWS CLI에는 AWS 이름·ARN에 쓰는 문자(영문·숫자와 `_ + = , . @ : / * -`)만 인자로 넘깁니다. 클러스터에서 읽은 역할 이름 등에 다른 문자가 있으면 호출하지 않고 해당 섹션을 `PARTIAL`로 남깁니다. 리전·프로필은 인자 대신 `AWS_REGION`·`AWS_DEFAULT_REGION`·`AWS_PROFILE` 환경 변수로 넘깁니다.
 
 5. **네트워크 접근 안내:**
    - 수집 단계만 클러스터 API 엔드포인트에 닿으면 되고, 평가와 보고서 생성은 오프라인입니다.

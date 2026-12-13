@@ -725,3 +725,20 @@ func TestCollectStage4PodIdentityEC2IMDSAndCanaryLeaks(t *testing.T) {
 		t.Fatalf("truncated pod_identity_associations must be PARTIAL, got %+v", truncRes.Supplement.SectionStatus(observation.AWSSectionPodIdentityAssociations))
 	}
 }
+
+func TestSafeCLIArg(t *testing.T) {
+	for _, ok := range []string{"iam", "--role-name", "app-role_1+=,.@", "arn:aws:iam::123456789012:role/path/app", "Name=instance-id,Values=i-0abc,i-0def"} {
+		if !safeCLIArg(ok) {
+			t.Errorf("rejected %q", ok)
+		}
+	}
+	for _, bad := range []string{"", "x&calc.exe", "a b", "x|y", "x^y", "x%PATH%", "x\"y", "x<y", "x>y", "x;y", "x\ny", "x(y)", "x!y"} {
+		if safeCLIArg(bad) {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+	r := &CLIRunner{Binary: "aws-binary-that-must-not-run"}
+	if _, err := r.Run(context.Background(), []string{"iam", "get-role", "--role-name", "x&calc.exe"}); err != ErrUnsafeArgument {
+		t.Fatalf("unsafe argument: got %v", err)
+	}
+}
