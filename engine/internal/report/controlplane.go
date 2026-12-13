@@ -43,6 +43,10 @@ func controlPlaneSection(oc *observation.Context) map[string]any {
 	if awsAuthGap != nil {
 		gaps = append(gaps, awsAuthGap)
 	}
+	awsSup, awsSupGaps := awsSupplementSection(oc)
+	for _, g := range awsSupGaps {
+		gaps = append(gaps, g)
+	}
 	recs := []any{}
 	if !operators.PodSecurityConfigurationDecisive(oc) && oc.AdmissionProbes == nil {
 		recs = append(recs, map[string]any{"command": "probe-admission",
@@ -52,8 +56,12 @@ func controlPlaneSection(oc *observation.Context) map[string]any {
 	out["collection_gaps"] = gaps
 	out["recommendations"] = recs
 	out["admission_probes_attached"] = oc.AdmissionProbes != nil
+	out["aws_supplement_attached"] = oc.AWSSupplement != nil
 	if awsAuth != nil {
 		out["eks_aws_auth"] = awsAuth
+	}
+	if awsSup != nil {
+		out["aws_supplement"] = awsSup
 	}
 	if irsa := eksIRSAServiceAccounts(oc); len(irsa) > 0 {
 		out["eks_irsa_service_accounts"] = irsa
@@ -140,4 +148,69 @@ func eksIRSAServiceAccounts(oc *observation.Context) []any {
 		out = append(out, map[string]any{"namespace": r.ns, "name": r.name, "role_arn": r.arn})
 	}
 	return out
+}
+
+// awsSupplementSection summarizes an attached kubeseek.aws-supplement.v1
+// document and turns any non-COMPLETE AWS section into a collection gap.
+func awsSupplementSection(oc *observation.Context) (map[string]any, []map[string]any) {
+	a := oc.AWSSupplement
+	if a == nil {
+		return nil, nil
+	}
+	cols := map[string]any{}
+	var gaps []map[string]any
+	for _, name := range a.SortedCollectionNames() {
+		st := a.Collections[name]
+		cm := map[string]any{"status": st.Status}
+		if st.Reason != "" {
+			cm["reason"] = st.Reason
+		}
+		cols[name] = cm
+		if st.Status != observation.AWSStatusComplete {
+			reason := st.Status
+			if st.Reason != "" {
+				reason += ":" + st.Reason
+			}
+			gaps = append(gaps, map[string]any{
+				"item":   "AWS EKS supplement (" + name + ")",
+				"reason": reason,
+			})
+		}
+	}
+	out := map[string]any{
+		"source":                 a.CollectionSource,
+		"cluster_name":           a.ClusterName,
+		"region":                 a.Region,
+		"account_id":             a.AccountID,
+		"unverified_on_live_eks": a.UnverifiedOnLiveEKS,
+		"collections":            cols,
+		"access_entries_count":   len(a.AccessEntries),
+		"iam_roles_count":        len(a.IAMRoles),
+	}
+	if a.Cluster != nil {
+		cl := map[string]any{
+			"name":                a.Cluster.Name,
+			"arn":                 a.Cluster.ARN,
+			"endpoint":            a.Cluster.Endpoint,
+			"version":             a.Cluster.Version,
+			"platform_version":    a.Cluster.PlatformVersion,
+			"authentication_mode": a.Cluster.AuthenticationMode,
+			"oidc_issuer":         a.Cluster.OIDCIssuer,
+		}
+		if a.Cluster.EndpointPublicAccess != nil {
+			cl["endpoint_public_access"] = *a.Cluster.EndpointPublicAccess
+		}
+		if a.Cluster.EndpointPrivateAccess != nil {
+			cl["endpoint_private_access"] = *a.Cluster.EndpointPrivateAccess
+		}
+		if len(a.Cluster.PublicAccessCIDRs) > 0 {
+			cidrs := make([]any, len(a.Cluster.PublicAccessCIDRs))
+			for i, c := range a.Cluster.PublicAccessCIDRs {
+				cidrs[i] = c
+			}
+			cl["public_access_cidrs"] = cidrs
+		}
+		out["cluster"] = cl
+	}
+	return out, gaps
 }

@@ -410,6 +410,9 @@ func cmdDigest(args []string, stdout io.Writer) error {
 		if cl, ok := cp["cloud_paths"].(map[string]any); ok {
 			out["cloud_paths"] = cl
 		}
+		if awsSup, ok := cp["aws_supplement"].(map[string]any); ok {
+			out["aws_supplement"] = awsSup
+		}
 	}
 	if *snapshotPath != "" {
 		snap, err := observation.LoadSnapshot(*snapshotPath)

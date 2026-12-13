@@ -52,6 +52,7 @@ var entryRoots = map[string]map[int]string{
 	"observation.ParseSnapshot":        {0: "snapshot"},
 	"observation.ParseSupplement":      {0: "supplement"},
 	"observation.ParseAdmissionProbes": {0: "probes"},
+	"observation.ParseAWSSupplement":   {0: "aws"},
 }
 
 // kindMethods are the facts.Index methods whose first argument is an

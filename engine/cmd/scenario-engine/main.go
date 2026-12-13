@@ -141,7 +141,7 @@ func cmdTemplate(args []string, stdout io.Writer) error {
 
 type runFlags struct {
 	snapshot, supplement, selection, analysis    string
-	admissionProbes                              string
+	admissionProbes, awsSupplement               string
 	executionKind, evaluationMode, models        string
 	reportFormat, out, nativeRegistry            string
 	workers, maxCandidates, inputLimitScale      int
@@ -173,6 +173,7 @@ func cmdRun(args []string, stdout, stderr io.Writer) error {
 	fs.StringVar(&f.snapshot, "snapshot", "", "")
 	fs.StringVar(&f.supplement, "supplement", "", "")
 	fs.StringVar(&f.admissionProbes, "admission-probes", "", "")
+	fs.StringVar(&f.awsSupplement, "aws-supplement", "", "")
 	fs.StringVar(&f.selection, "selection", "", "")
 	fs.StringVar(&f.analysis, "analysis", "", "")
 	fs.StringVar(&f.executionKind, "execution-kind", "", "")
@@ -315,6 +316,13 @@ func cmdRun(args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 		oc.AttachAdmissionProbes(probes)
+	}
+	if f.awsSupplement != "" {
+		awsSup, err := observation.LoadAWSSupplement(f.awsSupplement, oc.Snapshot)
+		if err != nil {
+			return err
+		}
+		oc.AttachAWSSupplement(awsSup)
 	}
 	var fileCatalog *observation.ControllerCatalog
 	if f.controllerCatalog != "" {

@@ -77,6 +77,12 @@ func controlPlaneText(doc map[string]any) string {
 			why = "수집되지 않음 (컨트롤 플레인 형태 판별 불가)"
 		case why == "aws_auth_parse_failed":
 			why = "해석에 실패해 내용을 버림"
+		case strings.HasPrefix(why, "FORBIDDEN"):
+			why = "권한 부족(FORBIDDEN)"
+		case strings.HasPrefix(why, "PARTIAL"):
+			why = "일부만 수집됨(PARTIAL)"
+		case strings.HasPrefix(why, "ERROR"):
+			why = "수집 오류(ERROR)"
 		default:
 			why = "수집되지 않음"
 		}
@@ -103,6 +109,16 @@ func controlPlaneText(doc map[string]any) string {
 			im, _ := item.(map[string]any)
 			fmt.Fprintf(&b, "  - %s/%s -> %s\n", strOr(im["namespace"]), strOr(im["name"]), strOr(im["role_arn"]))
 		}
+	}
+	if awsSup, ok := cp["aws_supplement"].(map[string]any); ok {
+		aeCount, _ := wire.AsInt64(awsSup["access_entries_count"])
+		roleCount, _ := wire.AsInt64(awsSup["iam_roles_count"])
+		suffix := ""
+		if awsSup["unverified_on_live_eks"] == true {
+			suffix = ", 실제 EKS 미검증"
+		}
+		fmt.Fprintf(&b, "AWS EKS 보충: 클러스터 %s (리전 %s, 출처 %s, 액세스 항목 %d건, IRSA 역할 %d건%s)\n",
+			strOr(awsSup["cluster_name"]), strOr(awsSup["region"]), strOr(awsSup["source"]), aeCount, roleCount, suffix)
 	}
 	if cl, ok := cp["cloud_paths"].(map[string]any); ok {
 		status := strOr(cl["status"])

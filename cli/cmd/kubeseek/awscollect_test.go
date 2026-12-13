@@ -1,0 +1,225 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/kubeseek-project/kubeseek/contracts/observation"
+	"github.com/kubeseek-project/kubeseek/contracts/wire"
+)
+
+func TestAWSFlagConflictsAndOfflineGuards(t *testing.T) {
+	dir := t.TempDir()
+	snap := filepath.Join(dir, "snapshot.json")
+	if err := os.WriteFile(snap, []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	awsFile := filepath.Join(dir, "aws-supplement.json")
+	if err := os.WriteFile(awsFile, []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rawDir := filepath.Join(dir, "aws-raw")
+	if err := os.MkdirAll(rawDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{
+			name: "offline_scan_rejects_live_aws_flag",
+			args: []string{"scan", dir, "--aws"},
+			want: "--aws",
+		},
+		{
+			name: "offline_scan_rejects_live_aws_cluster",
+			args: []string{"scan", dir, "--aws-cluster", "demo"},
+			want: "--aws-cluster",
+		},
+		{
+			name: "aws_supplement_conflicts_with_aws_input_dir",
+			args: []string{"scan", dir, "--aws-supplement", awsFile, "--aws-input-dir", rawDir},
+			want: "--aws-supplement",
+		},
+		{
+			name: "live_collect_rejects_aws_and_aws_input_dir",
+			args: []string{"collect", "--aws", "--aws-input-dir", rawDir},
+			want: "--aws-input-dir",
+		},
+		{
+			name: "missing_aws_supplement_file",
+			args: []string{"scan", dir, "--aws-supplement", filepath.Join(dir, "missing.json")},
+			want: "missing.json",
+		},
+		{
+			name: "missing_aws_input_dir",
+			args: []string{"scan", dir, "--aws-input-dir", filepath.Join(dir, "no-such-dir")},
+			want: "no-such-dir",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := runAppWith(t, "", "", func(a *app) { a.lang = "en" }, tc.args...)
+			if r.code != 2 {
+				t.Fatalf("args %v: exit=%d, want 2 (stderr=%q)", tc.args, r.code, r.stderr)
+			}
+			if !strings.Contains(r.stderr, tc.want) {
+				t.Fatalf("stderr %q missing %q", r.stderr, tc.want)
+			}
+		})
+	}
+}
+
+func TestSummaryAWSSupplementNotes(t *testing.T) {
+	a := &app{lang: "ko"}
+
+	dComplete := &digestDoc{
+		ClusterID: "k8s:eks-1",
+		AWSSupplement: &digestAWSSupplement{
+			Source:             "aws_cli",
+			ClusterName:        "shop-eks",
+			Region:             "ap-northeast-2",
+			Unverified:         true,
+			AccessEntriesCount: 2,
+			IAMRolesCount:      1,
+			Collections: map[string]struct {
+				Status string `json:"status"`
+				Reason string `json:"reason"`
+			}{
+				"cluster":        {Status: "COMPLETE"},
+				"access_entries": {Status: "COMPLETE"},
+				"iam_roles":      {Status: "COMPLETE"},
+			},
+		},
+	}
+	var buf bytes.Buffer
+	if _, err := a.writeSummary(&buf, dComplete, summaryIn{shown: "out"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "AWS EKS 보충: 적용됨 (클러스터 shop-eks, 액세스 항목 2건, IRSA 역할 1건, 실제 EKS 미검증).") {
+		t.Fatalf("complete summary missing AWS note:\n%s", buf.String())
+	}
+
+	dGaps := &digestDoc{
+		ClusterID: "k8s:eks-1",
+		AWSSupplement: &digestAWSSupplement{
+			Source:             "saved_files",
+			ClusterName:        "shop-eks",
+			Unverified:         true,
+			AccessEntriesCount: 0,
+			IAMRolesCount:      1,
+			Collections: map[string]struct {
+				Status string `json:"status"`
+				Reason string `json:"reason"`
+			}{
+				"cluster":        {Status: "COMPLETE"},
+				"access_entries": {Status: "FORBIDDEN", Reason: "eks_list_access_entries_forbidden"},
+				"iam_roles":      {Status: "COMPLETE"},
+			},
+		},
+	}
+	buf.Reset()
+	if _, err := a.writeSummary(&buf, dGaps, summaryIn{shown: "out"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "AWS EKS 보충: 일부 공백 포함 적용 (클러스터 shop-eks, 액세스 항목 0건, IRSA 역할 1건, 미완료: access_entries=FORBIDDEN, 실제 EKS 미검증).") {
+		t.Fatalf("gaps summary missing AWS gap note:\n%s", buf.String())
+	}
+}
+
+func TestScanWithAWSSupplementEndToEnd(t *testing.T) {
+	snapRaw, err := os.ReadFile(filepath.Join(testdata, "snapshot.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var snapDoc map[string]any
+	if err := json.Unmarshal(snapRaw, &snapDoc); err != nil {
+		t.Fatal(err)
+	}
+	clusterID, _ := snapDoc["cluster_id"].(string)
+	if clusterID == "" {
+		t.Fatal("testdata snapshot missing cluster_id")
+	}
+
+	makeAWSSup := func(cid string) []byte {
+		doc := map[string]any{
+			"format":                 observation.AWSSupplementFormat,
+			"cluster_id":             cid,
+			"collected_at":           "2026-12-13T12:00:00Z",
+			"source":                 observation.AWSSourceSavedFiles,
+			"unverified_on_live_eks": true,
+			"cluster_name":           "shop-eks",
+			"region":                 "ap-northeast-2",
+			"account_id":             "123456789012",
+			"collections": map[string]any{
+				"cluster":        map[string]any{"status": observation.AWSStatusComplete},
+				"access_entries": map[string]any{"status": observation.AWSStatusComplete},
+				"iam_roles":      map[string]any{"status": observation.AWSStatusComplete},
+			},
+			"cluster": map[string]any{
+				"name":                "shop-eks",
+				"arn":                 "arn:aws:eks:ap-northeast-2:123456789012:cluster/shop-eks",
+				"endpoint":            "https://EX.gr7.ap-northeast-2.eks.amazonaws.com",
+				"authentication_mode": "API_AND_CONFIG_MAP",
+				"oidc_issuer":         "https://oidc.eks.ap-northeast-2.amazonaws.com/id/EX",
+			},
+		}
+		if _, err := wire.Seal(doc); err != nil {
+			t.Fatal(err)
+		}
+		b, err := wire.Canonical(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+
+	inDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(inDir, "snapshot.json"), snapRaw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if supRaw, err := os.ReadFile(filepath.Join(testdata, "supplement.json")); err == nil {
+		if err := os.WriteFile(filepath.Join(inDir, "supplement.json"), supRaw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Auto-discovered aws-supplement.json in input directory
+	if err := os.WriteFile(filepath.Join(inDir, "aws-supplement.json"), makeAWSSup(clusterID), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	outDir := filepath.Join(t.TempDir(), "out")
+	r := runApp(t, "",
+		"scan", inDir, "--scenario", scenario, "--no-checks", "--no-recommend", "-o", outDir)
+	if r.code != 0 {
+		t.Fatalf("scan with aws-supplement failed (exit %d): %s", r.code, r.stderr)
+	}
+	if !strings.Contains(r.stdout, "AWS EKS supplement: applied (cluster shop-eks, 0 access entries, 0 IRSA roles, unverified on live EKS).") {
+		t.Fatalf("scan stdout missing AWS supplement summary note:\n%s", r.stdout)
+	}
+	repRaw, err := os.ReadFile(filepath.Join(outDir, "report.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(repRaw), `"aws_supplement_attached":true`) {
+		t.Fatalf("report.json missing aws_supplement_attached:true")
+	}
+
+	// Mismatched cluster_id via --aws-supplement must fail
+	badSup := filepath.Join(t.TempDir(), "bad-aws.json")
+	if err := os.WriteFile(badSup, makeAWSSup("k8s:other-cluster"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	outDir2 := filepath.Join(t.TempDir(), "out2")
+	r2 := runAppWith(t, "", "", func(a *app) { a.lang = "en" },
+		"scan", inDir, "--scenario", scenario, "--no-checks", "--no-recommend", "--aws-supplement", badSup, "-o", outDir2)
+	if r2.code == 0 || !strings.Contains(r2.stderr, "aws_supplement_cluster_mismatch") {
+		t.Fatalf("expected cluster mismatch failure, got code=%d stderr=%q", r2.code, r2.stderr)
+	}
+}

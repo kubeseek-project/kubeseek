@@ -25,10 +25,24 @@ type digestDoc struct {
 	} `json:"names"`
 	// Self is the identity KubeSeek itself ran as in the cluster, when the
 	// snapshot names it (collector.self)
-	Self       *digestSelf       `json:"self"`
-	CloudPaths *digestCloudPaths `json:"cloud_paths"`
-	Paths      []digestPath      `json:"paths"`
-	raw        []byte            // the digest as the engine wrote it
+	Self          *digestSelf          `json:"self"`
+	CloudPaths    *digestCloudPaths    `json:"cloud_paths"`
+	AWSSupplement *digestAWSSupplement `json:"aws_supplement"`
+	Paths         []digestPath         `json:"paths"`
+	raw           []byte               // the digest as the engine wrote it
+}
+
+type digestAWSSupplement struct {
+	Source             string `json:"source"`
+	ClusterName        string `json:"cluster_name"`
+	Region             string `json:"region"`
+	Unverified         bool   `json:"unverified_on_live_eks"`
+	AccessEntriesCount int    `json:"access_entries_count"`
+	IAMRolesCount      int    `json:"iam_roles_count"`
+	Collections        map[string]struct {
+		Status string `json:"status"`
+		Reason string `json:"reason"`
+	} `json:"collections"`
 }
 
 type digestCloudPaths struct {
@@ -436,6 +450,24 @@ func (a *app) writeSummary(w io.Writer, d *digestDoc, in summaryIn) (int, error)
 			case "forced_off":
 				fmt.Fprintln(w, "  "+a.t("sum_cloud_paths_forced_off"))
 			}
+		}
+	}
+	if aw := d.AWSSupplement; aw != nil {
+		var gaps []string
+		for k, st := range aw.Collections {
+			if st.Status != "" && st.Status != "COMPLETE" {
+				gaps = append(gaps, k+"="+st.Status)
+			}
+		}
+		sort.Strings(gaps)
+		name := aw.ClusterName
+		if name == "" {
+			name = "-"
+		}
+		if len(gaps) > 0 {
+			fmt.Fprintln(w, "  "+a.tf("sum_aws_supplement_gaps", name, aw.AccessEntriesCount, aw.IAMRolesCount, strings.Join(gaps, ", ")))
+		} else {
+			fmt.Fprintln(w, "  "+a.tf("sum_aws_supplement", name, aw.AccessEntriesCount, aw.IAMRolesCount))
 		}
 	}
 	if in.chk.note != "" {

@@ -172,3 +172,45 @@ func TestControlPlaneCloudPathsText(t *testing.T) {
 		})
 	}
 }
+
+func TestControlPlaneAWSSupplementSummaryAndGaps(t *testing.T) {
+	oc := &observation.Context{
+		Snapshot: &observation.Snapshot{
+			ClusterID:   "k8s:eks-1",
+			Collections: map[string]*observation.Collection{},
+		},
+		AWSSupplement: &observation.AWSSupplement{
+			ClusterID:           "k8s:eks-1",
+			CollectionSource:    observation.AWSSourceCLI,
+			UnverifiedOnLiveEKS: true,
+			ClusterName:         "shop-eks",
+			Region:              "ap-northeast-2",
+			AccountID:           "123456789012",
+			Collections: map[string]observation.AWSCollectionStatus{
+				observation.AWSSectionCluster:       {Status: observation.AWSStatusComplete},
+				observation.AWSSectionAccessEntries: {Status: observation.AWSStatusForbidden, Reason: "eks_list_access_entries_forbidden"},
+				observation.AWSSectionIAMRoles:      {Status: observation.AWSStatusComplete},
+			},
+			Cluster: &observation.AWSClusterInfo{
+				Name:               "shop-eks",
+				Endpoint:           "https://EX.gr7.ap-northeast-2.eks.amazonaws.com",
+				AuthenticationMode: "API_AND_CONFIG_MAP",
+				OIDCIssuer:         "https://oidc.eks.ap-northeast-2.amazonaws.com/id/EX",
+			},
+			IAMRoles: []observation.AWSIAMRole{{RoleName: "r1", ARN: "arn:aws:iam::123456789012:role/r1"}},
+		},
+	}
+	cp := controlPlaneSection(oc)
+	if cp["aws_supplement_attached"] != true {
+		t.Fatalf("aws_supplement_attached = %v, want true", cp["aws_supplement_attached"])
+	}
+	text := controlPlaneText(map[string]any{"control_plane": cp})
+	for _, want := range []string{
+		"AWS EKS 보충: 클러스터 shop-eks (리전 ap-northeast-2, 출처 aws_cli, 액세스 항목 0건, IRSA 역할 1건, 실제 EKS 미검증)",
+		"수집 공백: AWS EKS supplement (access_entries) — 권한 부족(FORBIDDEN)",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("controlPlaneText lacks %q:\n%s", want, text)
+		}
+	}
+}

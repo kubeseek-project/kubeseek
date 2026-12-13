@@ -22,6 +22,7 @@
 | `field` | 항목의 `fields.<이름>`. 이름에 점이 있으면 `["status.phase"]`처럼 쓴다 |
 | `kind` | 엔진이 inventory에서 꺼내는 kind |
 | `probes` | admission probe 문서(`kubeseek.admission-probes.v1`) |
+| `aws` | AWS EKS 보충 문서(`kubeseek.aws-supplement.v1`) |
 
 경로 규칙은 다음과 같다.
 
@@ -387,6 +388,24 @@ inventory 행 `properties`(API 객체 필드)다. 엔진은 kind를 가리지 �
 |---|---|---|
 | `probes:{format,cluster_id}` | `observation/probes.go:ParseAdmissionProbes` | 엔진 도구 (dry-run probe) |
 | `probes:probes.{namespace,runtime_class,user,enforce_label,profile,result,denied_by,message}` | `observation/probes.go:ParseAdmissionProbes` | 엔진 도구 (dry-run probe) |
+
+<!-- contract:end -->
+
+### 2.10 AWS EKS 보충 문서
+
+에이전트리스 `kubeseek-collector collect-aws`가 AWS CLI 또는 저장해 둔 CLI 출력 JSON에서 만든 읽기 전용 보충 문서(`kubeseek.aws-supplement.v1`, 실제 EKS 미검증)다. 인클러스터 실행에서는 생성하지 않는다.
+
+<!-- contract:begin -->
+
+| 계약 항목 | 사용처 (파일:함수) | 현재 출처 |
+|---|---|---|
+| `aws:{format,cluster_id,collected_at,source,unverified_on_live_eks,cluster_name,region,account_id}` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (봉투) |
+| `aws:collections.*.{status,reason}` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (섹션별 수집 완전성) |
+| `aws:cluster.{name,arn,endpoint,version,platform_version,authentication_mode,oidc_issuer,endpoint_public_access,endpoint_private_access,public_access_cidrs}` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (`eks describe-cluster`) |
+| `aws:access_entries.{principal_arn,username,kubernetes_groups,type}` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (`eks describe-access-entry`) |
+| `aws:access_entries.associated_policies.policy_arn` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (`eks list-associated-access-policies`) |
+| `aws:access_entries.associated_policies.access_scope.{type,namespaces}` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (`eks list-associated-access-policies`) |
+| `aws:iam_roles.{role_name,arn,assume_role_policy_document}` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (`iam get-role`, IRSA 역할 신뢰 정책만) |
 
 <!-- contract:end -->
 

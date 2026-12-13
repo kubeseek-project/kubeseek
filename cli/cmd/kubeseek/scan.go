@@ -14,13 +14,35 @@ import (
 
 // The results directory: every step writes fixed names into it.
 const (
-	snapshotFile   = "snapshot.json"
-	supplementFile = "supplement.json"
-	probesFile     = "admission-probes.json"
-	reportFile     = "report.json"
-	htmlFile       = "report.html"
-	resultsBase    = "kubeseek-results"
+	snapshotFile      = "snapshot.json"
+	supplementFile    = "supplement.json"
+	awsSupplementFile = "aws-supplement.json"
+	probesFile        = "admission-probes.json"
+	reportFile        = "report.json"
+	htmlFile          = "report.html"
+	resultsBase       = "kubeseek-results"
 )
+
+// awsFlags configure optional read-only AWS EKS supplement collection.
+type awsFlags struct {
+	aws      bool   // --aws
+	cluster  string // --aws-cluster
+	region   string // --aws-region
+	profile  string // --aws-profile
+	inputDir string // --aws-input-dir (offline saved AWS CLI JSON dir)
+}
+
+func (w *awsFlags) enabled() bool {
+	return w.aws || w.cluster != "" || w.region != "" || w.profile != "" || w.inputDir != ""
+}
+
+func (a *app) addAWSCollectFlags(fs *pflag.FlagSet, w *awsFlags) {
+	a.own(fs, advanced, "aws", "", "f_aws", &w.aws)
+	a.own(fs, advanced, "aws-cluster", "", "f_aws_cluster", &w.cluster)
+	a.own(fs, advanced, "aws-region", "", "f_aws_collect_region", &w.region)
+	a.own(fs, advanced, "aws-profile", "", "f_aws_profile", &w.profile)
+	a.own(fs, advanced, "aws-input-dir", "", "f_aws_input_dir", &w.inputDir)
+}
 
 // evalFlags are the kubeseek-only options of scan.
 type evalFlags struct {
@@ -36,6 +58,8 @@ type evalFlags struct {
 	noChecks                 bool     // --no-checks
 	failOnChecks             string   // --fail-on-checks LEVEL
 	customChecks             []string // --custom-checks PATH
+	awsSupplement            string   // --aws-supplement FILE
+	aws                      awsFlags
 }
 
 func (a *app) addEvalFlags(c *cobra.Command, o *evalFlags) {
@@ -52,6 +76,7 @@ func (a *app) addEvalFlags(c *cobra.Command, o *evalFlags) {
 	a.own(fs, advanced, "include-infra", "", "f_include_infra", &o.includeInfra)
 	a.own(fs, advanced, "no-checks", "", "f_no_checks", &o.noChecks)
 	a.own(fs, advanced, "custom-checks", "", "f_custom_checks", dirsVar{&o.customChecks})
+	a.own(fs, advanced, "aws-supplement", "", "f_aws_supplement", &o.awsSupplement)
 	a.own(fs, hidden, "progress-json", "", "f_progress_json", &o.progressJSON)
 	a.addOptions(fs, engineRun)
 }
@@ -83,6 +108,9 @@ func (a *app) scanCmd() *cobra.Command {
 			defer pl.cleanup()
 			a.scanBanner(o.progressJSON)
 			total := 3
+			if o.aws.enabled() {
+				total++
+			}
 			if o.probe {
 				total++
 			}
@@ -94,6 +122,11 @@ func (a *app) scanCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if o.aws.enabled() {
+				if err := a.collectAWSInto(dir, dir, fs, &o.aws, true, st); err != nil {
+					return err
+				}
+			}
 			if o.probe {
 				if err := a.probeInto(dir, fs, st); err != nil {
 					return err
@@ -104,13 +137,14 @@ func (a *app) scanCmd() *cobra.Command {
 	}
 	a.addEvalFlags(c, o)
 	a.addOptions(c.Flags(), collectorCollect)
+	a.addAWSCollectFlags(c.Flags(), &o.aws)
 	a.own(c.Flags(), advanced, "probe-admission", "", "f_probe", &o.probe)
 	return c
 }
 
 // collectingFlags are the scan flags that only mean something when scan
 // collects (no DIR).
-var collectingFlags = []string{"kubeconfig", "context", "request-timeout", "page-size", "allow-insecure-tls", "exclude-self", "probe-admission"}
+var collectingFlags = []string{"kubeconfig", "context", "request-timeout", "page-size", "allow-insecure-tls", "exclude-self", "probe-admission", "aws", "aws-cluster", "aws-region", "aws-profile"}
 
 // scanDir evaluates the collection saved in dir: the report goes into dir,
 // or into -o DIR, never over an existing report.
@@ -143,14 +177,24 @@ func (a *app) scanDir(fs *pflag.FlagSet, in string, o *evalFlags) error {
 	}
 	a.scanBanner(o.progressJSON)
 	total := 2
+	if o.aws.inputDir != "" {
+		total++
+	}
 	if !o.noChecks {
 		total++
 	}
-	return a.evaluate(fs, pl, in, out, o, a.newSteps(total, o.progressJSON))
+	st := a.newSteps(total, o.progressJSON)
+	if o.aws.inputDir != "" {
+		if err := a.collectAWSInto(in, out, fs, &o.aws, false, st); err != nil {
+			return err
+		}
+	}
+	return a.evaluate(fs, pl, in, out, o, st)
 }
 
 func (a *app) collectCmd() *cobra.Command {
 	output, probe := "", false
+	var aws awsFlags
 	c := &cobra.Command{
 		Use:     "collect",
 		Short:   a.t("collect_short"),
@@ -159,12 +203,18 @@ func (a *app) collectCmd() *cobra.Command {
 		Args:    cobra.NoArgs,
 		RunE: func(c *cobra.Command, args []string) error {
 			fs := c.Flags()
+			if err := a.checkAWSFlags(&aws, ""); err != nil {
+				return err
+			}
 			pl, err := a.preflight(fs, nil, output, true)
 			if err != nil {
 				return err
 			}
 			defer pl.cleanup()
 			total := 1
+			if aws.enabled() {
+				total++
+			}
 			if probe {
 				total++
 			}
@@ -172,6 +222,11 @@ func (a *app) collectCmd() *cobra.Command {
 			dir, err := a.collectInto(fs, output, st)
 			if err != nil {
 				return err
+			}
+			if aws.enabled() {
+				if err := a.collectAWSInto(dir, dir, fs, &aws, true, st); err != nil {
+					return err
+				}
 			}
 			if probe {
 				if err := a.probeInto(dir, fs, st); err != nil {
@@ -185,6 +240,7 @@ func (a *app) collectCmd() *cobra.Command {
 	}
 	a.own(c.Flags(), basic, "output", "o", "f_output_collect", &output)
 	a.addOptions(c.Flags(), collectorCollect)
+	a.addAWSCollectFlags(c.Flags(), &aws)
 	a.own(c.Flags(), advanced, "probe-admission", "", "f_probe", &probe)
 	return c
 }
@@ -241,6 +297,9 @@ func (a *app) preflight(fs *pflag.FlagSet, o *evalFlags, output string, collecti
 		}
 		if len(o.customChecks) > 0 && o.noChecks {
 			return nil, usageErr(errors.New(a.t("e_custom_checks_off")))
+		}
+		if err := a.checkAWSFlags(&o.aws, o.awsSupplement); err != nil {
+			return nil, err
 		}
 		checkedCustom := false
 		if o.exceptions != "" {
@@ -450,6 +509,65 @@ func dirName(cluster string) string {
 	return s
 }
 
+// checkAWSFlags rejects conflicting or missing AWS supplement inputs before
+// anything is collected or evaluated.
+func (a *app) checkAWSFlags(w *awsFlags, awsSupplement string) error {
+	if awsSupplement != "" && w.enabled() {
+		return usageErr(errors.New(a.t("e_aws_supplement_conflict")))
+	}
+	if w.inputDir != "" && (w.aws || w.profile != "") {
+		return usageErr(errors.New(a.t("e_aws_mode_conflict")))
+	}
+	if awsSupplement != "" && !exists(awsSupplement) {
+		return usageErr(errors.New(a.tf("e_no_path", awsSupplement)))
+	}
+	if w.inputDir != "" {
+		st, err := os.Stat(w.inputDir)
+		if err != nil || !st.IsDir() {
+			return usageErr(errors.New(a.tf("e_no_path", w.inputDir)))
+		}
+	}
+	return nil
+}
+
+// collectAWSInto runs `kubeseek-collector collect-aws` to build
+// aws-supplement.json from either live AWS CLI calls (agentless only) or a
+// directory of saved AWS CLI JSON files.
+func (a *app) collectAWSInto(in, out string, fs *pflag.FlagSet, w *awsFlags, live bool, st *steps) error {
+	st.begin("step_collect_aws")
+	args := []string{"collect-aws", "--snapshot", filepath.Join(in, snapshotFile), "--out", filepath.Join(out, awsSupplementFile)}
+	if w.inputDir != "" {
+		args = append(args, "--aws-input-dir", w.inputDir)
+	}
+	if w.cluster != "" {
+		args = append(args, "--aws-cluster", w.cluster)
+	}
+	if w.region != "" {
+		args = append(args, "--aws-region", w.region)
+	}
+	if w.profile != "" {
+		args = append(args, "--aws-profile", w.profile)
+	}
+	if live {
+		args = append(args, toolArgs(fs, collectorCollect, "kubeconfig", "context", "request-timeout")...)
+	}
+	r := &toolRun{tool: collectorTool, args: args}
+	if err := a.runTool(r); err != nil {
+		st.stop()
+		return toolFailed(err, collectorCollect)
+	}
+	var res struct {
+		Skipped bool   `json:"skipped"`
+		Reason  string `json:"reason"`
+	}
+	if json.Unmarshal(r.out.Bytes(), &res) == nil && res.Skipped {
+		st.done(a.t("step_collect_aws_skipped"))
+		return nil
+	}
+	st.done(awsSupplementFile + " (" + st.elapsed() + ")")
+	return nil
+}
+
 // probeInto runs the admission probe of scan --probe-admission with the
 // kubeconfig, context and request timeout of the collection.
 func (a *app) probeInto(dir string, fs *pflag.FlagSet, st *steps) error {
@@ -469,12 +587,19 @@ func (a *app) probeInto(dir string, fs *pflag.FlagSet, st *steps) error {
 // report.json into out, then writes the HTML report, prints the summary and
 // applies the path gate.
 func (a *app) evaluate(fs *pflag.FlagSet, pl *plan, in, out string, o *evalFlags, st *steps) error {
-	snapshot, supplement, probes := filepath.Join(in, snapshotFile), "", ""
+	snapshot, supplement, probes, awsSup := filepath.Join(in, snapshotFile), "", "", o.awsSupplement
 	if p := filepath.Join(in, supplementFile); exists(p) {
 		supplement = p
 	}
 	if p := filepath.Join(in, probesFile); exists(p) {
 		probes = p
+	}
+	if awsSup == "" {
+		if p := filepath.Join(out, awsSupplementFile); exists(p) {
+			awsSup = p
+		} else if p := filepath.Join(in, awsSupplementFile); exists(p) {
+			awsSup = p
+		}
 	}
 	reportPath := filepath.Join(out, reportFile)
 	args := []string{"run", "--snapshot", snapshot, "--out", reportPath}
@@ -483,6 +608,9 @@ func (a *app) evaluate(fs *pflag.FlagSet, pl *plan, in, out string, o *evalFlags
 	}
 	if probes != "" {
 		args = append(args, "--admission-probes", probes)
+	}
+	if awsSup != "" {
+		args = append(args, "--aws-supplement", awsSup)
 	}
 	if pl.selection != "" {
 		args = append(args, "--selection", pl.selection)
