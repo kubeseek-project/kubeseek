@@ -1,0 +1,365 @@
+package operators
+
+import (
+	"strings"
+
+	"github.com/kubeseek-project/kubeseek/contracts/observation"
+	"github.com/kubeseek-project/kubeseek/engine/internal/evaluate"
+)
+
+// TrustVerdict is the evaluation outcome of an IAM role's AssumeRolePolicyDocument
+// for a specific Kubernetes ServiceAccount and EKS OIDC issuer.
+type TrustVerdict string
+
+const (
+	TrustNotEvaluated TrustVerdict = "NOT_EVALUATED"
+	TrustAllowed      TrustVerdict = "ALLOWED"
+	TrustDenied       TrustVerdict = "DENIED"
+	TrustUnknown      TrustVerdict = "UNKNOWN"
+)
+
+// EvaluateIRSATrustPolicy checks whether the attached aws-supplement.json proves
+// that roleARN's AssumeRolePolicyDocument allows (or denies) sts:AssumeRoleWithWebIdentity
+// for system:serviceaccount:<saNamespace>:<saName> with the given audience on the
+// cluster's OIDC issuer.
+//
+// When aws-supplement.json is absent or lacks the cluster's OIDC issuer or the
+// target IAM role, it returns TrustNotEvaluated (preserving token-only verdicts).
+func EvaluateIRSATrustPolicy(oc *observation.Context, saNamespace, saName, roleARN, audience string) (TrustVerdict, map[string]any) {
+	if oc == nil || oc.AWSSupplement == nil {
+		return TrustNotEvaluated, map[string]any{"reason": "aws_supplement_not_attached"}
+	}
+	aws := oc.AWSSupplement
+	if aws.Cluster == nil || strings.TrimSpace(aws.Cluster.OIDCIssuer) == "" {
+		return TrustNotEvaluated, map[string]any{"reason": "oidc_issuer_not_observed"}
+	}
+	role, ok := aws.FindIAMRoleByARN(roleARN)
+	if !ok {
+		return TrustNotEvaluated, map[string]any{"reason": "iam_role_trust_policy_not_collected"}
+	}
+	issuerPath, ok := normalizeOIDCIssuerPath(aws.Cluster.OIDCIssuer)
+	if !ok {
+		return TrustUnknown, map[string]any{"reason": "oidc_issuer_malformed", "oidc_issuer": aws.Cluster.OIDCIssuer}
+	}
+	partition, account, ok := parseIAMRolePartitionAccount(role.ARN)
+	if !ok {
+		return TrustUnknown, map[string]any{"reason": "role_arn_malformed", "role_arn": role.ARN}
+	}
+	oidcProviderARN := "arn:" + partition + ":iam::" + account + ":oidc-provider/" + issuerPath
+	sub := "system:serviceaccount:" + saNamespace + ":" + saName
+	ctxVals := map[string]string{
+		strings.ToLower(issuerPath + ":aud"): audience,
+		strings.ToLower(issuerPath + ":sub"): sub,
+	}
+
+	details := map[string]any{
+		"role_arn":          role.ARN,
+		"oidc_issuer":       aws.Cluster.OIDCIssuer,
+		"oidc_provider_arn": oidcProviderARN,
+		"subject":           sub,
+		"audience":          audience,
+	}
+
+	if role.AssumeRolePolicyDocument == nil {
+		details["reason"] = "trust_policy_document_missing"
+		return TrustUnknown, details
+	}
+	rawStmts, ok := role.AssumeRolePolicyDocument["Statement"].([]any)
+	if !ok {
+		details["reason"] = "trust_policy_statements_invalid"
+		return TrustUnknown, details
+	}
+
+	var (
+		allowMatched bool
+		allowUnknown string
+		denyUnknown  string
+	)
+	for _, item := range rawStmts {
+		sm, ok := item.(map[string]any)
+		if !ok {
+			details["reason"] = "trust_policy_statement_invalid"
+			return TrustUnknown, details
+		}
+		eff := str(sm["Effect"])
+		if eff != "Allow" && eff != "Deny" {
+			details["reason"] = "trust_policy_effect_invalid"
+			return TrustUnknown, details
+		}
+		val, why := evalIRSAStatement(sm, oidcProviderARN, ctxVals)
+		switch eff {
+		case "Deny":
+			switch val {
+			case evaluate.True:
+				details["reason"] = "explicit_deny"
+				return TrustDenied, details
+			case evaluate.Unknown:
+				if denyUnknown == "" {
+					denyUnknown = why
+				}
+			}
+		case "Allow":
+			switch val {
+			case evaluate.True:
+				allowMatched = true
+			case evaluate.Unknown:
+				if allowUnknown == "" {
+					allowUnknown = why
+				}
+			}
+		}
+	}
+
+	if denyUnknown != "" {
+		details["reason"] = "deny_unresolved:" + denyUnknown
+		return TrustUnknown, details
+	}
+	if allowMatched {
+		details["reason"] = "trust_policy_allowed"
+		return TrustAllowed, details
+	}
+	if allowUnknown != "" {
+		details["reason"] = "allow_unresolved:" + allowUnknown
+		return TrustUnknown, details
+	}
+	details["reason"] = "no_matching_allow_statement"
+	return TrustDenied, details
+}
+
+func evalIRSAStatement(sm map[string]any, expectedProviderARN string, ctxVals map[string]string) (evaluate.Value, string) {
+	pv, pwhy := matchIRSAPrincipal(sm, expectedProviderARN)
+	if pv == evaluate.False {
+		return evaluate.False, pwhy
+	}
+	av, awhy := matchIRSAAction(sm)
+	if av == evaluate.False {
+		return evaluate.False, awhy
+	}
+	cv, cwhy := evalIRSACondition(sm["Condition"], ctxVals)
+	if cv == evaluate.False {
+		return evaluate.False, cwhy
+	}
+	if pv == evaluate.Unknown {
+		return evaluate.Unknown, pwhy
+	}
+	if av == evaluate.Unknown {
+		return evaluate.Unknown, awhy
+	}
+	if cv == evaluate.Unknown {
+		return evaluate.Unknown, cwhy
+	}
+	return evaluate.True, "matched"
+}
+
+func matchIRSAPrincipal(sm map[string]any, expectedProviderARN string) (evaluate.Value, string) {
+	if _, hasNot := sm["NotPrincipal"]; hasNot {
+		return evaluate.Unknown, "not_principal_unsupported"
+	}
+	p, ok := sm["Principal"]
+	if !ok || p == nil {
+		return evaluate.False, "principal_missing"
+	}
+	switch v := p.(type) {
+	case string:
+		if v == "*" {
+			return evaluate.True, ""
+		}
+		return evaluate.False, "principal_mismatch"
+	case map[string]any:
+		fed, hasFed := v["Federated"]
+		if !hasFed {
+			return evaluate.False, "principal_not_federated"
+		}
+		for _, candidate := range stringOrSlice(fed) {
+			if candidate == "*" || candidate == expectedProviderARN {
+				return evaluate.True, ""
+			}
+		}
+		return evaluate.False, "federated_principal_mismatch"
+	default:
+		return evaluate.Unknown, "principal_shape_unsupported"
+	}
+}
+
+func matchIRSAAction(sm map[string]any) (evaluate.Value, string) {
+	if _, hasNot := sm["NotAction"]; hasNot {
+		return evaluate.Unknown, "not_action_unsupported"
+	}
+	a, ok := sm["Action"]
+	if !ok || a == nil {
+		return evaluate.False, "action_missing"
+	}
+	const want = "sts:assumerolewithwebidentity"
+	for _, pat := range stringOrSlice(a) {
+		if iamWildcardMatch(strings.ToLower(pat), want) {
+			return evaluate.True, ""
+		}
+	}
+	return evaluate.False, "action_mismatch"
+}
+
+func evalIRSACondition(raw any, ctxVals map[string]string) (evaluate.Value, string) {
+	if raw == nil {
+		return evaluate.True, ""
+	}
+	condMap, ok := raw.(map[string]any)
+	if !ok {
+		return evaluate.Unknown, "condition_shape_invalid"
+	}
+	if len(condMap) == 0 {
+		return evaluate.True, ""
+	}
+	unknownWhy := ""
+	for _, op := range sortedMapKeys(condMap) {
+		rawBlock := condMap[op]
+		block, ok := rawBlock.(map[string]any)
+		if !ok {
+			return evaluate.Unknown, "condition_operator_block_invalid:" + op
+		}
+		v, why := evalConditionOperator(op, block, ctxVals)
+		if v == evaluate.False {
+			return evaluate.False, why
+		}
+		if v == evaluate.Unknown && unknownWhy == "" {
+			unknownWhy = why
+		}
+	}
+	if unknownWhy != "" {
+		return evaluate.Unknown, unknownWhy
+	}
+	return evaluate.True, ""
+}
+
+func evalConditionOperator(op string, block map[string]any, ctxVals map[string]string) (evaluate.Value, string) {
+	baseOp := strings.TrimSuffix(op, "IfExists")
+	var (
+		matcher func(pattern, value string) bool
+		negated bool
+	)
+	switch baseOp {
+	case "StringEquals":
+		matcher = func(p, v string) bool { return p == v }
+	case "StringEqualsIgnoreCase":
+		matcher = func(p, v string) bool { return strings.EqualFold(p, v) }
+	case "StringNotEquals":
+		matcher = func(p, v string) bool { return p == v }
+		negated = true
+	case "StringNotEqualsIgnoreCase":
+		matcher = func(p, v string) bool { return strings.EqualFold(p, v) }
+		negated = true
+	case "StringLike":
+		matcher = iamWildcardMatch
+	case "StringNotLike":
+		matcher = iamWildcardMatch
+		negated = true
+	default:
+		return evaluate.Unknown, "unsupported_condition_operator:" + op
+	}
+
+	unknownWhy := ""
+	for _, key := range sortedMapKeys(block) {
+		rawExpected := block[key]
+		ctxVal, known := ctxVals[strings.ToLower(key)]
+		if !known {
+			if unknownWhy == "" {
+				unknownWhy = "unobserved_condition_key:" + key
+			}
+			continue
+		}
+		patterns := stringOrSlice(rawExpected)
+		if len(patterns) == 0 {
+			if unknownWhy == "" {
+				unknownWhy = "condition_values_empty:" + key
+			}
+			continue
+		}
+		anyMatch := false
+		for _, pat := range patterns {
+			if matcher(pat, ctxVal) {
+				anyMatch = true
+				break
+			}
+		}
+		if negated {
+			// AWS IAM negated operators require the value to match NONE of the listed patterns.
+			if anyMatch {
+				return evaluate.False, "condition_denied:" + op + ":" + key
+			}
+		} else {
+			if !anyMatch {
+				return evaluate.False, "condition_mismatch:" + op + ":" + key
+			}
+		}
+	}
+	if unknownWhy != "" {
+		return evaluate.Unknown, unknownWhy
+	}
+	return evaluate.True, ""
+}
+
+// iamWildcardMatch matches AWS IAM wildcard patterns ('*' = 0+ chars, '?' = 1 char).
+func iamWildcardMatch(pattern, value string) bool {
+	p, v := []rune(pattern), []rune(value)
+	pi, vi := 0, 0
+	starIdx, matchIdx := -1, 0
+	for vi < len(v) {
+		if pi < len(p) && (p[pi] == '?' || p[pi] == v[vi]) {
+			pi++
+			vi++
+		} else if pi < len(p) && p[pi] == '*' {
+			starIdx = pi
+			matchIdx = vi
+			pi++
+		} else if starIdx != -1 {
+			pi = starIdx + 1
+			matchIdx++
+			vi = matchIdx
+		} else {
+			return false
+		}
+	}
+	for pi < len(p) && p[pi] == '*' {
+		pi++
+	}
+	return pi == len(p)
+}
+
+func stringOrSlice(v any) []string {
+	switch x := v.(type) {
+	case string:
+		return []string{x}
+	case []any:
+		out := make([]string, 0, len(x))
+		for _, it := range x {
+			if s, ok := it.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out
+	case []string:
+		return x
+	default:
+		return nil
+	}
+}
+
+func normalizeOIDCIssuerPath(issuer string) (string, bool) {
+	s := strings.TrimSpace(issuer)
+	if !strings.HasPrefix(s, "https://") {
+		return "", false
+	}
+	s = strings.TrimPrefix(s, "https://")
+	s = strings.TrimRight(s, "/")
+	if s == "" {
+		return "", false
+	}
+	return s, true
+}
+
+func parseIAMRolePartitionAccount(arn string) (partition, account string, ok bool) {
+	parts := strings.SplitN(strings.TrimSpace(arn), ":", 6)
+	if len(parts) != 6 || parts[0] != "arn" || parts[2] != "iam" || !strings.HasPrefix(parts[1], "aws") || parts[4] == "" {
+		return "", "", false
+	}
+	return parts[1], parts[4], true
+}

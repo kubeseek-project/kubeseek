@@ -119,12 +119,28 @@ func cloudWebIdentityTokenValid(env Env, args map[string]any) *evaluate.Result {
 			"got":      aud,
 		})
 	}
-	return evaluate.Decided(true, "cloud_web_identity_token_valid", map[string]any{
+	details := map[string]any{
 		"cloud_provider": binding.Provider,
 		"mechanism":      binding.Mechanism,
 		"cloud_identity": binding.Identity,
 		"audience":       binding.Audience,
 		"claim_limit":    "IAM_TRUST_POLICY_NOT_EVALUATED",
 		"verification":   "unverified_on_live_eks",
-	})
+	}
+	if binding.Mechanism == "eks_irsa" {
+		verdict, tDetails := EvaluateIRSATrustPolicy(oc, ns, name, binding.Identity, binding.Audience)
+		details["trust_policy"] = string(verdict)
+		switch verdict {
+		case TrustAllowed:
+			details["claim_limit"] = "IAM_PERMISSIONS_NOT_EVALUATED"
+			details["trust_policy_details"] = tDetails
+			return evaluate.Decided(true, "cloud_web_identity_token_and_trust_policy_valid", details)
+		case TrustDenied:
+			details["trust_policy_details"] = tDetails
+			return evaluate.Decided(false, "cloud_iam_trust_policy_denied", details)
+		case TrustUnknown:
+			details["trust_policy_details"] = tDetails
+		}
+	}
+	return evaluate.Decided(true, "cloud_web_identity_token_valid", details)
 }

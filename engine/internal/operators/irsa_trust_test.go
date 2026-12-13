@@ -1,0 +1,162 @@
+package operators
+
+import (
+	"testing"
+
+	"github.com/kubeseek-project/kubeseek/contracts/observation"
+)
+
+func irsaTrustContext(roleARN, issuer string, policy map[string]any) *observation.Context {
+	return &observation.Context{
+		AWSSupplement: &observation.AWSSupplement{
+			ClusterID:        "k8s:eks-1",
+			CollectionSource: observation.AWSSourceCLI,
+			Collections: map[string]observation.AWSCollectionStatus{
+				observation.AWSSectionCluster:       {Status: observation.AWSStatusComplete},
+				observation.AWSSectionAccessEntries: {Status: observation.AWSStatusComplete},
+				observation.AWSSectionIAMRoles:      {Status: observation.AWSStatusComplete},
+			},
+			Cluster: &observation.AWSClusterInfo{
+				Name:       "shop-eks",
+				OIDCIssuer: issuer,
+			},
+			IAMRoles: []observation.AWSIAMRole{
+				{
+					RoleName:                 "shop-irsa-role",
+					ARN:                      roleARN,
+					AssumeRolePolicyDocument: policy,
+				},
+			},
+		},
+	}
+}
+
+func TestEvaluateIRSATrustPolicy(t *testing.T) {
+	const (
+		roleARN = "arn:aws:iam::123456789012:role/shop-irsa-role"
+		issuer  = "https://oidc.eks.ap-northeast-2.amazonaws.com/id/EXAMPLE123"
+		fedARN  = "arn:aws:iam::123456789012:oidc-provider/oidc.eks.ap-northeast-2.amazonaws.com/id/EXAMPLE123"
+		subKey  = "oidc.eks.ap-northeast-2.amazonaws.com/id/EXAMPLE123:sub"
+		audKey  = "oidc.eks.ap-northeast-2.amazonaws.com/id/EXAMPLE123:aud"
+	)
+
+	// 1. Exact StringEquals match -> ALLOWED
+	polAllow := map[string]any{
+		"Version": "2012-10-17",
+		"Statement": []any{
+			map[string]any{
+				"Effect":    "Allow",
+				"Principal": map[string]any{"Federated": fedARN},
+				"Action":    "sts:AssumeRoleWithWebIdentity",
+				"Condition": map[string]any{
+					"StringEquals": map[string]any{
+						audKey: "sts.amazonaws.com",
+						subKey: "system:serviceaccount:shop:api",
+					},
+				},
+			},
+		},
+	}
+	if v, _ := EvaluateIRSATrustPolicy(irsaTrustContext(roleARN, issuer, polAllow), "shop", "api", roleARN, "sts.amazonaws.com"); v != TrustAllowed {
+		t.Fatalf("exact match: got %s, want ALLOWED", v)
+	}
+	// Wrong SA -> DENIED
+	if v, _ := EvaluateIRSATrustPolicy(irsaTrustContext(roleARN, issuer, polAllow), "shop", "other", roleARN, "sts.amazonaws.com"); v != TrustDenied {
+		t.Fatalf("wrong SA: got %s, want DENIED", v)
+	}
+
+	// 2. StringLike wildcard match -> ALLOWED
+	polLike := map[string]any{
+		"Version": "2012-10-17",
+		"Statement": []any{
+			map[string]any{
+				"Effect":    "Allow",
+				"Principal": map[string]any{"Federated": fedARN},
+				"Action":    []any{"sts:AssumeRole*"},
+				"Condition": map[string]any{
+					"StringLike": map[string]any{
+						subKey: "system:serviceaccount:shop:*",
+					},
+					"StringEquals": map[string]any{
+						audKey: "sts.amazonaws.com",
+					},
+				},
+			},
+		},
+	}
+	if v, _ := EvaluateIRSATrustPolicy(irsaTrustContext(roleARN, issuer, polLike), "shop", "worker-1", roleARN, "sts.amazonaws.com"); v != TrustAllowed {
+		t.Fatalf("wildcard match: got %s, want ALLOWED", v)
+	}
+
+	// 3. Explicit Deny overrides Allow -> DENIED
+	polDeny := map[string]any{
+		"Version": "2012-10-17",
+		"Statement": []any{
+			map[string]any{
+				"Effect":    "Allow",
+				"Principal": map[string]any{"Federated": fedARN},
+				"Action":    "sts:AssumeRoleWithWebIdentity",
+				"Condition": map[string]any{"StringLike": map[string]any{subKey: "system:serviceaccount:shop:*"}},
+			},
+			map[string]any{
+				"Effect":    "Deny",
+				"Principal": "*",
+				"Action":    "sts:AssumeRoleWithWebIdentity",
+				"Condition": map[string]any{"StringEquals": map[string]any{subKey: "system:serviceaccount:shop:blocked"}},
+			},
+		},
+	}
+	if v, _ := EvaluateIRSATrustPolicy(irsaTrustContext(roleARN, issuer, polDeny), "shop", "blocked", roleARN, "sts.amazonaws.com"); v != TrustDenied {
+		t.Fatalf("explicit deny: got %s, want DENIED", v)
+	}
+	if v, _ := EvaluateIRSATrustPolicy(irsaTrustContext(roleARN, issuer, polDeny), "shop", "ok-sa", roleARN, "sts.amazonaws.com"); v != TrustAllowed {
+		t.Fatalf("non-blocked SA: got %s, want ALLOWED", v)
+	}
+
+	// 4. Negated multi-value StringNotEquals (must match NONE of the listed values)
+	polNotEq := map[string]any{
+		"Version": "2012-10-17",
+		"Statement": []any{
+			map[string]any{
+				"Effect":    "Allow",
+				"Principal": map[string]any{"Federated": fedARN},
+				"Action":    "sts:AssumeRoleWithWebIdentity",
+				"Condition": map[string]any{
+					"StringNotEquals": map[string]any{
+						subKey: []any{"system:serviceaccount:shop:bad1", "system:serviceaccount:shop:bad2"},
+					},
+				},
+			},
+		},
+	}
+	if v, _ := EvaluateIRSATrustPolicy(irsaTrustContext(roleARN, issuer, polNotEq), "shop", "bad2", roleARN, "sts.amazonaws.com"); v != TrustDenied {
+		t.Fatalf("StringNotEquals matching second excluded value: got %s, want DENIED", v)
+	}
+	if v, _ := EvaluateIRSATrustPolicy(irsaTrustContext(roleARN, issuer, polNotEq), "shop", "good", roleARN, "sts.amazonaws.com"); v != TrustAllowed {
+		t.Fatalf("StringNotEquals non-excluded value: got %s, want ALLOWED", v)
+	}
+
+	// 5. Unobservable condition key (e.g., aws:SourceIp) -> UNKNOWN (never false DENIED)
+	polUnobs := map[string]any{
+		"Version": "2012-10-17",
+		"Statement": []any{
+			map[string]any{
+				"Effect":    "Allow",
+				"Principal": map[string]any{"Federated": fedARN},
+				"Action":    "sts:AssumeRoleWithWebIdentity",
+				"Condition": map[string]any{
+					"StringEquals": map[string]any{subKey: "system:serviceaccount:shop:api"},
+					"IpAddress":    map[string]any{"aws:SourceIp": "10.0.0.0/8"},
+				},
+			},
+		},
+	}
+	if v, _ := EvaluateIRSATrustPolicy(irsaTrustContext(roleARN, issuer, polUnobs), "shop", "api", roleARN, "sts.amazonaws.com"); v != TrustUnknown {
+		t.Fatalf("unobserved condition: got %s, want UNKNOWN", v)
+	}
+
+	// 6. Without AWS supplement -> NOT_EVALUATED
+	if v, _ := EvaluateIRSATrustPolicy(&observation.Context{}, "shop", "api", roleARN, "sts.amazonaws.com"); v != TrustNotEvaluated {
+		t.Fatalf("no supplement: got %s, want NOT_EVALUATED", v)
+	}
+}

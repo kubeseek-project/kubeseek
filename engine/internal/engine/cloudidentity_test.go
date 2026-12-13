@@ -324,3 +324,64 @@ func TestKubeSeek072IRSAExecInPodP005(t *testing.T) {
 		t.Fatalf("p005 without mounted token: got %s (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
 	}
 }
+
+func TestKubeSeek072IRSATrustPolicyWithAWSSupplement(t *testing.T) {
+	const (
+		issuer = "https://oidc.eks.us-east-1.amazonaws.com/id/EXAMPLED123"
+		fedARN = "arn:aws:iam::123456789012:oidc-provider/oidc.eks.us-east-1.amazonaws.com/id/EXAMPLED123"
+		subKey = "oidc.eks.us-east-1.amazonaws.com/id/EXAMPLED123:sub"
+		audKey = "oidc.eks.us-east-1.amazonaws.com/id/EXAMPLED123:aud"
+	)
+	withTrust := func(subPattern string) *observation.Context {
+		oc := eksIRSACluster(t, irsaPod("irsa-app", "irsa-sa", "sts.amazonaws.com", false))
+		oc.AttachAWSSupplement(&observation.AWSSupplement{
+			ClusterID:        oc.Snapshot.ClusterID,
+			SHA256:           "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+			CollectionSource: observation.AWSSourceCLI,
+			Collections: map[string]observation.AWSCollectionStatus{
+				observation.AWSSectionCluster:       {Status: observation.AWSStatusComplete},
+				observation.AWSSectionAccessEntries: {Status: observation.AWSStatusComplete},
+				observation.AWSSectionIAMRoles:      {Status: observation.AWSStatusComplete},
+			},
+			Cluster: &observation.AWSClusterInfo{
+				Name:       "eks-test",
+				OIDCIssuer: issuer,
+			},
+			IAMRoles: []observation.AWSIAMRole{
+				{
+					RoleName: "eks-app-role",
+					ARN:      testIRSARoleARN,
+					AssumeRolePolicyDocument: map[string]any{
+						"Version": "2012-10-17",
+						"Statement": []any{
+							map[string]any{
+								"Effect":    "Allow",
+								"Principal": map[string]any{"Federated": fedARN},
+								"Action":    "sts:AssumeRoleWithWebIdentity",
+								"Condition": map[string]any{
+									"StringEquals": map[string]any{
+										audKey: "sts.amazonaws.com",
+										subKey: subPattern,
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+		})
+		return oc
+	}
+
+	// Trust policy allows app/irsa-sa -> TRUE
+	prAllow := runPathAll(t, withTrust("system:serviceaccount:app:irsa-sa"), "KubeSeek-072", "p001")
+	if prAllow.Result.Value != evaluate.True {
+		t.Fatalf("p001 with allowing trust policy: got %s (%v)", prAllow.Result.Value.Letter(), stepOutcomes(prAllow))
+	}
+
+	// Trust policy only allows a different SA -> FALSE
+	prDeny := runPathAll(t, withTrust("system:serviceaccount:app:different-sa"), "KubeSeek-072", "p001")
+	if prDeny.Result.Value != evaluate.False {
+		t.Fatalf("p001 with mismatched trust policy: got %s (%v)", prDeny.Result.Value.Letter(), stepOutcomes(prDeny))
+	}
+}
