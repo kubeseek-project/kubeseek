@@ -233,7 +233,9 @@ func EKSAccessPolicyAllows(policyARN, scopeType string, namespaces []string, req
 // and aws-supplement.json access_entries according to the observed EKS
 // authentication_mode (API, CONFIG_MAP, API_AND_CONFIG_MAP, or unknown).
 func EKSIAMPrincipalsOf(oc *observation.Context) []EKSIAMPrincipal {
-	if oc == nil {
+	// Only the EKS authenticator reads aws-auth and access entries; a
+	// kube-system/aws-auth ConfigMap left on another cluster grants nothing.
+	if oc == nil || !isEKSCluster(oc) {
 		return nil
 	}
 	authMode := ""
