@@ -64,26 +64,44 @@ func Collect(ctx context.Context, o Options) (*Result, error) {
 		nowFn = time.Now
 	}
 
+	type collectedSections struct {
+		cols                    map[string]any
+		clusterObj              map[string]any
+		accessEntries           []any
+		iamRoles                []any
+		podIdentityAssociations []any
+		ec2Instances            []any
+		iamInstanceProfiles     []any
+	}
 	var (
-		source        string
-		cols          map[string]any
-		clusterObj    map[string]any
-		accessEntries []any
-		iamRoles      []any
-		clusterName   = strings.TrimSpace(o.ClusterName)
-		region        = strings.TrimSpace(o.Region)
-		accountID     string
-		err           error
+		source      string
+		sec         collectedSections
+		clusterName = strings.TrimSpace(o.ClusterName)
+		region      = strings.TrimSpace(o.Region)
+		accountID   string
+		err         error
 	)
 
 	irsaRoles := extractSnapshotIRSARoles(o.Snapshot)
 	saIncomplete := snapshotServiceAccountsIncomplete(o.Snapshot)
+	ec2InstanceIDs := extractSnapshotEC2InstanceIDs(o.Snapshot)
+	nodeIncomplete := snapshotNodesIncomplete(o.Snapshot)
 
 	if o.InputDir != "" {
 		source = observation.AWSSourceSavedFiles
-		cols, clusterObj, accessEntries, iamRoles, err = collectSavedFiles(o.InputDir, o.ExpectedEndpoint, irsaRoles, saIncomplete)
+		var saved *collectedBundle
+		saved, err = collectSavedFiles(o.InputDir, o.ExpectedEndpoint, irsaRoles, saIncomplete, ec2InstanceIDs, nodeIncomplete)
 		if err != nil {
 			return nil, err
+		}
+		sec = collectedSections{
+			cols:                    saved.cols,
+			clusterObj:              saved.clusterObj,
+			accessEntries:           saved.accessEntries,
+			iamRoles:                saved.iamRoles,
+			podIdentityAssociations: saved.podIdentityAssociations,
+			ec2Instances:            saved.ec2Instances,
+			iamInstanceProfiles:     saved.iamInstanceProfiles,
 		}
 	} else {
 		source = observation.AWSSourceCLI
@@ -94,17 +112,27 @@ func Collect(ctx context.Context, o Options) (*Result, error) {
 		if runner == nil {
 			runner = &CLIRunner{Region: region, Profile: strings.TrimSpace(o.Profile)}
 		}
-		cols, clusterObj, accessEntries, iamRoles, err = collectLive(ctx, runner, clusterName, o.ExpectedEndpoint, irsaRoles, saIncomplete)
+		var live *collectedBundle
+		live, err = collectLive(ctx, runner, clusterName, o.ExpectedEndpoint, irsaRoles, saIncomplete, ec2InstanceIDs, nodeIncomplete)
 		if err != nil {
 			return nil, err
 		}
+		sec = collectedSections{
+			cols:                    live.cols,
+			clusterObj:              live.clusterObj,
+			accessEntries:           live.accessEntries,
+			iamRoles:                live.iamRoles,
+			podIdentityAssociations: live.podIdentityAssociations,
+			ec2Instances:            live.ec2Instances,
+			iamInstanceProfiles:     live.iamInstanceProfiles,
+		}
 	}
 
-	if clusterObj != nil {
-		if n, _ := clusterObj["name"].(string); n != "" && clusterName == "" {
+	if sec.clusterObj != nil {
+		if n, _ := sec.clusterObj["name"].(string); n != "" && clusterName == "" {
 			clusterName = n
 		}
-		if arn, _ := clusterObj["arn"].(string); arn != "" {
+		if arn, _ := sec.clusterObj["arn"].(string); arn != "" {
 			if acct := accountFromEKSARN(arn); acct != "" {
 				accountID = acct
 			}
@@ -120,7 +148,7 @@ func Collect(ctx context.Context, o Options) (*Result, error) {
 		"collected_at":           nowFn().UTC().Format(time.RFC3339),
 		"source":                 source,
 		"unverified_on_live_eks": true,
-		"collections":            cols,
+		"collections":            sec.cols,
 	}
 	if clusterName != "" {
 		doc["cluster_name"] = clusterName
@@ -131,14 +159,23 @@ func Collect(ctx context.Context, o Options) (*Result, error) {
 	if accountID != "" {
 		doc["account_id"] = accountID
 	}
-	if clusterObj != nil {
-		doc["cluster"] = clusterObj
+	if sec.clusterObj != nil {
+		doc["cluster"] = sec.clusterObj
 	}
-	if len(accessEntries) > 0 {
-		doc["access_entries"] = accessEntries
+	if len(sec.accessEntries) > 0 {
+		doc["access_entries"] = sec.accessEntries
 	}
-	if len(iamRoles) > 0 {
-		doc["iam_roles"] = iamRoles
+	if len(sec.iamRoles) > 0 {
+		doc["iam_roles"] = sec.iamRoles
+	}
+	if len(sec.podIdentityAssociations) > 0 {
+		doc["pod_identity_associations"] = sec.podIdentityAssociations
+	}
+	if len(sec.ec2Instances) > 0 {
+		doc["ec2_instances"] = sec.ec2Instances
+	}
+	if len(sec.iamInstanceProfiles) > 0 {
+		doc["iam_instance_profiles"] = sec.iamInstanceProfiles
 	}
 	if _, err := wire.Seal(doc); err != nil {
 		return nil, fmt.Errorf("aws collect: seal: %w", err)
@@ -189,13 +226,26 @@ func statusEntry(status, reason string) map[string]any {
 	return m
 }
 
-func collectLive(ctx context.Context, runner Runner, clusterName, expectedEndpoint string, irsaRoles []string, saIncomplete bool) (
-	cols map[string]any, clusterObj map[string]any, accessEntries []any, iamRoles []any, err error,
-) {
-	cols = map[string]any{
-		observation.AWSSectionCluster:       statusEntry(observation.AWSStatusNotCollected, ""),
-		observation.AWSSectionAccessEntries: statusEntry(observation.AWSStatusNotCollected, ""),
-		observation.AWSSectionIAMRoles:      statusEntry(observation.AWSStatusNotCollected, ""),
+type collectedBundle struct {
+	cols                    map[string]any
+	clusterObj              map[string]any
+	accessEntries           []any
+	iamRoles                []any
+	podIdentityAssociations []any
+	ec2Instances            []any
+	iamInstanceProfiles     []any
+}
+
+func collectLive(ctx context.Context, runner Runner, clusterName, expectedEndpoint string, irsaRoles []string, saIncomplete bool, ec2InstanceIDs []string, nodeIncomplete bool) (*collectedBundle, error) {
+	b := &collectedBundle{
+		cols: map[string]any{
+			observation.AWSSectionCluster:                 statusEntry(observation.AWSStatusNotCollected, ""),
+			observation.AWSSectionAccessEntries:           statusEntry(observation.AWSStatusNotCollected, ""),
+			observation.AWSSectionIAMRoles:                statusEntry(observation.AWSStatusNotCollected, ""),
+			observation.AWSSectionPodIdentityAssociations: statusEntry(observation.AWSStatusNotCollected, ""),
+			observation.AWSSectionEC2Instances:            statusEntry(observation.AWSStatusNotCollected, ""),
+			observation.AWSSectionIAMInstanceProfiles:     statusEntry(observation.AWSStatusNotCollected, ""),
+		},
 	}
 
 	// 1. eks describe-cluster (also verifies cluster endpoint against kubeconfig server)
@@ -203,48 +253,81 @@ func collectLive(ctx context.Context, runner Runner, clusterName, expectedEndpoi
 	rawCluster, cerr := runJSONObject(ctx, runner, []string{"eks", "describe-cluster", "--name", clusterName})
 	if cerr != nil {
 		if errors.Is(cerr, ErrCLINotFound) {
-			return nil, nil, nil, nil, fmt.Errorf("aws CLI not found in PATH (%w)", cerr)
+			return nil, fmt.Errorf("aws CLI not found in PATH (%w)", cerr)
 		}
-		cols[observation.AWSSectionCluster] = classifySectionError(cerr, "eks_describe_cluster")
+		b.cols[observation.AWSSectionCluster] = classifySectionError(cerr, "eks_describe_cluster")
 	} else {
 		proj, perr := projectCluster(rawCluster)
 		if perr != nil {
-			cols[observation.AWSSectionCluster] = statusEntry(observation.AWSStatusError, "eks_describe_cluster_parse_failed")
+			b.cols[observation.AWSSectionCluster] = statusEntry(observation.AWSStatusError, "eks_describe_cluster_parse_failed")
 		} else {
 			ep, _ := proj["endpoint"].(string)
 			if verr := verifyEndpointMatch(expectedEndpoint, ep, clusterName); verr != nil {
-				return nil, nil, nil, nil, verr
+				return nil, verr
 			}
 			endpointVerified = true
-			clusterObj = proj
-			cols[observation.AWSSectionCluster] = statusEntry(observation.AWSStatusComplete, "")
+			b.clusterObj = proj
+			b.cols[observation.AWSSectionCluster] = statusEntry(observation.AWSStatusComplete, "")
 		}
 	}
 
 	// 2. eks access entries + associated policies (only after cluster endpoint is verified)
 	if !endpointVerified {
-		cols[observation.AWSSectionAccessEntries] = statusEntry(observation.AWSStatusNotCollected, "cluster_endpoint_unverified")
-	} else if clusterObj != nil && clusterObj["authentication_mode"] == "CONFIG_MAP" {
+		b.cols[observation.AWSSectionAccessEntries] = statusEntry(observation.AWSStatusNotCollected, "cluster_endpoint_unverified")
+	} else if b.clusterObj != nil && b.clusterObj["authentication_mode"] == "CONFIG_MAP" {
 		// CONFIG_MAP-only EKS clusters do not support Access Entries API; IAM mappings live in aws-auth.
-		cols[observation.AWSSectionAccessEntries] = statusEntry(observation.AWSStatusComplete, "authentication_mode_config_map")
+		b.cols[observation.AWSSectionAccessEntries] = statusEntry(observation.AWSStatusComplete, "authentication_mode_config_map")
 	} else {
 		aeList, aeStatus, aerr := collectLiveAccessEntries(ctx, runner, clusterName)
 		if aerr != nil {
-			return nil, nil, nil, nil, aerr
+			return nil, aerr
 		}
-		accessEntries = aeList
-		cols[observation.AWSSectionAccessEntries] = aeStatus
+		b.accessEntries = aeList
+		b.cols[observation.AWSSectionAccessEntries] = aeStatus
 	}
 
-	// 3. iam get-role for snapshot IRSA roles only (verified by exact ARN match)
-	roleList, roleStatus, rerr := collectLiveIAMRoles(ctx, runner, irsaRoles, saIncomplete)
+	// 3. eks pod identity associations (only after cluster endpoint is verified)
+	if !endpointVerified {
+		b.cols[observation.AWSSectionPodIdentityAssociations] = statusEntry(observation.AWSStatusNotCollected, "cluster_endpoint_unverified")
+	} else {
+		piList, piStatus, perr := collectLivePodIdentityAssociations(ctx, runner, clusterName)
+		if perr != nil {
+			return nil, perr
+		}
+		b.podIdentityAssociations = piList
+		b.cols[observation.AWSSectionPodIdentityAssociations] = piStatus
+	}
+
+	// 4. iam get-role for snapshot IRSA roles + Pod Identity association roles
+	allTargetRoles := mergeRoleARNs(irsaRoles, b.podIdentityAssociations)
+	piStatusMap, _ := b.cols[observation.AWSSectionPodIdentityAssociations].(map[string]any)
+	rolesIncomplete := saIncomplete || piStatusMap["status"] != observation.AWSStatusComplete
+	roleList, roleStatus, rerr := collectLiveIAMRoles(ctx, runner, allTargetRoles, rolesIncomplete)
 	if rerr != nil {
-		return nil, nil, nil, nil, rerr
+		return nil, rerr
 	}
-	iamRoles = roleList
-	cols[observation.AWSSectionIAMRoles] = roleStatus
+	b.iamRoles = roleList
+	b.cols[observation.AWSSectionIAMRoles] = roleStatus
 
-	return cols, clusterObj, accessEntries, iamRoles, nil
+	// 5. ec2 describe-instances for non-Fargate snapshot Node instance IDs
+	ec2List, ec2Status, eerr := collectLiveEC2Instances(ctx, runner, ec2InstanceIDs, nodeIncomplete)
+	if eerr != nil {
+		return nil, eerr
+	}
+	b.ec2Instances = ec2List
+	b.cols[observation.AWSSectionEC2Instances] = ec2Status
+
+	// 6. iam get-instance-profile for EC2 node instance profile ARNs
+	profileARNs := extractInstanceProfileARNs(b.ec2Instances)
+	ec2Incomplete := nodeIncomplete || ec2Status["status"] != observation.AWSStatusComplete
+	profList, profStatus, ierr := collectLiveIAMInstanceProfiles(ctx, runner, profileARNs, ec2Incomplete)
+	if ierr != nil {
+		return nil, ierr
+	}
+	b.iamInstanceProfiles = profList
+	b.cols[observation.AWSSectionIAMInstanceProfiles] = profStatus
+
+	return b, nil
 }
 
 func collectLiveAccessEntries(ctx context.Context, runner Runner, clusterName string) ([]any, map[string]any, error) {
@@ -420,62 +503,98 @@ func collectLiveIAMRoles(ctx context.Context, runner Runner, irsaRoles []string,
 	return out, statusEntry(observation.AWSStatusPartial, uniqueJoin(failures)), nil
 }
 
-func collectSavedFiles(dir, expectedEndpoint string, irsaRoles []string, saIncomplete bool) (
-	cols map[string]any, clusterObj map[string]any, accessEntries []any, iamRoles []any, err error,
-) {
+func collectSavedFiles(dir, expectedEndpoint string, irsaRoles []string, saIncomplete bool, ec2InstanceIDs []string, nodeIncomplete bool) (*collectedBundle, error) {
 	st, serr := os.Stat(dir)
 	if serr != nil || !st.IsDir() {
-		return nil, nil, nil, nil, fmt.Errorf("aws input directory %q not found or not a directory", dir)
+		return nil, fmt.Errorf("aws input directory %q not found or not a directory", dir)
 	}
-	cols = map[string]any{
-		observation.AWSSectionCluster:       statusEntry(observation.AWSStatusNotCollected, "saved_file_not_present"),
-		observation.AWSSectionAccessEntries: statusEntry(observation.AWSStatusNotCollected, "saved_file_not_present"),
-		observation.AWSSectionIAMRoles:      statusEntry(observation.AWSStatusNotCollected, "saved_file_not_present"),
+	b := &collectedBundle{
+		cols: map[string]any{
+			observation.AWSSectionCluster:                 statusEntry(observation.AWSStatusNotCollected, "saved_file_not_present"),
+			observation.AWSSectionAccessEntries:           statusEntry(observation.AWSStatusNotCollected, "saved_file_not_present"),
+			observation.AWSSectionIAMRoles:                statusEntry(observation.AWSStatusNotCollected, "saved_file_not_present"),
+			observation.AWSSectionPodIdentityAssociations: statusEntry(observation.AWSStatusNotCollected, "saved_file_not_present"),
+			observation.AWSSectionEC2Instances:            statusEntry(observation.AWSStatusNotCollected, "saved_file_not_present"),
+			observation.AWSSectionIAMInstanceProfiles:     statusEntry(observation.AWSStatusNotCollected, "saved_file_not_present"),
+		},
 	}
 
 	// 1. describe-cluster.json
 	endpointVerified := expectedEndpoint == ""
 	clusterPath := filepath.Join(dir, "describe-cluster.json")
 	if raw, ok, rerr := readOptionalJSONObject(clusterPath); rerr != nil {
-		return nil, nil, nil, nil, fmt.Errorf("aws input %s: %w", clusterPath, rerr)
+		return nil, fmt.Errorf("aws input %s: %w", clusterPath, rerr)
 	} else if ok {
 		proj, perr := projectCluster(raw)
 		if perr != nil {
-			return nil, nil, nil, nil, fmt.Errorf("aws input %s: %w", clusterPath, perr)
+			return nil, fmt.Errorf("aws input %s: %w", clusterPath, perr)
 		}
 		ep, _ := proj["endpoint"].(string)
 		cn, _ := proj["name"].(string)
 		if verr := verifyEndpointMatch(expectedEndpoint, ep, cn); verr != nil {
-			return nil, nil, nil, nil, verr
+			return nil, verr
 		}
 		endpointVerified = true
-		clusterObj = proj
-		cols[observation.AWSSectionCluster] = statusEntry(observation.AWSStatusComplete, "")
+		b.clusterObj = proj
+		b.cols[observation.AWSSectionCluster] = statusEntry(observation.AWSStatusComplete, "")
 	}
 
 	// 2. access entries (only if endpoint verified when expectedEndpoint is set)
 	if !endpointVerified {
-		cols[observation.AWSSectionAccessEntries] = statusEntry(observation.AWSStatusNotCollected, "cluster_endpoint_unverified")
-	} else if clusterObj != nil && clusterObj["authentication_mode"] == "CONFIG_MAP" {
-		cols[observation.AWSSectionAccessEntries] = statusEntry(observation.AWSStatusComplete, "authentication_mode_config_map")
+		b.cols[observation.AWSSectionAccessEntries] = statusEntry(observation.AWSStatusNotCollected, "cluster_endpoint_unverified")
+	} else if b.clusterObj != nil && b.clusterObj["authentication_mode"] == "CONFIG_MAP" {
+		b.cols[observation.AWSSectionAccessEntries] = statusEntry(observation.AWSStatusComplete, "authentication_mode_config_map")
 	} else {
 		aeList, aeStatus, aerr := loadSavedAccessEntries(dir)
 		if aerr != nil {
-			return nil, nil, nil, nil, aerr
+			return nil, aerr
 		}
-		accessEntries = aeList
-		cols[observation.AWSSectionAccessEntries] = aeStatus
+		b.accessEntries = aeList
+		b.cols[observation.AWSSectionAccessEntries] = aeStatus
 	}
 
-	// 3. iam roles (filtered strictly to snapshot IRSA role ARNs)
-	roleList, roleStatus, rerr := loadSavedIAMRoles(dir, irsaRoles, saIncomplete)
+	// 3. pod identity associations (only if endpoint verified when expectedEndpoint is set)
+	if !endpointVerified {
+		b.cols[observation.AWSSectionPodIdentityAssociations] = statusEntry(observation.AWSStatusNotCollected, "cluster_endpoint_unverified")
+	} else {
+		piList, piStatus, perr := loadSavedPodIdentityAssociations(dir)
+		if perr != nil {
+			return nil, perr
+		}
+		b.podIdentityAssociations = piList
+		b.cols[observation.AWSSectionPodIdentityAssociations] = piStatus
+	}
+
+	// 4. iam roles (filtered strictly to snapshot IRSA + Pod Identity role ARNs)
+	allTargetRoles := mergeRoleARNs(irsaRoles, b.podIdentityAssociations)
+	piStatusMap, _ := b.cols[observation.AWSSectionPodIdentityAssociations].(map[string]any)
+	rolesIncomplete := saIncomplete || piStatusMap["status"] == observation.AWSStatusPartial
+	roleList, roleStatus, rerr := loadSavedIAMRoles(dir, allTargetRoles, rolesIncomplete)
 	if rerr != nil {
-		return nil, nil, nil, nil, rerr
+		return nil, rerr
 	}
-	iamRoles = roleList
-	cols[observation.AWSSectionIAMRoles] = roleStatus
+	b.iamRoles = roleList
+	b.cols[observation.AWSSectionIAMRoles] = roleStatus
 
-	return cols, clusterObj, accessEntries, iamRoles, nil
+	// 5. ec2 instances (filtered strictly to snapshot non-Fargate Node instance IDs)
+	ec2List, ec2Status, eerr := loadSavedEC2Instances(dir, ec2InstanceIDs, nodeIncomplete)
+	if eerr != nil {
+		return nil, eerr
+	}
+	b.ec2Instances = ec2List
+	b.cols[observation.AWSSectionEC2Instances] = ec2Status
+
+	// 6. iam instance profiles (filtered strictly to collected EC2 instance profile ARNs)
+	profileARNs := extractInstanceProfileARNs(b.ec2Instances)
+	ec2Incomplete := nodeIncomplete || ec2Status["status"] != observation.AWSStatusComplete
+	profList, profStatus, ierr := loadSavedIAMInstanceProfiles(dir, profileARNs, ec2Incomplete)
+	if ierr != nil {
+		return nil, ierr
+	}
+	b.iamInstanceProfiles = profList
+	b.cols[observation.AWSSectionIAMInstanceProfiles] = profStatus
+
+	return b, nil
 }
 
 func loadSavedAccessEntries(dir string) ([]any, map[string]any, error) {

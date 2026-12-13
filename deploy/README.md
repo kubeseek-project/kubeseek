@@ -67,14 +67,18 @@ Amazon EKS에서는 클러스터 안에 Pod나 이미지를 두지 않고, 클�
    ```
 
 4. **선택: AWS EKS 보충 자료 수집 (`--aws` / `--aws-input-dir`, 실제 EKS 미검증):**
-   - Kubernetes API만으로는 볼 수 없는 EKS 클러스터 메타데이터(`authenticationMode`, `oidc.issuer`, `endpoint`), EKS 액세스 항목·연결 정책, 스냅샷 IRSA ServiceAccount가 참조하는 IAM 역할의 **신뢰 정책(`AssumeRolePolicyDocument`)**을 에이전트리스 실행에서 추가로 수집해 `aws-supplement.json`으로 저장할 수 있습니다(인클러스터 실행에서는 AWS CLI를 호출하지 않고 건너뜁니다).
+   - Kubernetes API만으로는 볼 수 없는 EKS 클러스터 메타데이터(`authenticationMode`, `oidc.issuer`, `endpoint`), EKS 액세스 항목·연결 정책, Pod Identity Association, EC2 노드 메타데이터 옵션(IMDSv1/v2·hop limit)과 인스턴스 프로파일 역할 매핑, 스냅샷 IRSA·Pod Identity가 참조하는 IAM 역할의 **신뢰 정책(`AssumeRolePolicyDocument`)**을 에이전트리스 실행에서 추가로 수집해 `aws-supplement.json`으로 저장할 수 있습니다(인클러스터 실행에서는 AWS CLI를 호출하지 않고 건너뜁니다).
    - 클러스터 이름·리전·`AWS_PROFILE`은 kubeconfig `exec` 플러그인(`aws eks get-token`)에서 자동 추출하며, 필요하면 `--aws-cluster`, `--aws-region`, `--aws-profile`로 덮어쓸 수 있습니다. 수집 시 `describe-cluster`의 `cluster.endpoint`를 kubeconfig `server` URL과 대조해 다른 클러스터 정보가 붙지 않도록 막습니다.
    - **최소 읽기 전용 IAM 권한 (정책 예시):**
      - `eks:DescribeCluster`
      - `eks:ListAccessEntries`
      - `eks:DescribeAccessEntry`
      - `eks:ListAssociatedAccessPolicies`
-     - `iam:GetRole` (스냅샷 IRSA 역할의 신뢰 정책만 읽으며 권한 정책·태그·설명은 저장하지 않습니다)
+     - `eks:ListPodIdentityAssociations`
+     - `eks:DescribePodIdentityAssociation`
+     - `ec2:DescribeInstances` (스냅샷 EC2 노드의 `MetadataOptions`와 `IamInstanceProfile.Arn`만 저장)
+     - `iam:GetRole` (스냅샷 IRSA·Pod Identity 역할의 신뢰 정책만 읽으며 권한 정책·태그·설명은 저장하지 않습니다)
+     - `iam:GetInstanceProfile` (노드 인스턴스 프로파일의 연결 역할 ARN만 저장)
      ```json
      {
        "Version": "2012-10-17",
@@ -86,20 +90,35 @@ Amazon EKS에서는 클러스터 안에 Pod나 이미지를 두지 않고, 클�
              "eks:DescribeCluster",
              "eks:ListAccessEntries",
              "eks:DescribeAccessEntry",
-             "eks:ListAssociatedAccessPolicies"
+             "eks:ListAssociatedAccessPolicies",
+             "eks:ListPodIdentityAssociations",
+             "eks:DescribePodIdentityAssociation"
            ],
            "Resource": [
              "arn:aws:eks:<REGION>:<ACCOUNT>:cluster/<CLUSTER>",
-             "arn:aws:eks:<REGION>:<ACCOUNT>:access-entry/<CLUSTER>/*"
+             "arn:aws:eks:<REGION>:<ACCOUNT>:access-entry/<CLUSTER>/*",
+             "arn:aws:eks:<REGION>:<ACCOUNT>:podidentityassociation/<CLUSTER>/*"
            ]
+         },
+         {
+           "Sid": "KubeSeekEC2MetadataReadOnly",
+           "Effect": "Allow",
+           "Action": [
+             "ec2:DescribeInstances"
+           ],
+           "Resource": "*"
          },
          {
            "Sid": "KubeSeekIAMTrustPolicyReadOnly",
            "Effect": "Allow",
            "Action": [
-             "iam:GetRole"
+             "iam:GetRole",
+             "iam:GetInstanceProfile"
            ],
-           "Resource": "arn:aws:iam::<ACCOUNT>:role/*"
+           "Resource": [
+             "arn:aws:iam::<ACCOUNT>:role/*",
+             "arn:aws:iam::<ACCOUNT>:instance-profile/*"
+           ]
          }
        ]
      }
@@ -112,7 +131,9 @@ Amazon EKS에서는 클러스터 안에 Pod나 이미지를 두지 않고, 클�
 
      # 오프라인: 미리 저장해 둔 AWS CLI JSON 출력 디렉터리로 aws-supplement.json 생성 후 평가
      # (지원 파일: describe-cluster.json, list-access-entries.json, access-entries/*.json,
-     #  associated-access-policies/*.json, iam-roles/*.json)
+     #  associated-access-policies/*.json, iam-roles/*.json,
+     #  list-pod-identity-associations.json, pod-identity-associations/*.json,
+     #  ec2-instances.json, iam-instance-profiles/*.json)
      kubeseek scan snap/ --aws-input-dir aws-raw/
      ```
 

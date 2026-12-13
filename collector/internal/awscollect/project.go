@@ -73,6 +73,37 @@ func ParseIAMRoleARN(arn string) (accountID, roleName string, ok bool) {
 	return parts[4], name, true
 }
 
+// ParseIAMInstanceProfileARN parses an AWS IAM instance profile ARN
+// (including optional path prefix) and returns the 12-digit account ID and
+// instance profile name (last path segment).
+func ParseIAMInstanceProfileARN(arn string) (accountID, profileName string, ok bool) {
+	parts := strings.SplitN(strings.TrimSpace(arn), ":", 6)
+	if len(parts) != 6 || parts[0] != "arn" || parts[2] != "iam" || parts[3] != "" {
+		return "", "", false
+	}
+	if !strings.HasPrefix(parts[1], "aws") || len(parts[4]) != 12 {
+		return "", "", false
+	}
+	for _, r := range parts[4] {
+		if r < '0' || r > '9' {
+			return "", "", false
+		}
+	}
+	if !strings.HasPrefix(parts[5], "instance-profile/") {
+		return "", "", false
+	}
+	rest := strings.TrimPrefix(parts[5], "instance-profile/")
+	if rest == "" || strings.HasSuffix(rest, "/") {
+		return "", "", false
+	}
+	idx := strings.LastIndex(rest, "/")
+	name := rest[idx+1:]
+	if name == "" {
+		return "", "", false
+	}
+	return parts[4], name, true
+}
+
 func accountFromEKSARN(arn string) string {
 	parts := strings.SplitN(strings.TrimSpace(arn), ":", 6)
 	if len(parts) == 6 && parts[0] == "arn" && parts[2] == "eks" {
@@ -289,6 +320,105 @@ func projectTrustPolicy(raw any) (map[string]any, error) {
 		out["Version"] = ver
 	}
 	return out, nil
+}
+
+// projectPodIdentityAssociation extracts strictly association_id, namespace,
+// service_account, and role_arn from an EKS describe-pod-identity-association payload.
+func projectPodIdentityAssociation(raw map[string]any) (map[string]any, error) {
+	assoc := raw
+	if inner, ok := raw["association"].(map[string]any); ok {
+		assoc = inner
+	}
+	id, _ := assoc["associationId"].(string)
+	ns, _ := assoc["namespace"].(string)
+	sa, _ := assoc["serviceAccount"].(string)
+	roleARN, _ := assoc["roleArn"].(string)
+	if id == "" || ns == "" || sa == "" || roleARN == "" {
+		return nil, errors.New("pod identity association missing required fields (associationId, namespace, serviceAccount, roleArn)")
+	}
+	return map[string]any{
+		"association_id":  id,
+		"namespace":       ns,
+		"service_account": sa,
+		"role_arn":        roleARN,
+	}, nil
+}
+
+// projectEC2Instance extracts strictly instance_id, iam_instance_profile_arn,
+// and metadata_options.{http_endpoint, http_tokens, http_put_response_hop_limit}.
+func projectEC2Instance(raw map[string]any) (map[string]any, error) {
+	id, _ := raw["InstanceId"].(string)
+	if id == "" {
+		return nil, errors.New("ec2 instance missing InstanceId")
+	}
+	mo := map[string]any{}
+	if rawMO, ok := raw["MetadataOptions"].(map[string]any); ok {
+		if v, ok := rawMO["HttpEndpoint"].(string); ok && v != "" {
+			mo["http_endpoint"] = strings.ToLower(strings.TrimSpace(v))
+		}
+		if v, ok := rawMO["HttpTokens"].(string); ok && v != "" {
+			mo["http_tokens"] = strings.ToLower(strings.TrimSpace(v))
+		}
+		switch h := rawMO["HttpPutResponseHopLimit"].(type) {
+		case float64:
+			if h >= 0 && h == float64(int64(h)) {
+				mo["http_put_response_hop_limit"] = int64(h)
+			}
+		case int64:
+			if h >= 0 {
+				mo["http_put_response_hop_limit"] = h
+			}
+		case int:
+			if h >= 0 {
+				mo["http_put_response_hop_limit"] = int64(h)
+			}
+		}
+	}
+	out := map[string]any{
+		"instance_id":      id,
+		"metadata_options": mo,
+	}
+	if prof, ok := raw["IamInstanceProfile"].(map[string]any); ok {
+		if arn, ok := prof["Arn"].(string); ok && arn != "" {
+			out["iam_instance_profile_arn"] = arn
+		}
+	}
+	return out, nil
+}
+
+// projectIAMInstanceProfile extracts strictly instance_profile_name, arn, and role_arns[].
+func projectIAMInstanceProfile(raw map[string]any) (map[string]any, error) {
+	prof := raw
+	if inner, ok := raw["InstanceProfile"].(map[string]any); ok {
+		prof = inner
+	}
+	name, _ := prof["InstanceProfileName"].(string)
+	arn, _ := prof["Arn"].(string)
+	if name == "" || arn == "" {
+		return nil, errors.New("iam instance profile missing InstanceProfileName or Arn")
+	}
+	seen := map[string]bool{}
+	var arns []string
+	if roles, ok := prof["Roles"].([]any); ok {
+		for _, it := range roles {
+			if rm, ok := it.(map[string]any); ok {
+				if rarn, ok := rm["Arn"].(string); ok && rarn != "" && !seen[rarn] {
+					seen[rarn] = true
+					arns = append(arns, rarn)
+				}
+			}
+		}
+	}
+	sort.Strings(arns)
+	roleARNs := make([]any, len(arns))
+	for i, a := range arns {
+		roleARNs[i] = a
+	}
+	return map[string]any{
+		"instance_profile_name": name,
+		"arn":                   arn,
+		"role_arns":             roleARNs,
+	}, nil
 }
 
 func copySortedStrings(v any) []any {

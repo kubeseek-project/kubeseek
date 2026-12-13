@@ -179,3 +179,70 @@ func TestParseAWSSupplementRejectsTamperingAndExtraFields(t *testing.T) {
 		t.Fatal("expected error when collections.access_entries is FORBIDDEN with non-empty access_entries")
 	}
 }
+
+func TestParseAWSSupplementStage4Sections(t *testing.T) {
+	doc := sampleAWSSupplementDoc("k8s:cluster-s4")
+	cols := doc["collections"].(map[string]any)
+	cols[AWSSectionPodIdentityAssociations] = map[string]any{"status": AWSStatusComplete}
+	cols[AWSSectionEC2Instances] = map[string]any{"status": AWSStatusComplete}
+	cols[AWSSectionIAMInstanceProfiles] = map[string]any{"status": AWSStatusComplete}
+	doc["pod_identity_associations"] = []any{
+		map[string]any{
+			"association_id":  "a-0123456789abcdef0",
+			"namespace":       "shop",
+			"service_account": "api",
+			"role_arn":        "arn:aws:iam::123456789012:role/shop-pod-id",
+		},
+	}
+	doc["ec2_instances"] = []any{
+		map[string]any{
+			"instance_id":              "i-0123456789abcdef0",
+			"iam_instance_profile_arn": "arn:aws:iam::123456789012:instance-profile/eks-node-profile",
+			"metadata_options": map[string]any{
+				"http_endpoint":               "enabled",
+				"http_tokens":                 "required",
+				"http_put_response_hop_limit": wire.NewInt(1),
+			},
+		},
+	}
+	doc["iam_instance_profiles"] = []any{
+		map[string]any{
+			"instance_profile_name": "eks-node-profile",
+			"arn":                   "arn:aws:iam::123456789012:instance-profile/eks-node-profile",
+			"role_arns":             []any{"arn:aws:iam::123456789012:role/eks-node-role"},
+		},
+	}
+	if _, err := wire.Seal(doc); err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := ParseAWSSupplement(doc)
+	if err != nil {
+		t.Fatalf("ParseAWSSupplement Stage 4: %v", err)
+	}
+	if got := parsed.FindPodIdentityAssociations("shop", "api"); len(got) != 1 || got[0].RoleARN != "arn:aws:iam::123456789012:role/shop-pod-id" {
+		t.Fatalf("FindPodIdentityAssociations: %+v", got)
+	}
+	inst, ok := parsed.FindEC2InstanceByID("i-0123456789abcdef0")
+	if !ok || inst.MetadataOptions.HttpTokens != "required" || inst.MetadataOptions.HttpPutResponseHopLimit == nil || *inst.MetadataOptions.HttpPutResponseHopLimit != 1 {
+		t.Fatalf("FindEC2InstanceByID: %+v, %v", inst, ok)
+	}
+	prof, ok := parsed.FindIAMInstanceProfileByARN("arn:aws:iam::123456789012:instance-profile/eks-node-profile")
+	if !ok || len(prof.RoleARNs) != 1 || prof.RoleARNs[0] != "arn:aws:iam::123456789012:role/eks-node-role" {
+		t.Fatalf("FindIAMInstanceProfileByARN: %+v, %v", prof, ok)
+	}
+	if id, ok := ExtractEC2InstanceIDFromProviderID("aws:///ap-northeast-2a/i-0123456789abcdef0"); !ok || id != "i-0123456789abcdef0" {
+		t.Fatalf("ExtractEC2InstanceIDFromProviderID: %q, %v", id, ok)
+	}
+	if _, ok := ExtractEC2InstanceIDFromProviderID("aws:///ap-northeast-2a/fargate-ip-10-0-1-5"); ok {
+		t.Fatal("fargate providerID must not parse as EC2 instance ID")
+	}
+
+	// Consistency: FORBIDDEN ec2_instances with populated array must be rejected
+	cols[AWSSectionEC2Instances] = map[string]any{"status": AWSStatusForbidden}
+	if _, err := wire.Seal(doc); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ParseAWSSupplement(doc); err == nil {
+		t.Fatal("expected error when collections.ec2_instances is FORBIDDEN with non-empty ec2_instances")
+	}
+}

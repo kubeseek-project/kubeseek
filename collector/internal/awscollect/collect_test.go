@@ -122,6 +122,8 @@ func TestCollectLiveFullAndLeakFree(t *testing.T) {
 			})
 		case "eks list-associated-access-policies --cluster-name shop-eks --principal-arn arn:aws:iam::123456789012:role/reader-b":
 			return json.Marshal(map[string]any{"associatedAccessPolicies": []any{}})
+		case "eks list-pod-identity-associations --cluster-name shop-eks":
+			return json.Marshal(map[string]any{"associations": []any{}})
 		case "iam get-role --role-name shop-irsa-role":
 			return json.Marshal(map[string]any{
 				"Role": map[string]any{
@@ -275,6 +277,9 @@ func TestCollectCrossAccountRoleARNMismatchRejected(t *testing.T) {
 		if args[0] == "eks" && args[1] == "list-access-entries" {
 			return json.Marshal(map[string]any{"accessEntries": []any{}})
 		}
+		if args[0] == "eks" && args[1] == "list-pod-identity-associations" {
+			return json.Marshal(map[string]any{"associations": []any{}})
+		}
 		// Return same role name from a DIFFERENT AWS account
 		return json.Marshal(map[string]any{
 			"Role": map[string]any{
@@ -415,6 +420,9 @@ func TestCollectConfigMapModeSkipsAccessEntriesAPI(t *testing.T) {
 			calledList = true
 			return nil, errors.New("InvalidRequestException")
 		}
+		if args[0] == "eks" && args[1] == "list-pod-identity-associations" {
+			return json.Marshal(map[string]any{"associations": []any{}})
+		}
 		return nil, errors.New("unexpected")
 	}}
 	res, err := Collect(context.Background(), Options{
@@ -493,5 +501,201 @@ func TestCollectIncompleteSnapshotServiceAccountsDowngradesIAMRoles(t *testing.T
 	st := res.Supplement.SectionStatus(observation.AWSSectionIAMRoles)
 	if st.Status != observation.AWSStatusPartial || !strings.Contains(st.Reason, "snapshot_serviceaccounts_incomplete") {
 		t.Fatalf("iam_roles status = %+v, want PARTIAL/snapshot_serviceaccounts_incomplete", st)
+	}
+}
+
+func TestCollectStage4PodIdentityEC2IMDSAndCanaryLeaks(t *testing.T) {
+	const (
+		endpoint   = "https://STAGE4.gr7.ap-northeast-2.eks.amazonaws.com"
+		podIDRole  = "arn:aws:iam::123456789012:role/shop-pod-identity-role"
+		nodeRole   = "arn:aws:iam::123456789012:role/eks-node-role"
+		profileARN = "arn:aws:iam::123456789012:instance-profile/eks-node-profile"
+		instID     = "i-0123456789abcdef0"
+		canaryEC2  = "CANARY-EC2-KEYPAIR-AND-TAG"
+		canaryPI   = "CANARY-POD-IDENTITY-TAG"
+		canaryProf = "CANARY-INSTANCE-PROFILE-TAG"
+		canaryPriv = "10.99.88.77"
+	)
+
+	snap := testSnapshot("k8s:stage4-1")
+	snap.Resources = append(snap.Resources,
+		&observation.Resource{
+			Ref: observation.ResourceRef{Kind: "Node", Name: "ip-10-0-1-10.ec2.internal", UID: "node-1"},
+			Properties: map[string]any{
+				"spec": map[string]any{"providerID": "aws:///ap-northeast-2a/" + instID},
+			},
+			Labels: map[string]any{"eks.amazonaws.com/nodegroup": "ng-1"},
+		},
+		&observation.Resource{
+			Ref: observation.ResourceRef{Kind: "Node", Name: "fargate-ip-10-0-2-20.ec2.internal", UID: "node-fg"},
+			Properties: map[string]any{
+				"spec": map[string]any{"providerID": "aws:///ap-northeast-2a/fargate-ip-10-0-2-20"},
+			},
+			Labels: map[string]any{"eks.amazonaws.com/compute-type": "fargate"},
+		},
+	)
+	snap.Collections = map[string]*observation.Collection{
+		"K8S::core::ServiceAccount": {Key: "K8S::core::ServiceAccount", Status: observation.CollectionComplete},
+		"K8S::core::Node":           {Key: "K8S::core::Node", Status: observation.CollectionComplete},
+	}
+
+	runner := &fakeRunner{fn: func(args []string) ([]byte, error) {
+		key := strings.Join(args, " ")
+		switch key {
+		case "eks describe-cluster --name shop-eks":
+			return json.Marshal(map[string]any{
+				"cluster": map[string]any{
+					"name":     "shop-eks",
+					"arn":      "arn:aws:eks:ap-northeast-2:123456789012:cluster/shop-eks",
+					"endpoint": endpoint,
+				},
+			})
+		case "eks list-access-entries --cluster-name shop-eks":
+			return json.Marshal(map[string]any{"accessEntries": []any{}})
+		case "eks list-pod-identity-associations --cluster-name shop-eks":
+			return json.Marshal(map[string]any{
+				"associations": []any{map[string]any{
+					"associationId":  "a-0123456789abcdef0",
+					"namespace":      "shop",
+					"serviceAccount": "checkout",
+				}},
+			})
+		case "eks describe-pod-identity-association --cluster-name shop-eks --association-id a-0123456789abcdef0":
+			return json.Marshal(map[string]any{
+				"association": map[string]any{
+					"associationId":  "a-0123456789abcdef0",
+					"namespace":      "shop",
+					"serviceAccount": "checkout",
+					"roleArn":        podIDRole,
+					"tags":           map[string]any{"secret": canaryPI},
+				},
+			})
+		case "iam get-role --role-name shop-pod-identity-role":
+			return json.Marshal(map[string]any{
+				"Role": map[string]any{
+					"RoleName": "shop-pod-identity-role",
+					"Arn":      podIDRole,
+					"AssumeRolePolicyDocument": map[string]any{
+						"Version": "2012-10-17",
+						"Statement": []any{map[string]any{
+							"Effect":    "Allow",
+							"Principal": map[string]any{"Service": "pods.eks.amazonaws.com"},
+							"Action":    []any{"sts:AssumeRole", "sts:TagSession"},
+						}},
+					},
+				},
+			})
+		case "ec2 describe-instances --instance-ids " + instID:
+			return json.Marshal(map[string]any{
+				"Reservations": []any{map[string]any{
+					"Instances": []any{map[string]any{
+						"InstanceId":       instID,
+						"KeyName":          canaryEC2,
+						"PrivateIpAddress": canaryPriv,
+						"Tags":             []any{map[string]any{"Key": "Name", "Value": canaryEC2}},
+						"IamInstanceProfile": map[string]any{
+							"Arn": profileARN,
+							"Id":  "AIPAI1234567890",
+						},
+						"MetadataOptions": map[string]any{
+							"State":                   "applied",
+							"HttpEndpoint":            "enabled",
+							"HttpTokens":              "required",
+							"HttpPutResponseHopLimit": 2,
+						},
+					}},
+				}},
+			})
+		case "iam get-instance-profile --instance-profile-name eks-node-profile":
+			return json.Marshal(map[string]any{
+				"InstanceProfile": map[string]any{
+					"InstanceProfileName": "eks-node-profile",
+					"Arn":                 profileARN,
+					"Tags":                []any{map[string]any{"Key": "env", "Value": canaryProf}},
+					"Roles":               []any{map[string]any{"RoleName": "eks-node-role", "Arn": nodeRole}},
+				},
+			})
+		default:
+			t.Fatalf("unexpected aws CLI call: %s", key)
+			return nil, nil
+		}
+	}}
+
+	res, err := Collect(context.Background(), Options{
+		Snapshot:         snap,
+		ClusterName:      "shop-eks",
+		ExpectedEndpoint: endpoint,
+		Runner:           runner,
+	})
+	if err != nil {
+		t.Fatalf("Collect Stage 4 live: %v", err)
+	}
+	for _, sec := range []string{
+		observation.AWSSectionPodIdentityAssociations,
+		observation.AWSSectionEC2Instances,
+		observation.AWSSectionIAMInstanceProfiles,
+		observation.AWSSectionIAMRoles,
+	} {
+		if !res.Supplement.HasCompleteSection(sec) {
+			t.Fatalf("section %s not COMPLETE: %+v", sec, res.Supplement.SectionStatus(sec))
+		}
+	}
+	if len(res.Supplement.PodIdentityAssociations) != 1 || res.Supplement.PodIdentityAssociations[0].RoleARN != podIDRole {
+		t.Fatalf("pod_identity_associations = %+v", res.Supplement.PodIdentityAssociations)
+	}
+	if _, ok := res.Supplement.FindIAMRoleByARN(podIDRole); !ok {
+		t.Fatalf("Pod Identity role %s must also be collected in iam_roles", podIDRole)
+	}
+	inst, ok := res.Supplement.FindEC2InstanceByID(instID)
+	if !ok || inst.MetadataOptions.HttpPutResponseHopLimit == nil || *inst.MetadataOptions.HttpPutResponseHopLimit != 2 {
+		t.Fatalf("ec2_instances = %+v", res.Supplement.EC2Instances)
+	}
+	prof, ok := res.Supplement.FindIAMInstanceProfileByARN(profileARN)
+	if !ok || len(prof.RoleARNs) != 1 || prof.RoleARNs[0] != nodeRole {
+		t.Fatalf("iam_instance_profiles = %+v", res.Supplement.IAMInstanceProfiles)
+	}
+
+	raw, err := wire.Canonical(res.Doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(raw)
+	for _, canary := range []string{canaryEC2, canaryPI, canaryProf, canaryPriv} {
+		if strings.Contains(body, canary) {
+			t.Fatalf("canary %q leaked into aws-supplement.json", canary)
+		}
+	}
+
+	// Saved-files offline mode for Stage 4 sections
+	dir := t.TempDir()
+	write := func(name string, v any) {
+		b, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("describe-cluster.json", map[string]any{"cluster": map[string]any{"name": "shop-eks", "endpoint": endpoint}})
+	write("list-access-entries.json", map[string]any{"accessEntries": []any{}})
+	write("list-pod-identity-associations.json", map[string]any{"associations": []any{map[string]any{"associationId": "a-0123456789abcdef0"}}})
+	write("pod-identity-associations.json", map[string]any{"association": map[string]any{"associationId": "a-0123456789abcdef0", "namespace": "shop", "serviceAccount": "checkout", "roleArn": podIDRole}})
+	write("iam-roles.json", map[string]any{"Role": map[string]any{"RoleName": "shop-pod-identity-role", "Arn": podIDRole, "AssumeRolePolicyDocument": map[string]any{"Version": "2012-10-17", "Statement": []any{map[string]any{"Effect": "Allow", "Principal": map[string]any{"Service": "pods.eks.amazonaws.com"}, "Action": []any{"sts:AssumeRole", "sts:TagSession"}}}}}})
+	write("ec2-instances.json", map[string]any{"Reservations": []any{map[string]any{"Instances": []any{
+		map[string]any{"InstanceId": instID, "IamInstanceProfile": map[string]any{"Arn": profileARN}, "MetadataOptions": map[string]any{"HttpEndpoint": "enabled", "HttpTokens": "required", "HttpPutResponseHopLimit": 1}},
+		map[string]any{"InstanceId": "i-99999999999999999", "MetadataOptions": map[string]any{"HttpEndpoint": "enabled"}},
+	}}}})
+	write("iam-instance-profiles.json", map[string]any{"InstanceProfile": map[string]any{"InstanceProfileName": "eks-node-profile", "Arn": profileARN, "Roles": []any{map[string]any{"Arn": nodeRole}}}})
+
+	savedRes, err := Collect(context.Background(), Options{Snapshot: snap, ExpectedEndpoint: endpoint, InputDir: dir})
+	if err != nil {
+		t.Fatalf("Collect Stage 4 saved files: %v", err)
+	}
+	if len(savedRes.Supplement.EC2Instances) != 1 || savedRes.Supplement.EC2Instances[0].InstanceID != instID {
+		t.Fatalf("saved ec2_instances must filter to snapshot nodes only: %+v", savedRes.Supplement.EC2Instances)
+	}
+	if !savedRes.Supplement.HasCompleteSection(observation.AWSSectionPodIdentityAssociations) || !savedRes.Supplement.HasCompleteSection(observation.AWSSectionEC2Instances) || !savedRes.Supplement.HasCompleteSection(observation.AWSSectionIAMInstanceProfiles) {
+		t.Fatalf("saved Stage 4 statuses = %+v", savedRes.Supplement.Collections)
 	}
 }

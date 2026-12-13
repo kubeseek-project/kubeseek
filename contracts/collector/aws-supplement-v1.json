@@ -29,7 +29,10 @@
       "properties": {
         "cluster": {"$ref": "#/$defs/collectionStatus"},
         "access_entries": {"$ref": "#/$defs/collectionStatus"},
-        "iam_roles": {"$ref": "#/$defs/collectionStatus"}
+        "iam_roles": {"$ref": "#/$defs/collectionStatus"},
+        "pod_identity_associations": {"$ref": "#/$defs/collectionStatus"},
+        "ec2_instances": {"$ref": "#/$defs/collectionStatus"},
+        "iam_instance_profiles": {"$ref": "#/$defs/collectionStatus"}
       }
     },
     "cluster": {"$ref": "#/$defs/cluster"},
@@ -40,6 +43,18 @@
     "iam_roles": {
       "type": "array",
       "items": {"$ref": "#/$defs/iamRole"}
+    },
+    "pod_identity_associations": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/podIdentityAssociation"}
+    },
+    "ec2_instances": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/ec2Instance"}
+    },
+    "iam_instance_profiles": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/iamInstanceProfile"}
     },
     "integrity": {
       "type": "object",
@@ -147,6 +162,48 @@
               }
             }
           }
+        }
+      }
+    },
+    "podIdentityAssociation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["association_id", "namespace", "service_account", "role_arn"],
+      "properties": {
+        "association_id": {"type": "string", "minLength": 1},
+        "namespace": {"type": "string", "minLength": 1},
+        "service_account": {"type": "string", "minLength": 1},
+        "role_arn": {"type": "string", "minLength": 1}
+      }
+    },
+    "ec2Instance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["instance_id", "metadata_options"],
+      "properties": {
+        "instance_id": {"type": "string", "minLength": 1},
+        "iam_instance_profile_arn": {"type": "string"},
+        "metadata_options": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "http_endpoint": {"type": "string"},
+            "http_tokens": {"type": "string"},
+            "http_put_response_hop_limit": {"type": "integer", "minimum": 0}
+          }
+        }
+      }
+    },
+    "iamInstanceProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["instance_profile_name", "arn", "role_arns"],
+      "properties": {
+        "instance_profile_name": {"type": "string", "minLength": 1},
+        "arn": {"type": "string", "minLength": 1},
+        "role_arns": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1}
         }
       }
     }
