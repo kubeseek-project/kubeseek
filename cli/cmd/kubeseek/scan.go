@@ -118,12 +118,12 @@ func (a *app) scanCmd() *cobra.Command {
 				total++
 			}
 			st := a.newSteps(total, o.progressJSON)
-			dir, err := a.collectInto(fs, o.output, st)
+			dir, server, err := a.collectInto(fs, o.output, o.aws.enabled(), st)
 			if err != nil {
 				return err
 			}
 			if o.aws.enabled() {
-				if err := a.collectAWSInto(dir, dir, fs, &o.aws, true, st); err != nil {
+				if err := a.collectAWSInto(dir, dir, fs, &o.aws, true, server, st); err != nil {
 					return err
 				}
 			}
@@ -185,7 +185,7 @@ func (a *app) scanDir(fs *pflag.FlagSet, in string, o *evalFlags) error {
 	}
 	st := a.newSteps(total, o.progressJSON)
 	if o.aws.inputDir != "" {
-		if err := a.collectAWSInto(in, out, fs, &o.aws, false, st); err != nil {
+		if err := a.collectAWSInto(in, out, fs, &o.aws, false, "", st); err != nil {
 			return err
 		}
 	}
@@ -219,12 +219,12 @@ func (a *app) collectCmd() *cobra.Command {
 				total++
 			}
 			st := a.newSteps(total, false)
-			dir, err := a.collectInto(fs, output, st)
+			dir, server, err := a.collectInto(fs, output, aws.enabled(), st)
 			if err != nil {
 				return err
 			}
 			if aws.enabled() {
-				if err := a.collectAWSInto(dir, dir, fs, &aws, true, st); err != nil {
+				if err := a.collectAWSInto(dir, dir, fs, &aws, true, server, st); err != nil {
 					return err
 				}
 			}
@@ -387,30 +387,36 @@ func (a *app) preflight(fs *pflag.FlagSet, o *evalFlags, output string, collecti
 // collectInto runs kubeseek-collector and writes snapshot.json and
 // supplement.json into the output directory (a new one by default, named
 // after the cluster: the collection goes to a temporary directory first).
-func (a *app) collectInto(fs *pflag.FlagSet, output string, st *steps) (string, error) {
-	if !st.quiet {
+// It also returns the target API server URL when known (for AWS cluster
+// endpoint verification).
+func (a *app) collectInto(fs *pflag.FlagSet, output string, needServer bool, st *steps) (string, string, error) {
+	targetServer := ""
+	if !st.quiet || needServer {
 		args := append([]string{"target"}, toolArgs(fs, collectorCollect, "kubeconfig", "context", "allow-insecure-tls")...)
 		r := &toolRun{tool: collectorTool, args: args}
 		if err := a.runTool(r); err != nil {
-			return "", toolFailed(err, collectorCollect)
+			return "", "", toolFailed(err, collectorCollect)
 		}
 		var t struct{ Context, Server string }
 		if json.Unmarshal(r.out.Bytes(), &t) == nil {
-			fmt.Fprintln(a.stderr, a.tf("target", t.Context, t.Server))
+			targetServer = t.Server
+			if !st.quiet {
+				fmt.Fprintln(a.stderr, a.tf("target", t.Context, t.Server))
+			}
 		}
 	}
 	work, temp := output, false
 	if output != "" {
 		if err := os.MkdirAll(output, 0o700); err != nil {
-			return "", runtimeErr(err)
+			return "", "", runtimeErr(err)
 		}
 	} else {
 		if err := os.MkdirAll(resultsBase, 0o700); err != nil {
-			return "", runtimeErr(err)
+			return "", "", runtimeErr(err)
 		}
 		d, err := os.MkdirTemp(resultsBase, ".collecting-")
 		if err != nil {
-			return "", runtimeErr(err)
+			return "", "", runtimeErr(err)
 		}
 		work, temp = d, true
 	}
@@ -431,7 +437,7 @@ func (a *app) collectInto(fs *pflag.FlagSet, output string, st *steps) (string, 
 		if temp {
 			os.RemoveAll(work)
 		}
-		return "", toolFailed(err, collectorCollect)
+		return "", "", toolFailed(err, collectorCollect)
 	}
 	var res struct {
 		ClusterID  string `json:"cluster_id"`
@@ -440,7 +446,7 @@ func (a *app) collectInto(fs *pflag.FlagSet, output string, st *steps) (string, 
 	}
 	if err := json.Unmarshal(r.out.Bytes(), &res); err != nil {
 		st.stop()
-		return "", runtimeErr(fmt.Errorf("%s: %v", collectorTool, err))
+		return "", "", runtimeErr(fmt.Errorf("%s: %v", collectorTool, err))
 	}
 	dir := work
 	if temp {
@@ -450,11 +456,11 @@ func (a *app) collectInto(fs *pflag.FlagSet, output string, st *steps) (string, 
 		}
 		if err != nil {
 			st.stop()
-			return "", runtimeErr(err)
+			return "", "", runtimeErr(err)
 		}
 	}
 	st.done(a.tf("step_collect_done", res.Complete, res.Incomplete, st.elapsed()))
-	return dir, nil
+	return dir, targetServer, nil
 }
 
 // resultsDir makes kubeseek-results/<cluster>-<YYYYMMDD-HHMMSS> (with -2,
@@ -533,7 +539,7 @@ func (a *app) checkAWSFlags(w *awsFlags, awsSupplement string) error {
 // collectAWSInto runs `kubeseek-collector collect-aws` to build
 // aws-supplement.json from either live AWS CLI calls (agentless only) or a
 // directory of saved AWS CLI JSON files.
-func (a *app) collectAWSInto(in, out string, fs *pflag.FlagSet, w *awsFlags, live bool, st *steps) error {
+func (a *app) collectAWSInto(in, out string, fs *pflag.FlagSet, w *awsFlags, live bool, expectedEndpoint string, st *steps) error {
 	st.begin("step_collect_aws")
 	args := []string{"collect-aws", "--snapshot", filepath.Join(in, snapshotFile), "--out", filepath.Join(out, awsSupplementFile)}
 	if w.inputDir != "" {
@@ -549,6 +555,9 @@ func (a *app) collectAWSInto(in, out string, fs *pflag.FlagSet, w *awsFlags, liv
 		args = append(args, "--aws-profile", w.profile)
 	}
 	if live {
+		if expectedEndpoint != "" {
+			args = append(args, "--expected-endpoint", expectedEndpoint)
+		}
 		args = append(args, toolArgs(fs, collectorCollect, "kubeconfig", "context", "request-timeout")...)
 	}
 	r := &toolRun{tool: collectorTool, args: args}

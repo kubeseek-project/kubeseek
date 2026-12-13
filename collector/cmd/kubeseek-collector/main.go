@@ -207,7 +207,11 @@ func target(o *options, stdout, stderr io.Writer) int {
 		return 1
 	}
 	h := c.EKSHint()
-	out, _ := json.Marshal(h)
+	out, err := json.Marshal(h)
+	if err != nil {
+		fmt.Fprintf(stderr, "kubeseek-collector: %v\n", err)
+		return 1
+	}
 	fmt.Fprintln(stdout, string(out))
 	return 0
 }

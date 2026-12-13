@@ -63,25 +63,30 @@ func runCollectAWS(ctx context.Context, args []string, stdout, stderr io.Writer,
 		return 1
 	}
 
-	// Resolve kubeconfig hints when running in live mode or when kubeconfig/context
-	// was explicitly supplied for endpoint verification.
+	// Resolve kubeconfig hints in live mode (required for endpoint verification
+	// unless --expected-endpoint was supplied) or when kubeconfig/context was
+	// explicitly passed.
 	var hint kubeapi.EKSHint
 	if inputDir == "" || kubeconfigPath != "" || kubeContext != "" {
 		h, herr := kubeapi.ResolveEKSHint(kubeapi.Options{Kubeconfig: kubeconfigPath, Context: kubeContext})
 		if herr == nil {
 			hint = h
-		} else if kubeconfigPath != "" || kubeContext != "" {
-			fmt.Fprintf(stderr, "kubeseek-collector: %v\n", herr)
+		} else if kubeconfigPath != "" || kubeContext != "" || (inputDir == "" && expectedEndpoint == "" && os.Getenv(envSelfServiceAccount) == "") {
+			fmt.Fprintf(stderr, "kubeseek-collector: %v (or pass --expected-endpoint)\n", herr)
 			return 1
 		}
 	}
 
 	// Live AWS CLI collection is agentless-only; skip cleanly when in-cluster.
 	if inputDir == "" && (hint.InCluster || (kubeconfigPath == "" && os.Getenv(envSelfServiceAccount) != "")) {
-		summary, _ := json.Marshal(map[string]any{
+		summary, merr := json.Marshal(map[string]any{
 			"skipped": true,
 			"reason":  "in_cluster_aws_cli_disabled",
 		})
+		if merr != nil {
+			fmt.Fprintf(stderr, "kubeseek-collector: marshal summary: %v\n", merr)
+			return 1
+		}
 		fmt.Fprintln(stdout, string(summary))
 		return 0
 	}
@@ -134,7 +139,7 @@ func runCollectAWS(ctx context.Context, args []string, stdout, stderr io.Writer,
 	for _, k := range res.Supplement.SortedCollectionNames() {
 		statuses[k] = res.Supplement.Collections[k].Status
 	}
-	summary, _ := json.Marshal(map[string]any{
+	summary, merr := json.Marshal(map[string]any{
 		"aws_supplement":         outPath,
 		"cluster_id":             res.Supplement.ClusterID,
 		"cluster_name":           res.Supplement.ClusterName,
@@ -145,6 +150,10 @@ func runCollectAWS(ctx context.Context, args []string, stdout, stderr io.Writer,
 		"access_entries":         len(res.Supplement.AccessEntries),
 		"iam_roles":              len(res.Supplement.IAMRoles),
 	})
+	if merr != nil {
+		fmt.Fprintf(stderr, "kubeseek-collector: marshal summary: %v\n", merr)
+		return 1
+	}
 	fmt.Fprintln(stdout, string(summary))
 	return 0
 }

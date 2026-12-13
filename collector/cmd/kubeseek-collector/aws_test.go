@@ -149,4 +149,19 @@ func TestCollectAWSCommandSavedFilesAndInClusterSkip(t *testing.T) {
 	if code != 0 || !strings.Contains(stdout.String(), `"skipped":true`) {
 		t.Fatalf("expected in-cluster skip, got code=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
 	}
+
+	// Live mode without kubeconfig or --expected-endpoint must fail (cannot silently skip endpoint check)
+	t.Setenv(envSelfServiceAccount, "")
+	t.Setenv("KUBECONFIG", filepath.Join(dir, "nonexistent-kubeconfig"))
+	stdout.Reset()
+	stderr.Reset()
+	code = run(context.Background(), []string{
+		"collect-aws",
+		"--snapshot", snapPath,
+		"--out", filepath.Join(dir, "unverified.json"),
+		"--aws-cluster", "demo-eks",
+	}, &stdout, &stderr, nil)
+	if code != 1 || !strings.Contains(stderr.String(), "--expected-endpoint") {
+		t.Fatalf("expected missing kubeconfig refusal, got code=%d stderr=%q", code, stderr.String())
+	}
 }

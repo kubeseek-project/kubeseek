@@ -117,8 +117,16 @@ func controlPlaneText(doc map[string]any) string {
 		if awsSup["unverified_on_live_eks"] == true {
 			suffix = ", 실제 EKS 미검증"
 		}
+		cname := strOr(awsSup["cluster_name"])
+		if cname == "" {
+			cname = "-"
+		}
+		reg := strOr(awsSup["region"])
+		if reg == "" {
+			reg = "-"
+		}
 		fmt.Fprintf(&b, "AWS EKS 보충: 클러스터 %s (리전 %s, 출처 %s, 액세스 항목 %d건, IRSA 역할 %d건%s)\n",
-			strOr(awsSup["cluster_name"]), strOr(awsSup["region"]), strOr(awsSup["source"]), aeCount, roleCount, suffix)
+			cname, reg, strOr(awsSup["source"]), aeCount, roleCount, suffix)
 	}
 	if cl, ok := cp["cloud_paths"].(map[string]any); ok {
 		status := strOr(cl["status"])

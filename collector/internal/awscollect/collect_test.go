@@ -398,3 +398,100 @@ func TestCollectSavedFilesOfflineAndUnreferencedRoleFiltered(t *testing.T) {
 		}
 	}
 }
+
+func TestCollectConfigMapModeSkipsAccessEntriesAPI(t *testing.T) {
+	calledList := false
+	runner := &fakeRunner{fn: func(args []string) ([]byte, error) {
+		if args[0] == "eks" && args[1] == "describe-cluster" {
+			return json.Marshal(map[string]any{
+				"cluster": map[string]any{
+					"name":         "legacy-eks",
+					"endpoint":     "https://LEGACY.gr7.ap-northeast-2.eks.amazonaws.com",
+					"accessConfig": map[string]any{"authenticationMode": "CONFIG_MAP"},
+				},
+			})
+		}
+		if args[0] == "eks" && args[1] == "list-access-entries" {
+			calledList = true
+			return nil, errors.New("InvalidRequestException")
+		}
+		return nil, errors.New("unexpected")
+	}}
+	res, err := Collect(context.Background(), Options{
+		Snapshot:         testSnapshot("k8s:legacy-1"),
+		ClusterName:      "legacy-eks",
+		ExpectedEndpoint: "https://LEGACY.gr7.ap-northeast-2.eks.amazonaws.com",
+		Runner:           runner,
+	})
+	if err != nil {
+		t.Fatalf("Collect CONFIG_MAP: %v", err)
+	}
+	if calledList {
+		t.Fatal("list-access-entries must not be called when authenticationMode is CONFIG_MAP")
+	}
+	st := res.Supplement.SectionStatus(observation.AWSSectionAccessEntries)
+	if st.Status != observation.AWSStatusComplete || st.Reason != "authentication_mode_config_map" {
+		t.Fatalf("access_entries status = %+v, want COMPLETE/authentication_mode_config_map", st)
+	}
+}
+
+func TestCollectPaginationStuckNeverClaimsComplete(t *testing.T) {
+	runner := &fakeRunner{fn: func(args []string) ([]byte, error) {
+		if args[0] == "eks" && args[1] == "describe-cluster" {
+			return json.Marshal(map[string]any{
+				"cluster": map[string]any{
+					"name":     "shop-eks",
+					"endpoint": "https://SHOP.gr7.ap-northeast-2.eks.amazonaws.com",
+				},
+			})
+		}
+		return json.Marshal(map[string]any{
+			"accessEntries": []any{"arn:aws:iam::123456789012:role/a"},
+			"nextToken":     "same-token",
+		})
+	}}
+	res, err := Collect(context.Background(), Options{
+		Snapshot:         testSnapshot("k8s:shop-1"),
+		ClusterName:      "shop-eks",
+		ExpectedEndpoint: "https://SHOP.gr7.ap-northeast-2.eks.amazonaws.com",
+		Runner:           runner,
+	})
+	if err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	st := res.Supplement.SectionStatus(observation.AWSSectionAccessEntries)
+	if st.Status == observation.AWSStatusComplete {
+		t.Fatalf("stuck pagination must not be COMPLETE: %+v", st)
+	}
+}
+
+func TestCollectIncompleteSnapshotServiceAccountsDowngradesIAMRoles(t *testing.T) {
+	snap := testSnapshot("k8s:shop-1")
+	snap.Collections = map[string]*observation.Collection{
+		"K8S::core::ServiceAccount": {Key: "K8S::core::ServiceAccount", Status: "UNKNOWN", Reason: "forbidden"},
+	}
+	runner := &fakeRunner{fn: func(args []string) ([]byte, error) {
+		if args[0] == "eks" && args[1] == "describe-cluster" {
+			return json.Marshal(map[string]any{
+				"cluster": map[string]any{
+					"name":     "shop-eks",
+					"endpoint": "https://SHOP.gr7.ap-northeast-2.eks.amazonaws.com",
+				},
+			})
+		}
+		return json.Marshal(map[string]any{"accessEntries": []any{}})
+	}}
+	res, err := Collect(context.Background(), Options{
+		Snapshot:         snap,
+		ClusterName:      "shop-eks",
+		ExpectedEndpoint: "https://SHOP.gr7.ap-northeast-2.eks.amazonaws.com",
+		Runner:           runner,
+	})
+	if err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	st := res.Supplement.SectionStatus(observation.AWSSectionIAMRoles)
+	if st.Status != observation.AWSStatusPartial || !strings.Contains(st.Reason, "snapshot_serviceaccounts_incomplete") {
+		t.Fatalf("iam_roles status = %+v, want PARTIAL/snapshot_serviceaccounts_incomplete", st)
+	}
+}

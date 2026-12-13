@@ -77,10 +77,11 @@ func Collect(ctx context.Context, o Options) (*Result, error) {
 	)
 
 	irsaRoles := extractSnapshotIRSARoles(o.Snapshot)
+	saIncomplete := snapshotServiceAccountsIncomplete(o.Snapshot)
 
 	if o.InputDir != "" {
 		source = observation.AWSSourceSavedFiles
-		cols, clusterObj, accessEntries, iamRoles, err = collectSavedFiles(o.InputDir, o.ExpectedEndpoint, irsaRoles)
+		cols, clusterObj, accessEntries, iamRoles, err = collectSavedFiles(o.InputDir, o.ExpectedEndpoint, irsaRoles, saIncomplete)
 		if err != nil {
 			return nil, err
 		}
@@ -93,7 +94,7 @@ func Collect(ctx context.Context, o Options) (*Result, error) {
 		if runner == nil {
 			runner = &CLIRunner{Region: region, Profile: strings.TrimSpace(o.Profile)}
 		}
-		cols, clusterObj, accessEntries, iamRoles, err = collectLive(ctx, runner, clusterName, o.ExpectedEndpoint, irsaRoles)
+		cols, clusterObj, accessEntries, iamRoles, err = collectLive(ctx, runner, clusterName, o.ExpectedEndpoint, irsaRoles, saIncomplete)
 		if err != nil {
 			return nil, err
 		}
@@ -188,7 +189,7 @@ func statusEntry(status, reason string) map[string]any {
 	return m
 }
 
-func collectLive(ctx context.Context, runner Runner, clusterName, expectedEndpoint string, irsaRoles []string) (
+func collectLive(ctx context.Context, runner Runner, clusterName, expectedEndpoint string, irsaRoles []string, saIncomplete bool) (
 	cols map[string]any, clusterObj map[string]any, accessEntries []any, iamRoles []any, err error,
 ) {
 	cols = map[string]any{
@@ -223,6 +224,9 @@ func collectLive(ctx context.Context, runner Runner, clusterName, expectedEndpoi
 	// 2. eks access entries + associated policies (only after cluster endpoint is verified)
 	if !endpointVerified {
 		cols[observation.AWSSectionAccessEntries] = statusEntry(observation.AWSStatusNotCollected, "cluster_endpoint_unverified")
+	} else if clusterObj != nil && clusterObj["authentication_mode"] == "CONFIG_MAP" {
+		// CONFIG_MAP-only EKS clusters do not support Access Entries API; IAM mappings live in aws-auth.
+		cols[observation.AWSSectionAccessEntries] = statusEntry(observation.AWSStatusComplete, "authentication_mode_config_map")
 	} else {
 		aeList, aeStatus, aerr := collectLiveAccessEntries(ctx, runner, clusterName)
 		if aerr != nil {
@@ -233,7 +237,7 @@ func collectLive(ctx context.Context, runner Runner, clusterName, expectedEndpoi
 	}
 
 	// 3. iam get-role for snapshot IRSA roles only (verified by exact ARN match)
-	roleList, roleStatus, rerr := collectLiveIAMRoles(ctx, runner, irsaRoles)
+	roleList, roleStatus, rerr := collectLiveIAMRoles(ctx, runner, irsaRoles, saIncomplete)
 	if rerr != nil {
 		return nil, nil, nil, nil, rerr
 	}
@@ -313,12 +317,15 @@ func listAccessEntriesPaged(ctx context.Context, runner Runner, clusterName stri
 			}
 		}
 		next, _ := raw["nextToken"].(string)
-		if next == "" || next == token {
-			break
+		if next == "" {
+			return out, nil
+		}
+		if next == token {
+			return nil, errors.New("aws_pagination_stuck")
 		}
 		token = next
 	}
-	return out, nil
+	return nil, errors.New("aws_pagination_truncated")
 }
 
 func listAssociatedPoliciesPaged(ctx context.Context, runner Runner, clusterName, principalARN string) ([]map[string]any, error) {
@@ -343,16 +350,22 @@ func listAssociatedPoliciesPaged(ctx context.Context, runner Runner, clusterName
 			}
 		}
 		next, _ := raw["nextToken"].(string)
-		if next == "" || next == token {
-			break
+		if next == "" {
+			return out, nil
+		}
+		if next == token {
+			return nil, errors.New("aws_pagination_stuck")
 		}
 		token = next
 	}
-	return out, nil
+	return nil, errors.New("aws_pagination_truncated")
 }
 
-func collectLiveIAMRoles(ctx context.Context, runner Runner, irsaRoles []string) ([]any, map[string]any, error) {
+func collectLiveIAMRoles(ctx context.Context, runner Runner, irsaRoles []string, saIncomplete bool) ([]any, map[string]any, error) {
 	if len(irsaRoles) == 0 {
+		if saIncomplete {
+			return nil, statusEntry(observation.AWSStatusPartial, "snapshot_serviceaccounts_incomplete"), nil
+		}
 		return nil, statusEntry(observation.AWSStatusComplete, ""), nil
 	}
 	var (
@@ -360,6 +373,9 @@ func collectLiveIAMRoles(ctx context.Context, runner Runner, irsaRoles []string)
 		forbidden int
 		failures  []string
 	)
+	if saIncomplete {
+		failures = append(failures, "snapshot_serviceaccounts_incomplete")
+	}
 	for _, wantARN := range irsaRoles {
 		_, roleName, ok := ParseIAMRoleARN(wantARN)
 		if !ok {
@@ -404,7 +420,7 @@ func collectLiveIAMRoles(ctx context.Context, runner Runner, irsaRoles []string)
 	return out, statusEntry(observation.AWSStatusPartial, uniqueJoin(failures)), nil
 }
 
-func collectSavedFiles(dir, expectedEndpoint string, irsaRoles []string) (
+func collectSavedFiles(dir, expectedEndpoint string, irsaRoles []string, saIncomplete bool) (
 	cols map[string]any, clusterObj map[string]any, accessEntries []any, iamRoles []any, err error,
 ) {
 	st, serr := os.Stat(dir)
@@ -440,6 +456,8 @@ func collectSavedFiles(dir, expectedEndpoint string, irsaRoles []string) (
 	// 2. access entries (only if endpoint verified when expectedEndpoint is set)
 	if !endpointVerified {
 		cols[observation.AWSSectionAccessEntries] = statusEntry(observation.AWSStatusNotCollected, "cluster_endpoint_unverified")
+	} else if clusterObj != nil && clusterObj["authentication_mode"] == "CONFIG_MAP" {
+		cols[observation.AWSSectionAccessEntries] = statusEntry(observation.AWSStatusComplete, "authentication_mode_config_map")
 	} else {
 		aeList, aeStatus, aerr := loadSavedAccessEntries(dir)
 		if aerr != nil {
@@ -450,7 +468,7 @@ func collectSavedFiles(dir, expectedEndpoint string, irsaRoles []string) (
 	}
 
 	// 3. iam roles (filtered strictly to snapshot IRSA role ARNs)
-	roleList, roleStatus, rerr := loadSavedIAMRoles(dir, irsaRoles)
+	roleList, roleStatus, rerr := loadSavedIAMRoles(dir, irsaRoles, saIncomplete)
 	if rerr != nil {
 		return nil, nil, nil, nil, rerr
 	}
@@ -560,8 +578,11 @@ func loadSavedAccessEntries(dir string) ([]any, map[string]any, error) {
 	return out, statusEntry(observation.AWSStatusComplete, ""), nil
 }
 
-func loadSavedIAMRoles(dir string, irsaRoles []string) ([]any, map[string]any, error) {
+func loadSavedIAMRoles(dir string, irsaRoles []string, saIncomplete bool) ([]any, map[string]any, error) {
 	if len(irsaRoles) == 0 {
+		if saIncomplete {
+			return nil, statusEntry(observation.AWSStatusPartial, "snapshot_serviceaccounts_incomplete"), nil
+		}
 		return nil, statusEntry(observation.AWSStatusComplete, ""), nil
 	}
 	payloads, hasFiles, err := readOptionalJSONPayloads(filepath.Join(dir, "iam-roles.json"), filepath.Join(dir, "iam-roles"))
@@ -595,9 +616,27 @@ func loadSavedIAMRoles(dir string, irsaRoles []string) ([]any, map[string]any, e
 		if len(out) == 0 {
 			return nil, statusEntry(observation.AWSStatusNotCollected, "saved_irsa_roles_missing"), nil
 		}
+		if saIncomplete {
+			return out, statusEntry(observation.AWSStatusPartial, "saved_irsa_roles_incomplete;snapshot_serviceaccounts_incomplete"), nil
+		}
 		return out, statusEntry(observation.AWSStatusPartial, "saved_irsa_roles_incomplete"), nil
 	}
+	if saIncomplete {
+		return out, statusEntry(observation.AWSStatusPartial, "snapshot_serviceaccounts_incomplete"), nil
+	}
 	return out, statusEntry(observation.AWSStatusComplete, ""), nil
+}
+
+func snapshotServiceAccountsIncomplete(snap *observation.Snapshot) bool {
+	if snap == nil || len(snap.Collections) == 0 {
+		return false
+	}
+	for _, key := range []string{"K8S::core::ServiceAccount", "K8S::ServiceAccount"} {
+		if col, ok := snap.Collections[key]; ok {
+			return col == nil || col.Status != observation.CollectionComplete
+		}
+	}
+	return true
 }
 
 func extractSnapshotIRSARoles(snap *observation.Snapshot) []string {
