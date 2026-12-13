@@ -59,8 +59,10 @@ func nodeTokenAudience(env Env, args map[string]any, req map[string]any) *evalua
 	r := authorize(env, st, subj, Request{Verb: "request-serviceaccounts-token-audience", Resource: aud,
 		Namespace: str(req["namespace"]), Name: str(req["name"])}, "token_audience")
 	if r.Value == evaluate.False {
-		return evaluate.Decided(false, "audience_not_declared_by_pod_and_not_authorized",
+		out := evaluate.Decided(false, "audience_not_declared_by_pod_and_not_authorized",
 			map[string]any{"audience": aud, "pod": pod.Ref.Wire()})
+		out.Assumptions = append([]string(nil), r.Assumptions...)
+		return out
 	}
 	return r
 }

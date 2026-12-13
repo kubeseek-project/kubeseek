@@ -97,6 +97,7 @@ func TestEKSAccessPolicyTable(t *testing.T) {
 		{"unknown_policy_is_unknown", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSFutureCustomPolicy", "namespace", []string{"shop"}, secretGet, evaluate.Unknown},
 		{"unknown_policy_other_ns_is_false", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSFutureCustomPolicy", "namespace", []string{"other"}, secretGet, evaluate.False},
 		{"wildcard_ns_is_unknown", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy", "namespace", []string{"shop"}, Request{Verb: "get", APIGroup: "", Resource: "pods", Namespace: Wildcard}, evaluate.Unknown},
+		{"wildcard_verb_is_unknown", "arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy", "namespace", []string{"shop"}, Request{Verb: Wildcard, APIGroup: "", Resource: "pods", Namespace: "shop"}, evaluate.Unknown},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -281,5 +282,81 @@ func TestEKSAuthorizeModelAndK11Assumptions(t *testing.T) {
 	})
 	if tmplRulesRes.Value != evaluate.Unknown || tmplRulesRes.Reason != "eks_iam_template_username_unresolved" {
 		t.Fatalf("rbac.rules_held for template username: got %s (%s), want U/eks_iam_template_username_unresolved", tmplRulesRes.Value.Letter(), tmplRulesRes.Reason)
+	}
+
+	// 13. system:anonymous on EKS without aws-supplement -> F with EKS_AUTHORIZER_CHAIN_DEFAULT in GENERAL, U in NONE
+	ocNoSup := eksAuthzContext(t, "", nil, nil, true)
+	anon := Subject{User: "system:anonymous", Groups: []string{"system:unauthenticated"}, Anonymous: true}
+	rAnonNone := authorize(eksModelEnv{testEnv{ocNoSup}, "NONE"}, facts.Observed(ocNoSup), anon, secretGet, "rbac")
+	if rAnonNone.Value != evaluate.Unknown {
+		t.Fatalf("NONE model system:anonymous: got %s (%s), want U", rAnonNone.Value.Letter(), rAnonNone.Reason)
+	}
+	rAnonGen := authorize(eksModelEnv{testEnv{ocNoSup}, "GENERAL"}, facts.Observed(ocNoSup), anon, secretGet, "rbac")
+	if rAnonGen.Value != evaluate.False || len(rAnonGen.Assumptions) != 1 || rAnonGen.Assumptions[0] != EKSAuthorizerChainDefault {
+		t.Fatalf("GENERAL model system:anonymous: got %s (%s, %v), want F with %s", rAnonGen.Value.Letter(), rAnonGen.Reason, rAnonGen.Assumptions, EKSAuthorizerChainDefault)
+	}
+
+	// 14. system:node:* on EKS with standard aws-auth node groups -> F; with extra group -> U; with aws-auth parse failure -> U
+	nodeSubj := Subject{User: "system:node:ip-10-0-1-10.ec2.internal", Groups: []string{"system:nodes", "system:authenticated"}}
+	stdNodeAwsAuth := map[string]any{
+		"state": "PRESENT",
+		"value": map[string]any{
+			"map_roles": []any{
+				map[string]any{
+					"rolearn":  "arn:aws:iam::123456789012:role/eks-node-role",
+					"username": "system:node:{{EC2PrivateDNSName}}",
+					"groups":   []any{"system:bootstrappers", "system:nodes"},
+				},
+			},
+		},
+	}
+	ocStdNode := eksAuthzContext(t, "", nil, stdNodeAwsAuth, true)
+	rStdNode := authorize(eksModelEnv{testEnv{ocStdNode}, "GENERAL"}, facts.Observed(ocStdNode), nodeSubj, Request{Verb: "create", APIGroup: "rbac.authorization.k8s.io", Resource: "clusterrolebindings"}, "rbac")
+	if rStdNode.Value != evaluate.False || len(rStdNode.Assumptions) != 1 || rStdNode.Assumptions[0] != EKSAuthorizerChainDefault {
+		t.Fatalf("EKS node with standard aws-auth groups: got %s (%s, %v), want F", rStdNode.Value.Letter(), rStdNode.Reason, rStdNode.Assumptions)
+	}
+
+	extraNodeAwsAuth := map[string]any{
+		"state": "PRESENT",
+		"value": map[string]any{
+			"map_roles": []any{
+				map[string]any{
+					"rolearn":  "arn:aws:iam::123456789012:role/eks-node-role",
+					"username": "system:node:{{EC2PrivateDNSName}}",
+					"groups":   []any{"system:bootstrappers", "system:nodes", "cluster-ops"},
+				},
+			},
+		},
+	}
+	ocExtraNode := eksAuthzContext(t, "", nil, extraNodeAwsAuth, true)
+	rExtraNode := authorize(eksModelEnv{testEnv{ocExtraNode}, "GENERAL"}, facts.Observed(ocExtraNode), nodeSubj, Request{Verb: "create", APIGroup: "rbac.authorization.k8s.io", Resource: "clusterrolebindings"}, "rbac")
+	if rExtraNode.Value != evaluate.Unknown || rExtraNode.Reason != "eks_node_iam_extra_grants_unresolved" {
+		t.Fatalf("EKS node with extra aws-auth group: got %s (%s), want U/eks_node_iam_extra_grants_unresolved", rExtraNode.Value.Letter(), rExtraNode.Reason)
+	}
+
+	parseFailAwsAuth := map[string]any{"state": "NOT_COLLECTED", "reason": "aws_auth_parse_failed"}
+	ocBadAwsAuth := eksAuthzContext(t, "", nil, parseFailAwsAuth, true)
+	rBadAwsAuth := authorize(eksModelEnv{testEnv{ocBadAwsAuth}, "GENERAL"}, facts.Observed(ocBadAwsAuth), nodeSubj, Request{Verb: "create", APIGroup: "rbac.authorization.k8s.io", Resource: "clusterrolebindings"}, "rbac")
+	if rBadAwsAuth.Value != evaluate.Unknown || rBadAwsAuth.Reason != "aws_auth_parse_failed" {
+		t.Fatalf("EKS node with parse-failed aws-auth: got %s (%s), want U/aws_auth_parse_failed", rBadAwsAuth.Value.Letter(), rBadAwsAuth.Reason)
+	}
+
+	// 15. controllerCandidates cache must NOT leak GENERAL EKS_AUTHORIZER_CHAIN_DEFAULT into NONE
+	nodeRow := row("Node", "", "ip-10-0-1-10.ec2.internal", map[string]any{
+		"spec": map[string]any{"providerID": "aws:///ap-northeast-2a/i-0123456789abcdef0"},
+	})
+	nodeRow["labels"] = map[string]any{"eks.amazonaws.com/nodegroup": "ng-1"}
+	ocCtrl := hiddenContext(t, nodeRow, row("ServiceAccount", "shop", "app", map[string]any{}))
+	for _, k := range []string{"Role", "ClusterRole", "RoleBinding", "ClusterRoleBinding", "ServiceAccount", "Node"} {
+		ocCtrl.Snapshot.Collections["K8S::x::"+k] = &observation.Collection{Key: "K8S::x::" + k, Status: observation.CollectionComplete}
+	}
+	stCtrl := facts.Observed(ocCtrl)
+	cGen := controllerCandidates(eksModelEnv{testEnv{ocCtrl}, "GENERAL"}, ocCtrl, stCtrl, "example.io", "widgets", "shop")
+	if cGen.open != "" || !has(cGen.assumptions, EKSAuthorizerChainDefault) {
+		t.Fatalf("controllerCandidates GENERAL: open=%q assumptions=%v, want closed with %s", cGen.open, cGen.assumptions, EKSAuthorizerChainDefault)
+	}
+	cNone := controllerCandidates(eksModelEnv{testEnv{ocCtrl}, "NONE"}, ocCtrl, stCtrl, "example.io", "widgets", "shop")
+	if cNone.open == "" || len(cNone.assumptions) != 0 {
+		t.Fatalf("controllerCandidates NONE leaked cache from GENERAL: open=%q assumptions=%v", cNone.open, cNone.assumptions)
 	}
 }

@@ -109,7 +109,9 @@ func kubeletAnonymousAuthorized(env Env, node *observation.Resource, request any
 	}
 	r := check(sub)
 	if r.Value == evaluate.True {
-		return evaluate.Decided(true, "kubelet_anonymous_authorized_by_webhook", d)
+		out := evaluate.Decided(true, "kubelet_anonymous_authorized_by_webhook", d)
+		out.Assumptions = append([]string(nil), r.Assumptions...)
+		return out
 	}
 	if fine.sub == "" {
 		return r
@@ -127,7 +129,9 @@ func kubeletAnonymousAuthorized(env Env, node *observation.Resource, request any
 	case !fine.gate.Enabled:
 		return r
 	case f.Value == evaluate.True:
-		return evaluate.Decided(true, "kubelet_anonymous_authorized_by_webhook", d)
+		out := evaluate.Decided(true, "kubelet_anonymous_authorized_by_webhook", d)
+		out.Assumptions = append([]string(nil), f.Assumptions...)
+		return out
 	}
 	return evaluate.Combine([]*evaluate.Result{r, f}, false, nil)
 }

@@ -217,9 +217,13 @@ func controllerDelegatedRead(env Env, args map[string]any) *evaluate.Result {
 		r := authorize(env, st, author, secretRequest("get", target), "author_target_read")
 		switch r.Value {
 		case evaluate.True:
-			return evaluate.Decided(false, "author_reads_target_directly", d, r)
+			out := evaluate.Decided(false, "author_reads_target_directly", d, r)
+			out.Assumptions = append([]string(nil), r.Assumptions...)
+			return out
 		case evaluate.False:
-			return evaluate.Decided(true, "author_cannot_read_target", d, r)
+			out := evaluate.Decided(true, "author_cannot_read_target", d, r)
+			out.Assumptions = append([]string(nil), r.Assumptions...)
+			return out
 		}
 		return r
 	}
@@ -278,25 +282,32 @@ func catalogControllerReads(env Env, st facts.State, dec catalogDecision, target
 	r := evaluate.Any(ops)
 	switch r.Value {
 	case evaluate.True:
-		return evaluate.Decided(true, "controller_reads_target_cataloged", d, r)
+		out := evaluate.Decided(true, "controller_reads_target_cataloged", d, r)
+		out.Assumptions = append([]string(nil), r.Assumptions...)
+		return out
 	case evaluate.False:
-		return evaluate.Decided(false, "controller_identity_denied_target", d, r)
+		out := evaluate.Decided(false, "controller_identity_denied_target", d, r)
+		out.Assumptions = append([]string(nil), r.Assumptions...)
+		return out
 	}
 	return r
 }
 
 // candidateKey caches the controller candidates of one custom resource
-// kind in one namespace and state.
+// kind in one namespace and state. modelActive is part of the key because
+// EKS default-chain assumptions apply only in active assumption models.
 type candidateKey struct {
 	oc                      *observation.Context
 	state, group, res, crNS string
+	modelActive             bool
 }
 
 type candidates struct {
-	sas      []Subject // ServiceAccounts allowed list and watch
-	external []Subject // non-ServiceAccount principals allowed list and watch
-	open     string    // why the candidate set is not closed ("" closed)
-	builtin  []any     // excluded kube-controller-manager identities
+	sas         []Subject // ServiceAccounts allowed list and watch
+	external    []Subject // non-ServiceAccount principals allowed list and watch
+	open        string    // why the candidate set is not closed ("" closed)
+	builtin     []any     // excluded kube-controller-manager identities
+	assumptions []string  // assumptions used while excluding non-candidates
 }
 
 var (
@@ -312,7 +323,7 @@ var (
 // controller may run outside the cluster with such a credential),
 // system:masters always.
 func controllerCandidates(env Env, oc *observation.Context, st facts.State, group, res, crNS string) *candidates {
-	k := candidateKey{oc, st.ID, group, res, crNS}
+	k := candidateKey{oc, st.ID, group, res, crNS, modelActive(env)}
 	candMu.Lock()
 	if c, ok := candCache[k]; ok {
 		candMu.Unlock()
@@ -325,6 +336,7 @@ func controllerCandidates(env Env, oc *observation.Context, st facts.State, grou
 		v := evaluate.True
 		for _, verb := range []string{"list", "watch"} {
 			r := authorize(env, st, s, Request{Verb: verb, APIGroup: group, Resource: res, Namespace: crNS}, "controller_candidate")
+			c.assumptions = appendUniqueStrings(c.assumptions, r.Assumptions...)
 			switch r.Value {
 			case evaluate.False:
 				return evaluate.False
@@ -448,9 +460,11 @@ func subjectName(s Subject) string {
 func inferredControllerReads(env Env, oc *observation.Context, st facts.State, prop, target map[string]any, d map[string]any) *evaluate.Result {
 	c := controllerCandidates(env, oc, st, str(prop["api_group"]), str(prop["resource"]), str(prop["namespace"]))
 	var saReaders, extReaders []any
+	assumptions := append([]string(nil), c.assumptions...)
 	unresolved := false
 	reads := func(s Subject) bool {
 		r := authorize(env, st, s, secretRequest("get", target), "controller_candidate_target_read")
+		assumptions = appendUniqueStrings(assumptions, r.Assumptions...)
 		if r.Value == evaluate.Unknown {
 			unresolved = true
 		}
@@ -483,7 +497,9 @@ func inferredControllerReads(env Env, oc *observation.Context, st facts.State, p
 	case unresolved:
 		return evaluate.Unresolved(evaluate.StatusInputMissing, "controller_candidate_authorization_unresolved", d)
 	}
-	return evaluate.Decided(false, "no_controller_candidate_reads_target", d)
+	out := evaluate.Decided(false, "no_controller_candidate_reads_target", d)
+	out.Assumptions = assumptions
+	return out
 }
 
 func capList(l []any, n int) []any {

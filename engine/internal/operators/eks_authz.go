@@ -228,6 +228,13 @@ func EKSAccessPolicyAllows(policyARN, scopeType string, namespaces []string, req
 			return evaluate.True, "eks_access_policy:" + name
 		}
 	}
+	if req.Verb == Wildcard || req.APIGroup == Wildcard || req.Resource == Wildcard || req.Subresource == Wildcard {
+		for _, rule := range rules {
+			if ruleMayAllow(rule, req.Verb, req.APIGroup, req.Resource, req.Subresource) {
+				return evaluate.Unknown, "eks_access_policy_wildcard_request:" + name
+			}
+		}
+	}
 	return evaluate.False, "eks_access_policy_denied:" + name
 }
 
@@ -458,7 +465,7 @@ func eksHasMatchingTemplateUsername(oc *observation.Context, user string) bool {
 // (or denied by an observed AlwaysDeny before RBAC); non-empty unknownReason
 // when an unmapped policy covers req's scope.
 func eksDirectAuthorize(oc *observation.Context, v *RBACView, subj Subject, req Request, label string, details map[string]any) (*evaluate.Result, string) {
-	if oc == nil || subj.User == "" || strings.HasPrefix(subj.User, "system:serviceaccount:") {
+	if oc == nil || subj.User == "" || subj.Anonymous || subj.User == "system:anonymous" || strings.HasPrefix(subj.User, "system:serviceaccount:") {
 		return nil, ""
 	}
 	principals := EKSIAMPrincipalsOf(oc)
@@ -534,6 +541,48 @@ func eksDirectAuthorize(oc *observation.Context, v *RBACView, subj Subject, req 
 	return nil, unknownWhy
 }
 
+// eksNodeHasUnresolvedIAMGrants reports whether an EKS node identity
+// (system:node:<name>) might hold additional IAM-mapped groups (beyond the
+// standard system:nodes / system:bootstrappers groups) or access policies
+// that prevent confirming denial.
+func eksNodeHasUnresolvedIAMGrants(oc *observation.Context, user string) (bool, string) {
+	authMode := ""
+	if oc.AWSSupplement != nil && oc.AWSSupplement.Cluster != nil {
+		authMode = oc.AWSSupplement.Cluster.AuthenticationMode
+	}
+	if authMode != "API" {
+		cm := facts.IndexOf(oc).Find("ConfigMap", "kube-system", "aws-auth")
+		if cm != nil {
+			if ok, why := awsAuthObserved(oc); !ok {
+				return true, why
+			}
+		}
+	}
+	for _, p := range EKSIAMPrincipalsOf(oc) {
+		matched := eksPrincipalMatchesUser(p, user) || eksTemplateUsernameMayMatch(p.Username, user)
+		if !matched {
+			for _, u := range p.Usernames {
+				if eksTemplateUsernameMayMatch(u, user) {
+					matched = true
+					break
+				}
+			}
+		}
+		if !matched {
+			continue
+		}
+		if !eksPrincipalMatchesUser(p, user) && len(p.AssociatedPolicies) > 0 {
+			return true, "eks_node_iam_extra_grants_unresolved"
+		}
+		for _, g := range p.Groups {
+			if g != "system:nodes" && g != "system:bootstrappers" && g != "system:authenticated" {
+				return true, "eks_node_iam_extra_grants_unresolved"
+			}
+		}
+	}
+	return false, ""
+}
+
 // eksDefaultChainAuthorize applies the named assumption
 // EKS_AUTHORIZER_CHAIN_DEFAULT (basis: provider_documented_default) in approved
 // assumption models (never in NONE) when RBAC did not grant req on an EKS
@@ -551,6 +600,12 @@ func eksDefaultChainAuthorize(env Env, oc *observation.Context, subj Subject, re
 		if mayNode, _ := nodeAuthorizerMayAllow(req.Verb, req.APIGroup, req.Resource, req.Subresource); mayNode {
 			switch nodeGraphReaches(oc, node, req) {
 			case evaluate.False:
+				if eksPolicyUnknown != "" {
+					return evaluate.Unresolved(evaluate.StatusInputMissing, eksPolicyUnknown, d)
+				}
+				if hasExtra, why := eksNodeHasUnresolvedIAMGrants(oc, subj.User); hasExtra {
+					return evaluate.Unresolved(evaluate.StatusInputMissing, why, d)
+				}
 				d["authorizer_basis"] = "EKS_NODE_GRAPH_OBSERVED"
 				r := evaluate.Decided(false, label+"_eks_node_graph_denied", d)
 				r.Assumptions = []string{EKSAuthorizerChainDefault}
@@ -569,15 +624,21 @@ func eksDefaultChainAuthorize(env Env, oc *observation.Context, subj Subject, re
 			}
 			return evaluate.Unresolved(evaluate.StatusInputMissing, "node_authorizer_may_allow", d)
 		}
+		if eksPolicyUnknown != "" {
+			return evaluate.Unresolved(evaluate.StatusInputMissing, eksPolicyUnknown, d)
+		}
+		if hasExtra, why := eksNodeHasUnresolvedIAMGrants(oc, subj.User); hasExtra {
+			return evaluate.Unresolved(evaluate.StatusInputMissing, why, d)
+		}
 		d["authorizer_basis"] = "EKS_RBAC_AND_NODE_OBSERVED"
 		r := evaluate.Decided(false, label+"_eks_node_rbac_denied", d)
 		r.Assumptions = []string{EKSAuthorizerChainDefault}
 		return r
 	}
 
-	// 2. Kubernetes ServiceAccounts: EKS Access Entries and aws-auth apply only
-	// to IAM principals, never to Kubernetes ServiceAccounts.
-	if strings.HasPrefix(subj.User, "system:serviceaccount:") {
+	// 2. Kubernetes ServiceAccounts and unauthenticated requests (system:anonymous):
+	// EKS Access Entries and aws-auth map authenticated AWS IAM principals only.
+	if subj.Anonymous || subj.User == "system:anonymous" || strings.HasPrefix(subj.User, "system:serviceaccount:") {
 		d["authorizer_basis"] = "EKS_RBAC_OBSERVED"
 		r := evaluate.Decided(false, label+"_eks_rbac_denied", d)
 		r.Assumptions = []string{EKSAuthorizerChainDefault}
