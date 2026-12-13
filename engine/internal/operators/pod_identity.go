@@ -16,7 +16,7 @@ func init() {
 // against official AWS EKS Pod Identity requirements:
 //   - Principal must trust service "pods.eks.amazonaws.com" (or "*")
 //   - BOTH "sts:AssumeRole" AND "sts:TagSession" must be allowed with no explicit Deny
-//   - Known STS session context keys (aws:SourceArn, aws:SourceAccount,
+//   - Known STS session context keys (aws:SourceAccount,
 //     aws:RequestTag/eks-cluster-name, aws:RequestTag/kubernetes-namespace,
 //     aws:RequestTag/kubernetes-service-account) are evaluated; any other
 //     condition key or unsupported operator returns TrustUnknown (never false DENIED).
@@ -52,10 +52,10 @@ func EvaluatePodIdentityTrustPolicy(oc *observation.Context, saNamespace, saName
 		"aws:requesttag/kubernetes-namespace":       saNamespace,
 		"aws:requesttag/kubernetes-service-account": saName,
 	}
+	// aws:SourceArn is not set here: AWS documents the cluster ARN as the
+	// source only for the eks.amazonaws.com cluster role, not for Pod
+	// Identity, so a condition on it stays unknown.
 	if oc.AWSSupplement.Cluster != nil {
-		if oc.AWSSupplement.Cluster.ARN != "" {
-			ctxVals["aws:sourcearn"] = oc.AWSSupplement.Cluster.ARN
-		}
 		if oc.AWSSupplement.Cluster.Name != "" {
 			ctxVals["aws:requesttag/eks-cluster-name"] = oc.AWSSupplement.Cluster.Name
 		}

@@ -79,7 +79,7 @@ func TestEvaluatePodIdentityTrustPolicy(t *testing.T) {
 		t.Fatalf("explicit deny TagSession: got %s, want DENIED", v)
 	}
 
-	// 5. Conditions matching SourceArn, SourceAccount, RequestTags -> ALLOWED
+	// 5. Conditions matching SourceAccount and RequestTags -> ALLOWED
 	v, _ = EvaluatePodIdentityTrustPolicy(podIdentityCtx(map[string]any{
 		"Version": "2012-10-17",
 		"Statement": []any{map[string]any{
@@ -88,7 +88,6 @@ func TestEvaluatePodIdentityTrustPolicy(t *testing.T) {
 			"Action":    []any{"sts:AssumeRole", "sts:TagSession"},
 			"Condition": map[string]any{
 				"StringEquals": map[string]any{
-					"aws:SourceArn":                             "arn:aws:eks:ap-northeast-2:123456789012:cluster/shop-eks",
 					"aws:SourceAccount":                         "123456789012",
 					"aws:RequestTag/eks-cluster-name":           "shop-eks",
 					"aws:RequestTag/kubernetes-namespace":       "shop",
@@ -119,7 +118,8 @@ func TestEvaluatePodIdentityTrustPolicy(t *testing.T) {
 		t.Fatalf("mismatched namespace tag: got %s, want DENIED", v)
 	}
 
-	// 6b. ArnLike / ArnEquals on aws:SourceArn (AWS confused-deputy recommendation)
+	// 6b. AWS documents no aws:SourceArn value for Pod Identity, so any
+	// condition on it stays UNKNOWN (never a decided ALLOWED or DENIED).
 	v, _ = EvaluatePodIdentityTrustPolicy(podIdentityCtx(map[string]any{
 		"Version": "2012-10-17",
 		"Statement": []any{map[string]any{
@@ -133,8 +133,8 @@ func TestEvaluatePodIdentityTrustPolicy(t *testing.T) {
 			},
 		}},
 	}), "shop", "checkout", roleARN)
-	if v != TrustAllowed {
-		t.Fatalf("ArnLike matching SourceArn: got %s, want ALLOWED", v)
+	if v != TrustUnknown {
+		t.Fatalf("ArnLike on SourceArn: got %s, want UNKNOWN", v)
 	}
 	v, _ = EvaluatePodIdentityTrustPolicy(podIdentityCtx(map[string]any{
 		"Version": "2012-10-17",
@@ -149,8 +149,8 @@ func TestEvaluatePodIdentityTrustPolicy(t *testing.T) {
 			},
 		}},
 	}), "shop", "checkout", roleARN)
-	if v != TrustDenied {
-		t.Fatalf("ArnEquals mismatched region SourceArn: got %s, want DENIED", v)
+	if v != TrustUnknown {
+		t.Fatalf("ArnEquals on SourceArn: got %s, want UNKNOWN", v)
 	}
 	// Non-6-part ARN wildcard in ArnLike must stay UNKNOWN (never false DENIED)
 	v, _ = EvaluatePodIdentityTrustPolicy(podIdentityCtx(map[string]any{
