@@ -20,7 +20,6 @@ import (
 	"github.com/kubeseek-project/kubeseek/engine/internal/catalog"
 	"github.com/kubeseek-project/kubeseek/engine/internal/engine"
 	"github.com/kubeseek-project/kubeseek/engine/internal/evaluate"
-	"github.com/kubeseek-project/kubeseek/engine/internal/facts"
 	"github.com/kubeseek-project/kubeseek/engine/internal/native"
 	"github.com/kubeseek-project/kubeseek/engine/internal/progress"
 	"github.com/kubeseek-project/kubeseek/engine/internal/report"
@@ -353,8 +352,8 @@ func cmdRun(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	cp := facts.ControlPlaneProfileOf(oc)
-	cloudDecision, err := cat.ApplyCloudPaths(sel, f.cloudPaths, cp.Provider, cp.CloudProvider)
+	provider, cloudProvider := cloudEvidenceOf(oc)
+	cloudDecision, err := cat.ApplyCloudPaths(sel, f.cloudPaths, provider, cloudProvider)
 	if err != nil {
 		return err
 	}
