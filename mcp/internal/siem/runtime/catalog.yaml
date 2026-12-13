@@ -44,6 +44,7 @@ actions:
       file_read:
         - /var/run/secrets/kubernetes.io/serviceaccount/
         - /run/secrets/kubernetes.io/serviceaccount/
+        - /var/run/secrets/eks.amazonaws.com/serviceaccount/
     attack:
       - name: cat the token in a shell
         kind: primary
@@ -85,6 +86,9 @@ actions:
           proc.exepath: /usr/bin/cat
           proc.cmdline: cat /opt/app/credentials/token
           proc.pname: sh
+
+  read_cloud_web_identity_token:
+    same_as: read_provided_token
 
   use_token_for_api:
     title: Kubernetes API Contacted by Shell Tool in Container

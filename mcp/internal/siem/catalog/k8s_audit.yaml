@@ -100,7 +100,6 @@ actions:
     title: Kubernetes Workload Controller Created With Cloud-Bound ServiceAccount
     level: high
     defaults:
-      api_group: [apps, batch]
       resource: [deployments, daemonsets, statefulsets, replicasets, jobs, cronjobs, replicationcontrollers]
     attack_tags: [attack.execution, attack.t1610, attack.t1528]
     scope_fields: [objectRef.namespace, user.username]
