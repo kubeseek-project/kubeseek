@@ -8,6 +8,7 @@ import (
 	"os"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -91,6 +92,13 @@ var pathMessages = map[string][2]string{
 	"pd_rel_points":         {"cut at point %s", "지점 %s에서 끊김"},
 	"pd_rel_models":         {"models %s", "모델 %s"},
 	"pd_more_rels":          {"... and %d more pairs: kubeseek report %s --path %s --format json", "... 외 %d쌍: kubeseek report %s --path %s --format json"},
+	"pd_ex":                 {"Example route (one witness, model %s)", "가는 길 예시 (관측 사례 하나, 모델 %s)"},
+	"pd_ex_entry":           {"start", "시작"},
+	"pd_ex_path":            {"on the path", "경로 대상"},
+	"pd_ex_step":            {"step %d", "%d단계"},
+	"pd_ex_omitted":         {"%d choices that name no object are left out", "객체를 고르지 않은 선택 %d개는 뺐습니다"},
+	"pd_ex_more":            {"route examples for the first %d pairs only: kubeseek report %s --path %s --format json", "가는 길 예시는 위 %d쌍만 보였습니다: kubeseek report %s --path %s --format json"},
+	"pd_ex_bound":           {"%d pairs have no route example (the engine keeps a limited amount)", "%d쌍은 가는 길 예시가 없습니다 (엔진이 담는 양에 한도가 있음)"},
 	"pd_rel_infra_folded":   {"%d pairs that start from node infrastructure are folded: kubeseek report %s --path %s --include-infra", "노드 인프라에서 출발하는 %d쌍은 접었습니다: kubeseek report %s --path %s --include-infra"},
 	"pd_rel_infra":          {"start: node infrastructure", "시작이 노드 인프라"},
 	"pd_rec":                {"Action recommendation", "조치 추천"},
@@ -722,6 +730,8 @@ type relationsDoc struct {
 	Total    looseInt  `json:"total"`
 	Listed   looseInt  `json:"listed"`
 	Items    []relItem `json:"items"`
+	// ExOmitted: listed pairs whose example route the engine left out
+	ExOmitted looseInt `json:"example_paths_omitted"`
 }
 
 // relItem is one start and target pair.
@@ -731,6 +741,23 @@ type relItem struct {
 	Models    []string `json:"models"`
 	Witnesses looseInt `json:"witnesses"`
 	Points    []int    `json:"points"`
+	Example   *exPath  `json:"example_path"`
+}
+
+// exPath is one witness of a pair step by step (the engine's example_path):
+// the start (entry), bindings no step reads (path), then the steps in
+// order, each with the objects it chose by name only.
+type exPath struct {
+	Model string `json:"model"`
+	Steps []struct {
+		Step    string `json:"step"`
+		Action  string `json:"action"`
+		Request string `json:"request"`
+		Objects []struct {
+			Label string `json:"label"`
+		} `json:"objects"`
+	} `json:"steps"`
+	Omitted looseInt `json:"omitted"`
 }
 
 // relEnd is an end of a pair; infrastructure is the engine's mark of a
@@ -785,6 +812,9 @@ func (a *app) writeRelations(w io.Writer, p *digestPath, shown, id string, infra
 		}
 	}
 	const mostRels = 10
+	// a route example takes a few lines a pair: the first pairs only
+	const mostExamples = 3
+	exShown := 0
 	for i, it := range items {
 		if i == mostRels {
 			fmt.Fprintln(w, "  "+c(cDim, a.tf("pd_more_rels", len(items)-mostRels, shown, id)))
@@ -815,6 +845,18 @@ func (a *app) writeRelations(w io.Writer, p *digestPath, shown, id string, infra
 			tail = append(tail, a.tf("pd_rel_points", strings.Join(ns, ", ")))
 		}
 		fmt.Fprintln(w, "  "+src+" → "+dst+"   "+c(cDim, strings.Join(tail, " · ")))
+		if it.Example != nil && len(it.Example.Steps) > 0 {
+			if exShown < mostExamples {
+				a.writeExample(w, it.Example, c)
+			}
+			exShown++
+		}
+	}
+	if exShown > mostExamples {
+		fmt.Fprintln(w, "  "+c(cDim, a.tf("pd_ex_more", mostExamples, shown, id)))
+	}
+	if rel.ExOmitted.ok && rel.ExOmitted.n > 0 {
+		fmt.Fprintln(w, "  "+c(cDim, a.tf("pd_ex_bound", rel.ExOmitted.n)))
 	}
 	if folded > 0 {
 		fmt.Fprintln(w, "  "+c(cDim, a.tf("pd_rel_infra_folded", folded, shown, id)))
@@ -992,5 +1034,51 @@ func (a *app) writeRiskBases(w io.Writer, d *recDoc, i int, c func(string, strin
 		if r.URL != "" {
 			fmt.Fprintln(w, "          "+c(cCyan, r.URL))
 		}
+	}
+}
+
+// writeExample is a pair's example route under its line: one line a step,
+// the step's action and request, then the objects it chose.
+func (a *app) writeExample(w io.Writer, e *exPath, c func(string, string) string) {
+	fmt.Fprintln(w, "      "+c(cDim, a.tf("pd_ex", e.Model)))
+	t := &table{}
+	for _, s := range e.Steps {
+		name := s.Step
+		switch {
+		case s.Step == "entry":
+			name = a.t("pd_ex_entry")
+		case s.Step == "path":
+			name = a.t("pd_ex_path")
+		case len(s.Step) > 1 && s.Step[0] == 's':
+			if n, err := strconv.Atoi(s.Step[1:]); err == nil {
+				name = a.tf("pd_ex_step", n)
+			}
+		}
+		var line []string
+		if s.Action != "" {
+			act := s.Action
+			if s.Request != "" && s.Request != s.Action { // an operation named as its action
+				act += " " + c(cDim, "("+s.Request+")")
+			}
+			line = append(line, act)
+		}
+		var objs []string
+		for _, o := range s.Objects {
+			if o.Label != "" {
+				objs = append(objs, o.Label)
+			}
+		}
+		const mostObjs = 4
+		if len(objs) > mostObjs {
+			objs = append(objs[:mostObjs], a.tf("pd_more", len(objs)-mostObjs))
+		}
+		if len(objs) > 0 {
+			line = append(line, strings.Join(objs, ", "))
+		}
+		t.add(c(cDim, name), strings.Join(line, ": "))
+	}
+	t.print(w, "        ")
+	if e.Omitted.ok && e.Omitted.n > 0 {
+		fmt.Fprintln(w, "        "+c(cDim, a.tf("pd_ex_omitted", e.Omitted.n)))
 	}
 }

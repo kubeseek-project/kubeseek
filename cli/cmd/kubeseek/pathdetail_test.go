@@ -32,9 +32,14 @@ const pathDigest = `{
       "detail": {"settings": ["hostPID", "privileged", 7, "a", "b", "c", "d"], "assumed": "node setting"}}]},
    {"covers": {}, "alternatives": [{"fix": "f", "kind": "K", "objects": []}]}]},
   "relations": {"complete": false, "incomplete_reasons": ["untraced_lineages", "search_limited"], "total": 3, "listed": 2,
-   "untraced_lineages": 4, "unseeded_lineages": 1, "target_unresolved": 0, "relation_bound": 0, "items": [
+   "untraced_lineages": 4, "unseeded_lineages": 1, "target_unresolved": 0, "relation_bound": 0, "example_paths_omitted": 1, "items": [
    {"source": {"label": "Deployment ns/web", "kind": "Deployment", "uid": "d"}, "target": {"label": "Secret ns/db", "kind": "Secret", "uid": "s1"},
-    "target_basis": "CONNECTION", "models": ["general-v1", "vulnerable-v1"], "witnesses": 3, "untraced_lineages": 0, "points": [0, 1], "points_omitted": 0, "example_lineage": null},
+    "target_basis": "CONNECTION", "models": ["general-v1", "vulnerable-v1"], "witnesses": 3, "untraced_lineages": 0, "points": [0, 1], "points_omitted": 0, "example_lineage": null,
+    "example_path": {"model": "general-v1", "omitted": 1, "steps": [
+     {"step": "entry", "objects": [{"role": "pod", "label": "Pod ns/web", "kind": "Pod", "uid": "p1"}, {"role": "serviceaccount", "label": "ServiceAccount ns/deployer", "kind": "ServiceAccount", "uid": "sa"}]},
+     {"step": "path", "objects": [{"role": "binding", "label": "RoleBinding ns/deployer-bind", "kind": "RoleBinding", "uid": "rb"}]},
+     {"step": "s01", "action": "read_secret", "request": "get secrets", "objects": [{"role": "data", "label": "Secret ns/db", "kind": "Secret", "uid": "s1"}]},
+     {"step": "s02", "action": "x", "request": "x", "objects": []}]}},
    {"source": null, "target": null, "target_basis": "NONE", "models": ["general-v1"], "witnesses": 1, "untraced_lineages": 0, "points": [], "points_omitted": 0, "example_lineage": null}]}
  }, {
   "scenario": "KubeSeek-001", "path": "p002", "name": "역할 연결 변경 → Secret 접근", "value": "UNKNOWN", "reasons": ["incomplete_any"],
@@ -111,6 +116,8 @@ func TestPathDetailText(t *testing.T) {
 		"성립 관계 (시작 → 목표)  3쌍 이상, 빠졌을 수 있음: 시작·목표 기록 없이 합쳐진 계보, 탐색 한도 · 보고서에는 2쌍만 나열",
 		"  Deployment ns/web → Secret ns/db   관측 사례 3개 · 모델 general-v1, vulnerable-v1 · 지점 1, 2에서 끊김",
 		"  (시작 선택 없음) → (목표를 정하지 못함)   관측 사례 1개 · 모델 general-v1",
+		"      가는 길 예시 (관측 사례 하나, 모델 general-v1)\n        시작       Pod ns/web, ServiceAccount ns/deployer\n        경로 대상  RoleBinding ns/deployer-bind\n        1단계      read_secret (get secrets): Secret ns/db\n        2단계      x\n        객체를 고르지 않은 선택 1개는 뺐습니다\n  (시작 선택 없음)",
+		"  1쌍은 가는 길 예시가 없습니다 (엔진이 담는 양에 한도가 있음)\n",
 		"위험도 우선",
 		"위험한 이유: 토큰 권한",
 		"공식 근거\n",
