@@ -127,8 +127,28 @@ func TestPathDetailText(t *testing.T) {
 	if out := show("ko", 0, nil); !strings.Contains(out, "이 결과에는 조치 추천이 없습니다.") {
 		t.Errorf("without a recommendation:\n%s", out)
 	}
-	// a report written before the relations: the section says so
 	old := d.Paths[0]
+	// a pair that starts from node infrastructure is folded unless
+	// --include-infra; one that only ends there is not
+	d.Paths[0].Relations = json.RawMessage(`{"complete": true, "incomplete_reasons": [], "total": 2, "listed": 2, "items": [
+	 {"source": {"label": "DaemonSet kube-system/calico-node", "kind": "DaemonSet", "uid": "c", "infrastructure": "daemonset_host_access"},
+	  "target": {"label": "Secret ns/db", "kind": "Secret", "uid": "s1"}, "models": ["general-v1"], "witnesses": 5, "points": []},
+	 {"source": {"label": "Deployment ns/web", "kind": "Deployment", "uid": "d"},
+	  "target": {"label": "DaemonSet kube-system/kube-proxy", "kind": "DaemonSet", "uid": "k", "infrastructure": "daemonset_host_access"}, "models": ["general-v1"], "witnesses": 1, "points": []}]}`)
+	detail := func(infra bool) string {
+		var out bytes.Buffer
+		(&app{lang: "ko"}).writePathDetail(&out, d, &d.Paths[0], &rd, pathDetailIn{shown: "DIR", rec: recIn{infra: infra}}, func(_, s string) string { return s })
+		return out.String()
+	}
+	if out := detail(false); strings.Contains(out, "calico-node") || !strings.Contains(out, "Deployment ns/web → DaemonSet kube-system/kube-proxy") ||
+		!strings.Contains(out, "노드 인프라에서 출발하는 1쌍은 접었습니다: kubeseek report DIR --path KubeSeek-001/p001 --include-infra") {
+		t.Errorf("infrastructure starts folded:\n%s", out)
+	}
+	if out := detail(true); !strings.Contains(out, "DaemonSet kube-system/calico-node → Secret ns/db   시작이 노드 인프라 · 관측 사례 5개") || strings.Contains(out, "접었습니다") {
+		t.Errorf("--include-infra:\n%s", out)
+	}
+	d.Paths[0] = old
+	// a report written before the relations: the section says so
 	d.Paths[0].Relations = nil
 	if out := show("ko", 0, &rd); !strings.Contains(out, "이 보고서에는 이 경로의 시작·목표 목록이 없습니다.") {
 		t.Errorf("without relations:\n%s", out)

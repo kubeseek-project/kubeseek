@@ -38,6 +38,7 @@ var shortMessages = map[string][2]string{
 	"short_full":      {"full summary: paths, why undetermined, posture checks, notes", "전체 요약: 경로, 판단 불가 이유, 설정 점검, 참고"},
 	"sum_rel":         {"start → target pairs the paths hold from: %d (over %d paths that hold)", "성립 관계(시작 → 목표) %d쌍 (성립 경로 %d개)"},
 	"sum_rel_partial": {" · the lists of %d paths may miss some (the path detail says why)", " · 그중 %d개 경로는 목록이 빠졌을 수 있음 (이유는 경로 상세)"},
+	"sum_rel_infra":   {" · %d more pairs start from node infrastructure, folded (path detail with --include-infra)", " · 노드 인프라 출발 %d쌍은 접음 (경로 상세에서 --include-infra로 보기)"},
 }
 
 // shortIn is what writeShort reads from writeSummary's pass over the paths.
@@ -55,23 +56,26 @@ type shortIn struct {
 type relTally struct {
 	paths, partial int   // paths with a list, those whose list may miss some
 	pairs          int64 // their pairs, each path's counted on its own
+	infra          int64 // of the listed pairs, those whose start is node infrastructure
 }
 
 func (r *relTally) add(p digestPath) {
 	if len(p.Relations) == 0 {
 		return
 	}
-	var rel struct {
-		Complete bool     `json:"complete"`
-		Total    looseInt `json:"total"`
-	}
+	var rel relationsDoc
 	if json.Unmarshal(p.Relations, &rel) != nil || !rel.Total.ok {
 		return
 	}
 	r.paths++
 	r.pairs += rel.Total.n
-	if !rel.Complete {
-		r.partial++
+	if !rel.Complete || (rel.Listed.ok && rel.Listed.n < rel.Total.n) {
+		r.partial++ // an unlisted pair may start anywhere
+	}
+	for _, it := range rel.Items {
+		if it.infraStart() {
+			r.infra++
+		}
 	}
 }
 
@@ -80,7 +84,10 @@ func (a *app) relLine(r relTally) string {
 	if r.paths == 0 {
 		return ""
 	}
-	s := a.tf("sum_rel", r.pairs, r.paths)
+	s := a.tf("sum_rel", r.pairs-r.infra, r.paths)
+	if r.infra > 0 {
+		s += a.tf("sum_rel_infra", r.infra)
+	}
 	if r.partial > 0 {
 		s += a.tf("sum_rel_partial", r.partial)
 	}

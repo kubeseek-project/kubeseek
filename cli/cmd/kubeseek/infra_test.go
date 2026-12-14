@@ -164,9 +164,10 @@ func TestInfraHelpers(t *testing.T) {
 	}
 }
 
-// TestReportIncludeInfra: --include-infra is for the text summary only.
+// TestReportIncludeInfra: --include-infra is for the text summary and a
+// path's text detail (its pairs from node infrastructure) only.
 func TestReportIncludeInfra(t *testing.T) {
-	for _, args := range [][]string{{"--format", "json"}, {"--format", "csv"}, {"--path", "KubeSeek-001/p001"}} {
+	for _, args := range [][]string{{"--format", "json"}, {"--format", "csv"}, {"--path", "KubeSeek-001/p001", "--format", "json"}} {
 		r := runApp(t, "", append([]string{"report", t.TempDir(), "--include-infra"}, args...)...)
 		if r.code != exitUsage || !strings.Contains(r.stderr, "--include-infra") {
 			t.Errorf("report --include-infra %v: exit %d\n%s", args, r.code, r.stderr)

@@ -132,6 +132,16 @@ func TestShortSummary(t *testing.T) {
 	if !strings.Contains(full.String(), "성립 관계(시작 → 목표) 5쌍 (성립 경로 2개)") {
 		t.Errorf("full summary without the relations line:\n%s", full.String())
 	}
+	// pairs from node infrastructure are counted apart; a list cut short
+	// may miss some
+	d.Paths[0].Relations = json.RawMessage(`{"complete": true, "total": 3, "listed": 3, "items": [{"source": {"label": "s", "infrastructure": "control_plane"}}, {"source": {"label": "a"}, "target": {"label": "t", "infrastructure": "control_plane"}}]}`)
+	if out, _ = run("ko", summaryIn{}); !strings.Contains(out, "성립 관계(시작 → 목표) 4쌍 (성립 경로 2개) · 노드 인프라 출발 1쌍은 접음 (경로 상세에서 --include-infra로 보기) · 그중 1개 경로는") {
+		t.Errorf("infrastructure pairs:\n%s", out)
+	}
+	d.Paths[0].Relations = json.RawMessage(`{"complete": true, "total": 3, "listed": 2, "items": []}`)
+	if out, _ = run("ko", summaryIn{}); !strings.Contains(out, "5쌍 (성립 경로 2개) · 그중 2개 경로는") || strings.Contains(out, "노드 인프라 출발") {
+		t.Errorf("a list cut short:\n%s", out)
+	}
 	d.Paths[0].Relations, d.Paths[2].Relations = nil, nil
 	if out, _ = run("ko", summaryIn{}); strings.Contains(out, "성립 관계") {
 		t.Errorf("a report without relations has the line:\n%s", out)

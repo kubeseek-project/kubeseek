@@ -53,9 +53,6 @@ func (a *app) reportCmd() *cobra.Command {
 			if pathID != "" && format != "text" && format != "json" {
 				return usageErr(errors.New(a.tf("e_flag_format", "--path", format)))
 			}
-			if includeInfra && pathID != "" {
-				return usageErr(errors.New(a.tf("e_path_with", "--include-infra")))
-			}
 			if includeInfra && format != "text" {
 				return usageErr(errors.New(a.tf("e_flag_format", "--include-infra", format)))
 			}

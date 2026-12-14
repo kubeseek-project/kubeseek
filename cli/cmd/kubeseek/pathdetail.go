@@ -91,6 +91,8 @@ var pathMessages = map[string][2]string{
 	"pd_rel_points":         {"cut at point %s", "지점 %s에서 끊김"},
 	"pd_rel_models":         {"models %s", "모델 %s"},
 	"pd_more_rels":          {"... and %d more pairs: kubeseek report %s --path %s --format json", "... 외 %d쌍: kubeseek report %s --path %s --format json"},
+	"pd_rel_infra_folded":   {"%d pairs that start from node infrastructure are folded: kubeseek report %s --path %s --include-infra", "노드 인프라에서 출발하는 %d쌍은 접었습니다: kubeseek report %s --path %s --include-infra"},
+	"pd_rel_infra":          {"start: node infrastructure", "시작이 노드 인프라"},
 	"pd_rec":                {"Action recommendation", "조치 추천"},
 	"pd_no_rec":             {"This result has no action recommendation.", "이 결과에는 조치 추천이 없습니다."},
 	"pd_no_rec_path":        {"The action recommendation has no result for this path.", "조치 추천에 이 경로의 결과가 없습니다."},
@@ -383,7 +385,7 @@ func (a *app) writePathDetail(w io.Writer, d *digestDoc, p *digestPath, rd *recD
 	}
 
 	a.writeFixPoints(w, d, p, c)
-	a.writeRelations(w, p, in.shown, id, c)
+	a.writeRelations(w, p, in.shown, id, in.rec.infra, c)
 	a.writePathRec(w, rd, rp, in.rec.criterion, c)
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "  "+c(cDim, a.tf("pd_definition", p.Ref)))
@@ -715,26 +717,40 @@ func (a *app) writeFixPoints(w io.Writer, d *digestDoc, p *digestPath, c func(st
 // relationsDoc is the digest's relations of a path (the stored
 // witness_coverage.relations, points in the digest's fix points).
 type relationsDoc struct {
-	Complete bool     `json:"complete"`
-	Reasons  []string `json:"incomplete_reasons"`
-	Total    looseInt `json:"total"`
-	Listed   looseInt `json:"listed"`
-	Items    []struct {
-		Source *struct {
-			Label string `json:"label"`
-		} `json:"source"`
-		Target *struct {
-			Label string `json:"label"`
-		} `json:"target"`
-		Models    []string `json:"models"`
-		Witnesses looseInt `json:"witnesses"`
-		Points    []int    `json:"points"`
-	} `json:"items"`
+	Complete bool      `json:"complete"`
+	Reasons  []string  `json:"incomplete_reasons"`
+	Total    looseInt  `json:"total"`
+	Listed   looseInt  `json:"listed"`
+	Items    []relItem `json:"items"`
+}
+
+// relItem is one start and target pair.
+type relItem struct {
+	Source    *relEnd  `json:"source"`
+	Target    *relEnd  `json:"target"`
+	Models    []string `json:"models"`
+	Witnesses looseInt `json:"witnesses"`
+	Points    []int    `json:"points"`
+}
+
+// relEnd is an end of a pair; infrastructure is the engine's mark of a
+// node infrastructure end (daemonset_host_access, control_plane).
+type relEnd struct {
+	Label          string `json:"label"`
+	Infrastructure string `json:"infrastructure"`
+}
+
+// infraStart: the pair starts from node infrastructure, so views fold it
+// unless --include-infra.
+func (it relItem) infraStart() bool {
+	return it.Source != nil && it.Source.Infrastructure != ""
 }
 
 // writeRelations lists every start and target the path holds from, as the
 // report has them: the first few, each with the fix points that cut it.
-func (a *app) writeRelations(w io.Writer, p *digestPath, shown, id string, c func(string, string) string) {
+// The pairs that start from node infrastructure are folded into one line
+// unless infra (--include-infra).
+func (a *app) writeRelations(w io.Writer, p *digestPath, shown, id string, infra bool, c func(string, string) string) {
 	if p.Value != "TRUE" {
 		return
 	}
@@ -757,10 +773,21 @@ func (a *app) writeRelations(w io.Writer, p *digestPath, shown, id string, c fun
 		head += " · " + a.tf("pd_rel_listed", rel.Listed.n)
 	}
 	fmt.Fprintln(w, c(cBold, a.t("pd_rel"))+"  "+c(cDim, head))
+	items, folded := rel.Items, 0
+	if !infra {
+		items = nil
+		for _, it := range rel.Items {
+			if it.infraStart() {
+				folded++
+			} else {
+				items = append(items, it)
+			}
+		}
+	}
 	const mostRels = 10
-	for i, it := range rel.Items {
+	for i, it := range items {
 		if i == mostRels {
-			fmt.Fprintln(w, "  "+c(cDim, a.tf("pd_more_rels", len(rel.Items)-mostRels, shown, id)))
+			fmt.Fprintln(w, "  "+c(cDim, a.tf("pd_more_rels", len(items)-mostRels, shown, id)))
 			break
 		}
 		src, dst := a.t("pd_rel_no_start"), a.t("pd_rel_no_target")
@@ -771,6 +798,9 @@ func (a *app) writeRelations(w io.Writer, p *digestPath, shown, id string, c fun
 			dst = c(cBold, it.Target.Label)
 		}
 		var tail []string
+		if it.infraStart() {
+			tail = append(tail, a.t("pd_rel_infra"))
+		}
 		if it.Witnesses.ok {
 			tail = append(tail, a.tf("pd_witnesses", it.Witnesses.n))
 		}
@@ -785,6 +815,9 @@ func (a *app) writeRelations(w io.Writer, p *digestPath, shown, id string, c fun
 			tail = append(tail, a.tf("pd_rel_points", strings.Join(ns, ", ")))
 		}
 		fmt.Fprintln(w, "  "+src+" → "+dst+"   "+c(cDim, strings.Join(tail, " · ")))
+	}
+	if folded > 0 {
+		fmt.Fprintln(w, "  "+c(cDim, a.tf("pd_rel_infra_folded", folded, shown, id)))
 	}
 }
 

@@ -25,8 +25,8 @@ func init() {
 const limNodeInfra = "node_infrastructure_component"
 
 var infraMessages = map[string][2]string{
-	"f_include_infra": {"also show the paths that start from node infrastructure components (DaemonSets with host access, control plane Pods), as a group of their own",
-		"노드 인프라 구성 요소(호스트 접근 DaemonSet, 컨트롤 플레인 Pod)에서 시작하는 경로도 따로 묶어 보이기"},
+	"f_include_infra": {"also show the paths that start from node infrastructure components (DaemonSets with host access, control plane Pods), as a group of their own; with --path, the start → target pairs that start from them",
+		"노드 인프라 구성 요소(호스트 접근 DaemonSet, 컨트롤 플레인 Pod)에서 시작하는 경로도 따로 묶어 보이기; --path와 함께면 거기서 출발하는 시작 → 목표 쌍도 보이기"},
 	"infra_hidden": {"%d paths that hold start from node infrastructure components only%s: left out of the list and the recommendations above.",
 		"노드 인프라 구성 요소에서만 시작하는 성립 경로 %d개%s는 위 목록과 조치 추천에서 뺐습니다."},
 	"infra_show": {"See them:", "보기:"},
