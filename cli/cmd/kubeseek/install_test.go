@@ -96,6 +96,8 @@ func fakeKubectl(mode string, args []string, log string) int {
 			case "existing":
 				fmt.Println("cronjob.batch/kubeseek-scan")
 				fmt.Println("deployment.apps/kubeseek-dashboard")
+			case "home-agentless":
+				fmt.Println("serviceaccount/kubeseek-reader")
 			case "down":
 				fmt.Fprintln(os.Stderr, "Unable to connect to the server: dial tcp 127.0.0.1:6443: connect: connection refused")
 				return 1

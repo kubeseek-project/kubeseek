@@ -46,6 +46,7 @@ var homeMessages = map[string][2]string{
 	"home_inst_none":     {"not installed", "없음"},
 	"home_inst_scan":     {"scheduled scan", "정기 검사"},
 	"home_inst_dash":     {"dashboard", "대시보드"},
+	"home_inst_access":   {"read access for other computers", "다른 컴퓨터용 읽기 권한"},
 	"home_inst_failed":   {"could not check: %s", "확인하지 못함: %s"},
 
 	"home_scan":      {"Scan now", "지금 검사"},
@@ -82,6 +83,7 @@ var homeMessages = map[string][2]string{
 	"home_dash_local":   {"Run it on this computer (kubeseek serve)", "내 컴퓨터에서 띄우기 (kubeseek serve)"},
 	"home_inst_new":     {"Install (kubeseek install)", "설치하기 (kubeseek install)"},
 	"home_inst_set":     {"See or change the settings (kubeseek settings)", "설정 보기·바꾸기 (kubeseek settings)"},
+	"home_inst_renew":   {"A new kubeconfig for scans from another computer (kubeseek access)", "검사용 kubeconfig 새로 받기 (kubeseek access)"},
 	"home_inst_remove":  {"Remove (kubeseek uninstall)", "지우기 (kubeseek uninstall)"},
 	"home_mcp_code":     {"Add to Claude Code", "Claude Code에 등록"},
 	"home_mcp_desktop":  {"Add to Claude Desktop", "Claude Desktop에 등록"},
@@ -112,6 +114,7 @@ type homeState struct {
 	inst      int
 	scan      bool // the scheduled scan is installed
 	dash      bool // the dashboard is installed
+	access    bool // the read access for other computers (install --agentless) is installed
 	instErr   string
 	checkedOf string // the context inst is of
 }
@@ -267,6 +270,9 @@ func (a *app) homePage(st *homeState) *xPage {
 			if st.dash {
 				parts = append(parts, a.t("home_inst_dash"))
 			}
+			if st.access {
+				parts = append(parts, a.t("home_inst_access"))
+			}
 			state = strings.Join(parts, " · ")
 			if state == "" {
 				state = c(cDim, a.t("home_inst_none"))
@@ -312,16 +318,18 @@ func (a *app) logo() []string {
 }
 
 // checkInstall asks the cluster of context ctx what of KubeSeek is in it:
-// the scheduled scan's CronJob and the dashboard's Deployment. It runs
+// the scheduled scan's CronJob, the dashboard's Deployment and the
+// service account of the read access for other computers (namespaced like
+// the others, so the check needs no right more). It runs
 // apart from the keys, so with a context of its own and a time limit.
 func (a *app) checkInstall(st *homeState, ctx string) {
-	scan, dash, msg := false, false, ""
+	scan, dash, access, msg := false, false, false, ""
 	k, err := a.newKube("", ctx)
 	if err == nil {
 		cctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(cctx, k.path, append(append([]string{}, k.global...), "-n", installNamespace, "get",
-			"cronjob/"+scanCronJob, "deployment/"+dashboardDeployment, "--ignore-not-found", "-o", "name", "--request-timeout=10s")...)
+			"cronjob/"+scanCronJob, "deployment/"+dashboardDeployment, "serviceaccount/"+readerSA, "--ignore-not-found", "-o", "name", "--request-timeout=10s")...)
 		cmd.Env = append(os.Environ(), a.toolEnv...)
 		var out, errb bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &out, &errb
@@ -336,6 +344,8 @@ func (a *app) checkInstall(st *homeState, ctx string) {
 				scan = true
 			case strings.HasPrefix(l, "deployment"):
 				dash = true
+			case l == "serviceaccount/"+readerSA:
+				access = true
 			}
 		}
 	} else {
@@ -346,7 +356,7 @@ func (a *app) checkInstall(st *homeState, ctx string) {
 	if st.checkedOf != ctx { // another context was chosen meanwhile
 		return
 	}
-	st.scan, st.dash, st.instErr, st.inst = scan, dash, msg, instKnown
+	st.scan, st.dash, st.access, st.instErr, st.inst = scan, dash, access, msg, instKnown
 	if msg != "" {
 		st.inst = instFailed
 	}
@@ -664,7 +674,9 @@ func (a *app) installPage(st *homeState) *xPage {
 	st.mu.Lock()
 	// known not to be there: nothing to change; not known (no kubectl, the
 	// check failed): the commands themselves say
-	absent := st.inst == instKnown && !st.scan && !st.dash
+	absent := st.inst == instKnown && !st.scan && !st.dash && !st.access
+	// the read access may be there: not known counts as there too
+	access := st.inst != instKnown || st.access
 	kcErr := st.kcErr
 	ctxArgs := st.ctxArgs()
 	st.mu.Unlock()
@@ -682,7 +694,14 @@ func (a *app) installPage(st *homeState) *xPage {
 			xItem{label: a.t("home_inst_set"), run: func() bool {
 				a.run(append([]string{"settings"}, ctxArgs...))
 				return false
-			}},
+			}})
+		if access {
+			p.items = append(p.items, xItem{label: a.t("home_inst_renew"), run: func() bool {
+				a.run(append([]string{"access"}, ctxArgs...))
+				return false
+			}})
+		}
+		p.items = append(p.items,
 			xItem{label: a.t("home_inst_remove"), run: func() bool {
 				a.run(append([]string{"uninstall"}, ctxArgs...))
 				return false

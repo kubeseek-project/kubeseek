@@ -181,6 +181,26 @@ func TestHomeStates(t *testing.T) {
 			t.Errorf("no kubectl, install page: lacks %q:\n%s", w, v)
 		}
 	}
+	// only the read access for other computers: shown, and its kubeconfig renewed from the install page
+	a3, _ := homeApp(t, "home-agentless")
+	st3 := &homeState{}
+	m3 := newExplorer(a3, a3.homePage(st3), false)
+	m3.w, m3.h = 110, 30
+	settle(m3, m3.Init())
+	if v := m3.render(); !strings.Contains(v, "클러스터 설치  다른 컴퓨터용 읽기 권한") {
+		t.Errorf("read access not shown:\n%s", v)
+	}
+	if v := newExplorer(a3, a3.installPage(st3), false).render(); !strings.Contains(v, "설정 보기·바꾸기") || !strings.Contains(v, "검사용 kubeconfig 새로 받기 (kubeseek access)") || !strings.Contains(v, "지우기") {
+		t.Errorf("read access, install page:\n%s", v)
+	}
+	// the in-cluster install only: no access item
+	a4, _ := homeApp(t, "existing")
+	st4 := &homeState{}
+	m4 := newExplorer(a4, a4.homePage(st4), false)
+	settle(m4, m4.Init())
+	if v := newExplorer(a4, a4.installPage(st4), false).render(); strings.Contains(v, "kubeseek access") || !strings.Contains(v, "지우기") {
+		t.Errorf("in-cluster only, install page:\n%s", v)
+	}
 	// known not installed: install only
 	a2, _ := homeApp(t, "ok")
 	st2 := &homeState{}
