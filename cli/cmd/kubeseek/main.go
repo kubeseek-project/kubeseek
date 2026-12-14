@@ -200,7 +200,7 @@ func (a *app) newRoot() *cobra.Command {
 		c.GroupID = "scan"
 		root.AddCommand(c)
 	}
-	for _, c := range []*cobra.Command{a.installCmd(), a.dashboardCmd(), a.serveCmd(), a.mcpCmd(), a.resultsCmd(), a.uninstallCmd()} {
+	for _, c := range []*cobra.Command{a.installCmd(), a.settingsCmd(), a.dashboardCmd(), a.serveCmd(), a.mcpCmd(), a.resultsCmd(), a.uninstallCmd()} {
 		c.GroupID = "install"
 		root.AddCommand(c)
 	}

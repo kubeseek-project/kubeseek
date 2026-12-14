@@ -73,6 +73,8 @@ func fakeKubectl(mode string, args []string, log string) int {
 		fmt.Println("yes")
 	case "get":
 		switch {
+		case slices.Contains(args, "json"):
+			fmt.Print(fakeInstallJSON(mode))
 		case slices.Contains(args, "cronjob"):
 			if mode == "existing" {
 				fmt.Println("cronjob.batch/kubeseek-scan")
@@ -125,6 +127,8 @@ func fakeKubectl(mode string, args []string, log string) int {
 						fmt.Println("clusterrolebinding.rbac.authorization.k8s.io/" + n)
 					}
 				}
+			case mode == "set-agentless-coexist" && slices.Contains(args, "kubeseek-secrets-list"):
+				fmt.Println("clusterrolebinding.rbac.authorization.k8s.io/kubeseek-secrets-list")
 			case mode == "coexist-incluster-nosecrets" && slices.Contains(args, "kubeseek-read"):
 				fmt.Println("clusterrolebinding.rbac.authorization.k8s.io/kubeseek-read")
 			case mode == "coexist-agentless" && (slices.Contains(args, readGroupBinding) || slices.Contains(args, secretsGroupBinding)):
@@ -160,6 +164,10 @@ func fakeKubectl(mode string, args []string, log string) int {
 		}
 		fmt.Println("job.batch/" + args[len(args)-1] + " created")
 	case "delete":
+		if mode == "set-busy" && slices.Contains(args, "--wait=true") {
+			fmt.Fprintln(os.Stderr, "error: timed out waiting for the condition on persistentvolumeclaims/kubeseek-results")
+			return 1
+		}
 		fmt.Println(`cronjob.batch "kubeseek-scan" deleted`)
 	case "wait":
 		if mode == "waitfail" {
@@ -174,6 +182,50 @@ func fakeKubectl(mode string, args []string, log string) int {
 		return 1
 	}
 	return 0
+}
+
+// fakeInstallJSON is kubectl get -o json of the install objects in the
+// settings modes: set-basic (scan, results volume, Secret list), set-full
+// (and the dashboard, NetworkPolicy, --exclude-self, a node selector),
+// set-agentless (group bindings); others have none.
+func fakeInstallJSON(mode string) string {
+	type obj = map[string]any
+	meta := func(name string) obj { return obj{"name": name} }
+	cronjob := func(args []any, ns obj) obj {
+		pod := obj{"containers": []any{obj{"name": "kubeseek", "image": "k:1", "args": args}}}
+		if ns != nil {
+			pod["nodeSelector"] = ns
+		}
+		return obj{"kind": "CronJob", "metadata": meta(scanCronJob), "spec": obj{"schedule": "0 3 * * *",
+			"jobTemplate": obj{"spec": obj{"template": obj{"spec": pod}}}}}
+	}
+	pvc := func(name string) obj {
+		return obj{"kind": "PersistentVolumeClaim", "metadata": meta(name), "spec": obj{"storageClassName": "local-path"}}
+	}
+	crb := func(name, group string) obj {
+		o := obj{"kind": "ClusterRoleBinding", "metadata": meta(name)}
+		if group != "" {
+			o["subjects"] = []any{obj{"kind": "Group", "name": group}}
+		}
+		return o
+	}
+	var items []any
+	switch mode {
+	case "set-basic", "set-busy":
+		items = []any{cronjob([]any{"scan", "--html"}, nil), pvc(resultsVolume), crb(secretsListName, "")}
+	case "set-nosecrets":
+		items = []any{cronjob([]any{"scan", "--html"}, nil), pvc(resultsVolume)}
+	case "set-agentless-nosecrets":
+		items = []any{crb(readGroupBinding, "sec-readers")}
+	case "set-full":
+		items = []any{cronjob([]any{"scan", "--html", "--exclude-self"}, obj{"workload": "security"}),
+			obj{"kind": "Deployment", "metadata": meta(dashboardDeployment)}, obj{"kind": "NetworkPolicy", "metadata": meta(networkPolicyName)},
+			pvc(resultsVolume), pvc(serverDataVolume), crb(secretsListName, "")}
+	case "set-agentless", "set-agentless-coexist":
+		items = []any{crb(readGroupBinding, "sec-readers"), crb(secretsGroupBinding, "sec-readers")}
+	}
+	b, _ := json.Marshal(obj{"apiVersion": "v1", "kind": "List", "items": items})
+	return string(b)
 }
 
 // runKubectl runs kubeseek with the fake kubectl in mode, input on stdin

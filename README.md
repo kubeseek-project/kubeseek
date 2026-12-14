@@ -291,6 +291,7 @@ kubeseek install --image registry.example.com/kubeseek:1 --dashboard
 - `--dashboard`를 주면 대시보드 서버도 클러스터에서 돕니다. 메모리가 2GB쯤 필요합니다.
 - 대시보드는 `kubeseek dashboard`로 엽니다(127.0.0.1로 port-forward).
 - 쌓인 결과는 `kubeseek results`로 보고, `kubeseek results pull`로 `kubeseek-results/`에 가져옵니다.
+- 설치한 뒤 설정은 `kubeseek settings`로 보고, 같은 이름의 플래그로 바꿉니다. 다시 설치하지 않아도 됩니다(예: `kubeseek settings --no-secrets`, `--schedule`, `--image`, `--no-dashboard`). 끈 설정의 리소스는 지웁니다. 에이전트리스는 `kubeseek settings --agentless`로 합니다.
 - 지울 때는 `kubeseek uninstall`을 실행합니다.
 - 매니페스트를 직접 쓰려면 [`deploy/README.md`](deploy/README.md)를 봅니다.
 
