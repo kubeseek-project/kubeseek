@@ -71,6 +71,18 @@ func TestKubeSeek072AbsentServiceAccount(t *testing.T) {
 		t.Fatalf("p006 pattern witness: name %s source %s", name, src)
 	}
 
+	// a namespace pattern covers the attacker's namespace: STS compares
+	// the sub string only
+	for _, sub := range []string{"system:serviceaccount:*:old-worker", "system:serviceaccount:a*:deployer"} {
+		if pr := run("p006", "StringLike", sub, irsaAbsentGrants()...); pr.Result.Value != evaluate.True {
+			t.Errorf("p006 %s: got %s (%v)", sub, pr.Result.Value.Letter(), stepOutcomes(pr))
+		}
+	}
+	// a namespace pattern that covers no namespace the attacker can use
+	if pr := run("p006", "StringLike", "system:serviceaccount:team-*:deployer", irsaAbsentGrants()...); pr.Result.Value != evaluate.False {
+		t.Errorf("p006 team-*: got %s (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
+	}
+
 	// the controller path
 	pr = run("p007", "StringEquals", "system:serviceaccount:app:old-worker",
 		irsaAbsentGrants(roleGrant("create-deploy", "apps", "deployments", "create")...)...)
@@ -85,7 +97,6 @@ func TestKubeSeek072AbsentServiceAccount(t *testing.T) {
 		{"no ServiceAccount create", "StringEquals", "system:serviceaccount:app:old-worker", roleGrant("create-pods", "", "pods", "create")},
 		{"an observed ServiceAccount matches the pattern", "StringLike", "system:serviceaccount:app:*", irsaAbsentGrants()},
 		{"the name exists", "StringEquals", "system:serviceaccount:app:irsa-sa", irsaAbsentGrants()},
-		{"namespace wildcard", "StringLike", "system:serviceaccount:*:old-worker", irsaAbsentGrants()},
 		{"another namespace", "StringEquals", "system:serviceaccount:other:old-worker", irsaAbsentGrants()},
 		{"not a valid name", "StringEquals", "system:serviceaccount:app:Old_Worker", irsaAbsentGrants()},
 	} {

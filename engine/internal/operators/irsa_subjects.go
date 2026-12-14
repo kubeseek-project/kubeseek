@@ -18,10 +18,9 @@ const irsaSubjectPrefix = "system:serviceaccount:"
 // IRSATrustSubjects lists, for every collected IAM role, the ServiceAccount
 // subjects its trust policy's Allow statements name in the sub condition of
 // the cluster's OIDC provider: StringEquals and StringEqualsIgnoreCase values
-// as exact names, StringLike values as name patterns (their ...IfExists forms
-// too). Only subjects with a literal namespace are listed (every namespace
-// has a default ServiceAccount, so a namespace wildcard is reached through an
-// observed one). A statement whose principal or action does not decidedly
+// as exact names, StringLike values as patterns of the name, the namespace or
+// both (their ...IfExists forms too). A statement whose principal or action
+// does not decidedly
 // match is skipped. Whether a made name passes the whole policy (Deny
 // statements, other conditions, the OIDC provider) is left to
 // EvaluateIRSATrustPolicy.
@@ -99,9 +98,8 @@ func IRSATrustSubjects(oc *observation.Context) []facts.IRSATrustSubject {
 }
 
 // parseIRSASubject splits system:serviceaccount:<ns>:<name> written for the
-// operator. A policy variable, a wildcard outside the name (StringLike), or a
-// wildcard character under StringEquals (literal there, never a valid name)
-// gives no subject.
+// operator. A policy variable or a wildcard character under StringEquals
+// (literal there, never a valid name) gives no subject.
 func parseIRSASubject(raw, op string) (facts.IRSATrustSubject, bool) {
 	if strings.Contains(raw, "${") {
 		return facts.IRSATrustSubject{}, false
@@ -123,9 +121,9 @@ func parseIRSASubject(raw, op string) (facts.IRSATrustSubject, bool) {
 	s := facts.IRSATrustSubject{Namespace: ns, Name: name, IgnoreCase: ignoreCase, Raw: raw}
 	switch op {
 	case "StringLike":
-		if wild(ns) {
-			return facts.IRSATrustSubject{}, false
-		}
+		// a namespace pattern stays: STS compares the sub string only, so
+		// any namespace it matches holds the name (the attacker's included)
+		s.NamespacePattern = wild(ns)
 		s.Pattern = wild(name)
 	default:
 		if wild(ns) || wild(name) {

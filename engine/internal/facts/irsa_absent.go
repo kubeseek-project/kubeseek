@@ -16,12 +16,14 @@ func init() {
 // (system:serviceaccount:<Namespace>:<Name>). Name may hold IAM wildcards
 // when Pattern is set (StringLike).
 type IRSATrustSubject struct {
-	RoleARN    string
-	Namespace  string
-	Name       string
-	Pattern    bool
-	IgnoreCase bool
-	Raw        string // the condition value as written
+	RoleARN   string
+	Namespace string
+	Name      string
+	Pattern   bool
+	// NamespacePattern: Namespace holds IAM wildcards (StringLike)
+	NamespacePattern bool
+	IgnoreCase       bool
+	Raw              string // the condition value as written
 }
 
 // IRSATrustSubjects lists the ServiceAccount subjects the trust policies of
@@ -65,7 +67,7 @@ func createServiceAccountForIRSATrust(env *Env, target map[string]any) Result {
 	seen := map[string]bool{}
 	var rows []map[string]any
 	for _, s := range IRSATrustSubjects(env.Ctx) {
-		if s.Namespace != nsName && !(s.IgnoreCase && strings.EqualFold(s.Namespace, nsName)) {
+		if !irsaNamespaceMatches(s, nsName) {
 			continue
 		}
 		name := irsaSubjectName(s)
@@ -101,6 +103,22 @@ func createServiceAccountForIRSATrust(env *Env, target map[string]any) Result {
 		return Incomplete("INPUT_MISSING", saWhy, rows...)
 	}
 	return Complete(rows...)
+}
+
+// irsaNamespaceMatches: the subject's namespace (or namespace pattern)
+// covers the namespace.
+func irsaNamespaceMatches(s IRSATrustSubject, ns string) bool {
+	switch {
+	case s.NamespacePattern:
+		p, n := s.Namespace, ns
+		if s.IgnoreCase {
+			p, n = strings.ToLower(p), strings.ToLower(n)
+		}
+		return iamGlob(p, n)
+	case s.IgnoreCase:
+		return strings.EqualFold(s.Namespace, ns)
+	}
+	return s.Namespace == ns
 }
 
 // irsaSubjectName: the ServiceAccount name an attacker creates for the
