@@ -1,6 +1,7 @@
 package operators
 
 import (
+	"net"
 	"strings"
 
 	"github.com/kubeseek-project/kubeseek/contracts/observation"
@@ -270,7 +271,7 @@ func cloudPodIdentityAvailable(env Env, args map[string]any) *evaluate.Result {
 	case TrustAllowed:
 		details["claim_limit"] = "IAM_PERMISSIONS_NOT_EVALUATED"
 		details["trust_policy_details"] = tDetails
-		return evaluate.Decided(true, "cloud_pod_identity_and_trust_policy_valid", details)
+		return podIdentityAgentReachable(oc, ix, exec, details)
 	case TrustDenied:
 		details["trust_policy_details"] = tDetails
 		return evaluate.Decided(false, "cloud_pod_identity_trust_policy_denied", details)
@@ -298,4 +299,32 @@ func wildcardAWSPrincipal(v map[string]any) bool {
 		}
 	}
 	return false
+}
+
+// eksPodIdentityAgentIP is the link-local address of the EKS Pod Identity
+// Agent on every node; the SDK exchanges the token there for credentials.
+var eksPodIdentityAgentIP = net.ParseIP("169.254.170.23")
+
+// podIdentityAgentReachable: the token alone yields no credentials, the
+// execution must reach the node's Pod Identity Agent. EKS documents that
+// Fargate does not support Pod Identity; like other Fargate constraints that
+// is not decided false here, it is unknown.
+func podIdentityAgentReachable(oc *observation.Context, ix *facts.Index, exec, details map[string]any) *evaluate.Result {
+	if node, _, _, ok := executionPlacement(ix, exec); ok && node != "" {
+		if n := ix.Find("Node", "", node); n != nil && n.Labels != nil && n.Labels["eks.amazonaws.com/compute-type"] == "fargate" {
+			return evaluate.Unresolved(evaluate.StatusInputMissing, "eks_pod_identity_on_fargate", details)
+		}
+	}
+	src, ok := endOf(ix, exec)
+	if !ok {
+		return evaluate.Unresolved(evaluate.StatusInputMissing, "execution_network_end_unresolved", details)
+	}
+	v := FlowAllowed(oc, src, flowEnd{external: true, ip: eksPodIdentityAgentIP}, 80, "TCP")
+	switch v.v {
+	case evaluate.False:
+		return v.carry(evaluate.Decided(false, "pod_identity_agent_egress_blocked_by_network_policy", details))
+	case evaluate.Unknown:
+		return evaluate.Unresolved(evaluate.StatusInputMissing, v.reason, details)
+	}
+	return v.carry(evaluate.Decided(true, "cloud_pod_identity_and_trust_policy_valid", details))
 }

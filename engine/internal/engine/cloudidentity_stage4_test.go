@@ -273,6 +273,19 @@ func TestKubeSeek073PodIdentityAllPaths(t *testing.T) {
 		t.Fatalf("073/p001 FORBIDDEN associations: got %s, want U", pr.Result.Value.Letter())
 	}
 
+	// p001: Pod on a Fargate node -> UNKNOWN: the credentials come from the
+	// node's Pod Identity Agent, which Fargate does not run (not F)
+	fargateNode := synObj("v1", "Node", "", "fargate-ip-10-0-2-10.ec2.internal", map[string]any{
+		"spec":   map[string]any{"providerID": "aws:///us-east-1a/fargate-ip-10-0-2-10"},
+		"status": map[string]any{"conditions": []any{map[string]any{"type": "Ready", "status": "True"}}},
+	}, map[string]any{"eks.amazonaws.com/compute-type": "fargate"})
+	piFargate := podIdentityPod("pi-fargate", "pi-sa", false)
+	piFargate["properties"].(map[string]any)["spec"].(map[string]any)["nodeName"] = "fargate-ip-10-0-2-10.ec2.internal"
+	pr = runPathAll(t, eksStage4Cluster(t, podIdentitySupplement(allowTrust), fargateNode, piFargate), "KubeSeek-073", "p001")
+	if pr.Result.Value != evaluate.Unknown {
+		t.Fatalf("073/p001 on Fargate: got %s, want U (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
+	}
+
 	// p001: the role's trust policy not collected (iam:GetRole denied, or a
 	// saved file without the role) -> UNKNOWN: the effect is the role itself
 	pr = runPathAll(t, eksStage4Cluster(t, podIdentitySupplement(nil), piPod), "KubeSeek-073", "p001")
