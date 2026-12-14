@@ -306,8 +306,21 @@ func cloudWebIdentityTokens(env *Env) Result {
 // containerWebIdentityTokenPaths returns the mounted file paths inside
 // container c that carry a projected serviceAccountToken with the given
 // audience. unresolved is true when volumes or volumeMounts are marked
-// unknown so the caller does not treat uncollected mounts as absent.
+// unknown so the caller does not treat uncollected mounts as absent. A token
+// of another audience that the container mounts leaves it unresolved for
+// IRSA: the ServiceAccount may set that audience (eks.amazonaws.com/audience,
+// not collected) and the role's OIDC provider may accept it.
 func containerWebIdentityTokenPaths(spec, container map[string]any, audience string) ([]string, bool) {
+	return tokenPaths(spec, container, audience, true)
+}
+
+// containerPodIdentityTokenPaths: as containerWebIdentityTokenPaths for the
+// fixed EKS Pod Identity audience; a token of another audience is never it.
+func containerPodIdentityTokenPaths(spec, container map[string]any) ([]string, bool) {
+	return tokenPaths(spec, container, eksPodIdentityAudience, false)
+}
+
+func tokenPaths(spec, container map[string]any, audience string, otherAudienceUnresolved bool) ([]string, bool) {
 	if spec == nil || container == nil || audience == "" {
 		return nil, false
 	}
@@ -315,6 +328,7 @@ func containerWebIdentityTokenPaths(spec, container map[string]any, audience str
 		return nil, true
 	}
 	volTokenRel := map[string][]string{}
+	otherAudience := map[string]bool{}
 	unresolved := false
 	for _, v := range asAnyList(spec["volumes"]) {
 		vm, _ := v.(map[string]any)
@@ -347,10 +361,8 @@ func containerWebIdentityTokenPaths(spec, container map[string]any, audience str
 				continue
 			}
 			if aud := strOf(sat["audience"]); aud != audience {
-				// the SA may set another audience (eks.amazonaws.com/audience,
-				// not collected) that the role's OIDC provider accepts
-				if aud != "" {
-					unresolved = true
+				if aud != "" && otherAudienceUnresolved {
+					otherAudience[vname] = true
 				}
 				continue
 			}
@@ -361,9 +373,6 @@ func containerWebIdentityTokenPaths(spec, container map[string]any, audience str
 			volTokenRel[vname] = append(volTokenRel[vname], rel)
 		}
 	}
-	if len(volTokenRel) == 0 {
-		return nil, unresolved
-	}
 	seen := map[string]bool{}
 	var paths []string
 	for _, m := range asAnyList(container["volumeMounts"]) {
@@ -371,6 +380,10 @@ func containerWebIdentityTokenPaths(spec, container map[string]any, audience str
 		if isUnknown(mm) {
 			unresolved = true
 			continue
+		}
+		if otherAudience[strOf(mm["name"])] {
+			// only a token this container mounts can be the one it uses
+			unresolved = true
 		}
 		rels := volTokenRel[strOf(mm["name"])]
 		if len(rels) == 0 {

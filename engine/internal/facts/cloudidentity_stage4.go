@@ -145,7 +145,7 @@ func cloudPodIdentityExecutions(env *Env) Result {
 			if runState == RunNotRunning {
 				continue
 			}
-			paths, unresolved := containerWebIdentityTokenPaths(spec, c, eksPodIdentityAudience)
+			paths, unresolved := containerPodIdentityTokenPaths(spec, c)
 			rowState := "OBSERVED"
 			if runState != RunRunning {
 				rowState = "UNRESOLVED"
@@ -199,7 +199,7 @@ func cloudPodIdentityExecutions(env *Env) Result {
 				if cname != "" && strOf(c["name"]) != cname {
 					continue
 				}
-				paths, unresolved := containerWebIdentityTokenPaths(spec, c, eksPodIdentityAudience)
+				paths, unresolved := containerPodIdentityTokenPaths(spec, c)
 				for _, tokenPath := range paths {
 					for _, a := range matched {
 						rows = append(rows, podIdentityRow(cid, sa, a, podRef, strOf(c["name"]), tokenPath, "STANDARD"))
