@@ -167,10 +167,12 @@ func TestKubeSeek072IRSAExistingPodP001(t *testing.T) {
 	}
 	assertCloudIdentityProjection(t, pr, "p001")
 
-	// Wrong audience (e.g. "vault") -> FALSE (not sts.amazonaws.com)
+	// Another audience (e.g. "vault") -> UNKNOWN: the SA may set it with
+	// eks.amazonaws.com/audience (not collected) and the role's OIDC provider
+	// may accept it
 	ocWrongAud := eksIRSACluster(t, irsaPod("irsa-app", "irsa-sa", "vault", false))
 	pr = runPathAll(t, ocWrongAud, "KubeSeek-072", "p001")
-	if pr.Result.Value != evaluate.False {
+	if pr.Result.Value != evaluate.Unknown {
 		t.Fatalf("p001 wrong audience: got %s (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
 	}
 

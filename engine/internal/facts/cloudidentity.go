@@ -246,7 +246,12 @@ func containerWebIdentityTokenPaths(spec, container map[string]any, audience str
 				unresolved = true
 				continue
 			}
-			if strOf(sat["audience"]) != audience {
+			if aud := strOf(sat["audience"]); aud != audience {
+				// the SA may set another audience (eks.amazonaws.com/audience,
+				// not collected) that the role's OIDC provider accepts
+				if aud != "" {
+					unresolved = true
+				}
 				continue
 			}
 			rel := strOf(sat["path"])
