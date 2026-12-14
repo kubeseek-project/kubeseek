@@ -102,7 +102,10 @@ func fakeCollector(mode string, args []string, data string) int {
 	}
 	switch args[0] {
 	case "target":
-		fmt.Println(`{"context":"test","server":"https://127.0.0.1:6443"}`)
+		fmt.Println(fakeTarget(mode))
+		return 0
+	case "check": // doctor_test.go
+		fmt.Println(fakeCheck(mode))
 		return 0
 	case "collect":
 		if mode == collectorExcludeSelf && !slices.Contains(args, "--exclude-self") && !slices.Contains(args, "--exclude-self=true") {

@@ -229,6 +229,9 @@ func (a *app) newRoot() *cobra.Command {
 	root.AddCommand(s)
 	v := a.versionCmd()
 	v.GroupID = "other"
+	doc := a.doctorCmd()
+	doc.GroupID = "other"
+	root.AddCommand(doc)
 	// analyze (= scan DIR) and probe admission (= collect --probe-admission,
 	// or its plan alone) stay for older scripts, out of the help
 	root.AddCommand(v, a.analyzeCmd(), a.probeCmd(), a.debugCmd())

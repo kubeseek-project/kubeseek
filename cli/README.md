@@ -3,7 +3,7 @@
 Go 모듈 `github.com/kubeseek-project/kubeseek/cli`.
 
 - 계산기가 아니다. 엔진(`scenario-engine`), 수집기(`kubeseek-collector`), 조치 추천(`action-recommendation`)을 **프로세스로 실행**하고, 그 출력 파일을 읽는다. 그 패키지들은 import 하지 않는다. 외부 의존성은 cobra, pflag, mousetrap뿐이다.
-- 명령: `scan [DIR]`, `collect`, `report`, `checks [DIR] [ID]`, `diff [OLD NEW]`, `scenarios [ID]`, `install`, `access`, `settings`, `dashboard`, `serve`, `mcp serve|install`, `results [pull]`, `uninstall`, `version` (숨김: `analyze`, `probe admission`, `debug`).
+- 명령: `scan [DIR]`, `collect`, `report`, `checks [DIR] [ID]`, `diff [OLD NEW]`, `scenarios [ID]`, `install`, `access`, `settings`, `dashboard`, `serve`, `mcp serve|install`, `results [pull]`, `uninstall`, `doctor`, `version` (숨김: `analyze`, `probe admission`, `debug`).
 - 실행파일 찾는 순서: `KUBESEEK_ENGINE` / `KUBESEEK_COLLECTOR` / `KUBESEEK_RECOMMEND` / `KUBESEEK_KUBECTL` / `KUBESEEK_MCP` / `KUBESEEK_CLAUDE` → `kubeseek` 실행파일과 같은 폴더 → PATH.
 - `install`은 `deploy/`의 매니페스트(내장 복사본)를 만들어 kubectl로 적용한다. `--dashboard`(주지 않으면 물음)면 대시보드 서버도 띄우고, `kubeseek dashboard`가 kubectl port-forward로 그것을 127.0.0.1에 연다. `--exclude-self`는 KubeSeek 자신의 객체를 결과에서 빼고, `--storage-class`는 볼륨의 StorageClass를 고른다. 클러스터에 쓰는 것은 kubectl뿐이고, `scan`·`collect`는 GET만 쓴다. 매니페스트와 직접 적용하는 방법은 [`deploy/README.md`](../deploy/README.md)에 있다.
 - `scan`은 보고서 뒤에 `action-recommendations.json`도 만든다(`--no-recommend`로 끔). 추천 실행파일이 없거나 실패하면 보고서는 남기고 경고만 낸다. 사용자가 준 `--criteria` 파일이나 `--criterion`이 잘못됐으면 종료 코드 2로 끝난다. 기준 파일은 수집 전에 `action-recommendation --check-criteria`로 검사한다.

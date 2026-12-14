@@ -2,12 +2,10 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -56,6 +54,8 @@ var homeMessages = map[string][2]string{
 	"home_dashboard": {"Open the dashboard", "대시보드 열기"},
 	"home_install":   {"Install in the cluster · settings", "클러스터에 설치·설정"},
 	"home_mcp":       {"Connect an AI client", "AI 클라이언트 연결"},
+	"home_doctor":    {"Check the environment (kubeseek doctor)", "환경 점검 (kubeseek doctor)"},
+	"home_cred":      {"Credential  %s", "자격 증명  %s"},
 	"home_shell":     {"Type commands", "명령 직접 입력"},
 	"home_quit":      {"Quit", "끝내기"},
 
@@ -124,9 +124,11 @@ type homeState struct {
 	kc        *kubeConf
 	kcErr     string // why there is no kc
 	inst      int
-	scan      bool // the scheduled scan is installed
-	dash      bool // the dashboard is installed
-	access    bool // the read access for other computers (install --agentless) is installed
+	scan      bool       // the scheduled scan is installed
+	dash      bool       // the dashboard is installed
+	access    bool       // the read access for other computers (install --agentless) is installed
+	cred      targetCred // what the credential of the context says of itself
+	credOf    string     // the kubeconfig file and context cred is of
 	instErr   string
 	checkedOf string // the kubeconfig file and context inst is of
 }
@@ -306,6 +308,30 @@ func (a *app) homePage(st *homeState) *xPage {
 		p.head = append(p.head, a.tf("home_inst", state))
 	}
 
+	// the credential: warned of before it expires (kubeseek-collector target
+	// reads it, no request, kubectl not needed)
+	if credOf := st.file + "\x00" + cur; cluster && st.credOf != credOf {
+		st.credOf, st.cred = credOf, targetCred{}
+		prev, file := p.load, st.file
+		p.load = func() {
+			if prev != nil {
+				prev()
+			}
+			a.checkCredential(st, file, cur, credOf)
+		}
+	}
+	if level, text := a.expiry(st.cred); level != docOK {
+		code := cYellow
+		if level == docFail {
+			code = cRed
+		}
+		l := c(code, a.tf("home_cred", text))
+		if h := a.renewHints(st.cred); len(h) > 0 {
+			l += "  " + c(cDim, "→ "+strings.TrimSpace(h[0][0]+" "+h[0][1]))
+		}
+		p.head = append(p.head, l)
+	}
+
 	if cluster {
 		p.items = append(p.items, xItem{label: a.t("home_scan"), run: func() bool {
 			a.run(append([]string{"scan"}, st.ctxArgs()...))
@@ -326,6 +352,10 @@ func (a *app) homePage(st *homeState) *xPage {
 	}
 	p.items = append(p.items,
 		xItem{label: a.t("home_mcp"), open: func() (*xPage, error) { return a.mcpPage(st), nil }},
+		xItem{label: a.t("home_doctor"), run: func() bool {
+			a.run(append([]string{"doctor"}, st.ctxArgs()...))
+			return false
+		}},
 		xItem{label: a.t("home_shell"), direct: true, run: func() bool { return a.shell() }},
 		xItem{label: a.t("home_quit"), quit: true})
 	return p
@@ -342,39 +372,9 @@ func (a *app) logo() []string {
 }
 
 // checkInstall asks the cluster of context ctx what of KubeSeek is in it:
-// the scheduled scan's CronJob, the dashboard's Deployment and the
-// service account of the read access for other computers (namespaced like
-// the others, so the check needs no right more). It runs
-// apart from the keys, so with a context of its own and a time limit.
+// what installedParts finds. It runs apart from the keys.
 func (a *app) checkInstall(st *homeState, file, ctx string) {
-	scan, dash, access, msg := false, false, false, ""
-	k, err := a.newKube(file, ctx)
-	if err == nil {
-		cctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		defer cancel()
-		cmd := exec.CommandContext(cctx, k.path, append(append([]string{}, k.global...), "-n", installNamespace, "get",
-			"cronjob/"+scanCronJob, "deployment/"+dashboardDeployment, "serviceaccount/"+readerSA, "--ignore-not-found", "-o", "name", "--request-timeout=10s")...)
-		cmd.Env = append(os.Environ(), a.toolEnv...)
-		var out, errb bytes.Buffer
-		cmd.Stdout, cmd.Stderr = &out, &errb
-		if err = cmd.Run(); err != nil {
-			if msg = firstLine(errb.String()); msg == "" {
-				msg = err.Error()
-			}
-		}
-		for _, l := range strings.Fields(out.String()) {
-			switch {
-			case strings.HasPrefix(l, "cronjob"):
-				scan = true
-			case strings.HasPrefix(l, "deployment"):
-				dash = true
-			case l == "serviceaccount/"+readerSA:
-				access = true
-			}
-		}
-	} else {
-		msg = firstLine(err.Error())
-	}
+	scan, dash, access, msg := a.installedParts(file, ctx)
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	if st.checkedOf != file+"\x00"+ctx { // another context was chosen meanwhile
@@ -838,4 +838,28 @@ func (a *app) mcpPage(st *homeState) *xPage {
 		}})
 	}
 	return p
+}
+
+// checkCredential reads what the credential of the context says of itself
+// (kubeseek-collector target: no request) for the first screen.
+func (a *app) checkCredential(st *homeState, file, ctx, of string) {
+	args := []string{"target"}
+	if file != "" {
+		args = append(args, "--kubeconfig", file)
+	}
+	if ctx != "" {
+		args = append(args, "--context", ctx)
+	}
+	r := &toolRun{tool: collectorTool, args: args, line: func(string) bool { return true }}
+	var t struct {
+		Credential targetCred `json:"credential"`
+	}
+	if a.runTool(r) != nil || json.Unmarshal(r.out.Bytes(), &t) != nil {
+		return
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.credOf == of {
+		st.cred = t.Credential
+	}
 }

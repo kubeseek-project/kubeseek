@@ -144,11 +144,11 @@ go build -o bin/ ./engine/cmd/scenario-engine ./collector/cmd/kubeseek-collector
 
 | kubectl 없이 됨 | kubectl이 있어야 함 |
 | --- | --- |
-| `scan`, `collect`, `report`, `checks`, `diff`, `serve` | `install`, `access`, `settings`, `uninstall`, `dashboard`, `results`, `results pull` |
+| `scan`, `collect`, `report`, `checks`, `diff`, `serve`, `doctor` | `install`, `access`, `settings`, `uninstall`, `dashboard`, `results`, `results pull` |
 
 - kubectl이 없는데 kubectl이 필요한 명령을 실행하면, 이 PC의 OS에 맞는 설치 명령을 보여 줍니다(Windows는 `winget`, macOS는 `brew`, Linux는 `dl.k8s.io`에서 받는 `curl`). 보여 주기만 하고 대신 설치하지는 않습니다. kubectl은 클러스터와 마이너 버전 차이가 1 이하인 것을 씁니다.
 - kubeconfig가 로그인 플러그인을 쓰면 그 프로그램은 있어야 합니다. EKS는 `aws` CLI, GKE는 `gke-gcloud-auth-plugin`, AKS는 `kubelogin`입니다.
-- `kubeseek`만 실행하면 뜨는 첫 화면은 지금 kubectl로 context 목록과 설치 여부를 읽습니다. kubectl이 없으면 이 부분만 비고, 검사는 현재 context로 그대로 됩니다.
+- `kubeseek`만 실행하면 뜨는 첫 화면은 지금 kubectl로 context 목록과 설치 여부를 읽습니다. kubectl이 없으면 이 부분만 비고, 검사는 현재 context로 그대로 됩니다. 받은 kubeconfig 파일은 "클러스터 바꾸기"에서 골라 그 실행에서만 씁니다.
 
 ### kubeconfig를 고르는 순서와 인증
 
@@ -183,6 +183,7 @@ kubeseek install --agentless --dry-run   # kubeseek을 쓰지 않는 관리자�
 - 파일은 쓴 사람만 읽을 수 있게 권한을 막아 둡니다(Windows는 ACL, Linux·macOS는 0600). 클러스터를 읽는 열쇠이니 검사할 컴퓨터로만 옮깁니다.
 - 묻지 않는 곳(`--yes`)에서는 `--server`, `--tls-server-name`, `--token-duration`, `--output`으로 주고, 주지 않은 값은 기본값을 씁니다. 지금 context의 주소가 `127.0.0.1` 같은 이 컴퓨터 주소이면 `--server`를 꼭 줍니다.
 - 토큰이 끝나면 `kubeseek access`로 새로 받습니다. 다시 설치하지 않으며, 지난번 주소와 인증서 이름을 기본값으로 씁니다. 준 토큰을 모두 끊으려면 `kubeseek uninstall --agentless`를 실행합니다.
+- 만료 7일 전부터 `scan`과 첫 화면이 알려 줍니다. 이미 만료됐으면 `scan`은 수집 전에 멈추고 새로 받는 명령을 보여 줍니다. 만료 시각은 토큰과 인증서에 적힌 값을 읽을 뿐 클러스터에 묻지 않습니다.
 - 권한 내용은 [`deploy/rbac`](deploy/rbac)에 있습니다. 클러스터 오브젝트의 get·list와, 따로 묻는 Secret 목록(list) 권한입니다.
 - Kubernetes 기본 역할 `view`로는 부족합니다. RBAC 오브젝트와 노드 같은 클러스터 범위 리소스를 읽지 못해 경로 대부분이 미확정이 됩니다. 한 네임스페이스만 보는 계정도 보이지 않는 부분은 미확정입니다.
 - EKS에서 `aws eks get-token`으로 로그인한 context는 kubeconfig 파일을 쓰지 않고 그룹과 IAM 역할로 연결합니다: [EKS에서 밖에서 스캔하기](#eks에서-밖에서-스캔하기-에이전트리스-미검증)
@@ -197,6 +198,7 @@ kubeseek scan --html
 ~~~
 
 - 현재 kubeconfig context의 클러스터를 검사합니다. 다른 클러스터는 `--kubeconfig`, `--context`로 고릅니다.
+- 접속이 안 되거나 결과가 비면 `kubeseek doctor`로 점검합니다. 프로그램, context, 자격 증명과 만료일, API 서버 응답, 검사가 읽을 종류마다 읽기 권한(종류마다 1개를 GET으로 읽어 봄)을 한 번에 보고, 문제마다 할 일을 보여 줍니다. kubectl이 있으면 버전 차이와 클러스터 설치 상태도 봅니다. 이대로 검사할 수 없으면 종료 코드 3입니다.
 - 결과는 새 폴더 `kubeseek-results/<클러스터>-<시각>/`에 생깁니다. `-o DIR`로 위치를 바꿀 수 있습니다.
 
 | 파일 | 내용 |

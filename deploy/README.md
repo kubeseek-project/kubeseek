@@ -216,7 +216,7 @@ kubeseek scan --kubeconfig scanner.kubeconfig --html
 `kubeseek`만 쳐서 여는 첫 화면에서는 "클러스터 바꾸기"에서 이 파일을 고릅니다. 지금 폴더의 `kubeseek-reader-*.kubeconfig`는 목록에 바로 보이고, 다른 이름이면 "다른 kubeconfig 파일 열기"에 경로를 적습니다. 고른 파일은 그 실행에서만 쓰고 원래 kubeconfig는 바꾸지 않습니다.
 
 - **무엇을 만드나:** 네임스페이스 `kubeseek`, 서비스 계정 `kubeseek-reader`, 읽기 전용 ClusterRole과 이를 그 서비스 계정과 그룹 `kubeseek-readers`에 연결하는 ClusterRoleBinding(`rbac/agentless/`). Pod와 이미지는 없습니다.
-- **토큰:** API 서버의 TokenRequest로 받는 만료 있는 토큰입니다(`kubectl create token`과 같음). 클러스터에 Secret으로 저장되지 않습니다. API 서버가 `--service-account-max-token-expiration`으로 더 짧게 주면 그렇게 알려 줍니다.
+- **토큰:** API 서버의 TokenRequest로 받는 만료 있는 토큰입니다(`kubectl create token`과 같음). 클러스터에 Secret으로 저장되지 않습니다. API 서버가 `--service-account-max-token-expiration`으로 더 짧게 주면 그렇게 알려 줍니다. 만료 7일 전부터 `scan`과 첫 화면이 알려 주고, 만료되면 `scan`은 수집 전에 멈춥니다. `kubeseek doctor --kubeconfig 파일`은 만료일, 접속, 읽기 권한을 한 번에 봅니다.
 - **서버 주소와 인증서 이름:** 주소에는 검사할 컴퓨터에서 API 서버에 닿는 주소(노드 IP, 로드밸런서, SSH 터널)를 씁니다. 관리자 kubeconfig의 주소가 `https://127.0.0.1:6443`(k3s 등)이면 기본값이 없으니 꼭 적습니다.
   - 주소가 API 서버 인증서의 이름(SAN)에 없으면 인증서 확인에서 막힙니다. 그래서 주소가 바뀌면 인증서에 든 이름을 묻고 `tls-server-name`으로 적습니다. kubeseek은 이 이름을 확인하려고 API 서버에 따로 접속하지 않습니다.
   - kubeadm 인증서에는 보통 `127.0.0.1`이 없고 `kubernetes`가 들어 있어서, SSH 터널로 붙을 때 `kubernetes`라고 답합니다. k3s 인증서에는 `127.0.0.1`이 들어 있습니다.

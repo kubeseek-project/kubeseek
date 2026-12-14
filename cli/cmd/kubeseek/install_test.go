@@ -41,6 +41,14 @@ func (c kubectlCall) verb() string {
 }
 
 func fakeKubectl(mode string, args []string, log string) int {
+	// the same binary is kubeseek-collector there too (doctor, the first screen)
+	if len(args) > 0 && (args[0] == "check" || args[0] == "target") {
+		mode := os.Getenv(fakeCollectorEnv)
+		if mode == "" {
+			mode = collectorOK
+		}
+		return fakeCollector(mode, args, "")
+	}
 	call := kubectlCall{Args: args}
 	if call.verb() == "apply" {
 		b, _ := io.ReadAll(os.Stdin)
@@ -53,6 +61,8 @@ func fakeKubectl(mode string, args []string, log string) int {
 	}
 	rest := strings.Join(args, " ")
 	switch call.verb() {
+	case "version": // kubectl version --client -o json
+		fmt.Print(`{"clientVersion":{"gitVersion":"v1.28.4"}}`)
 	case "config":
 		if mode == "nocontext" {
 			fmt.Fprintln(os.Stderr, "error: current-context is not set")

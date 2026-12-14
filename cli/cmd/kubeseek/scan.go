@@ -404,17 +404,29 @@ func (a *app) preflight(fs *pflag.FlagSet, o *evalFlags, output string, collecti
 // endpoint verification).
 func (a *app) collectInto(fs *pflag.FlagSet, output string, needServer bool, st *steps) (string, string, error) {
 	targetServer, targetContext := "", ""
-	if !st.quiet || needServer {
-		args := append([]string{"target"}, toolArgs(fs, collectorCollect, "kubeconfig", "context", "allow-insecure-tls")...)
-		r := &toolRun{tool: collectorTool, args: args}
-		if err := a.runTool(r); err != nil {
-			return "", "", toolFailed(err, collectorCollect)
+	// the target, and its credential: expired stops here, expiring soon is
+	// warned of (quiet too: it is about to stop CI)
+	tr := &toolRun{tool: collectorTool, args: append([]string{"target"}, toolArgs(fs, collectorCollect, "kubeconfig", "context", "allow-insecure-tls")...)}
+	doctor := append([]string{"kubeseek", "doctor"}, toolArgs(fs, collectorCollect, "kubeconfig", "context")...)
+	if err := a.runTool(tr); err != nil {
+		return "", "", withHints(toolFailed(err, collectorCollect), a.hint("h_doctor", commandLine(doctor)))
+	}
+	var t struct {
+		Context, Server string
+		Credential      targetCred `json:"credential"`
+	}
+	if json.Unmarshal(tr.out.Bytes(), &t) == nil {
+		targetServer, targetContext = t.Server, t.Context
+		if !st.quiet {
+			fmt.Fprintln(a.stderr, a.tf("target", t.Context, t.Server))
 		}
-		var t struct{ Context, Server string }
-		if json.Unmarshal(r.out.Bytes(), &t) == nil {
-			targetServer, targetContext = t.Server, t.Context
-			if !st.quiet {
-				fmt.Fprintln(a.stderr, a.tf("target", t.Context, t.Server))
+		switch level, text := a.expiry(t.Credential); level {
+		case docFail:
+			return "", "", withHints(runtimeErr(errors.New(a.tf("e_cred_expired", text))), a.renewHints(t.Credential)...)
+		case docWarn:
+			fmt.Fprintln(a.stderr, a.e(cYellow, a.t("warning")+":")+" "+a.tf("w_cred_expiring", text))
+			for _, h := range a.renewHints(t.Credential) {
+				fmt.Fprintln(a.stderr, "  "+h[0]+" "+a.e(cCyan, h[1]))
 			}
 		}
 	}
@@ -449,6 +461,10 @@ func (a *app) collectInto(fs *pflag.FlagSet, output string, needServer bool, st 
 		st.stop()
 		if temp {
 			os.RemoveAll(work)
+		}
+		var te *toolError
+		if errors.As(err, &te) { // not a stop: what kubeseek doctor finds
+			return "", "", withHints(toolFailed(err, collectorCollect), a.hint("h_doctor", commandLine(doctor)))
 		}
 		return "", "", toolFailed(err, collectorCollect)
 	}
