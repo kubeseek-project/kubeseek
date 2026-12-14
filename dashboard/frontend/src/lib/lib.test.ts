@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {href, parseRoute, type Route} from "./route.ts";
 import {ago, dateTime, duration, phaseText} from "./format.ts";
 import {addDismissed} from "./dismissed.ts";
-import {countValues, fixPoints, groupByScenario, objectLabel, RELATION_REASONS, relations, searchPaths, sortPaths, uniqueConnections} from "./paths.ts";
+import {countValues, fixPoints, groupByScenario, objectLabel, RELATION_REASONS, relations, splitRelations, searchPaths, sortPaths, uniqueConnections} from "./paths.ts";
 import {containView, groupGraph, groupMarks, pathBounds, pathGraph, pathLayout, pathLayoutFor, recommendationMarks, routeOf, traceThrough} from "./graph.ts";
 import {byRisk, infraPaths, parseRecommendations, pathResult, riskBasis, riskReasons, severityLine, topCounts, unrankedCandidates, type Recommendations} from "./recommend.ts";
 import {ApiError, createClient} from "../api/client.ts";
@@ -164,6 +164,18 @@ test("paths: starts and targets", () => {
   ]});
   assert.equal(relations(p("a", "b", "TRUE")), undefined);
   assert.equal(RELATION_REASONS.search_limited, "탐색 한도");
+  // the engine's node infrastructure marks: pairs starting there fold away, an app reaching an infrastructure Pod stays
+  const marked = relations(p("KubeSeek-023", "p001", "TRUE", {relations: {complete: true, total: 3, listed: 3, items: [
+    {source: {label: "DaemonSet kube-system/calico-node", infrastructure: "daemonset_host_access"}, target: {label: "Node n1"}, models: [], points: []},
+    {source: {label: "Deployment lab-shop/shop-platform"}, target: {label: "Pod kubescape/node-agent-x", infrastructure: "daemonset_host_access"}, models: [], points: [0]},
+    {source: {label: "Pod kube-system/kube-apiserver-cp", infrastructure: "control_plane"}, target: null, models: [], points: []},
+  ]}}))!;
+  assert.equal(marked.items[0].sourceInfra, "daemonset_host_access");
+  assert.equal(marked.items[1].sourceInfra, undefined);
+  assert.equal(marked.items[1].targetInfra, "daemonset_host_access");
+  const split = splitRelations(marked.items);
+  assert.deepEqual(split.open.map(r => r.source), ["Deployment lab-shop/shop-platform"]);
+  assert.deepEqual(split.infra.map(r => r.source), ["DaemonSet kube-system/calico-node", "Pod kube-system/kube-apiserver-cp"]);
 });
 
 test("assumptions: path list, sentences, supplied ends in the graph", () => {

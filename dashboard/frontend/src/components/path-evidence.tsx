@@ -1,7 +1,7 @@
 import type {ReactNode} from "react";
 import {Info, ShieldOff} from "lucide-react";
 import {api, ApiError, type DigestPath, type Names} from "@/api";
-import {fixPoints, objectLabel, RELATION_REASONS, relations, type Relations, uniqueConnections} from "@/lib/paths";
+import {fixPoints, objectLabel, RELATION_REASONS, relations, type Relations, splitRelations, uniqueConnections} from "@/lib/paths";
 import {candidateIndex, criterionResult, parseRecommendations, pathResult, type Recommendations} from "@/lib/recommend";
 import {pathReason, reasonText} from "@/lib/selection";
 import {CandidateCard, CriterionSummary, WholeNames} from "@/components/recommendation-parts";
@@ -92,20 +92,31 @@ function PathRelations({rel}: {rel: Relations | undefined}) {
     ].filter(Boolean).join(" · ");
     return (
       <li key={i}>
-        {r.source ?? <span className="ks-muted">시작 선택 없음</span>} → <b>{r.target ?? <span className="ks-muted">목표를 정하지 못함</span>}</b>
+        {r.source ?? <span className="ks-muted">시작 선택 없음</span>} → <b>{r.target ?? <span className="ks-muted">목표를 정하지 못함</span>}</b>{r.targetInfra && <span className="ks-muted"> (노드 인프라)</span>}
         {tail && <span className="ks-detail">{tail}</span>}
       </li>
     );
   };
+  // pairs the engine marked as starting in node infrastructure fold away, counted, as those paths do
+  const {open, infra} = splitRelations(rel.items);
+  const listed = rel.listed < rel.total ? ` (보고서에는 ${rel.listed}쌍만 나열)` : "";
   return (
     <div className="ks-relations">
       <h4>성립 관계 (시작 → 목표)</h4>
-      <p>{head}{rel.listed < rel.total ? ` (보고서에는 ${rel.listed}쌍만 나열)` : ""}.</p>
-      <ul className="ks-lines">{rel.items.slice(0, RELATIONS_SHOWN).map(line)}</ul>
-      {rel.items.length > RELATIONS_SHOWN && (
+      <p>{infra.length ? `노드 인프라 출발을 뺀 ${open.length}쌍 · 전체 ${head}${listed}` : `${head}${listed}`}.</p>
+      {open.length ? <ul className="ks-lines">{open.slice(0, RELATIONS_SHOWN).map(line)}</ul>
+        : <p className="ks-muted">노드 인프라 구성 요소에서 시작하지 않는 쌍은 없습니다.</p>}
+      {open.length > RELATIONS_SHOWN && (
         <details className="ks-more">
-          <summary>외 {rel.items.length - RELATIONS_SHOWN}쌍</summary>
-          <ul className="ks-lines">{rel.items.slice(RELATIONS_SHOWN).map((r, i) => line(r, RELATIONS_SHOWN + i))}</ul>
+          <summary>외 {open.length - RELATIONS_SHOWN}쌍</summary>
+          <ul className="ks-lines">{open.slice(RELATIONS_SHOWN).map((r, i) => line(r, RELATIONS_SHOWN + i))}</ul>
+        </details>
+      )}
+      {infra.length > 0 && (
+        <details className="ks-more ks-relations-infra">
+          <summary>노드 인프라 구성 요소에서 시작하는 쌍 {infra.length}개</summary>
+          <p className="ks-muted">엔진이 노드 인프라(호스트 접근 DaemonSet, 컨트롤 플레인)로 표시한 시작점입니다.</p>
+          <ul className="ks-lines">{infra.map((r, i) => line(r, open.length + i))}</ul>
         </details>
       )}
     </div>

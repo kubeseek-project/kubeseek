@@ -137,8 +137,12 @@ export const RELATION_REASONS: Record<string, string> = {
   search_limited: "탐색 한도",
 };
 
-/** start and target as the engine labels them; undefined: no start choice / no target */
-export type Relation = {source?: string; target?: string; models: string[]; witnesses?: number; points: number[]};
+/**
+ * start and target as the engine labels them; undefined: no start choice / no target.
+ * sourceInfra / targetInfra: the engine marked that end as node infrastructure
+ * (daemonset_host_access | control_plane); absent otherwise. The dashboard only reads it.
+ */
+export type Relation = {source?: string; target?: string; models: string[]; witnesses?: number; points: number[]; sourceInfra?: string; targetInfra?: string};
 export type Relations = {complete: boolean; reasons: string[]; total: number; listed: number; items: Relation[]};
 
 /**
@@ -152,6 +156,7 @@ export function relations(path: DigestPath): Relations | undefined {
   const total = rel.total;
   if (typeof total !== "number") return undefined;
   const label = (v: unknown) => (v && typeof v === "object" ? str((v as Record<string, unknown>).label) : undefined);
+  const infra = (v: unknown) => (v && typeof v === "object" ? str((v as Record<string, unknown>).infrastructure) : undefined);
   const items: Relation[] = [];
   for (const raw of Array.isArray(rel.items) ? rel.items : []) {
     if (!raw || typeof raw !== "object") continue;
@@ -162,6 +167,8 @@ export function relations(path: DigestPath): Relations | undefined {
       models: (Array.isArray(r.models) ? r.models : []).filter((m): m is string => typeof m === "string"),
       witnesses: typeof r.witnesses === "number" ? r.witnesses : undefined,
       points: (Array.isArray(r.points) ? r.points : []).filter((n): n is number => typeof n === "number"),
+      ...(infra(r.source) ? {sourceInfra: infra(r.source)} : {}),
+      ...(infra(r.target) ? {targetInfra: infra(r.target)} : {}),
     });
   }
   return {
@@ -171,4 +178,14 @@ export function relations(path: DigestPath): Relations | undefined {
     listed: typeof rel.listed === "number" ? rel.listed : items.length,
     items,
   };
+}
+
+/**
+ * The listed pairs split by where they start: those the engine marked as
+ * starting in node infrastructure fold away by default, as the paths that
+ * start there do. A pair whose target alone is infrastructure (an app
+ * reaching an infrastructure Pod) stays in the first list.
+ */
+export function splitRelations(items: Relation[]): {open: Relation[]; infra: Relation[]} {
+  return {open: items.filter(r => !r.sourceInfra), infra: items.filter(r => r.sourceInfra)};
 }
