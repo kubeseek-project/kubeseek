@@ -385,10 +385,13 @@ func stripTokenMounts(body map[string]any) {
 
 // cloudIMDSTargets implements facts.cloud_imds_targets: one row per
 // (EC2 node, IAM role ARN) reachable via EC2 Instance Metadata Service.
-// Fargate nodes have no EC2 IMDS and produce no rows. If EC2 instance or
-// instance profile collection is missing/incomplete for any EC2 node, or a
-// non-Fargate node lacks an observed providerID, the result is Incomplete so
-// IMDS reachability stays UNKNOWN (never false F).
+// A Fargate node produces no rows because its observed providerID names no
+// EC2 instance: no instance of the account, so no instance profile role, is
+// behind it (the provider's "no IMDS on Fargate" default is not used). If
+// EC2 instance or instance profile collection is missing/incomplete for any
+// EC2 node, or a node lacks an observed providerID, or an AWS providerID of
+// a node not labeled Fargate names no EC2 instance, the result is Incomplete
+// so IMDS reachability stays UNKNOWN (never false F).
 func cloudIMDSTargets(env *Env) Result {
 	cid := env.Ctx.Snapshot.ClusterID
 	complete, reason := env.Index.CollectionComplete("Node")
@@ -400,9 +403,6 @@ func cloudIMDSTargets(env *Env) Result {
 		nodeIDs  = map[string]string{}
 	)
 	for _, n := range nodes {
-		if n.Labels != nil && n.Labels["eks.amazonaws.com/compute-type"] == "fargate" {
-			continue
-		}
 		if isUnknown(n.Properties) || isUnknown(get(n.Properties, "spec")) || isUnknown(get(n.Properties, "spec", "providerID")) {
 			complete = false
 			if reason == "" {
@@ -424,6 +424,9 @@ func cloudIMDSTargets(env *Env) Result {
 			continue
 		}
 		if strings.HasPrefix(pid, "aws://") {
+			if n.Labels != nil && n.Labels["eks.amazonaws.com/compute-type"] == "fargate" {
+				continue
+			}
 			complete = false
 			if reason == "" {
 				reason = "node_ec2_instance_id_unrecognized:" + n.Ref.Name

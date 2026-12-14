@@ -20,7 +20,7 @@ var ec2IMDSIP = net.ParseIP("169.254.169.254")
 // obtain temporary credentials for the node's IAM instance profile role.
 //
 // Official AWS EC2 IMDS rules:
-//   - Fargate nodes have no EC2 IMDS -> FALSE.
+//   - Fargate nodes produce no target (facts: no EC2 instance behind them).
 //   - http_endpoint == "disabled" -> FALSE.
 //   - hostNetwork == true: 1 hop -> reachable whenever http_endpoint == "enabled"
 //     (unless CNI/policy blocks it; selector policies on hostNetwork stay UNKNOWN).
@@ -73,13 +73,6 @@ func cloudIMDSReachable(env Env, args map[string]any) *evaluate.Result {
 	}
 	if execNode != targetNode {
 		return evaluate.Decided(false, "execution_on_different_node", details)
-	}
-
-	// Verify target node is not Fargate.
-	if nodeObj := ix.Find("Node", "", targetNode); nodeObj != nil {
-		if nodeObj.Labels != nil && nodeObj.Labels["eks.amazonaws.com/compute-type"] == "fargate" {
-			return evaluate.Decided(false, "eks_fargate_no_ec2_imds", details)
-		}
 	}
 
 	endpoint := str(target["http_endpoint"])
