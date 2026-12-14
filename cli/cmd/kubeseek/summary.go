@@ -81,6 +81,9 @@ type digestPath struct {
 	// the summary alone
 	Ref       string          `json:"definition_ref"`
 	FixPoints json.RawMessage `json:"fix_points"`
+	// Relations: the stored witness_coverage.relations, read only by the
+	// path detail like FixPoints
+	Relations json.RawMessage `json:"relations"`
 }
 
 type digestConn struct {

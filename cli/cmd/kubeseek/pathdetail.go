@@ -81,6 +81,16 @@ var pathMessages = map[string][2]string{
 	"pd_settings":           {"settings", "설정"},
 	"pd_requests":           {"requests cut", "차단되는 요청"},
 	"pd_more":               {"and %d more", "외 %d개"},
+	"pd_rel":                {"Starts and targets", "성립 관계 (시작 → 목표)"},
+	"pd_rel_complete":       {"%d pairs, all of them", "%d쌍, 빠짐없음"},
+	"pd_rel_incomplete":     {"%d pairs or more; some may be missing: %s", "%d쌍 이상, 빠졌을 수 있음: %s"},
+	"pd_rel_listed":         {"the report lists %d of them", "보고서에는 %d쌍만 나열"},
+	"pd_rel_none":           {"The report has no start and target list for this path.", "이 보고서에는 이 경로의 시작·목표 목록이 없습니다."},
+	"pd_rel_no_start":       {"(no start choice)", "(시작 선택 없음)"},
+	"pd_rel_no_target":      {"(target not determined)", "(목표를 정하지 못함)"},
+	"pd_rel_points":         {"cut at point %s", "지점 %s에서 끊김"},
+	"pd_rel_models":         {"models %s", "모델 %s"},
+	"pd_more_rels":          {"... and %d more pairs: kubeseek report %s --path %s --format json", "... 외 %d쌍: kubeseek report %s --path %s --format json"},
 	"pd_rec":                {"Action recommendation", "조치 추천"},
 	"pd_no_rec":             {"This result has no action recommendation.", "이 결과에는 조치 추천이 없습니다."},
 	"pd_no_rec_path":        {"The action recommendation has no result for this path.", "조치 추천에 이 경로의 결과가 없습니다."},
@@ -373,6 +383,7 @@ func (a *app) writePathDetail(w io.Writer, d *digestDoc, p *digestPath, rd *recD
 	}
 
 	a.writeFixPoints(w, d, p, c)
+	a.writeRelations(w, p, in.shown, id, c)
 	a.writePathRec(w, rd, rp, in.rec.criterion, c)
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "  "+c(cDim, a.tf("pd_definition", p.Ref)))
@@ -696,6 +707,84 @@ func (a *app) writeFixPoints(w io.Writer, d *digestDoc, p *digestPath, c func(st
 			}
 			t.print(w, "      ")
 		}
+	}
+}
+
+// ---- starts and targets ----
+
+// relationsDoc is the digest's relations of a path (the stored
+// witness_coverage.relations, points in the digest's fix points).
+type relationsDoc struct {
+	Complete bool     `json:"complete"`
+	Reasons  []string `json:"incomplete_reasons"`
+	Total    looseInt `json:"total"`
+	Listed   looseInt `json:"listed"`
+	Items    []struct {
+		Source *struct {
+			Label string `json:"label"`
+		} `json:"source"`
+		Target *struct {
+			Label string `json:"label"`
+		} `json:"target"`
+		Models    []string `json:"models"`
+		Witnesses looseInt `json:"witnesses"`
+		Points    []int    `json:"points"`
+	} `json:"items"`
+}
+
+// writeRelations lists every start and target the path holds from, as the
+// report has them: the first few, each with the fix points that cut it.
+func (a *app) writeRelations(w io.Writer, p *digestPath, shown, id string, c func(string, string) string) {
+	if p.Value != "TRUE" {
+		return
+	}
+	fmt.Fprintln(w)
+	var rel relationsDoc
+	if len(p.Relations) == 0 || json.Unmarshal(p.Relations, &rel) != nil || !rel.Total.ok {
+		fmt.Fprintln(w, c(cBold, a.t("pd_rel")))
+		fmt.Fprintln(w, "  "+a.t("pd_rel_none"))
+		return
+	}
+	head := a.tf("pd_rel_complete", rel.Total.n)
+	if !rel.Complete {
+		var why []string
+		for _, r := range rel.Reasons {
+			why = append(why, a.codeLabel("relwhy_", r))
+		}
+		head = a.tf("pd_rel_incomplete", rel.Total.n, strings.Join(why, ", "))
+	}
+	if rel.Listed.ok && rel.Listed.n < rel.Total.n {
+		head += " · " + a.tf("pd_rel_listed", rel.Listed.n)
+	}
+	fmt.Fprintln(w, c(cBold, a.t("pd_rel"))+"  "+c(cDim, head))
+	const mostRels = 10
+	for i, it := range rel.Items {
+		if i == mostRels {
+			fmt.Fprintln(w, "  "+c(cDim, a.tf("pd_more_rels", len(rel.Items)-mostRels, shown, id)))
+			break
+		}
+		src, dst := a.t("pd_rel_no_start"), a.t("pd_rel_no_target")
+		if it.Source != nil {
+			src = it.Source.Label
+		}
+		if it.Target != nil {
+			dst = c(cBold, it.Target.Label)
+		}
+		var tail []string
+		if it.Witnesses.ok {
+			tail = append(tail, a.tf("pd_witnesses", it.Witnesses.n))
+		}
+		if len(it.Models) > 0 {
+			tail = append(tail, a.tf("pd_rel_models", strings.Join(it.Models, ", ")))
+		}
+		if len(it.Points) > 0 {
+			var ns []string
+			for _, n := range it.Points {
+				ns = append(ns, fmt.Sprint(n+1))
+			}
+			tail = append(tail, a.tf("pd_rel_points", strings.Join(ns, ", ")))
+		}
+		fmt.Fprintln(w, "  "+src+" → "+dst+"   "+c(cDim, strings.Join(tail, " · ")))
 	}
 }
 

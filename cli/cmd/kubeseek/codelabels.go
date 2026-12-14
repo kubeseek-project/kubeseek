@@ -129,4 +129,9 @@ var codeLabels = map[string][2]string{
 	"fixkind_TOKEN_EXPOSURE":          {"token exposure", "토큰 노출"},
 	"fixkind_WORKLOAD_SECURITY":       {"workload security setting", "워크로드 보안 설정"},
 	"fixkind_NODE_SETTING":            {"node setting", "노드 설정"},
+	// witness_coverage.relations incomplete_reasons
+	"relwhy_untraced_lineages": {"lineages merged without their start and target", "시작·목표 기록 없이 합쳐진 계보"},
+	"relwhy_target_unresolved": {"witnesses without a target", "목표를 정하지 못한 증인"},
+	"relwhy_relation_bound":    {"the engine's relation bound", "관계 수집 한도"},
+	"relwhy_search_limited":    {"a search limit", "탐색 한도"},
 }

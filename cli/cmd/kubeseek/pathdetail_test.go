@@ -30,7 +30,12 @@ const pathDigest = `{
       "requests": ["get secrets in ns"]},
      {"fix": "remove_host_access_settings", "kind": "WORKLOAD_SECURITY", "objects": [{"kind": "Deployment", "namespace": "ns", "name": "web", "uid": "d"}],
       "detail": {"settings": ["hostPID", "privileged", 7, "a", "b", "c", "d"], "assumed": "node setting"}}]},
-   {"covers": {}, "alternatives": [{"fix": "f", "kind": "K", "objects": []}]}]}
+   {"covers": {}, "alternatives": [{"fix": "f", "kind": "K", "objects": []}]}]},
+  "relations": {"complete": false, "incomplete_reasons": ["untraced_lineages", "search_limited"], "total": 3, "listed": 2,
+   "untraced_lineages": 4, "unseeded_lineages": 1, "target_unresolved": 0, "relation_bound": 0, "items": [
+   {"source": {"label": "Deployment ns/web", "kind": "Deployment", "uid": "d"}, "target": {"label": "Secret ns/db", "kind": "Secret", "uid": "s1"},
+    "target_basis": "CONNECTION", "models": ["general-v1", "vulnerable-v1"], "witnesses": 3, "untraced_lineages": 0, "points": [0, 1], "points_omitted": 0, "example_lineage": null},
+   {"source": null, "target": null, "target_basis": "NONE", "models": ["general-v1"], "witnesses": 1, "untraced_lineages": 0, "points": [], "points_omitted": 0, "example_lineage": null}]}
  }, {
   "scenario": "KubeSeek-001", "path": "p002", "name": "역할 연결 변경 → Secret 접근", "value": "UNKNOWN", "reasons": ["incomplete_any"],
   "definition_ref": "builtin:KubeSeek-001"
@@ -103,6 +108,9 @@ func TestPathDetailText(t *testing.T) {
 		"외 2개", // settings past four (7 is not a setting)
 		"get secrets in ns",
 		"지점 2\n", // a count written as {} is left out
+		"성립 관계 (시작 → 목표)  3쌍 이상, 빠졌을 수 있음: 시작·목표 기록 없이 합쳐진 계보, 탐색 한도 · 보고서에는 2쌍만 나열",
+		"  Deployment ns/web → Secret ns/db   관측 사례 3개 · 모델 general-v1, vulnerable-v1 · 지점 1, 2에서 끊김",
+		"  (시작 선택 없음) → (목표를 정하지 못함)   관측 사례 1개 · 모델 general-v1",
 		"위험도 우선",
 		"위험한 이유: 토큰 권한",
 		"공식 근거\n",
@@ -119,6 +127,13 @@ func TestPathDetailText(t *testing.T) {
 	if out := show("ko", 0, nil); !strings.Contains(out, "이 결과에는 조치 추천이 없습니다.") {
 		t.Errorf("without a recommendation:\n%s", out)
 	}
+	// a report written before the relations: the section says so
+	old := d.Paths[0]
+	d.Paths[0].Relations = nil
+	if out := show("ko", 0, &rd); !strings.Contains(out, "이 보고서에는 이 경로의 시작·목표 목록이 없습니다.") {
+		t.Errorf("without relations:\n%s", out)
+	}
+	d.Paths[0] = old
 	unknown := show("ko", 1, &rd)
 	if !strings.Contains(unknown, "판단 불가") || !strings.Contains(unknown, "판단하지 못한 이유") || !strings.Contains(unknown, "경로에 필요한 입력이 없음\n") || !strings.Contains(unknown, "엔진 코드: incomplete_any") || strings.Contains(unknown, "성립 근거") {
 		t.Errorf("undetermined:\n%s", unknown)
