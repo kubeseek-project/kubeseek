@@ -1,0 +1,73 @@
+{
+  "scope": "Values a connection projection may emit. base: the values from before the projection extension; cloud: cloud identity paths; project: added by the projection extension (2026-12-14).",
+  "effects": {
+    "base": [
+      "HOST_FILE_READ",
+      "INTERNAL_DISCOVERY_REACHABILITY",
+      "NODE_SCOPED_CREDENTIAL_ACCESS",
+      "OTHER_WORKLOAD_EXECUTION",
+      "SCHEDULED_PERSISTENCE",
+      "SECRET_EXFILTRATION",
+      "SECRET_READ",
+      "SERVICE_DENIAL",
+      "WORKLOAD_TEMPLATE_INJECTION"
+    ],
+    "cloud": [
+      "CLOUD_NODE_IAM_ROLE_OBTAINED",
+      "CLOUD_POD_IDENTITY_OBTAINED",
+      "CLOUD_WEB_IDENTITY_TOKEN_OBTAINED"
+    ],
+    "project": [
+      "ADMIN_API_IDENTITY",
+      "AGGREGATED_REQUEST_RESPONSE_CONTROL",
+      "EVENT_EVIDENCE_REDUCTION",
+      "EXTERNAL_REACH",
+      "HOST_FILE_ACCESS",
+      "HOST_ROOT",
+      "MULTI_NODE_EXEC",
+      "MULTI_NODE_RESOURCE_IMPACT",
+      "NATIVE_ADMISSION_MUTATION",
+      "RELOCATED_POD_CREDENTIAL_ACCESS",
+      "SAME_POD_IMAGE_CODE_EXECUTION",
+      "TRAFFIC_REDIRECTION",
+      "TRAFFIC_SNIFFING"
+    ]
+  },
+  "generation_roles": {
+    "base": [
+      "external-raw-byte-receiver",
+      "identity-execution",
+      "internal-service-client",
+      "node-requested-bound-token",
+      "scheduled-execution",
+      "template-consumed-execution"
+    ],
+    "project": [
+      "admission-injected-execution",
+      "admission-mutated-execution",
+      "host-control-execution",
+      "node-wide-execution",
+      "static-pod-execution"
+    ]
+  },
+  "structural_kinds": {
+    "base": [
+      "GeneratedExecutionRole",
+      "HostFile",
+      "PodContainer",
+      "Receiver",
+      "ServiceEndpoint"
+    ],
+    "node": [
+      "ConditionalNodeIdentity",
+      "IPAddress",
+      "NodeClientStart"
+    ],
+    "cloud": [
+      "CloudIdentity"
+    ],
+    "project": [
+      "ExternalNetworkStart"
+    ]
+  }
+}

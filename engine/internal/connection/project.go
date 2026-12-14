@@ -28,6 +28,21 @@ var EffectVocabulary = map[string]string{
 	"CLOUD_WEB_IDENTITY_TOKEN_OBTAINED": "CLOUD_WEB_IDENTITY_TOKEN_OBTAINED",
 	"CLOUD_POD_IDENTITY_OBTAINED":       "CLOUD_POD_IDENTITY_OBTAINED",
 	"CLOUD_NODE_IAM_ROLE_OBTAINED":      "CLOUD_NODE_IAM_ROLE_OBTAINED",
+	// project vocabulary (docs/connection-projection-extension.md): the
+	// effect key itself names the effect
+	"ADMIN_API_IDENTITY":                  "ADMIN_API_IDENTITY",
+	"EVENT_EVIDENCE_REDUCTION":            "EVENT_EVIDENCE_REDUCTION",
+	"SAME_POD_IMAGE_CODE_EXECUTION":       "SAME_POD_IMAGE_CODE_EXECUTION",
+	"NATIVE_ADMISSION_MUTATION":           "NATIVE_ADMISSION_MUTATION",
+	"HOST_ROOT":                           "HOST_ROOT",
+	"MULTI_NODE_EXEC":                     "MULTI_NODE_EXEC",
+	"TRAFFIC_REDIRECTION":                 "TRAFFIC_REDIRECTION",
+	"TRAFFIC_SNIFFING":                    "TRAFFIC_SNIFFING",
+	"HOST_FILE_ACCESS":                    "HOST_FILE_ACCESS",
+	"RELOCATED_POD_CREDENTIAL_ACCESS":     "RELOCATED_POD_CREDENTIAL_ACCESS",
+	"AGGREGATED_REQUEST_RESPONSE_CONTROL": "AGGREGATED_REQUEST_RESPONSE_CONTROL",
+	"MULTI_NODE_RESOURCE_IMPACT":          "MULTI_NODE_RESOURCE_IMPACT",
+	"EXTERNAL_REACH":                      "EXTERNAL_REACH",
 }
 
 // Generation roles of the comparison vocabulary.
@@ -38,6 +53,12 @@ const (
 	RoleTemplateConsumed  = "template-consumed-execution"
 	RoleNodeBoundToken    = "node-requested-bound-token"
 	RoleExternalReceiver  = "external-raw-byte-receiver"
+	// project vocabulary
+	RoleHostControl       = "host-control-execution"
+	RoleStaticPod         = "static-pod-execution"
+	RoleNodeWide          = "node-wide-execution"
+	RoleAdmissionMutated  = "admission-mutated-execution"
+	RoleAdmissionInjected = "admission-injected-execution"
 )
 
 // Projected is one semantic connection of a witness.
@@ -161,8 +182,15 @@ func (b *builder) entry() {
 		c, _ := e["control"].(map[string]any)
 		if sub, _ := c["subject"].(map[string]any); sub != nil {
 			b.source = observed(sub["resource_ref"])
+			if str(mapOf(sub["resource_ref"])["kind"]) == "ServiceAccount" {
+				// as for an operator start, the chain lists only transitions
+				b.identity = str(mapOf(sub["resource_ref"])["uid"])
+			}
 			b.limitations = append(b.limitations, "start_container_not_bound")
 		}
+	case str(mapOf(e["source"])["kind"]) == "EXTERNAL":
+		// a start outside the cluster network with no credential
+		b.source = map[string]any{"kind": "ExternalNetworkStart"}
 	}
 }
 
@@ -326,6 +354,87 @@ func (b *builder) step(id, action string, final bool) {
 		b.nodeCredentialAccess(prop, tgt, true)
 	case "read_pod_referenced_secret":
 		b.nodeCredentialAccess(prop, tgt, false)
+
+	// project vocabulary (docs/connection-projection-extension.md 4)
+	case "change_role_binding":
+		// the granted Role or ClusterRole; the binding name is attacker chosen
+		b.asset(observed(tgt["resource_ref"]), final)
+	case "issue_sa_token", "read_issued_token_secret", "mount_issued_token_secret":
+		b.settlePending(RoleIdentityExecution)
+		b.switchIdentity(uidOf(tgt["resource_ref"]))
+	case "create_privileged_workload":
+		b.settlePending("")
+		b.pending = &generated{index: len(b.roles), namespaceUID: uidOf(tgt["resource_ref"]), sa: prop["serviceaccount_ref"]}
+		b.roles = append(b.roles, nil)
+		if final {
+			b.settlePending(RoleIdentityExecution)
+			b.target = observed(tgt["resource_ref"])
+		}
+	case "obtain_host_control", "ptrace_host_process", "enter_host_pid_namespace",
+		"escape_via_cgroup_v1", "escape_via_core_pattern", "load_kernel_module":
+		// the technique is not meaning: control of one node is one connection
+		b.settlePending(RoleHostControl)
+		b.asset(observed(tgt["resource_ref"]), final)
+	case "use_privileged_scc", "verify_scc_host_control", "create_admission_webhook", "write_static_manifest":
+		// no meaning of its own: a later step names what is reached
+		// (webhook and manifest names are attacker chosen)
+	case "write_host_file":
+		t := map[string]any{"kind": "HostFile", "node_uid": uidOf(tgt["node_ref"])}
+		if p := str(tgt["host_path"]); p != "" && tgt["path_collected"] != false {
+			t["path"] = p
+		} else {
+			b.unverifiable = append(b.unverifiable, "host_file_path_not_collected")
+		}
+		b.asset(t, final)
+	case "run_static_pod":
+		node := uidOf(tgt["node_ref"])
+		b.fixedGenerated(RoleStaticPod, map[string]any{"node_uid": node}, nil)
+		if final && node != nil {
+			b.target = map[string]any{"kind": "Node", "uid": node}
+		}
+	case "deploy_daemonset":
+		ns := uidOf(tgt["resource_ref"])
+		b.fixedGenerated(RoleNodeWide, map[string]any{"namespace_uid": ns}, prop["serviceaccount_ref"])
+		if final {
+			b.target = observed(tgt["resource_ref"])
+		}
+	case "create_mutating_policy_binding":
+		ref := observed(tgt["resource_ref"])
+		b.asset(ref, final)
+		b.addRole(RoleAdmissionMutated, map[string]any{"parent_uid": uidOf(tgt["resource_ref"])})
+	case "mutate_admission_request":
+		parent := mapOf(tgt["target"])
+		b.fixedGenerated(RoleAdmissionInjected, map[string]any{"parent_uid": uidOf(parent)}, tgt["serviceaccount_ref"])
+		if final {
+			b.target = observed(parent)
+		}
+	case "change_container_image", "redirect_by_pod_status_ip":
+		b.asset(observed(tgt["resource_ref"]), final)
+	case "change_service_routing":
+		b.asset(observed(tgt["resource_ref"]), final)
+		b.details = map[string]any{"port": prop["port"], "transport": str(prop["protocol"])}
+	case "capture_visible_traffic":
+		flow := get("target_flow")
+		pod, svc := observed(flow["pod_ref"]), observed(flow["service_ref"])
+		var t any = pod
+		if svc != nil && pod != nil {
+			t = map[string]any{"kind": "ServiceEndpoint", "service_ref": svc, "backend_ref": pod}
+		}
+		b.asset(t, final)
+		b.details = map[string]any{"capture_scope": str(tgt["scope"])}
+	case "reach_exposed_service":
+		svc := observed(tgt["service_ref"])
+		if svc == nil {
+			svc = observed(tgt["resource_ref"])
+		}
+		pods, _ := tgt["backend_pods"].([]any)
+		for _, p := range pods {
+			b.targets = append(b.targets, map[string]any{"kind": "ServiceEndpoint", "service_ref": svc, "backend_ref": observed(p)})
+		}
+		if len(pods) == 0 {
+			b.unverifiable = append(b.unverifiable, "service_backend_not_observed")
+		}
+		b.details = map[string]any{"entry_points": entryPoints(tgt["entry_points"])}
 	default:
 		b.unverifiable = append(b.unverifiable, "action_not_projected:"+action)
 	}
@@ -426,6 +535,54 @@ func (b *builder) cloudIMDSTarget(src map[string]any) {
 		"instance_id": str(src["instance_id"]),
 		"claim_limit": "IAM_PERMISSIONS_NOT_EVALUATED",
 	}
+}
+
+// asset places a reached asset: the target on the last step, an
+// intermediate asset before it.
+func (b *builder) asset(ref any, final bool) {
+	if final {
+		b.target = ref
+	} else if ref != nil {
+		b.intermediate = append(b.intermediate, ref)
+	}
+}
+
+// switchIdentity appends a ServiceAccount UID the chain moves to.
+func (b *builder) switchIdentity(uid any) {
+	if s, ok := uid.(string); ok && s != b.identity {
+		b.identities = append(b.identities, s)
+		b.identity = s
+	}
+}
+
+// fixedGenerated records a generated execution whose role the creating step
+// itself fixes (no later use decides it); it becomes the read origin.
+func (b *builder) fixedGenerated(role string, extra map[string]any, sa any) {
+	b.settlePending("")
+	b.addRole(role, extra)
+	gen := map[string]any{"kind": "GeneratedExecutionRole", "role_symbol": role,
+		"generation_roles": []any{b.roles[len(b.roles)-1]}}
+	if u := uidOf(sa); u != nil {
+		gen["service_account"] = u
+	}
+	b.reader = gen
+}
+
+// entryPoints keeps the kind and port of each outside entry point of an
+// exposed Service (node addresses are placement, not meaning).
+func entryPoints(v any) []any {
+	out := []any{}
+	for _, e := range toSlice(v) {
+		m := mapOf(e)
+		p := map[string]any{"kind": str(m["kind"])}
+		for _, k := range []string{"node_port", "port"} {
+			if x, ok := m[k]; ok && x != nil {
+				p[k] = x
+			}
+		}
+		out = append(out, p)
+	}
+	return out
 }
 
 func (b *builder) addRole(name string, extra map[string]any) {
