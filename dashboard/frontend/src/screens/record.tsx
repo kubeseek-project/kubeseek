@@ -1,7 +1,13 @@
 import {useState} from "react";
-import {ExternalLink, FileDown, GitBranch, RotateCcw, Trash2, Wrench, X} from "lucide-react";
-import {api, type Evaluation, type FileName} from "@/api";
+import {ChevronDown, Download, ExternalLink, FileDown, GitBranch, RotateCcw, Trash2, Wrench, X} from "lucide-react";
+import {toast} from "sonner";
+import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
+import {api, type AsffTarget, type Evaluation, type ExportFormat, type FileName} from "@/api";
+import {fetchDownload} from "@/lib/assets";
+import {usePrefs} from "@/lib/prefs";
 import {useLoad} from "@/lib/use-load";
+import {AsffDialog, asffTrimmed, EMPTY_ASFF} from "@/components/asff";
+import {recordExport} from "@/screens/assets";
 import {dateTime, duration, finished, STATE_LABEL, TRIGGER_LABEL} from "@/lib/format";
 import {href} from "@/lib/route";
 import {ErrorNote, Loading, PageIntro, RunProgress, StateBadge, SummaryBar, useLive} from "@/components/common";
@@ -16,6 +22,89 @@ const RESULT_FILES: {name: FileName; label: string}[] = [
   {name: "action-recommendations.json", label: "조치 추천 JSON"},
   {name: "runner.json", label: "실행 정보"},
 ];
+
+/** The standard-format exports the reports screen offers, for one evaluation: paths always, checks when it has them. */
+const STANDARD_EXPORTS: {format: ExportFormat; label: string; hint: string}[] = [
+  {format: "ocsf", label: "OCSF", hint: "성립 경로 JSON"},
+  {format: "asff", label: "ASFF", hint: "Security Hub"},
+  {format: "checks-ocsf", label: "OCSF", hint: "점검 × 객체 JSON"},
+  {format: "checks-asff", label: "ASFF", hint: "Security Hub"},
+];
+
+/** The result files of one evaluation in one menu; the recommendations file only when the run made one. */
+function ResultFiles({e}: {e: Evaluation}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" className="ex-button ks-round-button"><FileDown size={15} /> 결과 파일<ChevronDown size={14} className="opacity-60" /></button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="ks-report-menu">
+        {RESULT_FILES.filter(f => f.name !== "action-recommendations.json" || e.summary?.recommendations).map(f => (
+          <DropdownMenuItem key={f.name} asChild>
+            <a href={api.fileURL(e.id, f.name)} download><Download />{f.label}<span className="ks-menu-hint mono">{f.name}</span></a>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** OCSF and ASFF downloads of one evaluation; ASFF asks for its Security Hub values, kept only while the screen is open. */
+function StandardExports({e}: {e: Evaluation}) {
+  const [prefs] = usePrefs();
+  const [asff, setAsff] = useState<AsffTarget>(EMPTY_ASFF);
+  const [asking, setAsking] = useState<ExportFormat | null>(null);
+  const [busy, setBusy] = useState<ExportFormat | null>(null);
+  async function save(format: ExportFormat) {
+    const name = `kubeseek-${e.id}-${format}.json`;
+    setBusy(format);
+    try {
+      // the checks exports follow the default chosen in settings for the node infrastructure objects
+      await fetchDownload(api.exportURL(e.id, format, format.endsWith("asff") ? asffTrimmed(asff) : undefined, format.startsWith("checks") && !prefs.exportInfra), name);
+      recordExport(name, format.endsWith("asff") ? "JSON_ASFF" : "JSON_OCSF");
+      toast.success(`${name} 파일을 내려받았습니다.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "내려받지 못했습니다.");
+    } finally {
+      setBusy(null);
+    }
+  }
+  const item = (format: ExportFormat) => {
+    const x = STANDARD_EXPORTS.find(s => s.format === format)!;
+    return (
+      <DropdownMenuItem onSelect={() => { if (format.endsWith("asff")) setAsking(format); else void save(format); }}>
+        {x.label}<span className="ks-menu-hint">{x.hint}</span>
+      </DropdownMenuItem>
+    );
+  };
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild disabled={!!busy}>
+          <button type="button" className="ex-button ks-round-button"><FileDown size={15} /> 표준 형식 내보내기<ChevronDown size={14} className="opacity-60" /></button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="ks-report-menu">
+          <DropdownMenuLabel>경로</DropdownMenuLabel>
+          {item("ocsf")}
+          {item("asff")}
+          {e.summary?.checks && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel>설정 점검</DropdownMenuLabel>
+              {item("checks-ocsf")}
+              {item("checks-asff")}
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <AsffDialog
+        open={!!asking} checks={asking === "checks-asff"} value={asff} onChange={setAsff}
+        onCancel={() => setAsking(null)}
+        onSubmit={() => { const format = asking; setAsking(null); if (format) void save(format); }}
+      />
+    </>
+  );
+}
 
 /** An evaluation's facts, result files and sealed input; summary off where the page shows the counts itself. */
 export function RunDetails({e, summary = true}: {e: Evaluation; summary?: boolean}) {
@@ -39,10 +128,9 @@ export function RunDetails({e, summary = true}: {e: Evaluation; summary?: boolea
       )}
       {e.state === "SUCCEEDED" && (
         <div className="settings-actions">
-          <a className="ex-button" href={api.fileURL(e.id, "report.html")} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} /> HTML 보고서</a>
-          {RESULT_FILES.filter(f => f.name !== "action-recommendations.json" || e.summary?.recommendations).map(f => (
-            <a key={f.name} className="ex-button" href={api.fileURL(e.id, f.name)} download><FileDown size={15} /> {f.label}</a>
-          ))}
+          <a className="ex-button ks-round-button" href={api.fileURL(e.id, "report.html")} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} /> HTML 보고서</a>
+          <ResultFiles e={e} />
+          <StandardExports e={e} />
         </div>
       )}
       <p className="panel-footnote">

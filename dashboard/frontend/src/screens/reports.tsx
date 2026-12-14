@@ -1,8 +1,9 @@
-import {useEffect, useLayoutEffect, useRef, useState, type RefObject} from "react";
-import {Download, FileSpreadsheet, FileText, LockKeyhole} from "lucide-react";
+import {useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject} from "react";
+import {ChevronDown, Download, ExternalLink, FileSpreadsheet, FileText, LockKeyhole} from "lucide-react";
+import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
 import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
-import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
+import {AsffDialog, AsffFields, asffReady, asffTrimmed, EMPTY_ASFF} from "@/components/asff";
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from "@/components/ui/table";
 import {api, type AsffTarget, type Evaluation, type ExportFormat} from "@/api";
 import {assetsCSV, csv, download, fetchDownload, stamp} from "@/lib/assets";
@@ -31,27 +32,15 @@ export async function pathsCSV(id: string): Promise<string> {
   ]);
 }
 
-const ASFF_ACCOUNT = /^\d{12}$/;
-const ASFF_REGION = /^[a-z]{2}(-[a-z]+)+-\d$/;
-const ASFF_ARN = /^arn:aws[a-z-]*:securityhub:[a-z0-9-]+:\d{12}:product\/[A-Za-z0-9_./-]+$/;
-
-/** The three Security Hub values ASFF needs; a wrong one says what shape it wants. */
-function AsffFields({value, onChange}: {value: AsffTarget; onChange: (v: AsffTarget) => void}) {
-  const field = (key: keyof AsffTarget, label: string, pattern: RegExp, hint: string, extra: {inputMode?: "numeric"; maxLength?: number; placeholder: string}) => {
-    const bad = value[key].trim() !== "" && !pattern.test(value[key].trim());
-    return (
-      <label>{label}
-        <input {...extra} value={value[key]} aria-invalid={bad || undefined} onChange={e => onChange({...value, [key]: e.target.value})} />
-        {bad && <small className="ks-field-error">{hint}</small>}
-      </label>
-    );
-  };
+/** One kind of an evaluation's files (보고서, 경로, 점검) behind its own button. */
+function KindMenu({label, busy, children}: {label: string; busy: boolean; children: ReactNode}) {
   return (
-    <>
-      {field("aws_account_id", "AWS 계정 ID", ASFF_ACCOUNT, "숫자 12자리입니다.", {inputMode: "numeric", maxLength: 12, placeholder: "12자리 계정 ID"})}
-      {field("region", "Security Hub 리전", ASFF_REGION, "예: ap-northeast-2", {placeholder: "ap-northeast-2"})}
-      {field("product_arn", "등록된 제품 ARN", ASFF_ARN, "arn:aws:securityhub:<리전>:<계정 ID>:product/... 형식으로 입력하세요.", {placeholder: "arn:aws:securityhub:...:product/..."})}
-    </>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild disabled={busy}>
+        <Button size="sm" variant="outline" className="ks-round-button"><Download />{label}<ChevronDown className="opacity-60" /></Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="ks-report-menu">{children}</DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -62,7 +51,7 @@ export function ReportsView() {
   const recs = useLoad(signal => (done?.summary?.recommendations ? loadRecommendations(done.id, signal) : Promise.resolve(null)), [done?.id ?? ""]);
   const exceptions = useLoad(signal => api.exceptions(signal), []);
   const exports = useExportLog();
-  const [asff, setAsff] = useState<AsffTarget>({aws_account_id: "", region: "", product_arn: ""});
+  const [asff, setAsff] = useState<AsffTarget>(EMPTY_ASFF);
   const [busy, setBusy] = useState("");
   // the posture checks exports: with the node infrastructure objects (the default, the whole record) or without
   const [prefs] = usePrefs();
@@ -72,7 +61,7 @@ export function ReportsView() {
   // the dialog's title keeps its export while it closes
   const asffKind = useRef<ExportFormat>("asff");
   if (asffFor) asffKind.current = asffFor.format;
-  const asffReady = ASFF_ACCOUNT.test(asff.aws_account_id.trim()) && ASFF_REGION.test(asff.region.trim()) && ASFF_ARN.test(asff.product_arn.trim());
+  const ready = asffReady(asff);
   const succeeded = evaluations.data?.evaluations.filter(e => e.state === "SUCCEEDED") ?? [];
   const approved = exceptions.data?.exceptions.filter(x => x.effective_status === "APPROVED").length;
 
@@ -90,11 +79,11 @@ export function ReportsView() {
   }
   const standard = (e: Evaluation, format: ExportFormat) => run(`${e.id}:${format}`, async () => {
     const name = `kubeseek-${e.id}-${format}.json`;
-    const target = format.endsWith("asff") ? {aws_account_id: asff.aws_account_id.trim(), region: asff.region.trim(), product_arn: asff.product_arn.trim()} : undefined;
+    const target = format.endsWith("asff") ? asffTrimmed(asff) : undefined;
     await fetchDownload(api.exportURL(e.id, format, target, !withInfra), name);
     return name;
   }, format.endsWith("asff") ? "JSON_ASFF" : "JSON_OCSF");
-  const asffExport = (e: Evaluation, format: ExportFormat) => { if (asffReady) void standard(e, format); else setAsffFor({e, format}); };
+  const asffExport = (e: Evaluation, format: ExportFormat) => { if (ready) void standard(e, format); else setAsffFor({e, format}); };
   const pathsFile = (e: Evaluation) => run(`${e.id}:csv`, async () => {
     const name = `kubeseek-${e.id}-paths.csv`;
     download(name, await pathsCSV(e.id), "text/csv;charset=utf-8");
@@ -172,7 +161,7 @@ export function ReportsView() {
         <p className="report-export-note">Security Hub는 이미 받은 항목을 다시 받으면 처리 상태를 바꾸지 않습니다. 이전에 내보낸 뒤 예외로 수용한 항목은 Security Hub에서 억제로 바뀌지 않을 수 있습니다.</p>
         <div className="workflow-form report-export-form">
           <AsffFields value={asff} onChange={setAsff} />
-          <small>ASFF는 실제 Security Hub 제품 등록값이 필요합니다. 입력값은 이 화면에만 유지되며 저장되지 않습니다. 아래 평가 목록의 ASFF 내보내기에서 이 값을 사용하며, 비어 있으면 내보내기 시 입력을 요청합니다.</small>
+          <small>ASFF는 실제 Security Hub 제품 등록값이 필요합니다. 입력값은 이 화면에만 유지되며 저장되지 않습니다. 아래 평가 목록의 내려받기 메뉴에서 ASFF를 고르면 이 값을 사용하며, 비어 있으면 내보내기 시 입력을 요청합니다.</small>
         </div>
         <label className="ks-check report-infra"><input type="checkbox" checked={withInfra} onChange={e => setWithInfra(e.target.checked)} />설정 점검 내보내기에 노드 인프라 객체 포함</label>
         <small className="report-infra-note">끄면 CNI·kube-proxy·컨트롤 플레인처럼 엔진이 노드 인프라로 표시한 객체를 점검 CSV·OCSF·ASFF에서 뺍니다. 점검 판정은 그대로입니다.</small>
@@ -193,32 +182,28 @@ export function ReportsView() {
                     {e.summary?.assets != null && <span>자산 {e.summary.assets.toLocaleString()}개</span>}
                   </div>
                 </div>
+                {/* HTML opens in a tab; the files sit in one small menu per kind, two buttons to a line */}
                 <div className="saved-report-actions">
-                  <div className="saved-report-group">
-                    <span>보고서</span>
-                    <div className="ks-seg" role="group" aria-label="저장된 보고서">
-                      <a href={api.fileURL(e.id, "report.html")} target="_blank" rel="noopener noreferrer" title="HTML 보고서를 새 탭에서 엽니다">HTML</a>
-                      <a href={api.fileURL(e.id, "report.json")} download onClick={() => recordExport(`${e.id}/report.json`, "JSON")} title="엔진 결과 JSON 전체">JSON</a>
-                      <a href={api.fileURL(e.id, "report.json.summary.txt")} download onClick={() => recordExport(`${e.id}/report.json.summary.txt`, "TXT")} title="요약 텍스트">요약</a>
-                    </div>
-                  </div>
-                  <div className="saved-report-group">
-                    <span>경로</span>
-                    <div className="ks-seg" role="group" aria-label="경로 내보내기">
-                      <button type="button" disabled={busy === `${e.id}:csv`} onClick={() => void pathsFile(e)} title="경로 목록 CSV">CSV</button>
-                      <button type="button" disabled={busy === `${e.id}:ocsf`} onClick={() => void standard(e, "ocsf")} title="성립 경로, JSON_OCSF">OCSF</button>
-                      <button type="button" disabled={busy === `${e.id}:asff`} onClick={() => asffExport(e, "asff")} title="성립 경로, JSON_ASFF (AWS Security Hub)">ASFF</button>
-                    </div>
-                  </div>
+                  <Button size="sm" variant="outline" className="ks-round-button" asChild>
+                    <a href={api.fileURL(e.id, "report.html")} target="_blank" rel="noopener noreferrer" title="HTML 보고서를 새 탭에서 엽니다"><ExternalLink />HTML</a>
+                  </Button>
+                  <KindMenu label="보고서" busy={busy.startsWith(`${e.id}:`)}>
+                    <DropdownMenuItem asChild><a href={api.fileURL(e.id, "report.json")} download onClick={() => recordExport(`${e.id}/report.json`, "JSON")}>엔진 결과 JSON</a></DropdownMenuItem>
+                    <DropdownMenuItem asChild><a href={api.fileURL(e.id, "report.json.summary.txt")} download onClick={() => recordExport(`${e.id}/report.json.summary.txt`, "TXT")}>요약 텍스트</a></DropdownMenuItem>
+                  </KindMenu>
+                  <KindMenu label="경로" busy={busy.startsWith(`${e.id}:`)}>
+                    <DropdownMenuItem onSelect={() => void pathsFile(e)}>CSV<span className="ks-menu-hint">경로 목록</span></DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => void standard(e, "ocsf")}>OCSF<span className="ks-menu-hint">성립 경로 JSON</span></DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => asffExport(e, "asff")}>ASFF<span className="ks-menu-hint">Security Hub</span></DropdownMenuItem>
+                  </KindMenu>
                   {e.summary?.checks && (
-                    <div className="saved-report-group">
-                      <span>점검</span>
-                      <div className="ks-seg" role="group" aria-label="설정 점검 내보내기">
-                        <a href={api.checksCsvURL(e.id, "ko", !withInfra)} download onClick={() => recordExport(`${e.id}-checks.csv`, "CSV")} title={`설정 점검 × 객체 CSV, 승인된 점검 예외 표시 포함${withInfra ? "" : ", 노드 인프라 객체 제외"}`}>CSV</a>
-                        <button type="button" disabled={busy === `${e.id}:checks-ocsf`} onClick={() => void standard(e, "checks-ocsf")} title="설정 점검 × 객체, JSON_OCSF (Compliance Finding)">OCSF</button>
-                        <button type="button" disabled={busy === `${e.id}:checks-asff`} onClick={() => asffExport(e, "checks-asff")} title="설정 점검 × 객체, JSON_ASFF (AWS Security Hub)">ASFF</button>
-                      </div>
-                    </div>
+                    <KindMenu label="점검" busy={busy.startsWith(`${e.id}:`)}>
+                      <DropdownMenuItem asChild>
+                        <a href={api.checksCsvURL(e.id, "ko", !withInfra)} download onClick={() => recordExport(`${e.id}-checks.csv`, "CSV")}>CSV<span className="ks-menu-hint">{withInfra ? "점검 × 객체" : "노드 인프라 제외"}</span></a>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => void standard(e, "checks-ocsf")}>OCSF<span className="ks-menu-hint">점검 × 객체 JSON</span></DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => asffExport(e, "checks-asff")}>ASFF<span className="ks-menu-hint">Security Hub</span></DropdownMenuItem>
+                    </KindMenu>
                   )}
                 </div>
               </div>
@@ -226,21 +211,11 @@ export function ReportsView() {
           </div>
         )}
       </Panel>
-      <Dialog open={!!asffFor} onOpenChange={open => { if (!open) setAsffFor(null); }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{asffKind.current === "checks-asff" ? "설정 점검을 " : "성립 경로를 "}ASFF (JSON) 형식으로 내보내기</DialogTitle>
-            <DialogDescription>AWS Security Hub용 결과에는 계정 ID, 리전, 등록된 제품 ARN이 필요합니다. 입력값은 이 화면에만 유지되며 저장되지 않습니다.</DialogDescription>
-          </DialogHeader>
-          <form className="workflow-form" id="asff-form" onSubmit={event => { event.preventDefault(); if (!asffFor || !asffReady) return; const {e, format} = asffFor; setAsffFor(null); void standard(e, format); }}>
-            <AsffFields value={asff} onChange={setAsff} />
-          </form>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setAsffFor(null)}>취소</Button>
-            <Button className="primary-button" type="submit" form="asff-form" disabled={!asffReady}><Download size={15} /> 내려받기</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AsffDialog
+        open={!!asffFor} checks={asffKind.current === "checks-asff"} value={asff} onChange={setAsff}
+        onCancel={() => setAsffFor(null)}
+        onSubmit={() => { if (!asffFor) return; const {e, format} = asffFor; setAsffFor(null); void standard(e, format); }}
+      />
       <Panel title="수집 결과 목록" className="report-runs">
         <div className="report-scroll" ref={runList} tabIndex={0} role="region" aria-label="수집 결과 목록 스크롤">
         <Table aria-label="수집 결과 목록">

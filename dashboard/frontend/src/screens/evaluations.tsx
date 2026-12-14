@@ -12,7 +12,7 @@ import {Counts, ErrorNote, Loading, NoData, PageIntro, Panel, PeriodPicker, RunP
 import {usePrefs} from "@/lib/prefs";
 import {withinPeriod} from "@/lib/period";
 import {startEvaluation} from "@/screens/overview";
-import {ReportMenu} from "@/components/report-menu";
+import {ReportButtons} from "@/components/report-menu";
 
 const PAGE = 30;
 
@@ -95,7 +95,7 @@ export function EvaluationTable({evaluations, onCancel, onDelete}: {evaluations:
             {actions && (
               <TableCell className="text-right">
                 <div className="ks-row-actions">
-                  {e.state === "SUCCEEDED" && <ReportMenu evaluation={e} />}
+                  {e.state === "SUCCEEDED" && <ReportButtons evaluation={e} />}
                   {!finished(e.state) && onCancel && <Button size="sm" variant="outline" onClick={() => onCancel(e)}><X /> 취소</Button>}
                   {finished(e.state) && onDelete && <Button size="icon-sm" variant="ghost" aria-label={`${e.id} 삭제`} onClick={() => onDelete(e)}><Trash2 /></Button>}
                 </div>
