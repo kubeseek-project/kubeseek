@@ -23,6 +23,11 @@ type Profile struct {
 	ExcludedVerbs []string
 	// Field returns the target expression for a Sigma field.
 	Field func(f fields.Field) string
+	// RawEvent, for KQL tables that keep the whole audit event as JSON in one
+	// column, is the expression that yields that event as a dynamic value.
+	// Paths the field registry does not cover (user.extra keys) are read
+	// below it.
+	RawEvent string
 	// Note explains what still needs site-specific confirmation.
 	Note string
 }
@@ -72,19 +77,30 @@ func sentinelField(f fields.Field) string {
 	return "tostring(" + expr + ")"
 }
 
-func sentinelLegacyField(f fields.Field) string {
-	// AzureDiagnostics keeps the raw audit event as JSON text in log_s.
-	p := strings.ReplaceAll(f.Path, "[]", "")
-	expr := "parse_json(log_s)." + p
-	switch f.Type {
-	case fields.Int:
-		return "toint(" + expr + ")"
-	case fields.Bool:
-		return "tobool(" + expr + ")"
-	case fields.StringArray:
-		return expr
+// Raw audit event expressions of the KQL tables that keep the event as JSON.
+const (
+	// AzureDiagnostics keeps the audit event as JSON text in log_s.
+	legacyRawEvent = "parse_json(log_s)"
+	// A custom EKS table keeps the CloudWatch log event's message, one
+	// audit.k8s.io/v1 Event, in AuditEvent. tostring first, so a dynamic
+	// column and a string column both parse.
+	eksRawEvent = "parse_json(tostring(AuditEvent))"
+)
+
+// rawEventField reads every field below the raw audit event expression root.
+func rawEventField(root string) func(f fields.Field) string {
+	return func(f fields.Field) string {
+		expr := root + "." + strings.ReplaceAll(f.Path, "[]", "")
+		switch f.Type {
+		case fields.Int:
+			return "toint(" + expr + ")"
+		case fields.Bool:
+			return "tobool(" + expr + ")"
+		case fields.StringArray:
+			return expr
+		}
+		return "tostring(" + expr + ")"
 	}
-	return "tostring(" + expr + ")"
 }
 
 var builtins = []*Profile{
@@ -105,12 +121,22 @@ var builtins = []*Profile{
 		Field:         sentinelField,
 		Note:          "AKSAuditAdmin excludes get and list events"},
 	{SIEM: "sentinel", Name: "azure-diagnostics-legacy", Verified: false,
-		Source: map[string]string{"table": "AzureDiagnostics", "filter": "Category == \"kube-audit\""},
-		Field:  sentinelLegacyField},
+		Source:   map[string]string{"table": "AzureDiagnostics", "filter": "Category == \"kube-audit\""},
+		Field:    rawEventField(legacyRawEvent),
+		RawEvent: legacyRawEvent},
+	// EKS audit events are the messages of the CloudWatch Logs group
+	// /aws/eks/<cluster>/cluster, streams kube-apiserver-audit-*: one
+	// audit.k8s.io/v1 Event per log event. The Microsoft Sentinel AWS EKS
+	// connector's table (AWSEKSLogs_CL) cannot back a profile: its columns
+	// and its RawEvent keep only verb, username, a joined
+	// "namespace/resource/name" string and the response code, with no
+	// subresource, API group, groups, user.extra or request body.
 	{SIEM: "sentinel", Name: "eks-custom", Verified: false,
-		Source: map[string]string{"table": "EKSAudit_CL"},
-		Field:  sentinelField,
-		Note:   "custom table name and column layout depend on the connector; adjust"},
+		Source:   map[string]string{"table": "EKSAudit_CL"},
+		Field:    rawEventField(eksRawEvent),
+		RawEvent: eksRawEvent,
+		Note: "custom table fed by a Data Collection Rule from the EKS audit log streams (/aws/eks/<cluster>/cluster, kube-apiserver-audit-*), each row keeping the whole audit event JSON in an AuditEvent column; " +
+			"table and column names depend on that pipeline, adjust. The Sentinel AWS EKS connector table AWSEKSLogs_CL does not fit: it drops subresource, API group, groups, user.extra and the request body"},
 }
 
 // Runtime profiles read Falco alerts forwarded to the SIEM (falcosidekick or

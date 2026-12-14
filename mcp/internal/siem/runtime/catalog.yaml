@@ -871,6 +871,139 @@ actions:
           proc.cmdline: docker run --privileged --pid=host -v /:/h local/x
           proc.pname: sh
 
+  # KubeSeek-074: the node's instance metadata service (EC2 IMDS) answers on
+  # 169.254.169.254:80 to any pod it can reach, with or without hostNetwork.
+  # Node agents (VPC CNI, CSI drivers) query it all day under their own
+  # process names, so the rule keeps to tools an attacker types by hand.
+  query_cloud_imds:
+    title: Instance Metadata Service Contacted by Shell Tool in Container
+    level: high
+    category: network_connection
+    attack_tags: [attack.credential-access, attack.t1552.005]
+    detection:
+      sel_conn:
+        evt.type: connect
+        evt.dir: '<'
+        fd.sip: 169.254.169.254
+        fd.sport: 80
+      sel_tool:
+        proc.name: [curl, wget, aws, python, python3, perl, ruby, node, nc, ncat, socat, http]
+      filter_host:
+        container.id: host
+      condition: sel_conn and sel_tool and not filter_host
+    falsepositives:
+      - Applications that use the AWS SDK in Python or Node without IRSA or Pod Identity and fall back to the node role
+      - Engineers checking instance metadata from a debug pod
+    attack:
+      - name: curl asks IMDSv2 for a session token
+        kind: primary
+        fields:
+          evt.type: connect
+          evt.dir: '<'
+          fd.sip: 169.254.169.254
+          fd.sport: 80
+          fd.l4proto: tcp
+          proc.name: curl
+          proc.exepath: /usr/bin/curl
+          proc.cmdline: curl -s -X PUT http://169.254.169.254/latest/api/token -H X-aws-ec2-metadata-token-ttl-seconds:21600
+          proc.pname: sh
+      - name: aws CLI picks up the node role
+        kind: variant
+        fields:
+          evt.type: connect
+          evt.dir: '<'
+          fd.sip: 169.254.169.254
+          fd.sport: 80
+          fd.l4proto: tcp
+          proc.name: aws
+          proc.exepath: /usr/local/bin/aws
+          proc.cmdline: aws sts get-caller-identity
+          proc.pname: sh
+      - name: python reads the role credentials over IMDSv1
+        kind: variant
+        fields:
+          evt.type: connect
+          evt.dir: '<'
+          fd.sip: 169.254.169.254
+          fd.sport: 80
+          fd.l4proto: tcp
+          proc.name: python3
+          proc.exepath: /usr/bin/python3.11
+          proc.cmdline: python3 /tmp/creds.py http://169.254.169.254/latest/meta-data/iam/security-credentials/
+          proc.pname: sh
+      - name: a dropped binary queries the metadata service
+        kind: variant
+        fields:
+          evt.type: connect
+          evt.dir: '<'
+          fd.sip: 169.254.169.254
+          fd.sport: 80
+          fd.l4proto: tcp
+          proc.name: md
+          proc.exepath: /tmp/md
+          proc.cmdline: /tmp/md
+          proc.pname: sh
+
+  # KubeSeek-073: the EKS Pod Identity Agent serves role credentials on
+  # 169.254.170.23:80 to pods that present the projected
+  # pods.eks.amazonaws.com token. Applications using the AWS SDK call it on
+  # every credential refresh, so the rule keeps to hand-typed tools.
+  obtain_cloud_pod_identity:
+    title: Pod Identity Agent Contacted by Shell Tool in Container
+    level: medium
+    category: network_connection
+    attack_tags: [attack.credential-access, attack.t1528]
+    detection:
+      sel_conn:
+        evt.type: connect
+        evt.dir: '<'
+        fd.sip: 169.254.170.23
+        fd.sport: 80
+      sel_tool:
+        proc.name: [curl, wget, aws, python, python3, perl, ruby, node, nc, ncat, socat, http]
+      filter_host:
+        container.id: host
+      condition: sel_conn and sel_tool and not filter_host
+    falsepositives:
+      - Applications that use the AWS SDK in Python or Node with EKS Pod Identity
+    attack:
+      - name: curl exchanges the Pod Identity token for role credentials
+        kind: primary
+        fields:
+          evt.type: connect
+          evt.dir: '<'
+          fd.sip: 169.254.170.23
+          fd.sport: 80
+          fd.l4proto: tcp
+          proc.name: curl
+          proc.exepath: /usr/bin/curl
+          proc.cmdline: curl -s -H Authorization:REDACTED http://169.254.170.23/v1/credentials
+          proc.pname: sh
+      - name: aws CLI uses the container credentials endpoint
+        kind: variant
+        fields:
+          evt.type: connect
+          evt.dir: '<'
+          fd.sip: 169.254.170.23
+          fd.sport: 80
+          fd.l4proto: tcp
+          proc.name: aws
+          proc.exepath: /usr/local/bin/aws
+          proc.cmdline: aws s3 ls
+          proc.pname: sh
+      - name: a dropped binary calls the agent
+        kind: variant
+        fields:
+          evt.type: connect
+          evt.dir: '<'
+          fd.sip: 169.254.170.23
+          fd.sport: 80
+          fd.l4proto: tcp
+          proc.name: pi
+          proc.exepath: /tmp/pi
+          proc.cmdline: /tmp/pi
+          proc.pname: sh
+
 # Engine actions with no runtime footprint of their own.
 not_observable:
   run_static_pod: The kubelet starts static pods itself; detect the manifest write (write_static_manifest) and the mirror pod that a node identity creates.
@@ -1096,3 +1229,36 @@ benign:
       fd.name: /host/etc/systemd/system/kubelet.service.d/20-node.conf
       proc.name: node-config
       container.image.repository: registry.example/platform/node-config
+  - name: node agents query the instance metadata service
+    kind: noise
+    per_day: 2880
+    fields:
+      evt.type: connect
+      evt.dir: '<'
+      fd.sip: 169.254.169.254
+      fd.sport: 80
+      fd.l4proto: tcp
+      proc.name: [aws-k8s-agent, aws-ebs-csi-driver, cluster-autoscaler]
+      container.image.repository: [602401143452.dkr.ecr.us-west-2.amazonaws.com/amazon-k8s-cni, public.ecr.aws/ebs-csi-driver/aws-ebs-csi-driver, registry.k8s.io/autoscaling/cluster-autoscaler]
+  - name: Python service refreshes Pod Identity credentials
+    kind: noise
+    per_day: 48
+    fields:
+      evt.type: connect
+      evt.dir: '<'
+      fd.sip: 169.254.170.23
+      fd.sport: 80
+      fd.l4proto: tcp
+      proc.name: python3
+      container.image.repository: registry.example/shop/recommender
+  - name: engineer checks instance metadata from a debug pod
+    kind: lookalike
+    per_day: 1
+    fields:
+      evt.type: connect
+      evt.dir: '<'
+      fd.sip: 169.254.169.254
+      fd.sport: 80
+      fd.l4proto: tcp
+      proc.name: curl
+      container.image.repository: nicolaka/netshoot

@@ -15,10 +15,13 @@ import (
 const ChainEntityColumn = "ks_entity"
 
 // ChainSources overrides where a chain query reads audit and runtime events
-// (one or more comma-separated indices for Elastic).
+// (one or more comma-separated indices for Elastic). AuditProfile names the
+// audit field profile ("" = the SIEM's default), for audit data that is not
+// in the default layout (EKS audit events in a custom Sentinel table).
 type ChainSources struct {
-	Audit   map[string]string
-	Runtime map[string]string
+	Audit        map[string]string
+	Runtime      map[string]string
+	AuditProfile string
 }
 
 // Chain compiles a cross-telemetry chain: a temporal_ordered correlation
@@ -45,7 +48,7 @@ func Chain(r *sigma.Rule, bases map[string]*sigma.Rule, target, lang string, spa
 	if lang == "lucene" {
 		return nil, fmt.Errorf("lucene cannot express ordered sequences; use esql")
 	}
-	audit, err := profiles.GetFor(target, "", fields.Audit)
+	audit, err := profiles.GetFor(target, src.AuditProfile, fields.Audit)
 	if err != nil {
 		return nil, err
 	}
@@ -306,7 +309,9 @@ func entityExpr(lang, key string, prof *profiles.Profile) (string, error) {
 }
 
 // podNameExpr reads the first user.extra pod-name value. The key holds dots
-// and a slash, so each SIEM needs its own quoting.
+// and a slash, so each SIEM needs its own quoting. KQL tables that keep the
+// whole event as JSON (AzureDiagnostics, a custom EKS table) read it below
+// the profile's raw event; AKSAudit has a dynamic User column.
 func podNameExpr(lang string, prof *profiles.Profile) string {
 	switch lang {
 	case "spl":
@@ -315,8 +320,8 @@ func podNameExpr(lang string, prof *profiles.Profile) string {
 		return "MV_FIRST(`kubernetes.audit.user.extra." + fields.PodNameExtra + "`)"
 	}
 	base := "User"
-	if prof.Name == "azure-diagnostics-legacy" {
-		base = "parse_json(log_s).user"
+	if prof.RawEvent != "" {
+		base = prof.RawEvent + ".user"
 	}
 	return "tostring(" + base + ".extra[" + dq(fields.PodNameExtra) + "][0])"
 }

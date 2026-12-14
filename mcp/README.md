@@ -90,7 +90,8 @@ mcp/
 - **Tetragon TracingPolicy**: 룰에 필요한 커널 이벤트(파일 읽기·쓰기 경로, 연결 포트, ptrace·모듈 적재 syscall)를 켜는 관찰 전용 정책. 프로세스 실행은 기본 이벤트라 정책이 필요 없습니다.
 - **SIEM 쿼리**: falcosidekick이 보낸 Falco 알림(`output_fields.*`)을 읽는 Splunk·ES|QL·KQL. 프로필 `splunk-falco`, `elastic-falcosidekick`, `sentinel-falco-custom`.
 - **런타임 replay**: 기법별 실제 도구 변형(cat·python·head로 토큰 읽기, nsenter 긴 옵션, kubeletctl, 이름 바꾼 채굴기 …)과 정상 런타임 하루(컨트롤러의 토큰 읽기, 운영자의 API 호출, node-exporter, 모니터링 에이전트의 런타임 소켓 …)로 재현율·하루 오탐·lookalike를 냅니다. 튜닝은 day 0에서 (이미지, 프로세스) 쌍 필터를 제안하고 day 1에서 측정하며, 공격 변형이나 lookalike(같은 기법을 쓰는 정당한 사람·도구)는 절대 걸러내지 않습니다.
-- **일부러 남긴 미탐 변형**: 커스텀 경로에 투영한 토큰, 관리형 컨트롤 플레인의 공개 엔드포인트, 특이한 호스트 마운트 경로, python 소켓 스윕. 점수표에 그대로 드러나도록 남겼습니다.
+- **클라우드 자격 증명 엔드포인트**: 노드 IMDS(`169.254.169.254:80`, KubeSeek-074 `query_cloud_imds`)와 EKS Pod Identity Agent(`169.254.170.23:80`, KubeSeek-073 `obtain_cloud_pod_identity`)에 컨테이너 안의 손으로 치는 도구(curl, aws, python …)가 연결하는 것을 봅니다. 노드 에이전트(VPC CNI, EBS CSI 드라이버)는 자기 프로세스 이름으로 IMDS를 부르므로 걸리지 않고, Pod Identity를 쓰는 Python·Node SDK 앱의 자격 증명 갱신은 같은 연결이라 오탐으로 셉니다. 포트 80은 모든 HTTP 연결을 이벤트로 만들므로 Tetragon 연결 정책에는 넣지 않습니다(Falco는 정책 없이 connect를 봅니다).
+- **일부러 남긴 미탐 변형**: 커스텀 경로에 투영한 토큰, 관리형 컨트롤 플레인의 공개 엔드포인트, 특이한 호스트 마운트 경로, python 소켓 스윕, 직접 넣은 바이너리로 부르는 IMDS·Pod Identity Agent. 점수표에 그대로 드러나도록 남겼습니다.
 - `run_from_schedule`은 감사 로그에서 CronJob 컨트롤러의 Job 생성으로 보이므로 감사 카탈로그가 맡고(행위자는 컨트롤러, 신원 전환 단계), `run_static_pod`·`mutate_admission_request`·`connect_internal_service`·`reduce_service_availability`는 이유와 함께 사각지대로 남깁니다.
 
 ## 워크로드 체인: 감사 + 런타임 교차 상관 (`kubeseek_attack_chains`, `build`)
@@ -305,3 +306,5 @@ go test ./internal/siem -run TestEngineDefinitions -v
 - Falco 룰은 CI에서 `falco -V`로 문법·필드만 검증합니다. 커널 드라이버가 필요한 실제 syscall 재현은 하지 않고, 런타임 replay가 합성 이벤트로 판정합니다.
 - Tetragon 정책은 이벤트를 켜는 용도입니다. Tetragon 이벤트 스키마(`process_kprobe`)용 SIEM 쿼리는 만들지 않습니다.
 - Sentinel의 Falco 테이블(`Falco_CL`)과 Splunk sourcetype은 수집 경로마다 다르므로 프로필 source를 사이트에 맞게 바꿔야 합니다.
+- Sentinel에서 EKS 감사 로그를 읽는 프로필은 `eks-custom`입니다. CloudWatch Logs `/aws/eks/<cluster>/cluster`의 `kube-apiserver-audit-*` 스트림 메시지(감사 이벤트 JSON 한 건)를 DCR로 커스텀 테이블 `EKSAudit_CL`의 `AuditEvent` 열에 통째로 넣는다고 가정하고, 모든 필드를 `parse_json(tostring(AuditEvent)).<경로>`로 읽습니다(`verified: false`, 테이블·열 이름은 수집 경로에 맞게 바꿔야 함). Microsoft Sentinel AWS EKS 커넥터의 테이블(`AWSEKSLogs_CL`)은 `RawEvent`에도 verb·사용자 이름·`namespace/resource/name` 문자열·응답 코드만 남기고 subresource·API 그룹·groups·user.extra·요청 본문을 버리므로, KubeSeek 룰을 표현할 수 없어 프로필을 두지 않습니다. 워크로드 체인 쿼리는 `compile.ChainSources.AuditProfile`로 이 프로필을 고를 수 있지만 CLI·MCP 옵션은 아직 없습니다.
+- 클라우드 신원 경로(KubeSeek-072~074)의 Pod·컨트롤러 생성 룰은 요청 본문의 ServiceAccount나 hostNetwork를 보지 않아 그 리소스의 모든 생성에 맞습니다. 기본 SA로 도는 Pod는 요청에 `serviceAccountName`을 쓰지 않고, 컨트롤러마다 Pod 스펙 깊이가 다르며, 본문 조건은 Request 수준 감사가 있어야 하므로 미탐이 생길 수 있기 때문입니다. IMDS는 hostNetwork 없이도(IMDSv1, 홉 한도 2 이상) 닿습니다. 리포트의 네임스페이스로 범위를 좁히세요(tuning hint `scope-by-namespace`).

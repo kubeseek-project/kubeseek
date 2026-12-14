@@ -268,6 +268,40 @@ func TestCompileChainAllTargets(t *testing.T) {
 	}
 }
 
+// Sentinel tables that keep the whole audit event as JSON read the token's
+// pod name below the profile's raw event, not from AKSAudit's User column.
+func TestCompileChainRawEventProfiles(t *testing.T) {
+	bases, _ := testRules(t)
+	r := testChain()
+	for _, tc := range []struct {
+		profile string
+		want    []string
+	}{
+		{"eks-custom", []string{"union (EKSAudit_CL), (Falco_CL)",
+			"tostring(parse_json(tostring(AuditEvent)).user.extra[\"authentication.kubernetes.io/pod-name\"][0])",
+			"tostring(parse_json(tostring(AuditEvent)).user.username)",
+			"tostring(parse_json(tostring(AuditEvent)).objectRef.namespace)"}},
+		{"azure-diagnostics-legacy", []string{"union (AzureDiagnostics | where Category == \"kube-audit\"), (Falco_CL)",
+			"tostring(parse_json(log_s).user.extra[\"authentication.kubernetes.io/pod-name\"][0])"}},
+	} {
+		q, err := compile.Chain(r, bases, "sentinel", "kql", 1800, compile.ChainSources{AuditProfile: tc.profile})
+		if err != nil {
+			t.Fatalf("%s: %v", tc.profile, err)
+		}
+		if q.Profile != tc.profile+"+sentinel-falco-custom" {
+			t.Errorf("%s: query profile %q", tc.profile, q.Profile)
+		}
+		for _, w := range tc.want {
+			if !strings.Contains(q.Query, w) {
+				t.Errorf("%s query lacks %q:\n%s", tc.profile, w, q.Query)
+			}
+		}
+		if strings.Contains(q.Query, "User.extra") {
+			t.Errorf("%s query reads the AKSAudit User column:\n%s", tc.profile, q.Query)
+		}
+	}
+}
+
 // An event that matches several steps joins each of them under that step's
 // key: a DaemonSet created with a stolen token is also "a controller created"
 // (keyed by the object it creates), yet it must still complete the chain of

@@ -89,6 +89,13 @@ actions:
         field: user.username
         modifier: startswith
         values: ['system:node:']
+  # The cloud identity creates (KubeSeek-072, 073, 074) match every create of
+  # the resource on purpose. The ServiceAccount cannot be a request-body
+  # condition: a pod that runs as "default" leaves serviceAccountName out of
+  # the request, controllers nest the pod spec at different depths, and a body
+  # condition needs Request-level audit of the create, so it could miss the
+  # attack. The node metadata path (074) needs no particular spec either:
+  # hostNetwork is one way in, IMDSv1 or a hop limit of 2 or more is another.
   create_pod_with_cloud_sa:
     title: Kubernetes Pod Created With Cloud-Bound ServiceAccount
     level: high
@@ -96,6 +103,11 @@ actions:
     scope_fields: [objectRef.namespace, user.username]
     falsepositives:
       - Controllers creating pods for cloud-integrated workloads
+    tuning_hints:
+      - id: scope-by-namespace
+        text: The rule does not read the pod's ServiceAccount (a pod running as the default one does not name it); scope it to the namespaces of the cloud-bound ServiceAccounts from the report.
+        suggested_op: apply_scope
+        field: objectRef.namespace
   create_controller_with_cloud_sa:
     title: Kubernetes Workload Controller Created With Cloud-Bound ServiceAccount
     level: high
@@ -103,6 +115,11 @@ actions:
       resource: [deployments, daemonsets, statefulsets, replicasets, jobs, cronjobs, replicationcontrollers]
     attack_tags: [attack.execution, attack.t1610, attack.t1528]
     scope_fields: [objectRef.namespace, user.username]
+    tuning_hints:
+      - id: scope-by-namespace
+        text: The rule does not read the pod template's ServiceAccount (a template running as the default one does not name it); scope it to the namespaces of the cloud-bound ServiceAccounts from the report.
+        suggested_op: apply_scope
+        field: objectRef.namespace
   create_pod_with_pod_identity_sa:
     title: Kubernetes Pod Created With Pod Identity ServiceAccount
     level: high
@@ -110,6 +127,11 @@ actions:
     scope_fields: [objectRef.namespace, user.username]
     falsepositives:
       - Controllers creating pods for workloads that use EKS Pod Identity
+    tuning_hints:
+      - id: scope-by-namespace
+        text: The rule does not read the pod's ServiceAccount (a pod running as the default one does not name it); scope it to the namespaces of the Pod Identity ServiceAccounts from the report.
+        suggested_op: apply_scope
+        field: objectRef.namespace
   create_controller_with_pod_identity_sa:
     title: Kubernetes Workload Controller Created With Pod Identity ServiceAccount
     level: high
@@ -117,6 +139,11 @@ actions:
       resource: [deployments, daemonsets, statefulsets, replicasets, jobs, cronjobs, replicationcontrollers]
     attack_tags: [attack.execution, attack.t1610, attack.t1528]
     scope_fields: [objectRef.namespace, user.username]
+    tuning_hints:
+      - id: scope-by-namespace
+        text: The rule does not read the pod template's ServiceAccount (a template running as the default one does not name it); scope it to the namespaces of the Pod Identity ServiceAccounts from the report.
+        suggested_op: apply_scope
+        field: objectRef.namespace
   create_pod_for_imds:
     title: Kubernetes Pod Created On A Node With Instance Metadata Access
     level: medium
@@ -124,6 +151,25 @@ actions:
     scope_fields: [objectRef.namespace, user.username]
     falsepositives:
       - Any workload scheduling; scope to namespaces that should not reach node credentials
+    tuning_hints:
+      - id: scope-by-namespace
+        text: Any pod spec can reach the node metadata service (hostNetwork is not needed with IMDSv1 or a hop limit of 2 or more), so the rule does not read the spec; scope it to the namespaces from the report.
+        suggested_op: apply_scope
+        field: objectRef.namespace
+  create_controller_for_imds:
+    title: Kubernetes Workload Controller Created On A Node With Instance Metadata Access
+    level: medium
+    defaults:
+      resource: [deployments, daemonsets, statefulsets, replicasets, jobs, cronjobs, replicationcontrollers]
+    attack_tags: [attack.execution, attack.t1610, attack.t1552.005]
+    scope_fields: [objectRef.namespace, user.username]
+    falsepositives:
+      - Any workload rollout; scope to namespaces that should not reach node credentials
+    tuning_hints:
+      - id: scope-by-namespace
+        text: Any pod template can reach the node metadata service (hostNetwork is not needed with IMDSv1 or a hop limit of 2 or more), so the rule does not read the template; scope it to the namespaces from the report.
+        suggested_op: apply_scope
+        field: objectRef.namespace
   request_bound_pod_token:
     title: Kubernetes ServiceAccount Token Requested by Node Identity
     level: high
