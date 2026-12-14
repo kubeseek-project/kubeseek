@@ -214,3 +214,45 @@ func TestEvaluateIRSATrustPolicy(t *testing.T) {
 		t.Fatalf("malformed Principal.Federated: got %s, want UNKNOWN", v)
 	}
 }
+
+// STS takes the token only through the IAM OIDC provider of the issuer whose
+// client IDs list the audience; a provider not looked up leaves the policy
+// deciding.
+func TestIRSAOIDCProvider(t *testing.T) {
+	const (
+		roleARN = "arn:aws:iam::123456789012:role/shop-irsa-role"
+		issuer  = "https://oidc.eks.ap-northeast-2.amazonaws.com/id/EXAMPLE123"
+		fedARN  = "arn:aws:iam::123456789012:oidc-provider/oidc.eks.ap-northeast-2.amazonaws.com/id/EXAMPLE123"
+	)
+	pol := map[string]any{"Version": "2012-10-17", "Statement": []any{map[string]any{
+		"Effect": "Allow", "Principal": map[string]any{"Federated": fedARN}, "Action": "sts:AssumeRoleWithWebIdentity",
+		"Condition": map[string]any{"StringEquals": map[string]any{
+			"oidc.eks.ap-northeast-2.amazonaws.com/id/EXAMPLE123:sub": "system:serviceaccount:shop:api"}}}}}
+	with := func(status string, provs ...observation.AWSOIDCProvider) *observation.Context {
+		oc := irsaTrustContext(roleARN, issuer, pol)
+		if status != "" {
+			oc.AWSSupplement.Collections[observation.AWSSectionOIDCProviders] = observation.AWSCollectionStatus{Status: status}
+		}
+		oc.AWSSupplement.OIDCProviders = provs
+		return oc
+	}
+	cases := []struct {
+		name     string
+		oc       *observation.Context
+		want     TrustVerdict
+		provider string
+	}{
+		{"provider present", with(observation.AWSStatusComplete, observation.AWSOIDCProvider{ARN: fedARN, Exists: true, URL: "oidc.eks.ap-northeast-2.amazonaws.com/id/EXAMPLE123", ClientIDList: []string{"sts.amazonaws.com"}}), TrustAllowed, "present"},
+		{"provider absent", with(observation.AWSStatusComplete, observation.AWSOIDCProvider{ARN: fedARN}), TrustDenied, "absent"},
+		{"audience not registered", with(observation.AWSStatusComplete, observation.AWSOIDCProvider{ARN: fedARN, Exists: true, URL: "oidc.eks.ap-northeast-2.amazonaws.com/id/EXAMPLE123", ClientIDList: []string{"other"}}), TrustDenied, "audience_not_registered"},
+		{"not collected", with(""), TrustAllowed, "not_evaluated"},
+		{"forbidden", with(observation.AWSStatusForbidden), TrustAllowed, "not_evaluated"},
+		{"another provider only", with(observation.AWSStatusComplete, observation.AWSOIDCProvider{ARN: fedARN + "X"}), TrustAllowed, "not_evaluated"},
+	}
+	for _, c := range cases {
+		v, d := EvaluateIRSATrustPolicy(c.oc, "shop", "api", roleARN, "sts.amazonaws.com")
+		if v != c.want || d["oidc_provider"] != c.provider {
+			t.Errorf("%s: got %s provider=%v (%v), want %s %s", c.name, v, d["oidc_provider"], d["reason"], c.want, c.provider)
+		}
+	}
+}

@@ -59,6 +59,18 @@ func EvaluateIRSATrustPolicy(oc *observation.Context, saNamespace, saName, roleA
 		"subject":           sub,
 		"audience":          audience,
 	}
+	// STS accepts the web identity token only through an IAM OIDC provider
+	// of the role's account for the issuer whose client IDs list the token
+	// audience. A provider not looked up leaves the trust decided by the
+	// policy alone (recorded as not evaluated).
+	switch st, reason := oidcProviderStatus(aws, oidcProviderARN, audience); st {
+	case "absent", "audience_not_registered":
+		details["oidc_provider"] = st
+		details["reason"] = reason
+		return TrustDenied, details
+	default:
+		details["oidc_provider"] = st
+	}
 
 	if role.AssumeRolePolicyDocument == nil {
 		details["reason"] = "trust_policy_document_missing"
@@ -440,4 +452,30 @@ func parseIAMRolePartitionAccount(arn string) (partition, account string, ok boo
 		return "", "", false
 	}
 	return parts[1], parts[4], true
+}
+
+// oidcProviderStatus reports what the supplement shows of the IAM OIDC
+// provider arn: "present", "absent" (IAM answered NoSuchEntity),
+// "audience_not_registered" (present, but its client IDs do not list the
+// audience) or "not_evaluated" (not looked up, or not for this ARN, such as
+// a role in another account than the cluster).
+func oidcProviderStatus(aws *observation.AWSSupplement, arn, audience string) (string, string) {
+	if aws.SectionStatus(observation.AWSSectionOIDCProviders).Status != observation.AWSStatusComplete {
+		return "not_evaluated", ""
+	}
+	for _, p := range aws.OIDCProviders {
+		if !strings.EqualFold(p.ARN, arn) {
+			continue
+		}
+		if !p.Exists {
+			return "absent", "oidc_provider_absent"
+		}
+		for _, id := range p.ClientIDList {
+			if id == audience {
+				return "present", ""
+			}
+		}
+		return "audience_not_registered", "oidc_provider_audience_not_registered"
+	}
+	return "not_evaluated", ""
 }
