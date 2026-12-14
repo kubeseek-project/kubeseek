@@ -429,3 +429,65 @@ func TestEKSAwsAuthEdgeMappings(t *testing.T) {
 		t.Fatalf("ARN case variants: %d principals, want 1", len(ps))
 	}
 }
+
+// Without the authentication mode an EKS cluster may be in mode API,
+// which ignores aws-auth. A mapping is then a grant only under the named
+// assumption EKS_AWS_AUTH_HONORED, never in the deterministic model; a
+// cluster with no EKS marker (kops) reads aws-auth as is.
+func TestEKSAwsAuthUnknownMode(t *testing.T) {
+	secretGet := Request{Verb: "get", APIGroup: "", Resource: "secrets", Namespace: "shop"}
+	master := "arn:aws:iam::123456789012:role/legacy-master"
+	awsAuth := map[string]any{"state": "PRESENT", "value": map[string]any{"map_roles": []any{
+		map[string]any{"rolearn": master, "username": "legacy-master", "groups": []any{"system:masters"}},
+	}}}
+	oc := eksAuthzContext(t, "", nil, awsAuth, true)
+	if oc.AWSSupplement != nil {
+		t.Fatal("test setup: want no AWS supplement")
+	}
+	st := facts.Observed(oc)
+	subj := Subject{User: "legacy-master"}
+
+	rNone := authorize(eksModelEnv{testEnv{oc}, "NONE"}, st, subj, secretGet, "rbac")
+	if rNone.Value != evaluate.Unknown {
+		t.Fatalf("NONE: got %s (%s), want U", rNone.Value.Letter(), rNone.Reason)
+	}
+	for _, kind := range []string{"GENERAL", "VULNERABLE"} {
+		r := authorize(eksModelEnv{testEnv{oc}, kind}, st, subj, secretGet, "rbac")
+		if r.Value != evaluate.True || len(r.Assumptions) != 1 || r.Assumptions[0] != EKSAwsAuthHonored {
+			t.Fatalf("%s: got %s (%s, %v), want T with %s", kind, r.Value.Letter(), r.Reason, r.Assumptions, EKSAwsAuthHonored)
+		}
+	}
+	held := map[string]any{
+		"state":     st,
+		"actor":     "legacy-master",
+		"namespace": "shop",
+		"proposal":  []any{map[string]any{"apiGroups": []any{""}, "resources": []any{"secrets"}, "verbs": []any{"get"}}},
+	}
+	if r := rbacRulesHeld(eksModelEnv{testEnv{oc}, "NONE"}, held); r.Value != evaluate.Unknown {
+		t.Fatalf("rules held NONE: got %s (%s), want U", r.Value.Letter(), r.Reason)
+	}
+	if r := rbacRulesHeld(eksModelEnv{testEnv{oc}, "GENERAL"}, held); r.Value != evaluate.True || len(r.Assumptions) != 1 {
+		t.Fatalf("rules held GENERAL: got %s (%s, %v), want T with the assumption", r.Value.Letter(), r.Reason, r.Assumptions)
+	}
+
+	// an access entry for the ARN shows the mode is API or API_AND_CONFIG_MAP
+	// and shadows the aws-auth row
+	ocAE := eksAuthzContext(t, "", []observation.AWSAccessEntry{{PrincipalARN: master, Username: "legacy-master"}}, awsAuth, true)
+	ps := EKSIAMPrincipalsOf(ocAE)
+	if len(ps) != 1 || ps[0].NeedsAssumption != "" || ps[0].SystemMasters {
+		t.Fatalf("access entry must shadow aws-auth without an assumption: %+v", ps)
+	}
+
+	// kops: no EKS marker, aws-auth applies as is
+	kopsNode := row("Node", "", "ip-10-0-1-10.ec2.internal", map[string]any{
+		"spec": map[string]any{"providerID": "aws:///ap-northeast-2a/i-0123456789abcdef0"},
+	})
+	ocKops := hiddenContext(t, kopsNode, row("ConfigMap", "kube-system", "aws-auth", map[string]any{}))
+	for _, k := range []string{"Role", "ClusterRole", "RoleBinding", "ClusterRoleBinding", "ConfigMap", "Node"} {
+		ocKops.Snapshot.Collections["K8S::x::"+k] = &observation.Collection{Key: "K8S::x::" + k, Status: observation.CollectionComplete}
+	}
+	facts.IndexOf(ocKops).Find("ConfigMap", "kube-system", "aws-auth").Supplement = &observation.SupplementItem{Fields: map[string]any{"scenarioCapturedAwsAuth": awsAuth}}
+	if r := authorize(eksModelEnv{testEnv{ocKops}, "NONE"}, facts.Observed(ocKops), subj, secretGet, "rbac"); r.Value != evaluate.True || len(r.Assumptions) != 0 {
+		t.Fatalf("kops NONE: got %s (%s, %v), want T without assumptions", r.Value.Letter(), r.Reason, r.Assumptions)
+	}
+}

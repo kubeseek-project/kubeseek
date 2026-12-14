@@ -989,7 +989,7 @@ func authorize(env Env, st facts.State, subj Subject, req Request, label string)
 			return r
 		}
 	}
-	eksRes, eksPolicyUnknown := eksDirectAuthorize(oc, v, subj, req, label, details)
+	eksRes, eksPolicyUnknown := eksDirectAuthorize(env, oc, v, subj, req, label, details)
 	if eksRes != nil {
 		return eksRes
 	}
@@ -1296,6 +1296,7 @@ func rbacRulesHeld(env Env, args map[string]any) *evaluate.Result {
 	}
 	oc := ctxOf(env)
 	eksUndecided := ""
+	var eksAssumed []string
 	if oc != nil && subj.User != "" && !strings.HasPrefix(subj.User, "system:serviceaccount:") {
 		for _, p := range EKSIAMPrincipalsOf(oc) {
 			if !eksPrincipalMatchesUser(p, subj.User) {
@@ -1305,8 +1306,19 @@ func rbacRulesHeld(env Env, args map[string]any) *evaluate.Result {
 				eksUndecided = p.Undecided
 				continue
 			}
+			if p.NeedsAssumption != "" {
+				if !modelActive(env) {
+					eksUndecided = "eks_authentication_mode_unknown"
+					continue
+				}
+				eksAssumed = appendUniqueStrings(eksAssumed, p.NeedsAssumption)
+			}
 			if p.SystemMasters {
-				return evaluate.Decided(true, "rules_held_eks_iam_system_masters", map[string]any{"eks_principal_arn": p.PrincipalARN})
+				r := evaluate.Decided(true, "rules_held_eks_iam_system_masters", map[string]any{"eks_principal_arn": p.PrincipalARN})
+				if p.NeedsAssumption != "" {
+					r.Assumptions = []string{p.NeedsAssumption}
+				}
+				return r
 			}
 			if len(p.Groups) > 0 {
 				subj.Groups = appendUniqueStrings(append([]string(nil), subj.Groups...), p.Groups...)
@@ -1340,7 +1352,9 @@ func rbacRulesHeld(env Env, args map[string]any) *evaluate.Result {
 			}
 		}
 	}
-	return evaluate.Decided(true, "rules_held", nil)
+	r := evaluate.Decided(true, "rules_held", nil)
+	r.Assumptions = eksAssumed
+	return r
 }
 
 func isWildcard(rule map[string]any) bool {

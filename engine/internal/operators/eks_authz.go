@@ -15,6 +15,12 @@ import (
 // authorizer. It is never applied in the deterministic (NONE) model.
 const EKSAuthorizerChainDefault = "EKS_AUTHORIZER_CHAIN_DEFAULT"
 
+// EKSAwsAuthHonored is the named assumption that an EKS cluster whose
+// authentication mode was not observed reads kube-system/aws-auth (mode
+// CONFIG_MAP or API_AND_CONFIG_MAP; in mode API the ConfigMap is ignored).
+// It is never applied in the deterministic (NONE) model.
+const EKSAwsAuthHonored = "EKS_AWS_AUTH_HONORED"
+
 // EKSAccessPolicyDocDate records the review date of the AWS official
 // "Access policy permissions" documentation used for eksAccessPolicyRules.
 const EKSAccessPolicyDocDate = "2026-12-14"
@@ -36,6 +42,10 @@ type EKSIAMPrincipal struct {
 	// different aws-auth rows for the ARN, or an access entry that may
 	// shadow it was not collected); its grants are then unknown.
 	Undecided string
+	// NeedsAssumption names the assumption the mapping holds under: an
+	// aws-auth row on an EKS cluster whose authentication mode was not
+	// observed applies only if the mode is not API.
+	NeedsAssumption string
 }
 
 // eksAccessPolicyRules maps AWS-managed EKS Access Policy short names (the path
@@ -246,6 +256,10 @@ func EKSIAMPrincipalsOf(oc *observation.Context) []EKSIAMPrincipal {
 	}
 	useAwsAuth := authMode != "API"
 	useAccessEntries := authMode != "CONFIG_MAP"
+	// an EKS cluster in mode API ignores aws-auth; without the mode an
+	// aws-auth row holds only under an assumption (kops and other
+	// self-managed authenticators have no mode and read it as is)
+	awsAuthAssumed := authMode == "" && isEKSCluster(oc)
 
 	// the authenticator compares ARNs case-insensitively
 	byARN := map[string]*EKSIAMPrincipal{}
@@ -275,6 +289,9 @@ func EKSIAMPrincipalsOf(oc *observation.Context) []EKSIAMPrincipal {
 			if entriesMissing && p.Undecided == "" {
 				p.Undecided = "eks_access_entries_not_collected"
 			}
+			if awsAuthAssumed {
+				p.NeedsAssumption = EKSAwsAuthHonored
+			}
 			p.Kind = m.kind
 			if p.Username == "" {
 				p.Username = m.username
@@ -288,26 +305,16 @@ func EKSIAMPrincipalsOf(oc *observation.Context) []EKSIAMPrincipal {
 	if useAccessEntries && oc.AWSSupplement != nil {
 		for _, ae := range oc.AWSSupplement.AccessEntries {
 			p := ensure(ae.PrincipalARN)
-			if authMode == "API_AND_CONFIG_MAP" || authMode == "API" {
-				// Official AWS EKS behavior: in API_AND_CONFIG_MAP mode, an Access Entry
-				// completely shadows any aws-auth mapping for the same IAM principal ARN.
-				p.Kind = "access_entry"
-				p.Username = ae.Username
-				p.Usernames = appendUniqueStrings(nil, ae.Username)
-				p.Groups = appendUniqueStrings(nil, ae.KubernetesGroups...)
-				p.Sources = []string{"access_entry"}
-				p.Undecided = ""
-			} else {
-				if p.Kind == "" {
-					p.Kind = "access_entry"
-				}
-				if ae.Username != "" {
-					p.Username = ae.Username
-					p.Usernames = appendUniqueStrings(p.Usernames, ae.Username)
-				}
-				p.Groups = appendUniqueStrings(p.Groups, ae.KubernetesGroups...)
-				p.Sources = appendUniqueStrings(p.Sources, "access_entry")
-			}
+			// Access entries exist only in modes API and API_AND_CONFIG_MAP
+			// (an unknown mode with observed entries is one of them), and an
+			// entry completely shadows any aws-auth mapping of the same ARN.
+			p.Kind = "access_entry"
+			p.Username = ae.Username
+			p.Usernames = appendUniqueStrings(nil, ae.Username)
+			p.Groups = appendUniqueStrings(nil, ae.KubernetesGroups...)
+			p.Sources = []string{"access_entry"}
+			p.Undecided = ""
+			p.NeedsAssumption = ""
 			p.AccessEntryType = ae.Type
 			p.AssociatedPolicies = append(p.AssociatedPolicies, ae.AssociatedPolicies...)
 		}
@@ -499,7 +506,7 @@ func eksHasMatchingTemplateUsername(oc *observation.Context, user string) bool {
 // It returns (result, unknownReason): non-nil result when explicitly granted
 // (or denied by an observed AlwaysDeny before RBAC); non-empty unknownReason
 // when an unmapped policy covers req's scope.
-func eksDirectAuthorize(oc *observation.Context, v *RBACView, subj Subject, req Request, label string, details map[string]any) (*evaluate.Result, string) {
+func eksDirectAuthorize(env Env, oc *observation.Context, v *RBACView, subj Subject, req Request, label string, details map[string]any) (*evaluate.Result, string) {
 	if oc == nil || subj.User == "" || subj.Anonymous || subj.User == "system:anonymous" || strings.HasPrefix(subj.User, "system:serviceaccount:") {
 		return nil, ""
 	}
@@ -515,67 +522,92 @@ func eksDirectAuthorize(oc *observation.Context, v *RBACView, subj Subject, req 
 			}
 			continue
 		}
-		if p.SystemMasters {
-			d := copyMap(details)
-			d["authorizer_basis"] = "EKS_IAM_SYSTEM_MASTERS"
-			d["eks_principal_arn"] = p.PrincipalARN
-			return evaluate.Decided(true, label+"_eks_iam_system_masters", d), ""
-		}
-		if len(p.Groups) > 0 {
-			expanded := Subject{
-				User:   subj.User,
-				Groups: appendUniqueStrings(append([]string(nil), subj.Groups...), p.Groups...),
+		if p.NeedsAssumption != "" && !modelActive(env) {
+			if unknownWhy == "" {
+				unknownWhy = "eks_authentication_mode_unknown"
 			}
-			if g := v.Authorize(expanded, req); g != nil {
-				d := copyMap(details)
-				d["authorizer_basis"] = "EKS_IAM_RBAC_GROUP"
-				d["eks_principal_arn"] = p.PrincipalARN
-				if modes, ok := authorizationModes(oc); ok {
-					rbacAt := -1
-					for i, m := range modes {
-						if strings.TrimSpace(m) == "RBAC" {
-							rbacAt = i
-							break
+			continue
+		}
+		res, why := eksPrincipalAuthorize(oc, v, p, subj, req, label, details)
+		if res != nil {
+			if p.NeedsAssumption != "" && res.Value != evaluate.Unknown {
+				res.Details["assumption_basis"] = "provider_documented_default"
+				res.Assumptions = appendUniqueStrings(res.Assumptions, p.NeedsAssumption)
+			}
+			return res, ""
+		}
+		if why != "" && unknownWhy == "" {
+			unknownWhy = why
+		}
+	}
+	return nil, unknownWhy
+}
+
+// eksPrincipalAuthorize decides req for one IAM principal mapping that
+// matches subj: a grant (or an observed AlwaysDeny before RBAC), else the
+// reason an access policy it holds leaves req unknown.
+func eksPrincipalAuthorize(oc *observation.Context, v *RBACView, p EKSIAMPrincipal, subj Subject, req Request, label string, details map[string]any) (*evaluate.Result, string) {
+	unknownWhy := ""
+	if p.SystemMasters {
+		d := copyMap(details)
+		d["authorizer_basis"] = "EKS_IAM_SYSTEM_MASTERS"
+		d["eks_principal_arn"] = p.PrincipalARN
+		return evaluate.Decided(true, label+"_eks_iam_system_masters", d), ""
+	}
+	if len(p.Groups) > 0 {
+		expanded := Subject{
+			User:   subj.User,
+			Groups: appendUniqueStrings(append([]string(nil), subj.Groups...), p.Groups...),
+		}
+		if g := v.Authorize(expanded, req); g != nil {
+			d := copyMap(details)
+			d["authorizer_basis"] = "EKS_IAM_RBAC_GROUP"
+			d["eks_principal_arn"] = p.PrincipalARN
+			if modes, ok := authorizationModes(oc); ok {
+				rbacAt := -1
+				for i, m := range modes {
+					if strings.TrimSpace(m) == "RBAC" {
+						rbacAt = i
+						break
+					}
+				}
+				if rbacAt >= 0 {
+					for _, m := range modes[:rbacAt] {
+						switch strings.TrimSpace(m) {
+						case "AlwaysDeny":
+							return evaluate.Decided(false, label+"_always_deny_before_rbac", d), ""
+						case "Webhook":
+							return evaluate.Unresolved(evaluate.StatusInputMissing, "authorization_webhook_before_rbac_may_deny", d), ""
 						}
 					}
-					if rbacAt >= 0 {
-						for _, m := range modes[:rbacAt] {
-							switch strings.TrimSpace(m) {
-							case "AlwaysDeny":
-								return evaluate.Decided(false, label+"_always_deny_before_rbac", d), ""
-							case "Webhook":
-								return evaluate.Unresolved(evaluate.StatusInputMissing, "authorization_webhook_before_rbac_may_deny", d), ""
-							}
-						}
-						r := evaluate.Decided(true, label+"_eks_iam_group_rbac_granted", d,
-							map[string]any{"binding": g.Binding, "role": g.Role, "rule": g.Rule})
-						r.Enablers = rbacEnabler(oc, v, expanded, req)
-						return r, ""
-					}
-					// RBAC is not in the observed authorizer chain: skip RBAC grant.
-				} else {
 					r := evaluate.Decided(true, label+"_eks_iam_group_rbac_granted", d,
 						map[string]any{"binding": g.Binding, "role": g.Role, "rule": g.Rule})
 					r.Enablers = rbacEnabler(oc, v, expanded, req)
 					return r, ""
 				}
+				// RBAC is not in the observed authorizer chain: skip RBAC grant.
+			} else {
+				r := evaluate.Decided(true, label+"_eks_iam_group_rbac_granted", d,
+					map[string]any{"binding": g.Binding, "role": g.Role, "rule": g.Rule})
+				r.Enablers = rbacEnabler(oc, v, expanded, req)
+				return r, ""
 			}
 		}
-		for _, ap := range p.AssociatedPolicies {
-			val, why := EKSAccessPolicyAllows(ap.PolicyARN, ap.ScopeType, ap.Namespaces, req)
-			switch val {
-			case evaluate.True:
-				d := copyMap(details)
-				d["authorizer_basis"] = "EKS_ACCESS_POLICY"
-				d["eks_principal_arn"] = p.PrincipalARN
-				d["eks_access_policy"] = ap.PolicyARN
-				d["eks_access_scope"] = ap.ScopeType
-				d["eks_policy_doc_date"] = EKSAccessPolicyDocDate
-				return evaluate.Decided(true, label+"_eks_access_policy_granted", d), ""
-			case evaluate.Unknown:
-				if unknownWhy == "" {
-					unknownWhy = why
-				}
+	}
+	for _, ap := range p.AssociatedPolicies {
+		val, why := EKSAccessPolicyAllows(ap.PolicyARN, ap.ScopeType, ap.Namespaces, req)
+		switch val {
+		case evaluate.True:
+			d := copyMap(details)
+			d["authorizer_basis"] = "EKS_ACCESS_POLICY"
+			d["eks_principal_arn"] = p.PrincipalARN
+			d["eks_access_policy"] = ap.PolicyARN
+			d["eks_access_scope"] = ap.ScopeType
+			d["eks_policy_doc_date"] = EKSAccessPolicyDocDate
+			return evaluate.Decided(true, label+"_eks_access_policy_granted", d), ""
+		case evaluate.Unknown:
+			if unknownWhy == "" {
+				unknownWhy = why
 			}
 		}
 	}

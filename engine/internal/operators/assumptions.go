@@ -18,6 +18,7 @@ var engineAssumptions = map[string]string{
 	PSAConfigurationDefault:   "GENERAL",
 	PSAExemption:              "VULNERABLE",
 	EKSAuthorizerChainDefault: "GENERAL",
+	EKSAwsAuthHonored:         "GENERAL",
 	AttackerReceiver:          CategoryAttacker,
 	AttackerSpecAdmissible:    CategoryAttacker,
 }
