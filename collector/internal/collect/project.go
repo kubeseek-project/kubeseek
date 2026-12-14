@@ -61,6 +61,9 @@ var podSpecPaths = append([]string{
 	"volumes.persistentVolumeClaim.claimName",
 	"volumes.projected.sources.{secret,configMap}.name",
 	"volumes.projected.sources.serviceAccountToken",
+	// the file mode of projected volumes: whether a container's user may
+	// read a projected token file
+	"volumes.projected.defaultMode",
 	"volumes.csi.{driver,readOnly}",
 	"volumes.csi.nodePublishSecretRef.name",
 	"volumes.azureFile.secretName",
