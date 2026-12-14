@@ -130,12 +130,62 @@ cd kubeseek
 go build -o bin/ ./engine/cmd/scenario-engine ./collector/cmd/kubeseek-collector ./recommend/cmd/action-recommendation ./cli/cmd/kubeseek
 ~~~
 
+## 클러스터에 연결하기
+
+내 컴퓨터에서 검사할 때는 클러스터 안에 아무것도 설치하지 않아도 됩니다. 필요한 것은 세 가지입니다.
+
+1. **kubeconfig:** 수집기가 kubeconfig를 직접 읽어 API 서버에 HTTPS로 붙습니다.
+2. **네트워크:** 이 컴퓨터에서 API 서버 주소(보통 6443 포트)에 닿아야 합니다. 닿지 않으면 VPN이나 SSH 터널을 씁니다.
+3. **읽기 권한:** kubeconfig의 계정이 클러스터 오브젝트를 읽을 수 있어야 합니다. [권한 준비](#권한-준비)를 봅니다.
+
+### kubectl이 필요한가
+
+검사와 결과 보기에는 kubectl이 필요 없습니다. 클러스터에 쓰거나 클러스터 안의 것을 쓰는 명령만 kubectl을 부릅니다.
+
+| kubectl 없이 됨 | kubectl이 있어야 함 |
+| --- | --- |
+| `scan`, `collect`, `report`, `checks`, `diff`, `serve` | `install`, `settings`, `uninstall`, `dashboard`, `results`, `results pull` |
+
+- kubeconfig가 로그인 플러그인을 쓰면 그 프로그램은 있어야 합니다. EKS는 `aws` CLI, GKE는 `gke-gcloud-auth-plugin`, AKS는 `kubelogin`입니다.
+- `kubeseek`만 실행하면 뜨는 첫 화면은 지금 kubectl로 context 목록과 설치 여부를 읽습니다. kubectl이 없으면 이 부분만 비고, 검사는 현재 context로 그대로 됩니다.
+
+### kubeconfig를 고르는 순서와 인증
+
+- 순서: `--kubeconfig`로 준 파일 → 환경 변수 `KUBECONFIG` → (Pod 안이면) Pod의 서비스 계정 → `~/.kube/config`. context는 `--context`로 고르고, 없으면 현재 context를 씁니다.
+- 지원하는 인증: 토큰, 토큰 파일, 클라이언트 인증서, exec 로그인 플러그인. kubeconfig의 `proxy-url`이나 `HTTPS_PROXY` 같은 환경 변수의 프록시를 따릅니다.
+- 받지 않는 것:
+  - `insecure-skip-tls-verify`가 켜진 kubeconfig. 서버를 확인하지 않고 자격 증명을 보내지 않으려는 것으로, 꼭 필요하면 `--allow-insecure-tls`를 줍니다.
+  - `auth-provider`와 아이디·비밀번호 인증.
+  - 로그인 창이 필요한 exec 플러그인. 먼저 로그인해 둡니다.
+  - 평문 http. 이 컴퓨터(loopback) 주소일 때만 받습니다.
+
+### 권한 준비
+
+| 상황 | 할 일 |
+| --- | --- |
+| 관리자 kubeconfig가 있다 | 없음. 바로 `kubeseek scan` |
+| 관리자 권한을 넘기지 않고 계속 검사하고 싶다 | 읽기 전용 권한을 한 번 만들고, 그 권한을 가진 kubeconfig를 따로 만듭니다 |
+| 정기 검사나 클러스터 안 대시보드가 필요하다 | [클러스터 안에서 정기 검사와 대시보드](#클러스터-안에서-정기-검사와-대시보드) |
+
+읽기 전용 권한은 클러스터 관리자가 한 번 만듭니다.
+
+~~~sh
+kubeseek install --agentless             # 읽기 전용 ClusterRole과 그룹(kubeseek-readers) 바인딩
+kubeseek install --agentless --dry-run   # kubeseek을 쓰지 않는 관리자에게는 YAML만 넘겨 kubectl apply
+~~~
+
+- 만드는 것은 ClusterRole과 ClusterRoleBinding뿐입니다. Pod, 이미지, 네임스페이스는 만들지 않습니다.
+- 권한 내용은 [`deploy/rbac`](deploy/rbac)에 있습니다. 클러스터 오브젝트의 get·list와, 따로 묻는 Secret 목록(list) 권한입니다.
+- Kubernetes 기본 역할 `view`로는 부족합니다. RBAC 오브젝트와 노드 같은 클러스터 범위 리소스를 읽지 못해 경로 대부분이 미확정이 됩니다. 한 네임스페이스만 보는 계정도 보이지 않는 부분은 미확정입니다.
+
+그다음 `kubeseek-readers` 그룹에 든 계정의 kubeconfig를 만듭니다.
+
+- EKS: [EKS에서 밖에서 스캔하기](#eks에서-밖에서-스캔하기-에이전트리스-미검증)
+- 온프레미스(kubeadm, k3s, RKE2 등): [`deploy/README.md`](deploy/README.md#온프레미스에서-읽기-전용-kubeconfig-만들기)
+
 ## 처음 실행하기
 
-필요한 것:
-
-- 검사할 클러스터의 kubeconfig
-- 읽기 권한. 필요한 권한은 [`deploy/rbac/base`](deploy/rbac/base)에 있습니다.
+필요한 것: 검사할 클러스터의 kubeconfig와 읽기 권한([클러스터에 연결하기](#클러스터에-연결하기)).
 
 ~~~sh
 kubeseek scan --html
@@ -286,6 +336,8 @@ kubeseek install --image registry.example.com/kubeseek:1 --dashboard
 ~~~
 
 - `install`은 kubectl로 네임스페이스, 읽기 권한, 결과 볼륨, 매일 도는 CronJob을 만듭니다. 쓰기 전에 무엇을 만들지 보여 주고 묻습니다.
+- 터미널에서 `kubeseek install`만 실행하면 설치 방식(클러스터 안 정기 검사 또는 에이전트 없이)과 이미지 주소를 묻습니다.
+- 클러스터 안의 검사는 설치한 서비스 계정으로 API 서버에 붙습니다. kubeconfig나 따로 할 연결 설정은 없습니다.
 - Secret 목록 권한을 줄지는 기본값 없이 `--yes`여도 묻습니다. 빼면 공격 경로 대부분이 판단 불가로 남아 성립하는 경로도 탐지하지 못할 수 있습니다. 터미널이 아닌 곳(CI)에서는 `--secrets`나 `--no-secrets`를 꼭 줍니다.
 - 설치가 끝나면 첫 스캔을 바로 돌릴지 묻습니다. 묻지 않는 곳(`--yes`)에서는 `--scan-now`를 주면 바로 돕니다.
 - `--dashboard`를 주면 대시보드 서버도 클러스터에서 돕니다. 메모리가 2GB쯤 필요합니다.

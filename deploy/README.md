@@ -180,6 +180,61 @@ kubeseek install \
 - **EBS CSI 애드온:** 기본(또는 지정한) StorageClass가 EBS(`ebs.csi.aws.com`, `kubernetes.io/aws-ebs`)인데 `CSIDriver` `ebs.csi.aws.com`이 없으면 PVC가 Pending으로 남습니다. Amazon EBS CSI 드라이버 애드온(`aws-ebs-csi-driver`)과 IAM 역할을 먼저 설치하세요(`kubeseek install`도 적용 전에 경고합니다).
 - **Fargate 노드 주의:** EKS Fargate 노드(`eks.amazonaws.com/compute-type=fargate`)는 EBS 볼륨을 붙일 수 없습니다. Fargate 프로필이 `kubeseek` 네임스페이스에 걸려 있다면 `--node-selector KEY=VALUE`(예: EC2 관리형 노드 그룹의 라벨)로 스캔 CronJob과 대시보드 Deployment를 EC2 노드에 고정하세요. 매니페스트(`deploy/run/job.yaml`, `deploy/run/cronjob.yaml`, `deploy/dashboard/server.yaml`)를 직접 적용할 때도 Pod 템플릿 `spec.nodeSelector`에 같은 라벨을 지정할 수 있습니다.
 
+## 온프레미스에서 읽기 전용 kubeconfig 만들기
+
+kubeadm, k3s, RKE2 같은 온프레미스 클러스터에는 컨트롤 플레인 노드에 관리자 kubeconfig가 있습니다.
+
+| 설치 방식 | 관리자 kubeconfig |
+| --- | --- |
+| kubeadm | `/etc/kubernetes/admin.conf` |
+| k3s | `/etc/rancher/k3s/k3s.yaml` |
+| RKE2 | `/etc/rancher/rke2/rke2.yaml` |
+
+이 파일로도 검사할 수 있지만 관리자 권한 전부가 들어 있습니다. 검사용으로는 `kubeseek-readers` 그룹에 든 클라이언트 인증서로 읽기 전용 kubeconfig를 따로 만드는 편이 낫습니다. 아래는 관리자가 kubectl이 되는 Linux(보통 컨트롤 플레인 노드)에서 한 번 실행합니다.
+
+```sh
+# 1. 읽기 전용 권한 (한 번): ClusterRole과 kubeseek-readers 그룹 바인딩
+kubeseek install --agentless
+
+# 2. 키와 인증서 요청. O=가 그룹 이름(--group을 바꿨다면 그 이름)
+openssl genrsa -out scanner.key 2048
+openssl req -new -key scanner.key -subj "/CN=kubeseek-scanner/O=kubeseek-readers" -out scanner.csr
+
+# 3. 클러스터에 서명 요청, 승인, 인증서 받기 (여기서는 유효기간 90일)
+cat <<EOF | kubectl apply -f -
+apiVersion: certificates.k8s.io/v1
+kind: CertificateSigningRequest
+metadata:
+  name: kubeseek-scanner
+spec:
+  request: $(base64 -w0 < scanner.csr)
+  signerName: kubernetes.io/kube-apiserver-client
+  expirationSeconds: 7776000
+  usages: ["client auth"]
+EOF
+kubectl certificate approve kubeseek-scanner
+kubectl get csr kubeseek-scanner -o jsonpath='{.status.certificate}' | base64 -d > scanner.crt
+
+# 4. 새 kubeconfig 파일에 담기. 서버 주소와 CA는 지금 쓰는 관리자 kubeconfig에서 가져옴
+SERVER=$(kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}')
+kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.certificate-authority-data}' | base64 -d > ca.crt
+kubectl --kubeconfig scanner.kubeconfig config set-cluster onprem --server="$SERVER" --certificate-authority=ca.crt --embed-certs
+kubectl --kubeconfig scanner.kubeconfig config set-credentials kubeseek-scanner --client-certificate=scanner.crt --client-key=scanner.key --embed-certs
+kubectl --kubeconfig scanner.kubeconfig config set-context onprem --cluster=onprem --user=kubeseek-scanner
+kubectl --kubeconfig scanner.kubeconfig config use-context onprem
+```
+
+검사할 컴퓨터에는 `scanner.kubeconfig` 하나만 옮깁니다. 그 컴퓨터에는 kubectl이 없어도 됩니다.
+
+```sh
+kubeseek scan --kubeconfig scanner.kubeconfig --html
+```
+
+- **서버 주소:** k3s처럼 `SERVER`가 `https://127.0.0.1:6443`으로 나오면, 검사할 컴퓨터에서 닿는 주소(노드 IP, 로드밸런서)로 바꿉니다. 그 주소가 API 서버 인증서에 들어 있지 않으면 인증서 확인에서 막힙니다. 인증서에 든 이름을 쓰거나 SSH 터널(`ssh -L 6443:127.0.0.1:6443 노드`)로 붙습니다.
+- **키 보관:** `scanner.kubeconfig`에는 키가 들어 있어 그 자체가 접속 권한입니다. 읽기 전용이어도 클러스터 구성 전체를 볼 수 있으니 메신저나 메일로 돌리지 않습니다. 작업이 끝나면 `scanner.key`, `scanner.csr`, `scanner.crt`, `ca.crt`를 지웁니다.
+- **기한과 회수:** 클라이언트 인증서는 하나만 골라 취소할 수 없습니다. 유효기간을 짧게 잡고, 막아야 하면 `kubeseek settings --agentless --group 다른-그룹`이나 `kubeseek uninstall --agentless`로 그룹 바인딩을 바꾸거나 지웁니다.
+- **base64:** `base64 -w0`은 GNU coreutils의 옵션입니다. macOS에서는 `base64 -i scanner.csr | tr -d '\n'`을 씁니다.
+
 ## 설치와 실행
 
 ```sh
