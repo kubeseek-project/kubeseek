@@ -31,6 +31,8 @@ const (
 	SchemaNativeRegistry   = "native-registry.schema.json"
 	// SchemaFixPoints is report/: a path's witness_coverage.fix_points
 	SchemaFixPoints = "fix-points-v1.json"
+	// SchemaRelations is report/: a path's witness_coverage.relations
+	SchemaRelations = "relations-v1.json"
 	// SchemaExceptions is report/: the risk acceptance file (package
 	// github.com/kubeseek-project/kubeseek/contracts/exceptions)
 	SchemaExceptions = "exceptions-v1.json"
@@ -43,7 +45,7 @@ var dirs = []string{"collector", "native"}
 
 // reportSchemas are the JSON Schemas among report/ (the directory also
 // holds files that are not schemas, and schemas other modules check).
-var reportSchemas = []string{SchemaFixPoints, SchemaExceptions, SchemaChecks}
+var reportSchemas = []string{SchemaFixPoints, SchemaRelations, SchemaExceptions, SchemaChecks}
 
 var (
 	compileOnce sync.Once

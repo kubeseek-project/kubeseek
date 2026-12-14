@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "KubeSeek relations v1",
+  "description": "paths[].witness_coverage.relations of a scenario-engine report (paths with true witnesses): every distinct (start, target) pair of the path with a true witness or an untraced true lineage, apart from evidence retention. A listed relation holds. When complete is true, a pair that is not listed has no true witness in this run (it may still be U); when complete is false, an unlisted pair says nothing. Items are sorted by witnesses (descending), untraced lineages (descending), source label, target label, source uid and target uid. The engine contract tests validate every report against this file.",
+  "type": "object",
+  "required": ["complete", "incomplete_reasons", "total", "listed", "untraced_lineages", "unseeded_lineages", "target_unresolved", "relation_bound", "items"],
+  "additionalProperties": false,
+  "properties": {
+    "complete": {"description": "the relations (listed or not) are every relation with a true witness or lineage of the path", "type": "boolean"},
+    "incomplete_reasons": {
+      "description": "why complete is false, in this order: untraced_lineages (true lineages merged without a trace or a recorded start and target), target_unresolved (a witness or lineage without a target), relation_bound (relations past the engine's bound per model run, only counted), search_limited (a model's search stopped at a time, memory or work limit, so its witnesses are not all found)",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"enum": ["untraced_lineages", "target_unresolved", "relation_bound", "search_limited"]}
+    },
+    "total": {"description": "distinct relations, listed or not", "$ref": "#/$defs/count"},
+    "listed": {"description": "items listed: at most 1,024 per path, and none once the report's listed relations reach 8 MB", "$ref": "#/$defs/count"},
+    "untraced_lineages": {"description": "true lineages counted without a trace (fix_points.untraced_witnesses); their start and target are kept when recorded", "$ref": "#/$defs/count"},
+    "unseeded_lineages": {"description": "of those, the lineages whose start and target are not recorded", "$ref": "#/$defs/count"},
+    "target_unresolved": {"description": "witnesses and lineages whose target was not determined", "$ref": "#/$defs/count"},
+    "relation_bound": {"description": "witnesses and lineages with a relation past the engine's bound per model run", "$ref": "#/$defs/count"},
+    "items": {"type": "array", "maxItems": 1024, "items": {"$ref": "#/$defs/relation"}}
+  },
+  "allOf": [
+    {"if": {"properties": {"complete": {"const": true}}}, "then": {"properties": {"incomplete_reasons": {"maxItems": 0}}}},
+    {"if": {"properties": {"complete": {"const": false}}}, "then": {"properties": {"incomplete_reasons": {"minItems": 1}}}}
+  ],
+  "$defs": {
+    "count": {"type": "integer", "minimum": 0},
+    "end": {
+      "description": "one end of a relation: a start is named as the fix points name it (a Pod by its workload controller); uid is the object's (the workload's for a folded Pod), null when there is none (several objects, an object the attacker makes, an unobserved one)",
+      "type": "object",
+      "required": ["label", "kind", "uid"],
+      "additionalProperties": false,
+      "properties": {
+        "label": {"type": "string", "minLength": 1},
+        "kind": {"type": "string"},
+        "uid": {"type": ["string", "null"], "minLength": 1}
+      }
+    },
+    "relation": {
+      "type": "object",
+      "required": ["source", "target", "target_basis", "models", "witnesses", "untraced_lineages", "points", "points_omitted", "example_lineage"],
+      "additionalProperties": false,
+      "properties": {
+        "source": {"description": "null when the path chooses no start (a scenario without an entry choice)", "oneOf": [{"type": "null"}, {"$ref": "#/$defs/end"}]},
+        "target": {"description": "null when not determined (target_basis NONE)", "oneOf": [{"type": "null"}, {"$ref": "#/$defs/end"}]},
+        "target_basis": {"description": "CONNECTION: a witness's semantic connection named the target; LAST_STEP_CHOICE: the object the path's last step chose; NONE: not determined", "enum": ["CONNECTION", "LAST_STEP_CHOICE", "NONE"]},
+        "models": {"description": "the models with a true witness or lineage of the relation", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+        "witnesses": {"description": "distinct traced witnesses (one found by several models counts once)", "$ref": "#/$defs/count"},
+        "untraced_lineages": {"description": "true lineages counted without a trace that recorded this start and target", "$ref": "#/$defs/count"},
+        "points": {"description": "positions in fix_points.points of the points its traced witnesses rest on", "type": "array", "uniqueItems": true, "items": {"type": "integer", "minimum": 0, "maximum": 63}},
+        "points_omitted": {"description": "points its traced witnesses rest on that fix_points does not list", "$ref": "#/$defs/count"},
+        "example_lineage": {"description": "lineage_id of one of its witnesses retained in the report, or null", "type": ["string", "null"]}
+      },
+      "allOf": [
+        {"if": {"properties": {"target": {"type": "null"}}}, "then": {"properties": {"target_basis": {"const": "NONE"}}}},
+        {"if": {"properties": {"target_basis": {"const": "NONE"}}}, "then": {"properties": {"target": {"type": "null"}}}}
+      ]
+    }
+  }
+}

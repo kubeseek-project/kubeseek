@@ -3,9 +3,11 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -291,12 +293,56 @@ func checkFixPoints(t *testing.T, path string) {
 			pm, _ := p.(map[string]any)
 			wc, _ := pm["witness_coverage"].(map[string]any)
 			fp, ok := wc["fix_points"]
+			rel, hasRel := wc["relations"]
+			if hasRel != ok {
+				t.Errorf("%s %v/%v: fix_points %v, relations %v", filepath.Base(path), row["id"], pm["id"], ok, hasRel)
+			}
 			if !ok {
 				continue
 			}
 			if err := contract.Validate(schema.SchemaFixPoints, fp); err != nil {
 				t.Errorf("%s %v/%v: %v", filepath.Base(path), row["id"], pm["id"], err)
 			}
+			if hasRel {
+				if err := checkRelations(fp.(map[string]any), rel.(map[string]any)); err != nil {
+					t.Errorf("%s %v/%v: relations: %v", filepath.Base(path), row["id"], pm["id"], err)
+				}
+			}
 		}
 	}
+}
+
+// checkRelations validates a path's witness_coverage.relations against
+// contracts/report/relations-v1.json and against its fix_points: the counts
+// agree, and every point it names is listed there.
+func checkRelations(fp, rel map[string]any) error {
+	if err := contract.Validate(schema.SchemaRelations, rel); err != nil {
+		return err
+	}
+	num := func(v any) int64 {
+		n, _ := strconv.ParseInt(fmt.Sprint(v), 10, 64)
+		return n
+	}
+	items, _ := rel["items"].([]any)
+	if num(rel["listed"]) != int64(len(items)) || num(rel["listed"]) > num(rel["total"]) {
+		return fmt.Errorf("listed %v, %d items, total %v", rel["listed"], len(items), rel["total"])
+	}
+	if num(rel["untraced_lineages"]) != num(fp["untraced_witnesses"]) || num(rel["unseeded_lineages"]) > num(rel["untraced_lineages"]) {
+		return fmt.Errorf("untraced %v / %v, fix_points %v", rel["untraced_lineages"], rel["unseeded_lineages"], fp["untraced_witnesses"])
+	}
+	pts, _ := fp["points"].([]any)
+	var traced int64
+	for i, it := range items {
+		m := it.(map[string]any)
+		for _, p := range m["points"].([]any) {
+			if num(p) >= int64(len(pts)) {
+				return fmt.Errorf("item %d names point %v of %d", i, p, len(pts))
+			}
+		}
+		traced += num(m["witnesses"])
+	}
+	if num(rel["listed"]) == num(rel["total"]) && num(rel["relation_bound"]) == 0 && traced < num(fp["witnesses"]) {
+		return fmt.Errorf("listed relations hold %d witnesses, fix_points %v", traced, fp["witnesses"])
+	}
+	return nil
 }

@@ -52,6 +52,7 @@ func Build(run *engine.Run, m Meta) (map[string]any, error) {
 	var results []any
 	pathT, pathF, pathU := 0, 0, 0
 	defT, defF, defU := 0, 0, 0
+	rb := newRelBudget()
 	for _, dr := range run.Definitions {
 		d := dr.Selected.Definition
 		var paths []any
@@ -64,7 +65,7 @@ func Build(run *engine.Run, m Meta) (map[string]any, error) {
 			default:
 				pathU++
 			}
-			paths = append(paths, pathRow(g, pr, childSHA[d.Ref][pr.Decl.ID], full, oc.ContextSHA))
+			paths = append(paths, pathRow(g, pr, childSHA[d.Ref][pr.Decl.ID], full, oc.ContextSHA, rb))
 		}
 		switch dr.Result.Value {
 		case evaluate.True:
@@ -214,7 +215,7 @@ func distinctRelationships(mr *engine.ModelRun) int {
 	return len(seen)
 }
 
-func pathRow(g *evaluate.Graph, pr *engine.PathRun, childSHA string, full bool, ctxSHA string) map[string]any {
+func pathRow(g *evaluate.Graph, pr *engine.PathRun, childSHA string, full bool, ctxSHA string, rb *relBudget) map[string]any {
 	var models []any
 	cands := []any{}
 	pathW, pathR := map[string]bool{}, map[string]bool{}
@@ -280,6 +281,9 @@ func pathRow(g *evaluate.Graph, pr *engine.PathRun, childSHA string, full bool, 
 	}
 	if plan := pr.Fixes; plan != nil {
 		row["witness_coverage"].(map[string]any)["fix_points"] = fixPlanWire(plan, pr)
+	}
+	if rel := pr.Relations; rel != nil {
+		row["witness_coverage"].(map[string]any)["relations"] = relationsWire(rel, pr, rb)
 	}
 	if full {
 		dropped := false
