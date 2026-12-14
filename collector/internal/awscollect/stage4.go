@@ -41,6 +41,10 @@ func collectLivePodIdentityAssociations(ctx context.Context, runner Runner, clus
 			partialNote = append(partialNote, "pod_identity_association_parse_failed")
 			continue
 		}
+		if got, _ := proj["association_id"].(string); got != id {
+			partialNote = append(partialNote, "pod_identity_association_id_mismatch")
+			continue
+		}
 		out = append(out, proj)
 	}
 	sortPodIdentityAssociations(out)
@@ -65,16 +69,14 @@ func listPodIdentityAssociationsPaged(ctx context.Context, runner Runner, cluste
 		if err != nil {
 			return nil, err
 		}
-		if items, ok := raw["associations"].([]any); ok {
-			for _, it := range items {
-				m, ok := it.(map[string]any)
-				if !ok {
-					continue
-				}
-				if id, ok := m["associationId"].(string); ok && id != "" && !seen[id] {
-					seen[id] = true
-					out = append(out, id)
-				}
+		page, err := podIdentityAssociationIDs(raw)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range page {
+			if !seen[id] {
+				seen[id] = true
+				out = append(out, id)
 			}
 		}
 		next, _ := raw["nextToken"].(string)
@@ -89,8 +91,34 @@ func listPodIdentityAssociationsPaged(ctx context.Context, runner Runner, cluste
 	return nil, errors.New("aws_pagination_truncated")
 }
 
+// podIdentityAssociationIDs reads one list-pod-identity-associations page.
+// The API always returns associations as an array of summaries with an
+// associationId.
+func podIdentityAssociationIDs(raw map[string]any) ([]string, error) {
+	items, ok := raw["associations"].([]any)
+	if !ok {
+		return nil, errMalformed
+	}
+	out := make([]string, 0, len(items))
+	for _, it := range items {
+		m, ok := it.(map[string]any)
+		if !ok {
+			return nil, errMalformed
+		}
+		id, _ := m["associationId"].(string)
+		if id == "" {
+			return nil, errMalformed
+		}
+		out = append(out, id)
+	}
+	return out, nil
+}
+
 func loadSavedPodIdentityAssociations(dir string) ([]any, map[string]any, error) {
 	listRaw, hasList, err := readOptionalJSONObject(filepath.Join(dir, "list-pod-identity-associations.json"))
+	if errors.Is(err, errMalformed) {
+		return nil, statusEntry(observation.AWSStatusError, "list_pod_identity_associations_malformed"), nil
+	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("aws input list-pod-identity-associations.json: %w", err)
 	}
@@ -111,16 +139,14 @@ func loadSavedPodIdentityAssociations(dir string) ([]any, map[string]any, error)
 		if savedListTruncated(listRaw) {
 			listTruncated = true
 		}
-		if items, ok := listRaw["associations"].([]any); ok {
-			for _, it := range items {
-				m, ok := it.(map[string]any)
-				if !ok {
-					continue
-				}
-				if id, ok := m["associationId"].(string); ok && id != "" && !seen[id] {
-					seen[id] = true
-					listedIDs = append(listedIDs, id)
-				}
+		page, perr := podIdentityAssociationIDs(listRaw)
+		if perr != nil {
+			return nil, statusEntry(observation.AWSStatusError, "list_pod_identity_associations_malformed"), nil
+		}
+		for _, id := range page {
+			if !seen[id] {
+				seen[id] = true
+				listedIDs = append(listedIDs, id)
 			}
 		}
 		sort.Strings(listedIDs)
@@ -130,10 +156,20 @@ func loadSavedPodIdentityAssociations(dir string) ([]any, map[string]any, error)
 	}
 
 	byID := map[string]map[string]any{}
+	badID := map[string]bool{}
 	for _, m := range payloads {
 		proj, perr := projectPodIdentityAssociation(m)
 		if perr != nil {
-			return nil, nil, fmt.Errorf("aws input pod-identity-associations: %w", perr)
+			// An unreadable association is a gap only when it is a target
+			// (listed, or any saved one when no list file exists).
+			assoc := m
+			if inner, ok := m["association"].(map[string]any); ok {
+				assoc = inner
+			}
+			if id, _ := assoc["associationId"].(string); id != "" {
+				badID[id] = true
+			}
+			continue
 		}
 		id, _ := proj["association_id"].(string)
 		byID[id] = proj
@@ -143,6 +179,11 @@ func loadSavedPodIdentityAssociations(dir string) ([]any, map[string]any, error)
 	if len(targets) == 0 && !hasList {
 		for id := range byID {
 			targets = append(targets, id)
+		}
+		for id := range badID {
+			if _, ok := byID[id]; !ok {
+				targets = append(targets, id)
+			}
 		}
 		sort.Strings(targets)
 	}
@@ -157,7 +198,11 @@ func loadSavedPodIdentityAssociations(dir string) ([]any, map[string]any, error)
 	for _, id := range targets {
 		proj, ok := byID[id]
 		if !ok {
-			failures = append(failures, "missing_describe_pod_identity_association")
+			if badID[id] {
+				failures = append(failures, "pod_identity_association_parse_failed")
+			} else {
+				failures = append(failures, "missing_describe_pod_identity_association")
+			}
 			continue
 		}
 		out = append(out, proj)
@@ -286,7 +331,9 @@ func loadSavedEC2Instances(dir string, instanceIDs []string, nodeIncomplete bool
 		for _, inst := range extractRawEC2Instances(m) {
 			proj, perr := projectEC2Instance(inst)
 			if perr != nil {
-				return nil, nil, fmt.Errorf("aws input ec2-instances: %w", perr)
+				// Only a missing InstanceId fails projection: such an item
+				// cannot be a snapshot node, so it is skipped.
+				continue
 			}
 			id, _ := proj["instance_id"].(string)
 			byID[id] = proj
@@ -386,38 +433,55 @@ func loadSavedIAMInstanceProfiles(dir string, profileARNs []string, ec2Incomplet
 	if !hasFiles {
 		return nil, statusEntry(observation.AWSStatusNotCollected, "saved_file_not_present"), nil
 	}
+	targets := map[string]bool{}
+	for _, arn := range profileARNs {
+		targets[arn] = true
+	}
 	byARN := map[string]map[string]any{}
-	for _, m := range payloads {
+	badTarget := map[string]bool{}
+	// `aws iam list-instance-profiles` output ({"InstanceProfiles":[...]}) is
+	// accepted besides get-instance-profile output.
+	for _, m := range expandListPayloads(payloads, "InstanceProfiles") {
 		proj, perr := projectIAMInstanceProfile(m)
 		if perr != nil {
-			return nil, nil, fmt.Errorf("aws input iam-instance-profiles: %w", perr)
+			// Unreferenced profiles are skipped; a referenced one that cannot
+			// be read leaves the section PARTIAL, as in live mode.
+			if arn := rawIAMARN(m, "InstanceProfile"); targets[arn] {
+				badTarget[arn] = true
+			}
+			continue
 		}
 		arn, _ := proj["arn"].(string)
 		byARN[arn] = proj
 	}
 	var (
-		out     []any
-		missing int
+		out      []any
+		missing  int
+		failures []string
 	)
 	for _, wantARN := range profileARNs {
-		if proj, ok := byARN[wantARN]; ok {
+		proj, ok := byARN[wantARN]
+		switch {
+		case ok:
 			out = append(out, proj)
-		} else {
+		case badTarget[wantARN]:
+			failures = append(failures, "iam_instance_profile_parse_failed")
+		default:
 			missing++
 		}
 	}
 	sortByARN(out)
+	if missing == len(profileARNs) {
+		return nil, statusEntry(observation.AWSStatusNotCollected, "saved_iam_instance_profiles_missing"), nil
+	}
 	if missing > 0 {
-		if len(out) == 0 {
-			return nil, statusEntry(observation.AWSStatusNotCollected, "saved_iam_instance_profiles_missing"), nil
-		}
-		if ec2Incomplete {
-			return out, statusEntry(observation.AWSStatusPartial, "saved_iam_instance_profiles_incomplete;ec2_instances_incomplete"), nil
-		}
-		return out, statusEntry(observation.AWSStatusPartial, "saved_iam_instance_profiles_incomplete"), nil
+		failures = append(failures, "saved_iam_instance_profiles_incomplete")
 	}
 	if ec2Incomplete {
-		return out, statusEntry(observation.AWSStatusPartial, "ec2_instances_incomplete"), nil
+		failures = append(failures, "ec2_instances_incomplete")
+	}
+	if len(failures) > 0 {
+		return out, statusEntry(observation.AWSStatusPartial, uniqueJoin(failures)), nil
 	}
 	return out, statusEntry(observation.AWSStatusComplete, ""), nil
 }

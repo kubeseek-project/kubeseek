@@ -3,7 +3,9 @@
 package awscollect
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf16"
 
 	"github.com/kubeseek-project/kubeseek/contracts/observation"
 	"github.com/kubeseek-project/kubeseek/contracts/wire"
@@ -129,14 +132,25 @@ func Collect(ctx context.Context, o Options) (*Result, error) {
 	}
 
 	if sec.clusterObj != nil {
-		if n, _ := sec.clusterObj["name"].(string); n != "" && clusterName == "" {
+		// The requested cluster name and region (flags or kubeconfig hints) must
+		// agree with describe-cluster; saved files from another cluster or region
+		// are refused instead of being attached under the requested name.
+		n, _ := sec.clusterObj["name"].(string)
+		arn, _ := sec.clusterObj["arn"].(string)
+		if clusterName != "" && n != "" && clusterName != n && clusterName != arn {
+			return nil, fmt.Errorf("aws_cluster_name_mismatch: requested EKS cluster %q (--aws-cluster or kubeconfig) does not match describe-cluster name %q", clusterName, n)
+		}
+		if n != "" {
 			clusterName = n
 		}
-		if arn, _ := sec.clusterObj["arn"].(string); arn != "" {
+		if arn != "" {
 			if acct := accountFromEKSARN(arn); acct != "" {
 				accountID = acct
 			}
-			if reg := regionFromEKSARN(arn); reg != "" && region == "" {
+			if reg := regionFromEKSARN(arn); reg != "" {
+				if region != "" && !strings.EqualFold(region, reg) {
+					return nil, fmt.Errorf("aws_region_mismatch: requested AWS region %q (--aws-region or kubeconfig) does not match describe-cluster ARN region %q", region, reg)
+				}
 				region = reg
 			}
 		}
@@ -312,9 +326,7 @@ func collectLive(ctx context.Context, runner Runner, clusterName, expectedEndpoi
 
 	// 4. iam get-role for snapshot IRSA roles + Pod Identity association roles
 	allTargetRoles := mergeRoleARNs(irsaRoles, b.podIdentityAssociations)
-	piStatusMap, _ := b.cols[observation.AWSSectionPodIdentityAssociations].(map[string]any)
-	rolesIncomplete := saIncomplete || piStatusMap["status"] != observation.AWSStatusComplete
-	roleList, roleStatus, rerr := collectLiveIAMRoles(ctx, runner, allTargetRoles, rolesIncomplete)
+	roleList, roleStatus, rerr := collectLiveIAMRoles(ctx, runner, allTargetRoles, roleTargetGaps(saIncomplete, b.cols))
 	if rerr != nil {
 		return nil, rerr
 	}
@@ -367,6 +379,11 @@ func collectLiveAccessEntries(ctx context.Context, runner Runner, clusterName st
 			partialNote = append(partialNote, "describe_access_entry:"+shortErrTag(derr))
 			continue
 		}
+		if got := returnedPrincipalARN(descRaw); got != "" && !strings.EqualFold(got, arn) {
+			// The entry returned is not the one asked for; never attach it.
+			partialNote = append(partialNote, "access_entry_principal_mismatch")
+			continue
+		}
 		pols, perr := listAssociatedPoliciesPaged(ctx, runner, clusterName, arn)
 		if perr != nil {
 			if errors.Is(perr, ErrCLINotFound) {
@@ -403,12 +420,14 @@ func listAccessEntriesPaged(ctx context.Context, runner Runner, clusterName stri
 		if err != nil {
 			return nil, err
 		}
-		if items, ok := raw["accessEntries"].([]any); ok {
-			for _, it := range items {
-				if s, ok := it.(string); ok && s != "" && !seen[s] {
-					seen[s] = true
-					out = append(out, s)
-				}
+		page, err := accessEntryPrincipals(raw)
+		if err != nil {
+			return nil, err
+		}
+		for _, s := range page {
+			if !seen[s] {
+				seen[s] = true
+				out = append(out, s)
 			}
 		}
 		next, _ := raw["nextToken"].(string)
@@ -437,11 +456,13 @@ func listAssociatedPoliciesPaged(ctx context.Context, runner Runner, clusterName
 		if err != nil {
 			return nil, err
 		}
-		if items, ok := raw["associatedAccessPolicies"].([]any); ok {
-			for _, it := range items {
-				if m, ok := it.(map[string]any); ok {
-					out = append(out, m)
-				}
+		items, ok := raw["associatedAccessPolicies"].([]any)
+		if !ok {
+			return nil, errMalformed
+		}
+		for _, it := range items {
+			if m, ok := it.(map[string]any); ok {
+				out = append(out, m)
 			}
 		}
 		next, _ := raw["nextToken"].(string)
@@ -456,10 +477,24 @@ func listAssociatedPoliciesPaged(ctx context.Context, runner Runner, clusterName
 	return nil, errors.New("aws_pagination_truncated")
 }
 
-func collectLiveIAMRoles(ctx context.Context, runner Runner, irsaRoles []string, saIncomplete bool) ([]any, map[string]any, error) {
+// roleTargetGaps names the reasons the IAM role target list may be
+// incomplete: ServiceAccounts missing from the snapshot, or a Pod Identity
+// association section that is not COMPLETE (its role ARNs are targets too).
+func roleTargetGaps(saIncomplete bool, cols map[string]any) []string {
+	var gaps []string
+	if saIncomplete {
+		gaps = append(gaps, "snapshot_serviceaccounts_incomplete")
+	}
+	if pi, _ := cols[observation.AWSSectionPodIdentityAssociations].(map[string]any); pi["status"] != observation.AWSStatusComplete {
+		gaps = append(gaps, "pod_identity_associations_incomplete")
+	}
+	return gaps
+}
+
+func collectLiveIAMRoles(ctx context.Context, runner Runner, irsaRoles []string, targetGaps []string) ([]any, map[string]any, error) {
 	if len(irsaRoles) == 0 {
-		if saIncomplete {
-			return nil, statusEntry(observation.AWSStatusPartial, "snapshot_serviceaccounts_incomplete"), nil
+		if len(targetGaps) > 0 {
+			return nil, statusEntry(observation.AWSStatusPartial, uniqueJoin(targetGaps)), nil
 		}
 		return nil, statusEntry(observation.AWSStatusComplete, ""), nil
 	}
@@ -468,9 +503,7 @@ func collectLiveIAMRoles(ctx context.Context, runner Runner, irsaRoles []string,
 		forbidden int
 		failures  []string
 	)
-	if saIncomplete {
-		failures = append(failures, "snapshot_serviceaccounts_incomplete")
-	}
+	failures = append(failures, targetGaps...)
 	for _, wantARN := range irsaRoles {
 		_, roleName, ok := ParseIAMRoleARN(wantARN)
 		if !ok {
@@ -579,9 +612,7 @@ func collectSavedFiles(dir, expectedEndpoint string, irsaRoles []string, saIncom
 
 	// 4. iam roles (filtered strictly to snapshot IRSA + Pod Identity role ARNs)
 	allTargetRoles := mergeRoleARNs(irsaRoles, b.podIdentityAssociations)
-	piStatusMap, _ := b.cols[observation.AWSSectionPodIdentityAssociations].(map[string]any)
-	rolesIncomplete := saIncomplete || piStatusMap["status"] == observation.AWSStatusPartial
-	roleList, roleStatus, rerr := loadSavedIAMRoles(dir, allTargetRoles, rolesIncomplete)
+	roleList, roleStatus, rerr := loadSavedIAMRoles(dir, allTargetRoles, roleTargetGaps(saIncomplete, b.cols))
 	if rerr != nil {
 		return nil, rerr
 	}
@@ -611,6 +642,9 @@ func collectSavedFiles(dir, expectedEndpoint string, irsaRoles []string, saIncom
 
 func loadSavedAccessEntries(dir string) ([]any, map[string]any, error) {
 	listRaw, hasList, err := readOptionalJSONObject(filepath.Join(dir, "list-access-entries.json"))
+	if errors.Is(err, errMalformed) {
+		return nil, statusEntry(observation.AWSStatusError, "list_access_entries_malformed"), nil
+	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("aws input list-access-entries.json: %w", err)
 	}
@@ -635,12 +669,14 @@ func loadSavedAccessEntries(dir string) ([]any, map[string]any, error) {
 		if savedListTruncated(listRaw) {
 			listTruncated = true
 		}
-		if items, ok := listRaw["accessEntries"].([]any); ok {
-			for _, it := range items {
-				if s, ok := it.(string); ok && s != "" && !listedSet[s] {
-					listedSet[s] = true
-					listedARNs = append(listedARNs, s)
-				}
+		page, perr := accessEntryPrincipals(listRaw)
+		if perr != nil {
+			return nil, statusEntry(observation.AWSStatusError, "list_access_entries_malformed"), nil
+		}
+		for _, s := range page {
+			if !listedSet[s] {
+				listedSet[s] = true
+				listedARNs = append(listedARNs, s)
 			}
 		}
 		sort.Strings(listedARNs)
@@ -661,17 +697,22 @@ func loadSavedAccessEntries(dir string) ([]any, map[string]any, error) {
 	}
 	polsByPrincipal := map[string][]map[string]any{}
 	hasPolFor := map[string]bool{}
+	malformedPolFor := map[string]bool{}
 	for _, m := range policyPayloads {
 		arn, _ := m["principalArn"].(string)
 		if arn == "" {
 			continue
 		}
+		items, ok := m["associatedAccessPolicies"].([]any)
+		if !ok {
+			// The API always returns the list; without it the policies are unknown.
+			malformedPolFor[arn] = true
+			continue
+		}
 		hasPolFor[arn] = true
-		if items, ok := m["associatedAccessPolicies"].([]any); ok {
-			for _, it := range items {
-				if pm, ok := it.(map[string]any); ok {
-					polsByPrincipal[arn] = append(polsByPrincipal[arn], pm)
-				}
+		for _, it := range items {
+			if pm, ok := it.(map[string]any); ok {
+				polsByPrincipal[arn] = append(polsByPrincipal[arn], pm)
 			}
 		}
 	}
@@ -699,7 +740,11 @@ func loadSavedAccessEntries(dir string) ([]any, map[string]any, error) {
 			continue
 		}
 		if !hasPolFor[arn] {
-			failures = append(failures, "missing_associated_access_policies")
+			if malformedPolFor[arn] {
+				failures = append(failures, "associated_access_policies_malformed")
+			} else {
+				failures = append(failures, "missing_associated_access_policies")
+			}
 		}
 		proj, perr := projectAccessEntry(ae, polsByPrincipal[arn])
 		if perr != nil {
@@ -718,10 +763,10 @@ func loadSavedAccessEntries(dir string) ([]any, map[string]any, error) {
 	return out, statusEntry(observation.AWSStatusComplete, ""), nil
 }
 
-func loadSavedIAMRoles(dir string, irsaRoles []string, saIncomplete bool) ([]any, map[string]any, error) {
+func loadSavedIAMRoles(dir string, irsaRoles []string, targetGaps []string) ([]any, map[string]any, error) {
 	if len(irsaRoles) == 0 {
-		if saIncomplete {
-			return nil, statusEntry(observation.AWSStatusPartial, "snapshot_serviceaccounts_incomplete"), nil
+		if len(targetGaps) > 0 {
+			return nil, statusEntry(observation.AWSStatusPartial, uniqueJoin(targetGaps)), nil
 		}
 		return nil, statusEntry(observation.AWSStatusComplete, ""), nil
 	}
@@ -732,39 +777,85 @@ func loadSavedIAMRoles(dir string, irsaRoles []string, saIncomplete bool) ([]any
 	if !hasFiles {
 		return nil, statusEntry(observation.AWSStatusNotCollected, "saved_file_not_present"), nil
 	}
+	targets := map[string]bool{}
+	for _, arn := range irsaRoles {
+		targets[arn] = true
+	}
 	byARN := map[string]map[string]any{}
-	for _, m := range payloads {
+	badTarget := map[string]bool{}
+	// `aws iam list-roles` output ({"Roles":[...]}) is accepted besides get-role output.
+	for _, m := range expandListPayloads(payloads, "Roles") {
 		proj, perr := projectIAMRole(m)
 		if perr != nil {
-			return nil, nil, fmt.Errorf("aws input iam-roles: %w", perr)
+			// Roles nobody references are skipped; a referenced role that
+			// cannot be read leaves the section PARTIAL, as in live mode.
+			if arn := rawIAMARN(m, "Role"); targets[arn] {
+				badTarget[arn] = true
+			}
+			continue
 		}
 		arn, _ := proj["arn"].(string)
 		byARN[arn] = proj
 	}
 	var (
-		out     []any
-		missing int
+		out      []any
+		missing  int
+		failures []string
+		emitted  = map[string]bool{}
 	)
 	for _, wantARN := range irsaRoles {
-		if proj, ok := byARN[wantARN]; ok {
-			out = append(out, proj)
-		} else {
+		proj, ok := byARN[wantARN]
+		switch {
+		case ok:
+			if key := strings.ToLower(wantARN); !emitted[key] {
+				emitted[key] = true
+				out = append(out, proj)
+			}
+		case badTarget[wantARN]:
+			failures = append(failures, "iam_role_parse_failed")
+		default:
 			missing++
 		}
 	}
-	if missing > 0 {
-		if len(out) == 0 {
-			return nil, statusEntry(observation.AWSStatusNotCollected, "saved_irsa_roles_missing"), nil
-		}
-		if saIncomplete {
-			return out, statusEntry(observation.AWSStatusPartial, "saved_irsa_roles_incomplete;snapshot_serviceaccounts_incomplete"), nil
-		}
-		return out, statusEntry(observation.AWSStatusPartial, "saved_irsa_roles_incomplete"), nil
+	if missing == len(irsaRoles) {
+		return nil, statusEntry(observation.AWSStatusNotCollected, "saved_irsa_roles_missing"), nil
 	}
-	if saIncomplete {
-		return out, statusEntry(observation.AWSStatusPartial, "snapshot_serviceaccounts_incomplete"), nil
+	if missing > 0 {
+		failures = append(failures, "saved_irsa_roles_incomplete")
+	}
+	failures = append(failures, targetGaps...)
+	if len(failures) > 0 {
+		return out, statusEntry(observation.AWSStatusPartial, uniqueJoin(failures)), nil
 	}
 	return out, statusEntry(observation.AWSStatusComplete, ""), nil
+}
+
+// expandListPayloads flattens saved list outputs ({"<key>":[...]}) into
+// their items; other payloads pass through unchanged.
+func expandListPayloads(payloads []map[string]any, key string) []map[string]any {
+	var out []map[string]any
+	for _, m := range payloads {
+		items, ok := m[key].([]any)
+		if !ok {
+			out = append(out, m)
+			continue
+		}
+		for _, it := range items {
+			if im, ok := it.(map[string]any); ok {
+				out = append(out, im)
+			}
+		}
+	}
+	return out
+}
+
+// rawIAMARN returns the Arn of a raw IAM payload, unwrapping the get-* key.
+func rawIAMARN(m map[string]any, wrapper string) string {
+	if inner, ok := m[wrapper].(map[string]any); ok {
+		m = inner
+	}
+	arn, _ := m["Arn"].(string)
+	return arn
 }
 
 func snapshotServiceAccountsIncomplete(snap *observation.Snapshot) bool {
@@ -799,38 +890,114 @@ func extractSnapshotIRSARoles(snap *observation.Snapshot) []string {
 	return out
 }
 
+// errMalformed marks AWS output that is valid JSON but not the shape the API
+// always returns (null or a non-object document, a missing or non-array list
+// key). Section reasons carry it as "<op>_malformed".
+var errMalformed = errors.New("malformed")
+
 func runJSONObject(ctx context.Context, runner Runner, args []string) (map[string]any, error) {
 	b, err := runner.Run(ctx, args)
 	if err != nil {
 		return nil, err
 	}
-	var m map[string]any
-	if err := json.Unmarshal(b, &m); err != nil {
+	var v any
+	if err := json.Unmarshal(b, &v); err != nil {
 		return nil, errors.New("aws_cli_invalid_json")
+	}
+	m, ok := v.(map[string]any)
+	if !ok || m == nil {
+		return nil, errMalformed
 	}
 	return m, nil
 }
 
+// accessEntryPrincipals reads one list-access-entries page. The API always
+// returns accessEntries as an array of principal ARNs.
+func accessEntryPrincipals(raw map[string]any) ([]string, error) {
+	items, ok := raw["accessEntries"].([]any)
+	if !ok {
+		return nil, errMalformed
+	}
+	out := make([]string, 0, len(items))
+	for _, it := range items {
+		s, ok := it.(string)
+		if !ok || s == "" {
+			return nil, errMalformed
+		}
+		out = append(out, s)
+	}
+	return out, nil
+}
+
+// returnedPrincipalARN is the principalArn of a describe-access-entry payload.
+func returnedPrincipalARN(raw map[string]any) string {
+	ae := raw
+	if inner, ok := raw["accessEntry"].(map[string]any); ok {
+		ae = inner
+	}
+	s, _ := ae["principalArn"].(string)
+	return s
+}
+
 func readOptionalJSONObject(path string) (map[string]any, bool, error) {
-	b, err := os.ReadFile(path)
+	b, err := readSavedFile(path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, false, nil
 		}
 		return nil, false, err
 	}
-	var m map[string]any
-	if err := json.Unmarshal(b, &m); err != nil {
+	var v any
+	if err := json.Unmarshal(b, &v); err != nil {
 		return nil, true, err
 	}
+	m, ok := v.(map[string]any)
+	if !ok || m == nil {
+		return nil, true, fmt.Errorf("expected a JSON object: %w", errMalformed)
+	}
 	return m, true, nil
+}
+
+// readSavedFile reads a saved AWS CLI output and returns it as UTF-8. Files
+// written by Windows PowerShell (`>` writes UTF-16LE with a BOM in 5.1, and
+// Out-File/Set-Content may add a UTF-8 BOM) are accepted: a UTF-8 BOM is
+// stripped and UTF-16 with a BOM is decoded.
+func readSavedFile(path string) ([]byte, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return decodeSavedText(b)
+}
+
+func decodeSavedText(b []byte) ([]byte, error) {
+	switch {
+	case bytes.HasPrefix(b, []byte{0xEF, 0xBB, 0xBF}):
+		return b[3:], nil
+	case bytes.HasPrefix(b, []byte{0xFF, 0xFE}):
+		return decodeUTF16(b[2:], binary.LittleEndian)
+	case bytes.HasPrefix(b, []byte{0xFE, 0xFF}):
+		return decodeUTF16(b[2:], binary.BigEndian)
+	}
+	return b, nil
+}
+
+func decodeUTF16(b []byte, order binary.ByteOrder) ([]byte, error) {
+	if len(b)%2 != 0 {
+		return nil, errors.New("invalid UTF-16 file: odd number of bytes")
+	}
+	units := make([]uint16, len(b)/2)
+	for i := range units {
+		units[i] = order.Uint16(b[2*i:])
+	}
+	return []byte(string(utf16.Decode(units))), nil
 }
 
 func readOptionalJSONPayloads(filePath, dirPath string) ([]map[string]any, bool, error) {
 	var out []map[string]any
 	found := false
 
-	if b, err := os.ReadFile(filePath); err == nil {
+	if b, err := readSavedFile(filePath); err == nil {
 		found = true
 		items, perr := decodeObjectOrArray(b)
 		if perr != nil {
@@ -854,7 +1021,7 @@ func readOptionalJSONPayloads(filePath, dirPath string) ([]map[string]any, bool,
 			found = true
 		}
 		for _, n := range names {
-			b, rerr := os.ReadFile(filepath.Join(dirPath, n))
+			b, rerr := readSavedFile(filepath.Join(dirPath, n))
 			if rerr != nil {
 				return nil, true, rerr
 			}

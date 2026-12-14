@@ -2,6 +2,7 @@ package awscollect
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"net/url"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"github.com/kubeseek-project/kubeseek/contracts/observation"
 	"github.com/kubeseek-project/kubeseek/contracts/wire"
@@ -348,6 +350,9 @@ func TestCollectSavedFilesOfflineAndUnreferencedRoleFiltered(t *testing.T) {
 		"principalArn":             "arn:aws:iam::123456789012:role/ops",
 		"associatedAccessPolicies": []any{},
 	})
+	// Pod Identity role ARNs are role targets too: without this list the
+	// iam_roles section cannot be COMPLETE.
+	write("list-pod-identity-associations.json", map[string]any{"associations": []any{}})
 	write("iam-roles/app.json", map[string]any{
 		"Role": map[string]any{
 			"RoleName": "app-role",
@@ -754,5 +759,359 @@ func TestSafeCLIArg(t *testing.T) {
 	r := &CLIRunner{Binary: "aws-binary-that-must-not-run"}
 	if _, err := r.Run(context.Background(), []string{"iam", "get-role", "--role-name", "x&calc.exe"}); err != ErrUnsafeArgument {
 		t.Fatalf("unsafe argument: got %v", err)
+	}
+}
+
+func mustJSON(t *testing.T, v any) []byte {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func writeRawFile(t *testing.T, dir, rel string, b []byte) {
+	t.Helper()
+	p := filepath.Join(dir, rel)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func testTrustPolicy() map[string]any {
+	return map[string]any{
+		"Version":   "2012-10-17",
+		"Statement": []any{map[string]any{"Effect": "Allow", "Action": "sts:AssumeRoleWithWebIdentity"}},
+	}
+}
+
+func completeCollections(snap *observation.Snapshot) *observation.Snapshot {
+	snap.Collections = map[string]*observation.Collection{
+		"K8S::core::ServiceAccount": {Key: "K8S::core::ServiceAccount", Status: observation.CollectionComplete},
+		"K8S::core::Node":           {Key: "K8S::core::Node", Status: observation.CollectionComplete},
+	}
+	return snap
+}
+
+// Bug: {} / null / {"accessEntries":null} list outputs were recorded COMPLETE
+// with zero items, live and saved.
+func TestCollectMalformedListOutputIsNeverComplete(t *testing.T) {
+	const endpoint = "https://MAL.gr7.ap-northeast-2.eks.amazonaws.com"
+	for _, body := range []string{`{}`, `null`, `{"accessEntries":null,"associations":null}`, `[]`, `{"accessEntries":[1],"associations":[{"namespace":"x"}]}`} {
+		runner := &fakeRunner{fn: func(args []string) ([]byte, error) {
+			switch args[1] {
+			case "describe-cluster":
+				return json.Marshal(map[string]any{"cluster": map[string]any{"name": "shop-eks", "endpoint": endpoint}})
+			case "list-access-entries", "list-pod-identity-associations":
+				return []byte(body), nil
+			}
+			return nil, errors.New("unexpected " + strings.Join(args, " "))
+		}}
+		res, err := Collect(context.Background(), Options{
+			Snapshot:         testSnapshot("k8s:mal"),
+			ClusterName:      "shop-eks",
+			ExpectedEndpoint: endpoint,
+			Runner:           runner,
+		})
+		if err != nil {
+			t.Fatalf("live %s: Collect: %v", body, err)
+		}
+		for sec, want := range map[string]string{
+			observation.AWSSectionAccessEntries:           "eks_list_access_entries_malformed",
+			observation.AWSSectionPodIdentityAssociations: "eks_list_pod_identity_associations_malformed",
+		} {
+			if st := res.Supplement.SectionStatus(sec); st.Status != observation.AWSStatusError || st.Reason != want {
+				t.Fatalf("live %s: %s = %+v, want ERROR/%s", body, sec, st, want)
+			}
+		}
+
+		dir := t.TempDir()
+		writeRawFile(t, dir, "describe-cluster.json", mustJSON(t, map[string]any{"cluster": map[string]any{"name": "shop-eks", "endpoint": endpoint}}))
+		writeRawFile(t, dir, "list-access-entries.json", []byte(body))
+		writeRawFile(t, dir, "list-pod-identity-associations.json", []byte(body))
+		saved, err := Collect(context.Background(), Options{Snapshot: testSnapshot("k8s:mal"), ExpectedEndpoint: endpoint, InputDir: dir})
+		if err != nil {
+			t.Fatalf("saved %s: Collect: %v", body, err)
+		}
+		for sec, want := range map[string]string{
+			observation.AWSSectionAccessEntries:           "list_access_entries_malformed",
+			observation.AWSSectionPodIdentityAssociations: "list_pod_identity_associations_malformed",
+		} {
+			if st := saved.Supplement.SectionStatus(sec); st.Status != observation.AWSStatusError || st.Reason != want {
+				t.Fatalf("saved %s: %s = %+v, want ERROR/%s", body, sec, st, want)
+			}
+		}
+	}
+
+	// A describe-access-entry or list-associated-access-policies payload of
+	// null is an error for that entry, not an empty object.
+	runner := &fakeRunner{fn: func(args []string) ([]byte, error) {
+		switch args[1] {
+		case "describe-cluster":
+			return json.Marshal(map[string]any{"cluster": map[string]any{"name": "shop-eks", "endpoint": endpoint}})
+		case "list-access-entries":
+			return json.Marshal(map[string]any{"accessEntries": []any{"arn:aws:iam::123456789012:role/a"}})
+		case "describe-access-entry":
+			return json.Marshal(map[string]any{"accessEntry": map[string]any{"principalArn": "arn:aws:iam::123456789012:role/a"}})
+		case "list-associated-access-policies":
+			return []byte(`{}`), nil
+		case "list-pod-identity-associations":
+			return json.Marshal(map[string]any{"associations": []any{}})
+		}
+		return nil, errors.New("unexpected")
+	}}
+	res, err := Collect(context.Background(), Options{Snapshot: testSnapshot("k8s:mal"), ClusterName: "shop-eks", ExpectedEndpoint: endpoint, Runner: runner})
+	if err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	if st := res.Supplement.SectionStatus(observation.AWSSectionAccessEntries); st.Status != observation.AWSStatusPartial || !strings.Contains(st.Reason, "list_associated_access_policies:malformed") {
+		t.Fatalf("access_entries with policies {} = %+v, want PARTIAL", st)
+	}
+}
+
+// Bug: saved mode marked iam_roles COMPLETE while pod_identity_associations
+// was NOT_COLLECTED; live mode named the wrong cause.
+func TestCollectIAMRolesIncompleteWhenPodIdentityIncomplete(t *testing.T) {
+	const (
+		endpoint = "https://PIGAP.gr7.ap-northeast-2.eks.amazonaws.com"
+		roleARN  = "arn:aws:iam::123456789012:role/app-role"
+	)
+	roleDoc := map[string]any{"Role": map[string]any{"RoleName": "app-role", "Arn": roleARN, "AssumeRolePolicyDocument": testTrustPolicy()}}
+
+	dir := t.TempDir()
+	writeRawFile(t, dir, "describe-cluster.json", mustJSON(t, map[string]any{"cluster": map[string]any{"name": "shop-eks", "endpoint": endpoint}}))
+	writeRawFile(t, dir, "list-access-entries.json", mustJSON(t, map[string]any{"accessEntries": []any{}}))
+	writeRawFile(t, dir, "iam-roles.json", mustJSON(t, roleDoc))
+	saved, err := Collect(context.Background(), Options{Snapshot: completeCollections(testSnapshot("k8s:pigap", roleARN)), ExpectedEndpoint: endpoint, InputDir: dir})
+	if err != nil {
+		t.Fatalf("saved Collect: %v", err)
+	}
+	if st := saved.Supplement.SectionStatus(observation.AWSSectionPodIdentityAssociations); st.Status != observation.AWSStatusNotCollected {
+		t.Fatalf("pod_identity_associations = %+v, want NOT_COLLECTED", st)
+	}
+	if st := saved.Supplement.SectionStatus(observation.AWSSectionIAMRoles); st.Status != observation.AWSStatusPartial || st.Reason != "pod_identity_associations_incomplete" {
+		t.Fatalf("saved iam_roles = %+v, want PARTIAL/pod_identity_associations_incomplete", st)
+	}
+	if len(saved.Supplement.IAMRoles) != 1 {
+		t.Fatalf("saved iam_roles items = %+v", saved.Supplement.IAMRoles)
+	}
+
+	runner := &fakeRunner{fn: func(args []string) ([]byte, error) {
+		switch args[1] {
+		case "describe-cluster":
+			return json.Marshal(map[string]any{"cluster": map[string]any{"name": "shop-eks", "endpoint": endpoint}})
+		case "list-access-entries":
+			return json.Marshal(map[string]any{"accessEntries": []any{}})
+		case "list-pod-identity-associations":
+			return nil, ErrForbidden
+		case "get-role":
+			return json.Marshal(roleDoc)
+		}
+		return nil, errors.New("unexpected")
+	}}
+	for _, roles := range [][]string{{roleARN}, nil} {
+		live, err := Collect(context.Background(), Options{Snapshot: completeCollections(testSnapshot("k8s:pigap", roles...)), ClusterName: "shop-eks", ExpectedEndpoint: endpoint, Runner: runner})
+		if err != nil {
+			t.Fatalf("live Collect: %v", err)
+		}
+		if st := live.Supplement.SectionStatus(observation.AWSSectionIAMRoles); st.Status != observation.AWSStatusPartial || st.Reason != "pod_identity_associations_incomplete" {
+			t.Fatalf("live iam_roles (targets %v) = %+v, want PARTIAL/pod_identity_associations_incomplete", roles, st)
+		}
+	}
+}
+
+// Bug: saved files from another cluster or region were attached under the
+// requested --aws-cluster / --aws-region.
+func TestCollectSavedClusterNameAndRegionMustMatch(t *testing.T) {
+	const endpoint = "https://OFF.gr7.us-west-2.eks.amazonaws.com"
+	dir := t.TempDir()
+	writeRawFile(t, dir, "describe-cluster.json", mustJSON(t, map[string]any{"cluster": map[string]any{
+		"name":     "offline-eks",
+		"arn":      "arn:aws:eks:us-west-2:123456789012:cluster/offline-eks",
+		"endpoint": endpoint,
+	}}))
+	for _, tc := range []struct {
+		name, cluster, region, wantErr string
+	}{
+		{"other cluster", "other-eks", "", "aws_cluster_name_mismatch"},
+		{"other region", "", "ap-northeast-2", "aws_region_mismatch"},
+		{"both match", "offline-eks", "us-west-2", ""},
+		{"cluster ARN", "arn:aws:eks:us-west-2:123456789012:cluster/offline-eks", "", ""},
+	} {
+		res, err := Collect(context.Background(), Options{Snapshot: testSnapshot("k8s:off"), ClusterName: tc.cluster, Region: tc.region, InputDir: dir})
+		if tc.wantErr != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("%s: err = %v, want %s", tc.name, err, tc.wantErr)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatalf("%s: Collect: %v", tc.name, err)
+		}
+		if res.Supplement.ClusterName != "offline-eks" || res.Supplement.Region != "us-west-2" || res.Supplement.AccountID != "123456789012" {
+			t.Fatalf("%s: envelope = %q %q %q", tc.name, res.Supplement.ClusterName, res.Supplement.Region, res.Supplement.AccountID)
+		}
+	}
+}
+
+// Bug: one unrelated or odd item in a saved file aborted the whole collection.
+func TestCollectSavedOddItemsSkippedAndTargetsPartial(t *testing.T) {
+	const (
+		endpoint   = "https://ODD.gr7.ap-northeast-2.eks.amazonaws.com"
+		irsaRole   = "arn:aws:iam::123456789012:role/app-role"
+		podIDRole  = "arn:aws:iam::123456789012:role/pod-id-role"
+		profileARN = "arn:aws:iam::123456789012:instance-profile/node-profile"
+		instID     = "i-0123456789abcdef0"
+	)
+	snap := completeCollections(testSnapshot("k8s:odd", irsaRole))
+	snap.Resources = append(snap.Resources, &observation.Resource{
+		Ref:        observation.ResourceRef{Kind: "Node", Name: "n1", UID: "node-1"},
+		Properties: map[string]any{"spec": map[string]any{"providerID": "aws:///ap-northeast-2a/" + instID}},
+	})
+
+	dir := t.TempDir()
+	writeRawFile(t, dir, "describe-cluster.json", mustJSON(t, map[string]any{"cluster": map[string]any{"name": "odd-eks", "endpoint": endpoint}}))
+	writeRawFile(t, dir, "list-access-entries.json", mustJSON(t, map[string]any{"accessEntries": []any{}}))
+	writeRawFile(t, dir, "list-pod-identity-associations.json", mustJSON(t, map[string]any{"associations": []any{map[string]any{"associationId": "a-1"}}}))
+	writeRawFile(t, dir, "pod-identity-associations.json", mustJSON(t, []any{
+		map[string]any{"association": map[string]any{"associationId": "a-1", "namespace": "shop", "serviceAccount": "api", "roleArn": podIDRole}},
+		map[string]any{"association": map[string]any{"associationId": "a-unlisted"}},
+	}))
+	// `aws iam list-roles` shape, with an unrelated role lacking a trust policy
+	writeRawFile(t, dir, "iam-roles.json", mustJSON(t, map[string]any{"Roles": []any{
+		map[string]any{"RoleName": "app-role", "Arn": irsaRole, "AssumeRolePolicyDocument": url.PathEscape(string(mustJSON(t, testTrustPolicy())))},
+		map[string]any{"RoleName": "unrelated", "Arn": "arn:aws:iam::123456789012:role/unrelated"},
+		map[string]any{"RoleName": "pod-id-role", "Arn": podIDRole, "AssumeRolePolicyDocument": testTrustPolicy()},
+	}}))
+	writeRawFile(t, dir, "ec2-instances.json", mustJSON(t, map[string]any{"Reservations": []any{map[string]any{"Instances": []any{
+		map[string]any{"InstanceId": instID, "IamInstanceProfile": map[string]any{"Arn": profileARN}, "MetadataOptions": map[string]any{"HttpTokens": "required"}},
+		map[string]any{"PrivateIpAddress": "10.0.0.9"},
+	}}}}))
+	writeRawFile(t, dir, "iam-instance-profiles.json", mustJSON(t, map[string]any{"InstanceProfiles": []any{
+		map[string]any{"InstanceProfileName": "node-profile", "Arn": profileARN, "Roles": []any{}},
+		map[string]any{"InstanceProfileName": "no-arn"},
+	}}))
+
+	res, err := Collect(context.Background(), Options{Snapshot: snap, ExpectedEndpoint: endpoint, InputDir: dir})
+	if err != nil {
+		t.Fatalf("Collect with odd saved items: %v", err)
+	}
+	for _, sec := range []string{
+		observation.AWSSectionIAMRoles,
+		observation.AWSSectionPodIdentityAssociations,
+		observation.AWSSectionEC2Instances,
+		observation.AWSSectionIAMInstanceProfiles,
+	} {
+		if !res.Supplement.HasCompleteSection(sec) {
+			t.Fatalf("%s = %+v, want COMPLETE", sec, res.Supplement.SectionStatus(sec))
+		}
+	}
+	if len(res.Supplement.IAMRoles) != 2 || len(res.Supplement.PodIdentityAssociations) != 1 || len(res.Supplement.EC2Instances) != 1 || len(res.Supplement.IAMInstanceProfiles) != 1 {
+		t.Fatalf("unexpected items: %+v", res.Supplement)
+	}
+
+	// A malformed target item leaves its section PARTIAL, never a fatal abort.
+	writeRawFile(t, dir, "iam-roles.json", mustJSON(t, map[string]any{"Roles": []any{
+		map[string]any{"RoleName": "app-role", "Arn": irsaRole},
+		map[string]any{"RoleName": "pod-id-role", "Arn": podIDRole, "AssumeRolePolicyDocument": testTrustPolicy()},
+	}}))
+	writeRawFile(t, dir, "pod-identity-associations.json", mustJSON(t, map[string]any{"association": map[string]any{"associationId": "a-1", "namespace": "shop"}}))
+	writeRawFile(t, dir, "iam-instance-profiles.json", mustJSON(t, map[string]any{"InstanceProfile": map[string]any{"Arn": profileARN}}))
+	res, err = Collect(context.Background(), Options{Snapshot: snap, ExpectedEndpoint: endpoint, InputDir: dir})
+	if err != nil {
+		t.Fatalf("Collect with malformed target items: %v", err)
+	}
+	for sec, want := range map[string]string{
+		observation.AWSSectionIAMRoles:                "iam_role_parse_failed",
+		observation.AWSSectionPodIdentityAssociations: "pod_identity_association_parse_failed",
+		observation.AWSSectionIAMInstanceProfiles:     "iam_instance_profile_parse_failed",
+	} {
+		if st := res.Supplement.SectionStatus(sec); st.Status != observation.AWSStatusPartial || !strings.Contains(st.Reason, want) {
+			t.Fatalf("%s = %+v, want PARTIAL with %s", sec, st, want)
+		}
+	}
+}
+
+func utf16File(s string, bom []byte, order binary.ByteOrder) []byte {
+	out := append([]byte(nil), bom...)
+	for _, u := range utf16.Encode([]rune(s)) {
+		var b [2]byte
+		order.PutUint16(b[:], u)
+		out = append(out, b[:]...)
+	}
+	return out
+}
+
+// Bug: saved files with a UTF-8 BOM or in UTF-16 (Windows PowerShell 5.1 `>`)
+// aborted with an invalid character error.
+func TestCollectSavedFilesBOMAndUTF16(t *testing.T) {
+	const (
+		endpoint = "https://ENC.gr7.ap-northeast-2.eks.amazonaws.com"
+		roleARN  = "arn:aws:iam::123456789012:role/app-role"
+	)
+	dir := t.TempDir()
+	bomUTF8 := append([]byte{0xEF, 0xBB, 0xBF}, mustJSON(t, map[string]any{"cluster": map[string]any{"name": "enc-eks", "endpoint": endpoint}})...)
+	writeRawFile(t, dir, "describe-cluster.json", bomUTF8)
+	writeRawFile(t, dir, "list-access-entries.json", utf16File("{\r\n  \"accessEntries\": []\r\n}\r\n", []byte{0xFF, 0xFE}, binary.LittleEndian))
+	writeRawFile(t, dir, "list-pod-identity-associations.json", utf16File(`{"associations": []}`, []byte{0xFE, 0xFF}, binary.BigEndian))
+	writeRawFile(t, dir, "iam-roles/app.json", utf16File(string(mustJSON(t, map[string]any{"Role": map[string]any{
+		"RoleName": "app-role", "Arn": roleARN, "AssumeRolePolicyDocument": testTrustPolicy(),
+	}})), []byte{0xFF, 0xFE}, binary.LittleEndian))
+	res, err := Collect(context.Background(), Options{Snapshot: completeCollections(testSnapshot("k8s:enc", roleARN)), ExpectedEndpoint: endpoint, InputDir: dir})
+	if err != nil {
+		t.Fatalf("Collect BOM/UTF-16 saved files: %v", err)
+	}
+	for _, sec := range []string{observation.AWSSectionCluster, observation.AWSSectionAccessEntries, observation.AWSSectionPodIdentityAssociations, observation.AWSSectionIAMRoles} {
+		if !res.Supplement.HasCompleteSection(sec) {
+			t.Fatalf("%s = %+v, want COMPLETE", sec, res.Supplement.SectionStatus(sec))
+		}
+	}
+	if res.Supplement.ClusterName != "enc-eks" || len(res.Supplement.IAMRoles) != 1 {
+		t.Fatalf("unexpected supplement: %+v", res.Supplement)
+	}
+	if _, err := decodeSavedText([]byte{0xFF, 0xFE, '{'}); err == nil {
+		t.Fatal("odd-length UTF-16 must be an error")
+	}
+}
+
+// Bug: a describe-access-entry result for another principal was attached.
+func TestCollectAccessEntryPrincipalMismatchSkipped(t *testing.T) {
+	const (
+		endpoint = "https://AEM.gr7.ap-northeast-2.eks.amazonaws.com"
+		roleA    = "arn:aws:iam::123456789012:role/admin-a"
+		roleB    = "arn:aws:iam::123456789012:role/reader-b"
+	)
+	runner := &fakeRunner{fn: func(args []string) ([]byte, error) {
+		switch args[1] {
+		case "describe-cluster":
+			return json.Marshal(map[string]any{"cluster": map[string]any{"name": "shop-eks", "endpoint": endpoint}})
+		case "list-access-entries":
+			return json.Marshal(map[string]any{"accessEntries": []any{roleA, roleB}})
+		case "describe-access-entry":
+			if args[len(args)-1] == roleA {
+				return json.Marshal(map[string]any{"accessEntry": map[string]any{"principalArn": "arn:aws:iam::123456789012:role/someone-else"}})
+			}
+			// IAM names are case-insensitive: a case-only difference is the same principal.
+			return json.Marshal(map[string]any{"accessEntry": map[string]any{"principalArn": "arn:aws:iam::123456789012:role/Reader-B"}})
+		case "list-associated-access-policies":
+			return json.Marshal(map[string]any{"associatedAccessPolicies": []any{}})
+		case "list-pod-identity-associations":
+			return json.Marshal(map[string]any{"associations": []any{}})
+		}
+		return nil, errors.New("unexpected")
+	}}
+	res, err := Collect(context.Background(), Options{Snapshot: testSnapshot("k8s:aem"), ClusterName: "shop-eks", ExpectedEndpoint: endpoint, Runner: runner})
+	if err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	if st := res.Supplement.SectionStatus(observation.AWSSectionAccessEntries); st.Status != observation.AWSStatusPartial || st.Reason != "access_entry_principal_mismatch" {
+		t.Fatalf("access_entries = %+v, want PARTIAL/access_entry_principal_mismatch", st)
+	}
+	if len(res.Supplement.AccessEntries) != 1 || !strings.EqualFold(res.Supplement.AccessEntries[0].PrincipalARN, roleB) {
+		t.Fatalf("access entries = %+v", res.Supplement.AccessEntries)
 	}
 }

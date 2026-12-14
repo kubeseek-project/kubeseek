@@ -136,7 +136,8 @@ Amazon EKS에서는 클러스터 안에 Pod나 이미지를 두지 않고, 클�
      #  ec2-instances.json, iam-instance-profiles/*.json)
      kubeseek scan snap/ --aws-input-dir aws-raw/
      ```
-   - 목록 파일은 `--max-items` 없이 전체를 저장하세요. 출력에 `nextToken`이나 `NextToken`이 남아 있으면 그 섹션은 일부만 있는 것(`PARTIAL`)으로 기록합니다.
+   - 목록 파일은 `--max-items` 없이 전체를 저장하세요. 출력에 `nextToken`이나 `NextToken`이 남아 있으면 그 섹션은 일부만 있는 것(`PARTIAL`)으로 기록합니다. 목록 키(`accessEntries`, `associations`)가 없거나 배열이 아닌 목록 파일은 그 섹션을 `ERROR`로 기록합니다.
+   - 저장 파일은 UTF-8(BOM 있어도 됨)이나 BOM이 있는 UTF-16(Windows PowerShell 5.1의 `>` 출력)으로 읽습니다. `--aws-cluster`·`--aws-region`(또는 kubeconfig에서 추출한 값)이 `describe-cluster.json`의 클러스터 이름·`cluster.arn` 리전과 다르면 수집을 중단합니다.
    - AWS CLI에는 AWS 이름·ARN에 쓰는 문자(영문·숫자와 `_ + = , . @ : / * -`)만 인자로 넘깁니다. 클러스터에서 읽은 역할 이름, 경로에 `#`·`!` 같은 문자가 든 IAM 주체 ARN 등은 호출하지 않고 해당 섹션을 `PARTIAL`로 남깁니다(클러스터 이름·프로필이면 수집 전체가 `ERROR`). 리전은 `AWS_REGION`·`AWS_DEFAULT_REGION` 환경 변수로, 프로필은 `--profile` 인자로 넘깁니다(환경에 다른 계정 키가 있어도 지정한 프로필이 우선).
 
 5. **네트워크 접근 안내:**
