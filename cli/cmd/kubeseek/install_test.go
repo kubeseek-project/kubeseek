@@ -342,10 +342,18 @@ func TestInstallDryRun(t *testing.T) {
 	if want := mustRender(t, installSpec{image: "reg.example/kubeseek:1", schedule: defaultSchedule, secrets: true}); r.stdout != want {
 		t.Errorf("stdout is not the rendered YAML:\n%s", r.stdout)
 	}
+	// nothing is asked: the YAML keeps the Secret file and says so
+	if !strings.Contains(r.stderr, "this YAML grants the Secret list") {
+		t.Errorf("no Secret note: %s", r.stderr)
+	}
 	r, _ = runKubectl(t, "missing", "", false, "install", "--image", "k:1", "--dry-run", "--no-secrets", "--network-policy", "--schedule", "@weekly")
 	if r.code != exitOK || strings.Contains(r.stdout, "kubeseek-secrets-list") || !strings.Contains(r.stdout, "kubeseek-api-only") ||
-		!strings.Contains(r.stdout, `schedule: "@weekly"`) {
-		t.Errorf("flags not applied (exit %d):\n%s", r.code, r.stdout)
+		!strings.Contains(r.stdout, `schedule: "@weekly"`) || strings.Contains(r.stderr, "Secret") {
+		t.Errorf("flags not applied (exit %d):\n%s\n%s", r.code, r.stdout, r.stderr)
+	}
+	r, _ = runKubectl(t, "missing", "", false, "install", "--image", "k:1", "--dry-run", "--secrets")
+	if r.code != exitOK || !strings.Contains(r.stdout, "kubeseek-secrets-list") || strings.Contains(r.stderr, "Secret") {
+		t.Errorf("--secrets dry-run (exit %d): %s", r.code, r.stderr)
 	}
 }
 
@@ -358,9 +366,13 @@ func TestInstallUsage(t *testing.T) {
 		{[]string{"install", "--image", "a b"}, "not an image name"},
 		{[]string{"install", "--image", "k:1", "--schedule", "daily"}, "not a cron schedule"},
 		{[]string{"install", "--image", "k:1"}, "--yes"}, // not a terminal
+		// the Secret list has no default and cannot be asked here
+		{[]string{"install", "--image", "k:1", "--yes"}, "give --secrets or --no-secrets"},
+		{[]string{"install", "--agentless", "--yes"}, "kubeseek install --agentless --yes --no-secrets"},
+		{[]string{"install", "--image", "k:1", "--yes", "--secrets", "--no-secrets"}, "--secrets and --no-secrets cannot be combined"},
 		{[]string{"uninstall"}, "--yes"},
-		{[]string{"install", "--image", "k:1", "--yes", "--dashboard", "--no-dashboard"}, "cannot be combined"},
-		{[]string{"install", "--image", "k:1", "--yes", "--storage-class", "Fast SSD"}, "not a StorageClass name"},
+		{[]string{"install", "--image", "k:1", "--yes", "--secrets", "--dashboard", "--no-dashboard"}, "cannot be combined"},
+		{[]string{"install", "--image", "k:1", "--yes", "--secrets", "--storage-class", "Fast SSD"}, "not a StorageClass name"},
 		{[]string{"dashboard", "--port", "0"}, "not a port"},
 	} {
 		r, calls := runKubectl(t, "ok", "", false, c.args...)
@@ -371,7 +383,7 @@ func TestInstallUsage(t *testing.T) {
 }
 
 func TestInstallYes(t *testing.T) {
-	r, calls := runKubectl(t, "ok", "", false, "install", "--image", "k:1", "--yes", "--context", "prod", "--kubeconfig", "kc.yaml")
+	r, calls := runKubectl(t, "ok", "", false, "install", "--image", "k:1", "--yes", "--secrets", "--context", "prod", "--kubeconfig", "kc.yaml")
 	if r.code != exitOK {
 		t.Fatalf("exit %d: %s", r.code, r.stderr)
 	}
@@ -412,7 +424,7 @@ func TestInstallYes(t *testing.T) {
 }
 
 func TestInstallScanNow(t *testing.T) {
-	r, calls := runKubectl(t, "ok", "", false, "install", "--image", "k:1", "--yes", "--scan-now", "--context", "prod")
+	r, calls := runKubectl(t, "ok", "", false, "install", "--image", "k:1", "--yes", "--secrets", "--scan-now", "--context", "prod")
 	create := callsOf(calls, "create")
 	if r.code != exitOK || len(create) != 1 {
 		t.Fatalf("exit %d, %d create calls: %s", r.code, len(create), r.stderr)
@@ -434,33 +446,33 @@ func TestInstallScanNow(t *testing.T) {
 	}
 
 	// a Job that cannot be created: still installed, the command is shown
-	r, _ = runKubectl(t, "createfail", "", false, "install", "--image", "k:1", "--yes", "--scan-now")
+	r, _ = runKubectl(t, "createfail", "", false, "install", "--image", "k:1", "--yes", "--secrets", "--scan-now")
 	if r.code != exitOK || !strings.Contains(r.stdout, "could not start the first scan") || !strings.Contains(r.stdout, "already exists") ||
 		!strings.Contains(r.stdout, "First scan now") {
 		t.Errorf("create failure (exit %d):\n%s", r.code, r.stdout)
 	}
 
 	// asked: Enter is yes; n is no
-	r, calls = runKubectl(t, "ok", "\n\n\n\ny\n", true, "install", "--image", "k:1")
+	r, calls = runKubectl(t, "ok", "\ny\n\n\ny\n", true, "install", "--image", "k:1")
 	if r.code != exitOK || len(callsOf(calls, "create")) != 1 || !strings.Contains(r.stderr, "Run the first scan right after installing? [Y/n]") {
 		t.Errorf("Enter did not start the scan (exit %d): %s", r.code, r.stderr)
 	}
-	r, calls = runKubectl(t, "ok", "\n\n\nn\ny\n", true, "install", "--image", "k:1")
+	r, calls = runKubectl(t, "ok", "\ny\n\nn\ny\n", true, "install", "--image", "k:1")
 	if r.code != exitOK || len(callsOf(calls, "apply")) != 1 || len(callsOf(calls, "create")) != 0 {
 		t.Errorf("n started the scan (exit %d): %s", r.code, r.stderr)
 	}
 	// the flag is not asked
-	r, _ = runKubectl(t, "ok", "\n\n\ny\n", true, "install", "--image", "k:1", "--scan-now")
+	r, _ = runKubectl(t, "ok", "\ny\n\ny\n", true, "install", "--image", "k:1", "--scan-now")
 	if r.code != exitOK || strings.Contains(r.stderr, "first scan") {
 		t.Errorf("--scan-now asked (exit %d): %s", r.code, r.stderr)
 	}
 	// cancelled: no scan
-	r, calls = runKubectl(t, "ok", "\n\n\n\n\n", true, "install", "--image", "k:1")
+	r, calls = runKubectl(t, "ok", "\ny\n\n\n\n", true, "install", "--image", "k:1")
 	if len(callsOf(calls, "create")) != 0 {
 		t.Errorf("cancelled install started a scan: %s", r.stdout)
 	}
 	// agentless has no scan
-	if r, _ := runKubectl(t, "ok", "", false, "install", "--agentless", "--scan-now", "--yes"); r.code != exitUsage {
+	if r, _ := runKubectl(t, "ok", "", false, "install", "--agentless", "--scan-now", "--yes", "--secrets"); r.code != exitUsage {
 		t.Errorf("--agentless --scan-now: exit %d", r.code)
 	}
 }
@@ -480,7 +492,10 @@ func TestInstallAsk(t *testing.T) {
 			t.Errorf("stderr lacks %q: %s", s, r.stderr)
 		}
 	}
-	if !strings.Contains(r.stdout, "No Secret list") {
+	if w, q := strings.Index(r.stderr, "Warning: if you answer no, most attack paths stay U"), strings.Index(r.stderr, "Let KubeSeek list Secrets?"); w < 0 || w > q {
+		t.Errorf("no warning before the Secret question: %s", r.stderr)
+	}
+	if !strings.Contains(r.stdout, "No Secret list: most attack paths stay U") {
 		t.Errorf("plan does not say there is no Secret list:\n%s", r.stdout)
 	}
 	if slices.ContainsFunc(callsOf(calls, "auth"), func(c kubectlCall) bool { return slices.Contains(c.Args, "secrets") }) {
@@ -492,19 +507,19 @@ func TestInstallAsk(t *testing.T) {
 	if apply := callsOf(calls, "apply"); r.code != exitOK || len(apply) != 1 || !strings.Contains(apply[0].Stdin, `schedule: "30 1 * * *"`) {
 		t.Fatalf("exit %d: %s", r.code, r.stderr)
 	}
-	if strings.Contains(r.stderr, "list Secrets?") || strings.Contains(r.stderr, "dashboard") || !strings.Contains(r.stderr, `"daily" is not a cron schedule`) {
+	if strings.Contains(r.stderr, "list Secrets?") || strings.Contains(r.stderr, "Warning: if you answer no") || strings.Contains(r.stderr, "dashboard") || !strings.Contains(r.stderr, `"daily" is not a cron schedule`) {
 		t.Errorf("stderr: %s", r.stderr)
 	}
 
 	// a dashboard answered yes is applied and waited for
-	r, calls = runKubectl(t, "ok", "y\n\n\nn\ny\n", true, "install", "--image", "k:1")
+	r, calls = runKubectl(t, "ok", "y\ny\n\nn\ny\n", true, "install", "--image", "k:1")
 	if apply := callsOf(calls, "apply"); r.code != exitOK || len(apply) != 1 || !strings.Contains(apply[0].Stdin, "kind: Deployment") ||
 		len(callsOf(calls, "rollout")) != 1 {
 		t.Errorf("dashboard answer not applied (exit %d): %s", r.code, r.stderr)
 	}
 
 	// Enter at the confirmation: nothing applied
-	r, calls = runKubectl(t, "ok", "\n\n\n\n\n", true, "install", "--image", "k:1")
+	r, calls = runKubectl(t, "ok", "\ny\n\n\n\n", true, "install", "--image", "k:1")
 	if r.code != exitOK || len(callsOf(calls, "apply")) != 0 || !strings.Contains(r.stdout, "Cancelled") {
 		t.Errorf("exit %d, applied %d: %s", r.code, len(callsOf(calls, "apply")), r.stdout)
 	}
@@ -512,6 +527,44 @@ func TestInstallAsk(t *testing.T) {
 	r, calls = runKubectl(t, "ok", "", true, "install", "--image", "k:1")
 	if r.code != exitOK || len(callsOf(calls, "apply")) != 0 {
 		t.Errorf("end of input applied (exit %d)", r.code)
+	}
+}
+
+func TestInstallSecretsAsked(t *testing.T) {
+	// no default: Enter asks again, then y grants it
+	r, calls := runKubectl(t, "ok", "\n\n\ny\n\nn\ny\n", true, "install", "--image", "k:1")
+	if apply := callsOf(calls, "apply"); r.code != exitOK || len(apply) != 1 || !strings.Contains(apply[0].Stdin, "kubeseek-secrets-list") {
+		t.Fatalf("exit %d: %s", r.code, r.stderr)
+	}
+	if strings.Count(r.stderr, "Let KubeSeek list Secrets? (no default: answer y or n) [y/n]") != 3 {
+		t.Errorf("Enter did not ask again: %s", r.stderr)
+	}
+
+	// --yes on a terminal: only the Secret question, with its warning
+	r, calls = runKubectl(t, "ok", "n\n", true, "install", "--image", "k:1", "--yes")
+	if apply := callsOf(calls, "apply"); r.code != exitOK || len(apply) != 1 || strings.Contains(apply[0].Stdin, "kubeseek-secrets-list") {
+		t.Fatalf("--yes, n: exit %d: %s", r.code, r.stderr)
+	}
+	if !strings.Contains(r.stderr, "Warning: if you answer no") || strings.Contains(r.stderr, "dashboard") || strings.Contains(r.stderr, "Continue?") {
+		t.Errorf("--yes asked: %s", r.stderr)
+	}
+	r, calls = runKubectl(t, "ok", "y\n", true, "install", "--agentless", "--yes")
+	if apply := callsOf(calls, "apply"); r.code != exitOK || len(apply) != 1 || !strings.Contains(apply[0].Stdin, "kubeseek-secrets-list") {
+		t.Errorf("agentless --yes, y: exit %d: %s", r.code, r.stderr)
+	}
+
+	// end of input before an answer: cancelled, nothing checked or applied
+	r, calls = runKubectl(t, "ok", "\n", true, "install", "--image", "k:1", "--yes")
+	if r.code != exitOK || len(callsOf(calls, "apply")) != 0 || len(callsOf(calls, "auth")) != 0 || !strings.Contains(r.stdout, "Cancelled") {
+		t.Errorf("no answer (exit %d): %s", r.code, r.stdout)
+	}
+
+	// a flag is not asked, --yes or not
+	for _, flag := range []string{"--secrets", "--no-secrets"} {
+		r, _ = runKubectl(t, "ok", "", true, "install", "--image", "k:1", "--yes", flag)
+		if r.code != exitOK || strings.Contains(r.stderr, "list Secrets?") || strings.Contains(r.stderr, "Warning: if you answer no") {
+			t.Errorf("%s asked (exit %d): %s", flag, r.code, r.stderr)
+		}
 	}
 }
 
@@ -530,7 +583,11 @@ func TestInstallFails(t *testing.T) {
 		{"nosecret", []string{"--no-secrets"}, exitOK, nil},
 		{"applyfail", nil, exitRuntime, []string{"Forbidden", "kubectl failed (exit 1)"}},
 	} {
-		r, calls := runKubectl(t, c.mode, "", false, append([]string{"install", "--image", "k:1", "--yes"}, c.args...)...)
+		args := []string{"install", "--image", "k:1", "--yes"}
+		if !slices.Contains(c.args, "--no-secrets") {
+			args = append(args, "--secrets")
+		}
+		r, calls := runKubectl(t, c.mode, "", false, append(args, c.args...)...)
 		if r.code != c.code {
 			t.Errorf("%s %v: exit %d, want %d: %s", c.mode, c.args, r.code, c.code, r.stderr)
 		}
@@ -543,14 +600,14 @@ func TestInstallFails(t *testing.T) {
 			t.Errorf("%s: applied", c.mode)
 		}
 	}
-	r, _ := runKubectl(t, "existing", "", false, "install", "--image", "k:1", "--yes")
+	r, _ := runKubectl(t, "existing", "", false, "install", "--image", "k:1", "--yes", "--secrets")
 	if r.code != exitOK || !strings.Contains(r.stdout, "already installed") {
 		t.Errorf("existing install not said (exit %d):\n%s", r.code, r.stdout)
 	}
 }
 
 func TestInstallDashboard(t *testing.T) {
-	r, calls := runKubectl(t, "ok", "", false, "install", "--image", "k:1", "--yes", "--dashboard", "--exclude-self",
+	r, calls := runKubectl(t, "ok", "", false, "install", "--image", "k:1", "--yes", "--secrets", "--dashboard", "--exclude-self",
 		"--storage-class", "local-path", "--context", "prod")
 	if r.code != exitOK {
 		t.Fatalf("exit %d: %s", r.code, r.stderr)
@@ -583,17 +640,17 @@ func TestInstallDashboard(t *testing.T) {
 	}
 
 	// no default StorageClass: said before applying
-	r, _ = runKubectl(t, "nostorage", "", false, "install", "--image", "k:1", "--yes", "--dashboard")
+	r, _ = runKubectl(t, "nostorage", "", false, "install", "--image", "k:1", "--yes", "--secrets", "--dashboard")
 	if r.code != exitOK || !strings.Contains(r.stdout, "no default StorageClass") {
 		t.Errorf("no warning without a default StorageClass (exit %d):\n%s", r.code, r.stdout)
 	}
-	r, _ = runKubectl(t, "ok", "", false, "install", "--image", "k:1", "--yes", "--storage-class", "missing-class")
+	r, _ = runKubectl(t, "ok", "", false, "install", "--image", "k:1", "--yes", "--secrets", "--storage-class", "missing-class")
 	if r.code != exitOK || !strings.Contains(r.stdout, "StorageClass missing-class does not exist") {
 		t.Errorf("no warning for a missing StorageClass (exit %d):\n%s", r.code, r.stdout)
 	}
 
 	// the server does not come up: the Pending volume is named
-	r, _ = runKubectl(t, "rolloutfail", "", false, "install", "--image", "k:1", "--yes", "--dashboard")
+	r, _ = runKubectl(t, "rolloutfail", "", false, "install", "--image", "k:1", "--yes", "--secrets", "--dashboard")
 	for _, s := range []string{"dashboard server is not ready", "kubeseek-server-data is Pending", "describe pvc kubeseek-server-data", "--storage-class NAME"} {
 		if r.code != exitRuntime || !strings.Contains(r.stderr, s) {
 			t.Errorf("exit %d, stderr lacks %q: %s", r.code, s, r.stderr)
@@ -604,7 +661,7 @@ func TestInstallDashboard(t *testing.T) {
 	}
 
 	// without --dashboard, nothing of it
-	_, calls = runKubectl(t, "ok", "", false, "install", "--image", "k:1", "--yes")
+	_, calls = runKubectl(t, "ok", "", false, "install", "--image", "k:1", "--yes", "--secrets")
 	if len(callsOf(calls, "rollout")) != 0 || strings.Contains(callsOf(calls, "apply")[0].Stdin, "kubeseek-dashboard") {
 		t.Error("the dashboard without --dashboard")
 	}
@@ -771,7 +828,7 @@ func TestInstallAgentless(t *testing.T) {
 	}
 
 	// --yes applies ClusterRoles + Group ClusterRoleBindings and prints AWS next steps with the group filled in
-	r, calls = runKubectl(t, "ok", "", false, "install", "--agentless", "--group", "sec-readers", "--yes")
+	r, calls = runKubectl(t, "ok", "", false, "install", "--agentless", "--group", "sec-readers", "--yes", "--secrets")
 	if r.code != exitOK {
 		t.Fatalf("agentless --yes: exit %d: %s", r.code, r.stderr)
 	}
@@ -819,7 +876,7 @@ func TestInstallAgentless(t *testing.T) {
 	}
 
 	// existing agentless install reports update
-	r, _ = runKubectl(t, "existing", "", false, "install", "--agentless", "--yes")
+	r, _ = runKubectl(t, "existing", "", false, "install", "--agentless", "--yes", "--secrets")
 	if r.code != exitOK || !strings.Contains(r.stdout, "already installed") {
 		t.Errorf("existing agentless not reported:\n%s", r.stdout)
 	}
@@ -829,7 +886,7 @@ func TestInstallAgentless(t *testing.T) {
 	if r.code != exitUsage || !strings.Contains(r.stderr, "kubeseek install --agentless --dry-run") || strings.Contains(r.stderr, "--image IMAGE") {
 		t.Errorf("agentless confirm hint wrong: %s", r.stderr)
 	}
-	r, _ = runKubectl(t, "deny", "", false, "install", "--agentless", "--yes")
+	r, _ = runKubectl(t, "deny", "", false, "install", "--agentless", "--yes", "--secrets")
 	if r.code != exitRuntime || !strings.Contains(r.stderr, "kubeseek install --agentless --dry-run") || strings.Contains(r.stderr, "--image IMAGE") {
 		t.Errorf("agentless deny hint wrong: %s", r.stderr)
 	}
@@ -957,7 +1014,7 @@ func TestInstallNodeSelectorAndEKSWarnings(t *testing.T) {
 	}
 
 	// --node-selector rendered and displayed in plan
-	r, calls := runKubectl(t, "ok", "", false, "install", "--image", "k:1", "--dashboard", "--yes",
+	r, calls := runKubectl(t, "ok", "", false, "install", "--image", "k:1", "--dashboard", "--yes", "--secrets",
 		"--node-selector", "eks.amazonaws.com/compute-type=ec2", "--node-selector", "workload=security")
 	if r.code != exitOK {
 		t.Fatalf("node-selector install failed (exit %d): %s", r.code, r.stderr)
@@ -971,34 +1028,34 @@ func TestInstallNodeSelectorAndEKSWarnings(t *testing.T) {
 	}
 
 	// default EBS StorageClass without CSIDriver warns before applying
-	r, _ = runKubectl(t, "ebsnocsi", "", false, "install", "--image", "k:1", "--yes")
+	r, _ = runKubectl(t, "ebsnocsi", "", false, "install", "--image", "k:1", "--yes", "--secrets")
 	if r.code != exitOK || !strings.Contains(r.stdout, "CSIDriver ebs.csi.aws.com is missing") {
 		t.Errorf("missing EBS CSI warning:\n%s", r.stdout)
 	}
 	// default EBS StorageClass WITH CSIDriver does not warn
-	r, _ = runKubectl(t, "ebswithcsi", "", false, "install", "--image", "k:1", "--yes")
+	r, _ = runKubectl(t, "ebswithcsi", "", false, "install", "--image", "k:1", "--yes", "--secrets")
 	if r.code != exitOK || strings.Contains(r.stdout, "ebs.csi.aws.com is missing") {
 		t.Errorf("unexpected EBS CSI warning when driver exists:\n%s", r.stdout)
 	}
 	// default EBS StorageClass using legacy beta annotation without CSIDriver also warns
-	r, _ = runKubectl(t, "ebsbetanocsi", "", false, "install", "--image", "k:1", "--yes")
+	r, _ = runKubectl(t, "ebsbetanocsi", "", false, "install", "--image", "k:1", "--yes", "--secrets")
 	if r.code != exitOK || !strings.Contains(r.stdout, "CSIDriver ebs.csi.aws.com is missing") {
 		t.Errorf("missing EBS CSI warning for beta default StorageClass:\n%s", r.stdout)
 	}
 	// chosen --storage-class using legacy kubernetes.io/aws-ebs without CSIDriver warns
-	r, _ = runKubectl(t, "ebsgp3nocsi", "", false, "install", "--image", "k:1", "--storage-class", "gp3", "--yes")
+	r, _ = runKubectl(t, "ebsgp3nocsi", "", false, "install", "--image", "k:1", "--storage-class", "gp3", "--yes", "--secrets")
 	if r.code != exitOK || !strings.Contains(r.stdout, "CSIDriver ebs.csi.aws.com is missing") {
 		t.Errorf("missing EBS CSI warning for explicit --storage-class:\n%s", r.stdout)
 	}
 
 	// Pod scheduled on Fargate node after apply emits EBS warning
-	r, _ = runKubectl(t, "fargate", "", false, "install", "--image", "k:1", "--dashboard", "--yes")
+	r, _ = runKubectl(t, "fargate", "", false, "install", "--image", "k:1", "--dashboard", "--yes", "--secrets")
 	if r.code != exitOK || !strings.Contains(r.stdout, "kubeseek-dashboard-abc") || !strings.Contains(r.stdout, "EKS Fargate") || !strings.Contains(r.stdout, "--node-selector") {
 		t.Errorf("missing Fargate EBS warning:\n%s", r.stdout)
 	}
 
 	// Dashboard rollout failure on Fargate includes Fargate hint
-	r, _ = runKubectl(t, "fargaterolloutfail", "", false, "install", "--image", "k:1", "--dashboard", "--yes")
+	r, _ = runKubectl(t, "fargaterolloutfail", "", false, "install", "--image", "k:1", "--dashboard", "--yes", "--secrets")
 	if r.code != exitRuntime || !strings.Contains(r.stderr, "Fargate node (kubeseek-dashboard-abc)") || !strings.Contains(r.stderr, "--node-selector") {
 		t.Errorf("rolloutfail on Fargate lacks Fargate hint (exit %d):\n%s", r.code, r.stderr)
 	}

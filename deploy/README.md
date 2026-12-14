@@ -41,9 +41,11 @@ Amazon EKS에서는 클러스터 안에 Pod나 이미지를 두지 않고, 클�
    ```sh
    kubeseek install --agentless                          # 기본 그룹: kubeseek-readers
    kubeseek install --agentless --group sec-readers      # 그룹 이름 지정 (system:/eks:/aws:/amazon:/iam: 접두어 불가)
-   kubeseek install --agentless --no-secrets             # Secret 목록 권한 제외 (판정 대부분이 미확정이 됨)
+   kubeseek install --agentless --no-secrets             # Secret 목록 권한 제외 (공격 경로 대부분이 미확정이 됨)
+   kubeseek install --agentless --yes --secrets          # 묻지 않기 (CI): Secret 목록 권한은 --secrets나 --no-secrets로 꼭 정함
    kubeseek install --agentless --dry-run > rbac.yaml    # YAML만 출력
    ```
+   - Secret 목록 권한은 기본값이 없습니다. `--secrets`·`--no-secrets`가 없으면 `--yes`여도 경고와 함께 묻고, 터미널이 아니면 exit 2입니다.
    - `ClusterRole`(`kubeseek-read`, `kubeseek-secrets-list`)과 그룹 `ClusterRoleBinding`(`kubeseek-read-group`, `kubeseek-secrets-list-group`)만 만듭니다. Namespace, ServiceAccount, CronJob, PVC, 이미지는 만들지 않습니다.
    - 인클러스터 설치와 공존할 수 있습니다. `kubeseek uninstall --agentless`는 그룹 바인딩만 지우고, 인클러스터 SA 바인딩이 남아 있으면 ClusterRole은 유지합니다.
 

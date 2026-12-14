@@ -213,13 +213,40 @@ func (p *prompter) yes(q string, def bool) bool {
 			fmt.Fprintln(p.a.stderr)
 			return false
 		}
-		switch strings.ToLower(ans) {
-		case "y", "yes", "예", "네", "ㅇ":
-			return true
-		case "n", "no", "아니요", "아니오", "ㄴ":
-			return false
+		if v, ok := yesNo(ans); ok {
+			return v
 		}
 	}
+}
+
+// must asks a yes/no question with no default: Enter asks again. ok is
+// false at the end of input or on Ctrl+C, where nothing was answered.
+func (p *prompter) must(q string) (v, ok bool) {
+	for {
+		fmt.Fprint(p.a.stderr, q+" [y/n] ")
+		l, err := p.in.ReadString('\n')
+		if p.a.ctx.Err() != nil {
+			fmt.Fprintln(p.a.stderr)
+			return false, false
+		}
+		if v, ok := yesNo(strings.TrimSpace(l)); ok {
+			return v, true
+		}
+		if err != nil {
+			fmt.Fprintln(p.a.stderr)
+			return false, false
+		}
+	}
+}
+
+func yesNo(ans string) (v, ok bool) {
+	switch strings.ToLower(ans) {
+	case "y", "yes", "예", "네", "ㅇ":
+		return true, true
+	case "n", "no", "아니요", "아니오", "ㄴ":
+		return false, true
+	}
+	return false, false
 }
 
 // interactive: kubeseek may ask (stdin and stderr are terminals).
@@ -228,7 +255,7 @@ func (a *app) interactive() bool { return a.in && a.tty }
 func (a *app) installCmd() *cobra.Command {
 	s := installSpec{schedule: defaultSchedule, group: defaultGroup}
 	var kubeconfig, context string
-	var dryRun, yes, noSecrets, noDashboard, scanNow bool
+	var dryRun, yes, secrets, noSecrets, noDashboard, scanNow bool
 	var nodeSelectors []string
 	c := &cobra.Command{
 		Use:     "install",
@@ -238,7 +265,16 @@ func (a *app) installCmd() *cobra.Command {
 		Args:    cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			fs := c.Flags()
+			// The Secret list has no default: without --secrets or
+			// --no-secrets it is asked, --yes or not (a terminal is needed).
+			if fs.Changed("secrets") && fs.Changed("no-secrets") {
+				return usageErr(errors.New(a.t("e_secrets_both")))
+			}
+			chosen := fs.Changed("secrets") || fs.Changed("no-secrets")
 			s.secrets = !noSecrets
+			if fs.Changed("secrets") {
+				s.secrets = secrets
+			}
 			if s.agentless {
 				for _, name := range []string{"image", "dashboard", "no-dashboard", "schedule", "storage-class", "network-policy", "exclude-self", "node-selector", "scan-now"} {
 					if fs.Changed(name) {
@@ -277,6 +313,11 @@ func (a *app) installCmd() *cobra.Command {
 				}
 			}
 			if dryRun {
+				// nothing is applied, so nothing is asked: the YAML keeps the
+				// Secret file and says so
+				if !chosen {
+					fmt.Fprintln(a.stderr, a.e(cYellow, a.t("warn_secrets_dry_run")))
+				}
 				y, err := renderManifests(s)
 				if err != nil {
 					return runtimeErr(err)
@@ -289,12 +330,15 @@ func (a *app) installCmd() *cobra.Command {
 			if s.agentless {
 				dryHint, adminHint = a.hint("h_dry_run_agentless"), a.hint("h_admin_agentless")
 			}
+			cmd := "kubeseek install"
+			if s.agentless {
+				cmd = "kubeseek install --agentless"
+			}
 			if !ask && !yes {
-				cmd := "kubeseek install"
-				if s.agentless {
-					cmd = "kubeseek install --agentless"
-				}
 				return withHints(usageErr(errors.New(a.t("e_confirm"))), a.hint("h_yes", cmd), dryHint)
+			}
+			if !chosen && !a.interactive() {
+				return withHints(usageErr(errors.New(a.t("e_secrets_choice"))), a.hint("h_secrets_yes", cmd), a.hint("h_secrets_no", cmd))
 			}
 			k, err := a.newKube(kubeconfig, context)
 			if err != nil {
@@ -306,14 +350,22 @@ func (a *app) installCmd() *cobra.Command {
 			}
 			fmt.Fprintln(a.stdout, a.tf("inst_target", target))
 			var p *prompter
-			if ask {
+			if ask || !chosen {
 				p = a.prompter()
-				if !s.agentless && !fs.Changed("dashboard") && !fs.Changed("no-dashboard") {
-					s.dashboard = p.yes(a.t("q_dashboard"), false)
+			}
+			if ask && !s.agentless && !fs.Changed("dashboard") && !fs.Changed("no-dashboard") {
+				s.dashboard = p.yes(a.t("q_dashboard"), false)
+			}
+			if !chosen {
+				fmt.Fprintln(a.stderr, a.e(cYellow, a.t("warn_no_secrets")))
+				v, ok := p.must(a.t("q_secrets"))
+				if !ok {
+					fmt.Fprintln(a.stdout, a.t("cancelled"))
+					return nil
 				}
-				if !fs.Changed("no-secrets") {
-					s.secrets = p.yes(a.t("q_secrets"), true)
-				}
+				s.secrets = v
+			}
+			if ask {
 				if !s.agentless && !fs.Changed("schedule") {
 					for {
 						s.schedule = p.ask(a.tf("q_schedule", defaultSchedule), defaultSchedule)
@@ -381,7 +433,8 @@ func (a *app) installCmd() *cobra.Command {
 	a.own(fs, basic, "scan-now", "", "f_scan_now", &scanNow)
 	a.own(fs, advanced, "group", "", "f_group", &s.group)
 	a.own(fs, advanced, "schedule", "", "f_schedule", &s.schedule)
-	a.own(fs, advanced, "no-secrets", "", "f_no_secrets", &noSecrets)
+	a.own(fs, basic, "secrets", "", "f_secrets", &secrets)
+	a.own(fs, basic, "no-secrets", "", "f_no_secrets", &noSecrets)
 	a.own(fs, advanced, "exclude-self", "", "f_install_exclude_self", &s.excludeSelf)
 	a.own(fs, advanced, "storage-class", "", "f_storage_class", &s.storageClass)
 	a.own(fs, advanced, "node-selector", "", "f_node_selector", &nodeSelectors)

@@ -286,6 +286,7 @@ kubeseek install --image registry.example.com/kubeseek:1 --dashboard
 ~~~
 
 - `install`은 kubectl로 네임스페이스, 읽기 권한, 결과 볼륨, 매일 도는 CronJob을 만듭니다. 쓰기 전에 무엇을 만들지 보여 주고 묻습니다.
+- Secret 목록 권한을 줄지는 기본값 없이 `--yes`여도 묻습니다. 빼면 공격 경로 대부분이 판단 불가로 남아 성립하는 경로도 탐지하지 못할 수 있습니다. 터미널이 아닌 곳(CI)에서는 `--secrets`나 `--no-secrets`를 꼭 줍니다.
 - 설치가 끝나면 첫 스캔을 바로 돌릴지 묻습니다. 묻지 않는 곳(`--yes`)에서는 `--scan-now`를 주면 바로 돕니다.
 - `--dashboard`를 주면 대시보드 서버도 클러스터에서 돕니다. 메모리가 2GB쯤 필요합니다.
 - 대시보드는 `kubeseek dashboard`로 엽니다(127.0.0.1로 port-forward).
