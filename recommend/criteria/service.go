@@ -39,6 +39,11 @@ const ReasonNodePodsNotObserved = "node_pods_not_observed"
 // snapshot.
 const ReasonCloudRoleUseNotObserved = "cloud_role_use_not_observed"
 
+// ReasonAssociationPodsNotObserved: the Pod collection is not complete, so
+// the Pods running as the ServiceAccount a deleted Pod Identity association
+// names are not known.
+const ReasonAssociationPodsNotObserved = "association_pods_not_observed"
+
 // wildcardVerbs is how many verbs "*" stands for when counting removed
 // verbs (the eight standard resource verbs).
 const wildcardVerbs = 8
@@ -58,7 +63,8 @@ func ServiceImpactMin(set *candidate.Set, ix *cluster.Index) *Result {
 			r.unknown(c.Key, ReasonCloudRoleUseNotObserved, nil)
 			continue
 		}
-		if c.Family == candidate.FamilyWorkloadSecurity || c.Family == candidate.FamilyNodeSetting || c.Family == candidate.FamilyAutomount {
+		if c.Family == candidate.FamilyWorkloadSecurity || c.Family == candidate.FamilyNodeSetting || c.Family == candidate.FamilyAutomount ||
+			c.Family == candidate.FamilyPodIdentity {
 			settingImpact(r, c, ix)
 			continue
 		}
@@ -231,6 +237,32 @@ func settingImpact(r *Result, c *candidate.Candidate, ix *cluster.Index) {
 			}
 			restarted += len(affected)
 			tokens++
+		case candidate.FamilyPodIdentity:
+			// the association names a ServiceAccount the cluster does not
+			// have; the Pods still running as that name (made before it was
+			// deleted) and the templates naming it would lose the role
+			a := c.PodIdentity()
+			if a == nil {
+				r.unknown(c.Key, candidate.LimitObjectNotObserved, nil)
+				return
+			}
+			if !ix.PodsDecided() {
+				r.unknown(c.Key, ReasonAssociationPodsNotObserved, nil)
+				return
+			}
+			sa := a.Namespace + "/" + a.ServiceAccount
+			for _, p := range ix.PodsOfSA(sa) {
+				if cluster.PodFinished(p) {
+					continue
+				}
+				affected = append(affected, p)
+				workloads[label(ix.TopOwner(p))] = true
+				limited++
+			}
+			for _, w := range ix.TemplatesOfSA(sa) {
+				workloads[label(ix.TopOwner(w))] = true
+				addSvc(ix.ServicesSelectingTemplate(w))
+			}
 		}
 		for _, p := range affected {
 			pods[p.Ref.Namespace+"/"+p.Ref.Name] = true

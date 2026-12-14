@@ -339,7 +339,7 @@ func TestTokenGradeIsTheServiceAccountsPermissions(t *testing.T) {
 
 func TestTableIsCheckedAgainstTheImpactClasses(t *testing.T) {
 	tb := table(t)
-	if !tb.Usable() || tb.PolicyVersion != "kubeseek-setting-impact/1.2" || tb.Score("node_control") != 9 || tb.Score("internal_reach") != 2 {
+	if !tb.Usable() || tb.PolicyVersion != "kubeseek-setting-impact/1.3" || tb.Score("node_control") != 9 || tb.Score("internal_reach") != 2 {
 		t.Fatalf("table: %s %s", tb.Status, tb.PolicyVersion)
 	}
 	// every class the table names is the impact table's

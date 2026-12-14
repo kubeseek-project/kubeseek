@@ -222,6 +222,49 @@ func (c *Candidate) iamTrustSettings() []string {
 	}
 }
 
+// ---- cloud.pod_identity (CLOUD_POD_IDENTITY_ASSOCIATION) ----
+
+// ModePodIdentityAssociation is the procedure mode of an EKS Pod Identity
+// association changed with the EKS API (procedures.yaml).
+const ModePodIdentityAssociation = "eks_pod_identity_association"
+
+// PodIdentityAssociationSetting names the association the change deletes
+// (setting-impact.yaml).
+const PodIdentityAssociationSetting = "eks_pod_identity_association"
+
+// planPodIdentity deletes the association whose ServiceAccount does not
+// exist: no observed Pod uses it, and a ServiceAccount created under that
+// name later no longer gets the role.
+func (c *Candidate) planPodIdentity() {
+	c.addLimit(LimitPreprovisionedAssociation)
+	for _, o := range c.Alternative {
+		c.Targets = append(c.Targets, o)
+		c.Changes = append(c.Changes, Change{
+			Object:      o,
+			Mode:        ModePodIdentityAssociation,
+			Observed:    c.association != nil,
+			Settings:    c.podIdentitySettings(),
+			Limitations: []string{LimitEKSAssociationAPI},
+		})
+	}
+}
+
+// podIdentitySettings: the association deleted and what it binds.
+func (c *Candidate) podIdentitySettings() []string {
+	a := c.association
+	if a == nil {
+		return []string{PodIdentityAssociationSetting + ": delete"}
+	}
+	role := a.RoleARN
+	if a.TargetRoleARN != "" {
+		role += " -> " + a.TargetRoleARN
+	}
+	return []string{PodIdentityAssociationSetting + ": delete " + a.ID + " (" + a.Namespace + "/" + a.ServiceAccount + " -> " + role + ", ServiceAccount not found)"}
+}
+
+// PodIdentity returns the association of a cloud.pod_identity candidate.
+func (c *Candidate) PodIdentity() *adapter.PodIdentityAssociation { return c.association }
+
 // IAMTrust returns the trusted OIDC provider, the audience and the
 // subjects meant to use the role (cloud.iam_trust).
 func (c *Candidate) IAMTrust() (provider, audience string, intended []string) {

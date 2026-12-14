@@ -3,7 +3,7 @@
 # Standards(Baseline·Restricted 표), capability 의미는 Linux capabilities(7)만 쓴다. "(자체 분류)" 행은
 # 영향 등급표(impact.yaml)의 분류 설명만 근거다. 점수는 새로 만들지 않고 영향 등급표의 분류 점수를 쓴다.
 format: kubeseek.recommend.setting-impact.v1
-policy_version: kubeseek-setting-impact/1.2
+policy_version: kubeseek-setting-impact/1.3
 status: APPROVED
 impact_policy_version: kubeseek-impact/1.1
 rule: 후보 등급은 조치가 없애는 설정 가운데 가장 높은 분류 점수다. 맞는 행이 없는 설정은 UNCLASSIFIED이고 낮은 위험으로 보지 않는다. 경로 수는 쓰지 않는다.
@@ -237,6 +237,7 @@ node:
 # 클라우드 설정 (Kubernetes API 밖)
 cloud:
   - {id: C-01, doc: "(자체 분류: IAM 역할 신뢰 정책이 역할을 가리키지 않는 ServiceAccount의 웹 신원 토큰도 허용해 역할 자격 증명을 얻음)", settings: [iam_trust_policy_sub], class: credential_access}
+  - {id: C-02, doc: "(자체 분류: EKS Pod Identity 연결이 없는 ServiceAccount 이름을 가리켜, 그 이름으로 ServiceAccount와 Pod를 만들면 역할 자격 증명을 얻음)", settings: [eks_pod_identity_association], class: credential_access}
 
 # 자동 마운트 토큰: 그 ServiceAccount가 가진 RBAC 권한에 rbac 표를 적용한 등급
 token:

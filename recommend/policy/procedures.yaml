@@ -1,8 +1,8 @@
 # 조치 절차표 (recommend 용이성 기준).
 # 단계 수는 대상 객체마다 센다. 객체가 여럿(AND)이면 객체별 단계를 더한다.
 format: kubeseek.recommend.procedures.v1
-policy_version: kubeseek-procedures/1.4
-# operation: UPDATE·DELETE·CREATE는 API 연산, HOST_FILE은 노드에 접속해 파일을 고치는 API 밖 연산, CLOUD_API는 클라우드 API로 인스턴스나 IAM 설정을 바꾸는 API 밖 연산이다.
+policy_version: kubeseek-procedures/1.5
+# operation: UPDATE·DELETE·CREATE는 API 연산, HOST_FILE은 노드에 접속해 파일을 고치는 API 밖 연산, CLOUD_API는 클라우드 API로 인스턴스, IAM, EKS 설정을 바꾸는 API 밖 연산이다.
 steps:
   U: "적용: 대상 uid·resourceVersion과 바꿀 값을 확인한 뒤 수정한다"
   D: "적용: 대상 uid를 확인한 뒤 삭제하고 없어진 것을 확인한다"
@@ -12,10 +12,12 @@ steps:
   A: "적용: 클라우드 API로 대상 인스턴스 설정을 바꾼다(API 밖, 클라우드 쓰기 권한 필요)"
   L: "적용: 노드 그룹 Launch Template(또는 노드 템플릿)에도 같은 값을 넣어 새 노드에 반영한다"
   AI: "적용: 지금 신뢰 정책 문서를 보관하고 클라우드 API로 IAM 역할 신뢰 정책을 바꾼다(API 밖, IAM 쓰기 권한 필요)"
+  AP: "적용: 연결을 조회해 네임스페이스·ServiceAccount·역할을 보관하고 EKS API로 연결을 지운다(API 밖, EKS 쓰기 권한 필요)"
   W: "적용: 컨트롤러 재배포가 끝나고 준비 상태가 되는지 확인한다"
   Q: "확인: 바뀐 객체나 필드를 다시 조회한다"
   QA: "확인: 클라우드 API로 인스턴스 설정을 다시 조회한다"
   QI: "확인: 클라우드 API로 역할 신뢰 정책을 다시 조회하고, 역할을 가리키는 ServiceAccount의 Pod가 역할을 계속 얻는지 확인한다"
+  QP: "확인: EKS API로 연결 목록을 다시 조회해 그 연결이 없어졌는지 확인한다"
   E: "확인: 같은 모델로 다시 평가한다(kubeseek scan 또는 --verify-fixes)"
   RU: "복구: 바꾼 필드만 이전 값으로 되돌린다"
   RC: "복구: 보관한 매니페스트로 다시 만든다(새 uid, 이름 충돌 시 중단)"
@@ -24,6 +26,7 @@ steps:
   RK: "복구: kubelet을 다시 시작하고 노드가 Ready인지 확인한다"
   RA: "복구: 클라우드 API로 이전 값을 되돌리고 템플릿도 이전 버전으로 돌린다"
   RI: "복구: 보관한 신뢰 정책 문서를 클라우드 API로 다시 넣는다"
+  RP: "복구: 보관한 네임스페이스·ServiceAccount·역할로 EKS API에서 연결을 다시 만든다(새 연결 ID)"
   RQ: "복구: 복구 범위가 이전 값과 같은지 조회한다"
 families:
   rbac.binding.remove:
@@ -128,3 +131,13 @@ families:
         verify: [QI, E]
         recover: [RI, RQ]
         note: "aws iam update-assume-role-policy로 이 클러스터 OIDC 제공자를 믿는 문장의 sub 조건을 역할을 가리키는 ServiceAccount 목록(system:serviceaccount:<ns>:<sa>)으로 StringEquals에 적고 aud를 sts.amazonaws.com으로 고정한다. 가리키는 ServiceAccount가 없으면 그 문장을 뺀다. 이미 발급된 역할 세션은 만료될 때까지 남는다"
+  cloud.pod_identity:
+    label: "쓰이지 않는 Pod Identity 연결 삭제"
+    modes:
+      eks_pod_identity_association:
+        operation: CLOUD_API
+        rollout: false
+        apply: [AP]
+        verify: [QP, E]
+        recover: [RP, RQ]
+        note: "aws eks delete-pod-identity-association --cluster-name <클러스터> --association-id <연결 ID>로 ServiceAccount가 없는 연결을 지운다. 그 ServiceAccount를 쓸 워크로드를 곧 배포하려고 미리 만든 연결이면 지우지 말고, 그 네임스페이스의 serviceaccounts create 권한을 줄이는 RBAC 조치를 고른다"

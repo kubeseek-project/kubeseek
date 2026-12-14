@@ -406,6 +406,7 @@ var messages = map[string][2]string{
 	"fam_workload.security":        {"Remove workload host access", "워크로드 호스트 접근 설정 제거"},
 	"fam_admission.psa":            {"Pod Security Admission label", "Pod Security Admission 라벨"},
 	"fam_networkpolicy.create":     {"Add NetworkPolicy", "NetworkPolicy 추가"},
+	"fam_cloud.pod_identity":       {"Delete unused Pod Identity association", "쓰이지 않는 Pod Identity 연결 삭제"},
 	"fam_cloud.iam_trust":          {"Narrow IAM role trust policy", "IAM 역할 신뢰 정책 좁히기"},
 	"fam_serviceaccount.automount": {"ServiceAccount token automount", "서비스 계정 토큰 자동 마운트"},
 	"warning":                      {"Warning", "경고"},

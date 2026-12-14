@@ -81,6 +81,9 @@ type Alternative struct {
 	ServiceAccount *Ref   `json:"service_account,omitempty"`
 	Volume         string `json:"volume,omitempty"`
 	GovernedBy     string `json:"governed_by,omitempty"`
+	// CLOUD_POD_IDENTITY_ASSOCIATION: the association whose ServiceAccount
+	// does not exist.
+	Association *PodIdentityAssociation `json:"association,omitempty"`
 	// CLOUD_IAM_TRUST: the OIDC provider the role's trust policy trusts, the
 	// token audience and the subjects meant to use the role (the
 	// ServiceAccounts that name it; empty when none does).
@@ -89,6 +92,18 @@ type Alternative struct {
 	IntendedSubjects []string `json:"intended_subjects,omitempty"`
 	// EngineKey is the enabler key when the engine reports it.
 	EngineKey string `json:"engine_key,omitempty"`
+}
+
+// PodIdentityAssociation is an EKS Pod Identity association named by a
+// CLOUD_POD_IDENTITY_ASSOCIATION fix point: its ID, the ServiceAccount it
+// names (absent from the cluster), the role EKS assumes and, when set, the
+// target role the Pod gets.
+type PodIdentityAssociation struct {
+	ID             string `json:"association_id"`
+	Namespace      string `json:"namespace"`
+	ServiceAccount string `json:"service_account"`
+	RoleARN        string `json:"role_arn"`
+	TargetRoleARN  string `json:"target_role_arn,omitempty"`
 }
 
 // Point is one fix point: its alternatives are OR.
@@ -471,6 +486,13 @@ func parseAlternative(m map[string]any) (Alternative, error) {
 		alt.OIDCProviderARN = str(d, "oidc_provider_arn")
 		alt.Audience = str(d, "audience")
 		alt.IntendedSubjects = strs(d["intended_subjects"])
+		if alt.Kind == "CLOUD_POD_IDENTITY_ASSOCIATION" {
+			alt.Association = &PodIdentityAssociation{ID: str(d, "association_id"), Namespace: str(d, "namespace"),
+				ServiceAccount: str(d, "service_account"), RoleARN: str(d, "role_arn"), TargetRoleARN: str(d, "target_role_arn")}
+		}
+	}
+	if a := alt.Association; alt.Kind == "CLOUD_POD_IDENTITY_ASSOCIATION" && (a == nil || a.ID == "" || a.Namespace == "" || a.ServiceAccount == "" || a.RoleARN == "") {
+		return alt, errors.New("pod identity association detail missing")
 	}
 	if alt.Kind == "CLOUD_IAM_TRUST" && (alt.OIDCProviderARN == "" || alt.Audience == "") {
 		return alt, errors.New("iam trust detail missing")

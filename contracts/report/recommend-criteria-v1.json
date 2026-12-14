@@ -12,7 +12,7 @@
   "$defs": {
     "percent": {"type": "integer", "minimum": 0, "maximum": 100},
     "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"},
-    "family": {"enum": ["rbac.binding.remove", "rbac.rule.narrow", "workload.security", "node.setting", "admission.psa", "serviceaccount.automount", "networkpolicy.create", "cloud.iam_trust"]},
+    "family": {"enum": ["rbac.binding.remove", "rbac.rule.narrow", "workload.security", "node.setting", "admission.psa", "serviceaccount.automount", "networkpolicy.create", "cloud.iam_trust", "cloud.pod_identity"]},
     "metadata": {
       "description": "fields the server stores with a record; accepted and ignored",
       "properties": {
@@ -35,7 +35,7 @@
           "name": {"type": "string", "minLength": 1, "maxLength": 40, "pattern": "\\S"},
           "description": {"type": ["string", "null"], "maxLength": 300},
           "kind": {"enum": ["lexicographic", "weighted"]},
-          "excluded": {"type": "array", "items": {"$ref": "#/$defs/family"}, "uniqueItems": true, "maxItems": 7}
+          "excluded": {"type": "array", "items": {"$ref": "#/$defs/family"}, "uniqueItems": true, "maxItems": 8}
         },
         "oneOf": [
           {"properties": {"kind": {"const": "lexicographic"}, "metrics": {

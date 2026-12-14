@@ -50,6 +50,7 @@ var Families = []string{
 	"serviceaccount.automount",
 	"networkpolicy.create",
 	"cloud.iam_trust",
+	"cloud.pod_identity",
 }
 
 // FamilyLabels are the Korean names of Families.
@@ -62,6 +63,7 @@ var FamilyLabels = map[string]string{
 	"serviceaccount.automount": "서비스 계정 토큰 자동 마운트",
 	"networkpolicy.create":     "NetworkPolicy 추가",
 	"cloud.iam_trust":          "IAM 역할 신뢰 정책",
+	"cloud.pod_identity":       "Pod Identity 연결",
 }
 
 // Limits of the criteria file.

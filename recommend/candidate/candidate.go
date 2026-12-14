@@ -21,6 +21,7 @@ const (
 	FamilyNodeSetting      = "node.setting"
 	FamilyAutomount        = "serviceaccount.automount"
 	FamilyIAMTrust         = "cloud.iam_trust"
+	FamilyPodIdentity      = "cloud.pod_identity"
 )
 
 // Limitations attached to candidates or path hits.
@@ -64,6 +65,11 @@ const (
 	LimitCloudIAMPolicy       = "cloud_iam_policy_outside_k8s_api"
 	LimitUnnamedSubjectsLose  = "unnamed_serviceaccounts_lose_role"
 	LimitIssuedSessionsRemain = "issued_role_sessions_remain_until_expiry"
+	// cloud.pod_identity: the association is deleted with the EKS API; one
+	// made ahead of a workload not deployed yet leaves that workload
+	// without the role.
+	LimitEKSAssociationAPI         = "eks_association_outside_k8s_api"
+	LimitPreprovisionedAssociation = "preprovisioned_association_loses_role"
 )
 
 // PathHit is what a candidate does to one path.
@@ -162,6 +168,8 @@ type Candidate struct {
 	oidcProvider string
 	audience     string
 	intended     []string
+	// cloud.pod_identity: the association and the ServiceAccount it names
+	association *adapter.PodIdentityAssociation
 }
 
 // Set is the candidates of one report.
@@ -192,7 +200,8 @@ func Build(rep *adapter.Report, ix *cluster.Index) *Set {
 					if !ok {
 						c = &Candidate{Key: key, Family: fam, FixKind: alt.Kind, Fix: alt.Fix, Alternative: sortedRefs(alt.Objects),
 							Assumed: alt.Assumed, container: alt.Container, settings: alt.Settings, staticPodOfNode: alt.StaticPodOfNode,
-							oidcProvider: alt.OIDCProviderARN, audience: alt.Audience, intended: append([]string{}, alt.IntendedSubjects...)}
+							oidcProvider: alt.OIDCProviderARN, audience: alt.Audience, intended: append([]string{}, alt.IntendedSubjects...),
+							association: alt.Association}
 						set.ByKey[key] = c
 						set.Candidates = append(set.Candidates, c)
 					}
@@ -245,6 +254,8 @@ func Build(rep *adapter.Report, ix *cluster.Index) *Set {
 			c.planAutomount(ix)
 		case FamilyIAMTrust:
 			c.planIAMTrust()
+		case FamilyPodIdentity:
+			c.planPodIdentity()
 		}
 		for _, ch := range c.Changes {
 			if !ch.Observed {
@@ -278,6 +289,8 @@ func familiesOf(kind string) []string {
 		return []string{FamilyAutomount}
 	case "CLOUD_IAM_TRUST":
 		return []string{FamilyIAMTrust}
+	case "CLOUD_POD_IDENTITY_ASSOCIATION":
+		return []string{FamilyPodIdentity}
 	}
 	return nil
 }
@@ -613,6 +626,8 @@ func (c *Candidate) Describe() string {
 		return fmt.Sprintf("토큰 자동 마운트 끄기: %s (%s, automountServiceAccountToken: false)", strings.Join(names, ", "), where)
 	case FamilyIAMTrust:
 		return fmt.Sprintf("IAM 역할 신뢰 정책 좁히기: %s (%s)", strings.Join(names, ", "), describeSettings(c.iamTrustSettings()))
+	case FamilyPodIdentity:
+		return fmt.Sprintf("쓰이지 않는 Pod Identity 연결 삭제: %s (%s)", strings.Join(names, ", "), describeSettings(c.podIdentitySettings()))
 	}
 	return strings.Join(names, ", ")
 }
