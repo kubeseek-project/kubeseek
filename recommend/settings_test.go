@@ -302,6 +302,10 @@ scenarios:
 	if sm := c.Metrics[criteria.ServiceImpact]; sm["restarted_pods"] != 0 {
 		t.Fatalf("service metrics = %v, want restarted_pods=0", sm)
 	}
+	// a cloud API change plus the node template is not a one-field API update
+	if em := c.Metrics[criteria.Ease]; em["grade"] != "COMPLEX" {
+		t.Fatalf("ease metrics = %v, want COMPLEX", em)
+	}
 	if err := CheckReferences(o); err != nil {
 		t.Fatal(err)
 	}

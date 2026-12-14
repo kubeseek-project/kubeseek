@@ -356,7 +356,7 @@ func LoadProcedures(path string) (*Procedures, error) {
 		}
 		for mn, m := range f.Modes {
 			switch m.Operation {
-			case "UPDATE", "DELETE", "CREATE", "HOST_FILE":
+			case "UPDATE", "DELETE", "CREATE", "HOST_FILE", "CLOUD_API":
 			default:
 				return nil, fmt.Errorf("procedures_policy_invalid: %s/%s operation %q", n, mn, m.Operation)
 			}
