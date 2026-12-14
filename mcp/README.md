@@ -15,7 +15,7 @@
 mcp/
 ├─ cmd/kubeseek-mcp/          # CLI + `mcp serve`
 └─ internal/
-   ├─ mcp/                     # MCP 서버(공식 go-sdk, stdio/HTTP), 도구 15개, 리소스, 프롬프트, 샌드박스, build/diff
+   ├─ mcp/                     # MCP 서버(공식 go-sdk, stdio/HTTP), 도구(결과 조회 6~8개, SIEM 룰 15개), 리소스, 프롬프트, 샌드박스, build/diff
    ├─ esqlcheck/               # 실제 Elasticsearch에서 ES|QL 결과를 기준 평가기와 비교
    ├─ yamlx/                   # 안전한 YAML 서브셋 파서·출력기 (별칭·태그 거부)
    ├─ version/                 # 생성기 버전 (-ldflags로 주입)
@@ -197,7 +197,30 @@ baseline_filters:            # 모든 초안에 자동 적용되는 조직 공�
 
 ## MCP 서버
 
-저장소 루트에서 빌드합니다(루트 `go.work` 사용). 결과는 `bin/kubeseek-mcp`입니다.
+### 쓰는 법 (권장)
+
+`kubeseek` CLI가 등록과 실행을 맡습니다. 따로 띄워 둘 서버는 없습니다. 클라이언트가 켜질 때 `kubeseek mcp serve`를 자식 프로세스로 실행하고, 클라이언트를 끄면 같이 끝납니다.
+
+```bash
+kubeseek mcp install --client claude-code       # claude mcp add --scope user
+kubeseek mcp install --client claude-desktop    # claude_desktop_config.json (이전 파일은 .bak)
+kubeseek mcp install                            # 다른 클라이언트에 붙여 넣을 mcpServers 항목 출력
+kubeseek mcp install --client claude-code --context prod --siem   # serve 플래그도 함께 등록
+```
+
+`kubeseek mcp serve`가 데이터를 고르는 방식(`--source`):
+
+| source | 읽는 곳 | 접근 |
+| --- | --- | --- |
+| `auto` (기본) | 클러스터에 대시보드 서버가 있으면 `server`, 없으면 `local` | |
+| `server` | `kubeseek install --dashboard`로 띄운 클러스터 안 KubeSeek 서버의 평가, 설정 점검, 위험 수용, 조치 진행 | 내 kubeconfig·context로 127.0.0.1에 `kubectl port-forward`(끊기면 다시 엶), API는 GET만 |
+| `local` | 이 컴퓨터의 `kubeseek scan` 결과 폴더(`--results`, 기본 `./kubeseek-results`) | `kubeseek` CLI 읽기 명령 |
+
+도구는 묶음으로 켭니다. 기본은 결과 조회뿐이고, `--siem`이면 탐지 룰 도구도 켭니다. `kubeseek-mcp`를 직접 실행할 때는 `--tools results,siem`(기본 둘 다)과 `--server URL`(127.0.0.1의 http나 https만)로 같은 것을 고릅니다. `kubeseek mcp serve`의 port-forward도 `kubeseek dashboard`처럼 127.0.0.1에만 열리지만, 서버 API에는 아직 로그인이 없으므로 이 컴퓨터의 다른 사용자도 그 포트에 접속할 수 있습니다.
+
+### kubeseek-mcp 직접 실행
+
+저장소 루트에서 빌드합니다(루트 `go.work` 사용). 결과는 `bin/kubeseek-mcp`입니다. `build.ps1`은 `-Mcp`를 줘야 이것을 빌드합니다.
 
 ```bash
 make build-mcp                       # 또는 Windows: .\build.ps1 -Mcp
@@ -236,6 +259,38 @@ Claude Desktop / Cursor 등록 예:
 }
 ```
 
+### 스캔 결과 조회 (담당자용, `results` 묶음)
+
+MCP는 판정하지 않습니다. 서버나 CLI가 낸 결과를 그대로 골라 보여 줍니다.
+
+**서버에서 읽을 때(`--server`)** 는 서버 API를 GET으로만 읽고, 객체는 서버가 평가의 스냅숏에서 찾은 이름으로 보입니다. 끝난 평가의 문서는 최근 12개를 캐시합니다.
+
+| 도구 | 하는 일 |
+| --- | --- |
+| `kubeseek_list_results` | 서버의 평가 목록(상태, 시각, 경로·점검 개수, 경고) |
+| `kubeseek_scan_summary` | 평가 하나(기본: 최신 성공)의 경로를 위험도 순으로(시작·도달 객체 이름, 위험도, 심각도, 미확정 사유, 수용 여부). 노드 인프라에서만 시작하는 경로는 CLI처럼 빼고 개수만 알림(`include_infra`) |
+| `kubeseek_explain_path` | 경로 하나: 연결 전부, 기댄 가정, 미확정 사유, 증인 보존 상태, 끊을 수 있는 지점, 수용 여부, 조치 추천(위험도·영향·가능성, 기준별 1순위와 순위 확실성, 후보의 설명·객체·설정·차단 요청·한계, 객체를 보는 kubectl 명령, 기록된 조치 진행) |
+| `kubeseek_posture_checks` | 설정 점검 실패·판단 불가와 걸린 TRUE 경로, 점검 하나와 그 객체(관측값), ISMS-P·NIST 800-53 통제 결과(참고용) |
+| `kubeseek_compare_results` | 두 평가 비교(기본: 최신과 그 직전): 새로 성립, 끊김, 유지, 판정 변화, 바뀐 객체, 점검 변화 |
+| `kubeseek_list_assets` | 스냅숏 객체와 완전히 읽지 못한 종류, uid 하나와 그 객체가 실패한 점검 |
+| `kubeseek_list_exceptions` | 서버에 기록된 위험 수용(대상, 조건, 사유, 상태, 만료) |
+| `kubeseek_remediation_status` | 조치 진행 기록(OPEN, IN_PROGRESS, REPORTED_DONE). 완료 보고는 판정이 아님 |
+
+**이 컴퓨터의 결과 폴더를 읽을 때** 는 `kubeseek scan`이 남긴 폴더(report.json, action-recommendations.json, checks.json, snapshot.json)를 `kubeseek` CLI의 읽기 명령(`report`, `checks`, `diff`, `assets`)으로 읽습니다. 그래서 CLI·대시보드와 같은 판정·순위·문구가 나옵니다. 결과 폴더는 `--workspace` 안에 있어야 합니다.
+
+| 도구 | 하는 일 |
+| --- | --- |
+| `kubeseek_list_results` | workspace 안 결과 폴더(최신순)와 각 폴더에 조치 추천·설정 점검·스냅숏·위험 수용 파일이 있는지 |
+| `kubeseek_scan_summary` | 성립·미확정·불성립 수, 성립 경로를 위험도 순으로(시작·도달·위험도), 설정 점검 요약, 조치 추천 상위. `format: table`이면 경로마다 한 줄(판정·심각도·위험도·효과·시작·도달·미확정 사유). 시나리오·네임스페이스·심각도·판정·검색어로 좁힘 |
+| `kubeseek_explain_path` | 경로 하나: 성립 여부와 한 줄 설명, 경로(시작·경유·도달), 성립 근거(관측된 연결, 기댄 가정), 미확정이면 판단하지 못한 이유, 끊을 수 있는 지점(대안·RBAC 객체·설정·차단되는 요청), 조치 추천(위험도 = 영향 × 가능성, 기준별 1순위 후보와 위험한 이유, 공식 근거, 확인·수정 kubectl 명령). `format: json`은 `kubeseek.path-detail.v1` |
+| `kubeseek_posture_checks` | 설정 점검(PSS, RBAC, 네트워크 등)의 실패·판단 불가 항목과 객체, 점검 하나 상세, ISMS-P·NIST 800-53 매핑(참고용) |
+| `kubeseek_compare_results` | 두 결과 사이에 새로 성립·더는 성립 안 함·판정이 바뀐 경로 |
+| `kubeseek_list_assets` | 스냅숏의 객체(종류·네임스페이스·이름·uid·라벨). 경로에 나온 uid를 이름으로 찾을 때 |
+
+CLI는 `--kubeseek PATH`, 없으면 `kubeseek-mcp` 옆의 `kubeseek`, 없으면 PATH에서 찾습니다. 문구 언어는 `--lang ko|en`(도구 인자 `lang`이 우선). CLI는 셸 없이 `--flag=값` 형태로만 실행하고(값이 다른 플래그로 읽히지 않음), 모델이 준 값은 `-`로 시작하거나 제어 문자가 있으면 거부합니다. 실행은 9초, 출력은 1 MiB로 제한하며, 클러스터에 접속하거나 파일을 쓰지 않습니다.
+
+### SIEM 룰 (`siem` 묶음)
+
 | 도구 | 하는 일 |
 | --- | --- |
 | `kubeseek_list_scenarios` | 시나리오 목록, 관측 가능 액션 비율, (리포트 있으면) 경로 판정 |
@@ -257,7 +312,7 @@ Claude Desktop / Cursor 등록 예:
 리소스: `kubeseek://coverage`, `kubeseek://scenarios`, `kubeseek://scenarios/{id}`, `kubeseek://scenarios/{id}/paths/{path}/ir`, `kubeseek://catalog/kubernetes_audit`, `kubeseek://fields/kubernetes_audit`, `kubeseek://profiles/{siem}/{profile}`
 프롬프트: `generate_siem_rules`, `review_detection_coverage`
 
-보안: 리포트·출력 경로는 `--workspace` 안에서만 열립니다(`os.Root`, 심볼릭 링크 탈출 차단). 정의 디렉터리는 운영자만 지정합니다. 런타임에 외부 프로세스를 실행하지 않고, 호출당 10초로 제한하며, stderr에 입력 해시만 남깁니다.
+보안: 리포트·출력 경로는 `--workspace` 안에서만 열립니다(`os.Root`, 심볼릭 링크 탈출 차단). 정의 디렉터리와 `kubeseek` CLI 위치는 운영자만 지정합니다. 외부 프로세스는 스캔 결과 조회 도구가 실행하는 `kubeseek` CLI 읽기 명령뿐이고, 호출당 10초로 제한하며, stderr에 입력 해시만 남깁니다.
 
 ## CLI (CI용)
 

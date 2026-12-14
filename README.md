@@ -295,15 +295,17 @@ kubeseek install --image registry.example.com/kubeseek:1 --dashboard
 
 대시보드를 내 컴퓨터에서 띄우려면 릴리스 폴더에서 `kubeseek serve`를 실행하고 `http://127.0.0.1:8080`을 엽니다. 평가는 지금 kubeconfig context로 합니다. 소스에서 빌드할 때는 [`server/README.md`](server/README.md)와 [`dashboard/README.md`](dashboard/README.md)를 봅니다(Node 22.18 이상과 npm 필요).
 
-### 탐지 룰과 MCP 서버
+### AI 클라이언트(MCP)와 탐지 룰
 
-`kubeseek-mcp`는 공격 경로를 아래 형식의 탐지 룰로 바꿉니다.
+Claude Desktop, Claude Code 같은 MCP 클라이언트에서 KubeSeek 결과를 물어볼 수 있습니다. 어떤 공격 경로가 왜 성립하는지, 무엇을 먼저 어떻게 고칠지, 설정 점검, 지난 평가와 달라진 점, 위험 수용과 조치 진행을 답합니다. 도구는 읽기만 합니다.
 
-- Kubernetes 감사 로그용 Sigma 룰
-- Splunk, Elastic, Microsoft Sentinel 쿼리
-- Falco 룰
+~~~sh
+kubeseek mcp install --client claude-code      # 또는 claude-desktop, print(다른 클라이언트용 항목 출력)
+~~~
 
-MCP 클라이언트에 같은 기능을 도구로 제공합니다.
+- 등록 후 클라이언트가 `kubeseek mcp serve`를 직접 실행합니다. 따로 띄워 둘 서버는 없습니다.
+- 클러스터에 대시보드 서버가 있으면 내 kubeconfig로 127.0.0.1에 port-forward를 열어 그 서버의 최신 평가를 읽습니다. 없으면 이 컴퓨터의 `kubeseek-results/`를 읽습니다(`--source`, `--context`, `--results`).
+- `--siem`을 주면 공격 경로를 탐지 룰로 바꾸는 도구도 켭니다: Kubernetes 감사 로그용 Sigma 룰, Splunk·Elastic·Microsoft Sentinel 쿼리, Falco 룰.
 
 - 릴리스 파일: `kubeseek` 릴리스 폴더 안의 `kubeseek-mcp`
 - 소스 빌드: `make build-mcp` 또는 `.\build.ps1 -Mcp`

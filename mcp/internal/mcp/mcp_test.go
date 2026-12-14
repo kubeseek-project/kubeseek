@@ -135,8 +135,8 @@ func TestProtocol(t *testing.T) {
 		t.Fatalf("initialize: %+v", init)
 	}
 	list, err := cs.ListTools(ctx, nil)
-	if err != nil || len(list.Tools) != 15 {
-		t.Fatalf("want 15 tools, got %v %v", list, err)
+	if err != nil || len(list.Tools) != 21 {
+		t.Fatalf("want 21 tools, got %v %v", list, err)
 	}
 	for _, tl := range list.Tools {
 		if tl.Annotations == nil || tl.InputSchema == nil {

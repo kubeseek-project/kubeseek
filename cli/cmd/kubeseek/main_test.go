@@ -39,6 +39,9 @@ const (
 var enginePath, testdata string
 
 func TestMain(m *testing.M) {
+	if log := os.Getenv(fakeMCPLogEnv); log != "" && len(os.Args) > 1 && os.Args[1] == "mcp" { // kubeseek-mcp or claude mcp
+		os.Exit(fakeMCP(os.Args[1:], log))
+	}
 	if mode := os.Getenv(fakeServerEnv); mode != "" {
 		os.Exit(fakeServer(mode, os.Args[1:], os.Getenv(fakeServerLogEnv)))
 	}

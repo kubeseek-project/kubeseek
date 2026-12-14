@@ -32,7 +32,14 @@ type tool struct {
 	ReadOnly    bool
 	Destructive bool
 	handler     func(a *App, args json.RawMessage) (any, error)
+	group       string // groupResults or groupSIEM (empty)
 }
+
+// Tool groups the server can offer (--tools).
+const (
+	groupResults = "results" // what a scan found: paths, checks, fixes
+	groupSIEM    = "siem"    // detection rules from the paths
+)
 
 // ---- schema helpers ----
 

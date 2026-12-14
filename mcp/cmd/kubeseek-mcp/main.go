@@ -26,7 +26,8 @@ import (
 const usage = `kubeseek-mcp %s — Sigma / SIEM rules from KubeSeek scenario-engine paths
 
 Usage:
-  kubeseek-mcp mcp serve  [--workspace DIR] [--report FILE] [--catalog FILE]
+  kubeseek-mcp mcp serve  [--workspace DIR] [--report FILE] [--catalog FILE] [--kubeseek PATH] [--lang ko|en]
+                           [--server URL] [--tools results,siem]
                            [--transport stdio|http] [--listen 127.0.0.1:8765] [env KUBESEEK_MCP_TOKEN | --token-file F | --no-auth]
                            [--tls-cert FILE --tls-key FILE] [--allow-remote] [--allow-plaintext]
   kubeseek-mcp coverage   [--report FILE]
@@ -89,6 +90,10 @@ type common struct {
 	workspace   *string
 	report      *string
 	catalog     *string
+	kubeseek    *string
+	lang        *string
+	server      *string
+	tools       *string
 }
 
 func newCommon(name string) common {
@@ -99,6 +104,10 @@ func newCommon(name string) common {
 		workspace:   fs.String("workspace", ".", "workspace root for reports and outputs"),
 		report:      fs.String("report", "", "engine report (kubeseek.scenario-report.v1), workspace-relative"),
 		catalog:     fs.String("catalog", "", "catalog override file"),
+		kubeseek:    fs.String("kubeseek", "", "kubeseek CLI for the scan-result tools (default: next to kubeseek-mcp, else PATH)"),
+		lang:        fs.String("lang", "", "language of the scan-result tools' text: ko or en (default: the CLI's choice)"),
+		server:      fs.String("server", "", "read scan results from this kubeseek-server (http on 127.0.0.1, or https); kubeseek mcp serve sets it"),
+		tools:       fs.String("tools", "", "tool groups to offer: results, siem (default both)"),
 	}
 }
 
@@ -107,7 +116,17 @@ func (c common) app() (*mcp.App, error) {
 	if err != nil {
 		return nil, err
 	}
-	return mcp.NewApp(mcp.Config{Workspace: ws, DefinitionsDir: *c.definitions, DefaultReport: *c.report, CatalogFile: *c.catalog})
+	if *c.lang != "" && *c.lang != "ko" && *c.lang != "en" {
+		return nil, fmt.Errorf("--lang must be ko or en")
+	}
+	cli := *c.kubeseek
+	if cli != "" {
+		if cli, err = filepath.Abs(cli); err != nil {
+			return nil, err
+		}
+	}
+	return mcp.NewApp(mcp.Config{Workspace: ws, DefinitionsDir: *c.definitions, DefaultReport: *c.report, CatalogFile: *c.catalog,
+		CLIPath: cli, Lang: *c.lang, Server: *c.server, Tools: splitCSV(*c.tools)})
 }
 
 func run(cmd string, argv []string) int {
@@ -133,7 +152,8 @@ func run(cmd string, argv []string) int {
 	status := fs.String("status", "", "TRUE | FALSE | UNKNOWN")
 	transport := fs.String("transport", "stdio", "stdio | http")
 	listen := fs.String("listen", "127.0.0.1:8765", "http listen address")
-	token := fs.String("token", os.Getenv("KUBESEEK_MCP_TOKEN"), "bearer token for http (prefer env KUBESEEK_MCP_TOKEN or --token-file: arguments show in process lists)")
+	// no default from the environment: the usage text prints defaults
+	token := fs.String("token", "", "bearer token for http (prefer env KUBESEEK_MCP_TOKEN or --token-file: arguments show in process lists)")
 	tokenFile := fs.String("token-file", "", "read the http bearer token from this file")
 	noAuth := fs.Bool("no-auth", false, "serve http without a token (loopback only)")
 	tlsCert := fs.String("tls-cert", "", "TLS certificate file for http")
@@ -164,7 +184,8 @@ func run(cmd string, argv []string) int {
 	if cmd == "mcp" {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
-		logger.Info("kubeseek-mcp mcp serve", "version", version.Generator, "transport", *transport, "definitions", *c.definitions, "workspace", *c.workspace)
+		logger.Info("kubeseek-mcp mcp serve", "version", version.Generator, "transport", *transport, "definitions", *c.definitions, "workspace", *c.workspace,
+			"server", *c.server, "tools", *c.tools)
 		srv := mcp.NewServer(app, logger)
 		switch *transport {
 		case "stdio":
@@ -177,6 +198,9 @@ func run(cmd string, argv []string) int {
 			hc := httpConfig{Listen: *listen, Token: *token, TokenFile: *tokenFile, NoAuth: *noAuth,
 				TLSCert: *tlsCert, TLSKey: *tlsKey, AllowRemote: *allowRemote, AllowPlaintext: *allowPlain}
 			fs.Visit(func(f *flag.Flag) { hc.TokenFlag = hc.TokenFlag || f.Name == "token" })
+			if !hc.TokenFlag {
+				hc.Token = os.Getenv("KUBESEEK_MCP_TOKEN")
+			}
 			tok, err := hc.check()
 			if err != nil {
 				fmt.Fprintln(os.Stderr, err)

@@ -26,6 +26,19 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+// A flag error prints the usage with every flag's default: the token from
+// the environment must not be one of them.
+func TestUsageHidesEnvToken(t *testing.T) {
+	const secret = "s3cr3t-token-from-env-0123456789"
+	args, _ := json.Marshal([]string{"--no-such-flag"})
+	cmd := exec.Command(os.Args[0], "-test.run=^$")
+	cmd.Env = append(os.Environ(), "KUBESEEK_MCP_TEST_SERVE="+string(args), "KUBESEEK_MCP_TOKEN="+secret)
+	out, _ := cmd.CombinedOutput()
+	if !strings.Contains(string(out), "-token") || strings.Contains(string(out), secret) {
+		t.Fatalf("usage output:\n%s", out)
+	}
+}
+
 // TestStdioServe: an MCP client over stdin/stdout initializes, lists the
 // tools and calls one against the built-in definitions; the server's log
 // on stderr carries the input hash, not the arguments.
@@ -45,7 +58,7 @@ func TestStdioServe(t *testing.T) {
 		t.Fatalf("server %q", got)
 	}
 	tools, err := cs.ListTools(ctx, nil)
-	if err != nil || len(tools.Tools) != 15 {
+	if err != nil || len(tools.Tools) != 21 {
 		t.Fatalf("tools/list: %v %v", tools, err)
 	}
 	const marker = "KubeSeek-04"

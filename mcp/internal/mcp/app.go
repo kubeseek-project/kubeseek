@@ -24,11 +24,19 @@ type Config struct {
 	DefinitionsDir string // optional definitions directory; empty means the built-in definitions
 	DefaultReport  string // optional report path relative to Workspace
 	CatalogFile    string // optional catalog override
+	CLIPath        string // kubeseek CLI for the scan-result tools; empty: next to this binary, else PATH
+	Lang           string // ko | en for the scan-result tools; empty: the CLI's own choice
+	// Server is a kubeseek-server base URL: the scan-result tools read its
+	// API instead of results directories in the workspace.
+	Server string
+	// Tools are the groups offered: results, siem; empty means both.
+	Tools []string
 }
 
 // App holds loaded state shared by tools.
 type App struct {
 	cfg     Config
+	api     *apiClient // with Config.Server
 	root    *os.Root
 	defs    definition.Source
 	cat     *catalog.Catalog
@@ -94,11 +102,55 @@ func NewApp(cfg Config) (*App, error) {
 		}
 	}
 	a := &App{cfg: cfg, root: root, defs: defs, cat: cat, rt: rtpkg.Builtin(), reports: map[string]*definition.Report{}}
+	for _, g := range cfg.Tools {
+		if g != groupResults && g != groupSIEM {
+			root.Close()
+			return nil, fmt.Errorf("--tools: %q is not a tool group (results, siem)", g)
+		}
+	}
+	if cfg.Server != "" {
+		base, err := checkServerURL(cfg.Server)
+		if err != nil {
+			root.Close()
+			return nil, err
+		}
+		a.api = newAPIClient(base)
+	}
 	if err := a.loadConfig(); err != nil {
 		root.Close()
 		return nil, fmt.Errorf("%s: %w", config.Path, err)
 	}
 	return a, nil
+}
+
+// offers says whether a tool group is on.
+func (a *App) offers(group string) bool {
+	if len(a.cfg.Tools) == 0 {
+		return true
+	}
+	for _, g := range a.cfg.Tools {
+		if g == group {
+			return true
+		}
+	}
+	return false
+}
+
+// toolset is what this server offers: the SIEM rule tools and the
+// scan-result tools of its data source.
+func (a *App) toolset() []*tool {
+	var out []*tool
+	if a.offers(groupResults) {
+		if a.api != nil {
+			out = append(out, serverResultTools...)
+		} else {
+			out = append(out, resultTools...)
+		}
+	}
+	if a.offers(groupSIEM) {
+		out = append(out, tools...)
+	}
+	return out
 }
 
 // Close releases the workspace root. Windows keeps an open directory handle
