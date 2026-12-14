@@ -280,3 +280,82 @@ func TestPodIdentityTrustEdgeCases(t *testing.T) {
 		t.Fatalf("eks-cluster-arn mismatch: got %s, want DENIED", v)
 	}
 }
+
+// disableSessionTags: the session tags are absent from the request, so a
+// condition on them fails unless negated or IfExists; a policy without
+// sts:TagSession is undecided (whether EKS still tags is not documented).
+func TestPodIdentitySessionTagsDisabled(t *testing.T) {
+	const roleARN = "arn:aws:iam::123456789012:role/pi-role"
+	stmt := func(op string, actions ...any) map[string]any {
+		s := map[string]any{"Effect": "Allow", "Principal": map[string]any{"Service": "pods.eks.amazonaws.com"}, "Action": actions}
+		if op != "" {
+			s["Condition"] = map[string]any{op: map[string]any{"aws:RequestTag/kubernetes-namespace": "shop"}}
+		}
+		return map[string]any{"Version": "2012-10-17", "Statement": []any{s}}
+	}
+	disabled := func(policy map[string]any, collected bool) *observation.Context {
+		oc := podIdentityCtx(policy)
+		yes := true
+		oc.AWSSupplement.PodIdentityAssociations = []observation.AWSPodIdentityAssociation{{
+			AssociationID: "a-1", Namespace: "shop", ServiceAccount: "checkout", RoleARN: roleARN, DisableSessionTags: &yes}}
+		if collected {
+			oc.AWSSupplement.FieldSet = observation.AWSFieldsV2
+		}
+		return oc
+	}
+	cases := []struct {
+		name string
+		oc   *observation.Context
+		want TrustVerdict
+	}{
+		{"StringEquals on an absent tag", disabled(stmt("StringEquals", "sts:AssumeRole", "sts:TagSession"), true), TrustDenied},
+		{"IfExists on an absent tag", disabled(stmt("StringEqualsIfExists", "sts:AssumeRole", "sts:TagSession"), true), TrustAllowed},
+		{"negated on an absent tag", disabled(stmt("StringNotEquals", "sts:AssumeRole", "sts:TagSession"), true), TrustAllowed},
+		{"no TagSession with tags disabled", disabled(stmt("", "sts:AssumeRole"), true), TrustUnknown},
+		{"no TagSession, options not collected", disabled(stmt("", "sts:AssumeRole"), false), TrustDenied},
+		{"tags enabled: StringEquals matches", podIdentityCtx(stmt("StringEquals", "sts:AssumeRole", "sts:TagSession")), TrustAllowed},
+	}
+	for _, c := range cases {
+		if v, d := EvaluatePodIdentityTrustPolicy(c.oc, "shop", "checkout", roleARN); v != c.want {
+			t.Errorf("%s: got %s (%v), want %s", c.name, v, d["reason"], c.want)
+		}
+	}
+}
+
+// A target role: its trust policy must let the association role assume and
+// tag. The role itself as principal decides within one account; the
+// account as principal, or another account, needs the identity policy.
+func TestPodIdentityTargetRoleTrust(t *testing.T) {
+	const (
+		source = "arn:aws:iam::123456789012:role/pi-role"
+		target = "arn:aws:iam::123456789012:role/target"
+		remote = "arn:aws:iam::210987654321:role/target"
+	)
+	trust := func(principal any, actions ...any) map[string]any {
+		return map[string]any{"Version": "2012-10-17", "Statement": []any{map[string]any{
+			"Effect": "Allow", "Principal": map[string]any{"AWS": principal}, "Action": actions}}}
+	}
+	withTarget := func(arn string, policy map[string]any) *observation.Context {
+		oc := podIdentityCtx(nil)
+		oc.AWSSupplement.IAMRoles = append(oc.AWSSupplement.IAMRoles, observation.AWSIAMRole{RoleName: "target", ARN: arn, AssumeRolePolicyDocument: policy})
+		return oc
+	}
+	cases := []struct {
+		name string
+		oc   *observation.Context
+		arn  string
+		want TrustVerdict
+	}{
+		{"role principal, same account", withTarget(target, trust(source, "sts:AssumeRole", "sts:TagSession")), target, TrustAllowed},
+		{"account root principal", withTarget(target, trust("arn:aws:iam::123456789012:root", "sts:AssumeRole", "sts:TagSession")), target, TrustUnknown},
+		{"other role principal", withTarget(target, trust("arn:aws:iam::123456789012:role/other", "sts:AssumeRole", "sts:TagSession")), target, TrustDenied},
+		{"no TagSession", withTarget(target, trust(source, "sts:AssumeRole")), target, TrustDenied},
+		{"another account", withTarget(remote, trust(source, "sts:AssumeRole", "sts:TagSession")), remote, TrustUnknown},
+		{"target not collected", podIdentityCtx(nil), target, TrustUnknown},
+	}
+	for _, c := range cases {
+		if v, d := EvaluatePodIdentityTargetRoleTrust(c.oc, source, c.arn, false); v != c.want {
+			t.Errorf("%s: got %s (%v), want %s", c.name, v, d["reason"], c.want)
+		}
+	}
+}

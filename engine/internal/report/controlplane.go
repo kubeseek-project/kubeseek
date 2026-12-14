@@ -180,13 +180,25 @@ func eksPodIdentityAssociations(oc *observation.Context) []any {
 	out := make([]any, 0, len(assocs))
 	for _, a := range assocs {
 		verdict, _ := operators.EvaluatePodIdentityTrustPolicy(oc, a.Namespace, a.ServiceAccount, a.RoleARN)
-		out = append(out, map[string]any{
+		row := map[string]any{
 			"association_id":  a.AssociationID,
 			"namespace":       a.Namespace,
 			"service_account": a.ServiceAccount,
 			"role_arn":        a.RoleARN,
 			"trust_policy":    string(verdict),
-		})
+		}
+		if a.TargetRoleARN != "" {
+			// the Pod gets the target role's credentials, assumed with the
+			// association role's
+			tags := a.DisableSessionTags != nil && *a.DisableSessionTags && oc.AWSSupplement.PodIdentityOptionsCollected()
+			tv, _ := operators.EvaluatePodIdentityTargetRoleTrust(oc, a.RoleARN, a.TargetRoleARN, tags)
+			row["target_role_arn"] = a.TargetRoleARN
+			row["target_role_trust_policy"] = string(tv)
+		}
+		if a.DisableSessionTags != nil && oc.AWSSupplement.PodIdentityOptionsCollected() {
+			row["session_tags_disabled"] = *a.DisableSessionTags
+		}
+		out = append(out, row)
 	}
 	return out
 }

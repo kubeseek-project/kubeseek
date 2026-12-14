@@ -77,8 +77,11 @@ func cloudPodIdentityBindings(env *Env) Result {
 			"association_id":     a.AssociationID,
 			"cloud_provider":     "aws",
 			"mechanism":          "eks_pod_identity",
-			"cloud_identity":     a.RoleARN,
+			"cloud_identity":     podIdentityCredentialRole(a),
 		})
+		if a.TargetRoleARN != "" {
+			rows[len(rows)-1]["source_role_arn"] = a.RoleARN
+		}
 	}
 	if !complete {
 		return Incomplete("INPUT_MISSING", reason, rows...)
@@ -226,12 +229,13 @@ func podIdentityRow(cid string, sa *observation.Resource, a observation.AWSPodId
 	if cname != "" {
 		name += "/" + cname
 	}
-	return map[string]any{
+	role := podIdentityCredentialRole(a)
+	row := map[string]any{
 		"kind":           "CLOUD_POD_IDENTITY",
 		"subject_ref":    saWire,
 		"cloud_provider": "aws",
 		"mechanism":      "eks_pod_identity",
-		"cloud_identity": a.RoleARN,
+		"cloud_identity": role,
 		"association_id": a.AssociationID,
 		"audience":       eksPodIdentityAudience,
 		"location":       loc,
@@ -242,7 +246,7 @@ func podIdentityRow(cid string, sa *observation.Resource, a observation.AWSPodId
 			"audience":       eksPodIdentityAudience,
 			"cloud_provider": "aws",
 			"mechanism":      "eks_pod_identity",
-			"cloud_identity": a.RoleARN,
+			"cloud_identity": role,
 			"association_id": a.AssociationID,
 			"source_pod_ref": podRef,
 		},
@@ -251,6 +255,22 @@ func podIdentityRow(cid string, sa *observation.Resource, a observation.AWSPodId
 			"namespace": sa.Ref.Namespace, "name": name + "#" + a.AssociationID, "uid": "",
 		},
 	}
+	if a.TargetRoleARN != "" {
+		row["source_role_arn"] = a.RoleARN
+		row["authentication"].(map[string]any)["source_role_arn"] = a.RoleARN
+	}
+	return row
+}
+
+// podIdentityCredentialRole is the role whose credentials the Pod Identity
+// agent hands to the Pod: the association's target role when it has one
+// (EKS assumes RoleARN, then the target role with those credentials),
+// otherwise RoleARN.
+func podIdentityCredentialRole(a observation.AWSPodIdentityAssociation) string {
+	if a.TargetRoleARN != "" {
+		return a.TargetRoleARN
+	}
+	return a.RoleARN
 }
 
 func createWithPodIdentitySA(action string, kinds []workloadKind) proposalGenerator {
@@ -291,7 +311,10 @@ func createWithPodIdentitySA(action string, kinds []workloadKind) proposalGenera
 				p := proposal(action, target, k, ns, name, sa.Ref.Wire(), body)
 				p["cloud_provider"] = "aws"
 				p["mechanism"] = "eks_pod_identity"
-				p["cloud_identity"] = matched[0].RoleARN
+				p["cloud_identity"] = podIdentityCredentialRole(matched[0])
+				if matched[0].TargetRoleARN != "" {
+					p["source_role_arn"] = matched[0].RoleARN
+				}
 				p["association_id"] = matched[0].AssociationID
 				p["audience"] = eksPodIdentityAudience
 				rows = append(rows, p)

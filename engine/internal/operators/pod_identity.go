@@ -64,10 +64,20 @@ func EvaluatePodIdentityTrustPolicy(oc *observation.Context, saNamespace, saName
 			ctxVals["aws:requesttag/eks-cluster-arn"] = oc.AWSSupplement.Cluster.ARN
 		}
 	}
+	// An association with disableSessionTags sends none of these tags: a
+	// condition on them sees the key absent.
+	tagsDisabled := podIdentitySessionTagsDisabled(oc.AWSSupplement, saNamespace, saName, roleARN)
+	if tagsDisabled {
+		for _, k := range podIdentitySessionTagKeys {
+			ctxVals[k] = absentConditionKey
+		}
+		details["session_tags"] = "disabled"
+	}
 
 	// Official AWS EKS Pod Identity requires BOTH sts:AssumeRole and sts:TagSession.
 	vAssume, rAssume := evalPodIdentityAction(rawStmts, "sts:assumerole", ctxVals)
 	vTag, rTag := evalPodIdentityAction(rawStmts, "sts:tagsession", ctxVals)
+	vTag, rTag = tagSessionWithTagsDisabled(vTag, rTag, tagsDisabled)
 
 	if vAssume == TrustDenied {
 		details["reason"] = "assume_role_" + rAssume
@@ -90,6 +100,15 @@ func EvaluatePodIdentityTrustPolicy(oc *observation.Context, saNamespace, saName
 }
 
 func evalPodIdentityAction(rawStmts []any, wantAction string, ctxVals map[string]string) (TrustVerdict, string) {
+	return evalTrustAction(rawStmts, wantAction, ctxVals, func(sm map[string]any) (evaluate.Value, string) {
+		return matchServicePrincipal(sm, "pods.eks.amazonaws.com")
+	})
+}
+
+// evalTrustAction decides whether a trust policy lets principal (as the
+// matcher recognizes it) perform wantAction: an explicit Deny wins, then a
+// matching Allow, else the implicit deny.
+func evalTrustAction(rawStmts []any, wantAction string, ctxVals map[string]string, principal func(sm map[string]any) (evaluate.Value, string)) (TrustVerdict, string) {
 	var (
 		allowMatched bool
 		allowUnknown string
@@ -104,7 +123,7 @@ func evalPodIdentityAction(rawStmts []any, wantAction string, ctxVals map[string
 		if eff != "Allow" && eff != "Deny" {
 			return TrustUnknown, "trust_policy_effect_invalid"
 		}
-		pv, pwhy := matchServicePrincipal(sm, "pods.eks.amazonaws.com")
+		pv, pwhy := principal(sm)
 		if pv == evaluate.False {
 			continue
 		}
@@ -247,6 +266,7 @@ func cloudPodIdentityAvailable(env Env, args map[string]any) *evaluate.Result {
 	}
 	ns, name := str(sref["namespace"]), str(sref["name"])
 	roleARN := str(cred["cloud_identity"])
+	sourceRole := str(cred["source_role_arn"])
 	if ns == "" || name == "" || roleARN == "" {
 		return evaluate.Decided(false, "cloud_pod_identity_incomplete", nil)
 	}
@@ -274,7 +294,20 @@ func cloudPodIdentityAvailable(env Env, args map[string]any) *evaluate.Result {
 		"claim_limit":    "IAM_TRUST_POLICY_NOT_EVALUATED",
 		"verification":   "unverified_on_live_eks",
 	}
-	verdict, tDetails := EvaluatePodIdentityTrustPolicy(oc, ns, name, roleARN)
+	firstRole := roleARN
+	if sourceRole != "" {
+		firstRole = sourceRole
+		details["source_role_arn"] = sourceRole
+	}
+	verdict, tDetails := EvaluatePodIdentityTrustPolicy(oc, ns, name, firstRole)
+	if verdict == TrustAllowed && sourceRole != "" {
+		// the Pod gets the target role's credentials: EKS assumes it with
+		// the association role's, so its trust policy must allow that role
+		tagsDisabled := podIdentitySessionTagsDisabled(oc.AWSSupplement, ns, name, sourceRole)
+		var targetDetails map[string]any
+		verdict, targetDetails = EvaluatePodIdentityTargetRoleTrust(oc, sourceRole, roleARN, tagsDisabled)
+		details["target_role_trust_policy_details"] = targetDetails
+	}
 	details["trust_policy"] = string(verdict)
 	switch verdict {
 	case TrustAllowed:
@@ -375,4 +408,150 @@ func podIdentityAgentOnNode(ix *facts.Index, node string) bool {
 		return true
 	}
 	return false
+}
+
+// podIdentitySessionTagKeys are the session tags EKS Pod Identity attaches
+// to the role session (condition keys, lower case).
+var podIdentitySessionTagKeys = []string{
+	"aws:requesttag/eks-cluster-arn",
+	"aws:requesttag/eks-cluster-name",
+	"aws:requesttag/kubernetes-namespace",
+	"aws:requesttag/kubernetes-service-account",
+	"aws:requesttag/kubernetes-pod-name",
+	"aws:requesttag/kubernetes-pod-uid",
+}
+
+// podIdentitySessionTagsDisabled reports whether the collected association
+// of the ServiceAccount and role has disableSessionTags set. An option not
+// collected (older supplement, or the field absent) is not "disabled".
+func podIdentitySessionTagsDisabled(a *observation.AWSSupplement, ns, sa, roleARN string) bool {
+	if !a.PodIdentityOptionsCollected() {
+		return false
+	}
+	for _, assoc := range a.FindPodIdentityAssociations(ns, sa) {
+		if assoc.RoleARN == roleARN && assoc.DisableSessionTags != nil && *assoc.DisableSessionTags {
+			return true
+		}
+	}
+	return false
+}
+
+// tagSessionWithTagsDisabled: the documentation requires sts:TagSession in
+// the trust policy, and does not say whether EKS still calls it when the
+// association disables session tags. A policy that does not allow it is
+// then undecided rather than denied.
+func tagSessionWithTagsDisabled(v TrustVerdict, why string, tagsDisabled bool) (TrustVerdict, string) {
+	if tagsDisabled && v == TrustDenied && why == "no_matching_allow_statement" {
+		return TrustUnknown, "tag_session_not_allowed_with_session_tags_disabled"
+	}
+	return v, why
+}
+
+// EvaluatePodIdentityTargetRoleTrust evaluates the second hop of an
+// association with a target role: the target role's trust policy must let
+// the association role (sourceRoleARN) perform sts:AssumeRole and
+// sts:TagSession. A trust policy naming the role itself grants that within
+// one account; naming its account, or a target in another account, also
+// needs the source role's identity policy, which is not collected (unknown).
+// Conditions of the chained request are not modeled (unknown).
+func EvaluatePodIdentityTargetRoleTrust(oc *observation.Context, sourceRoleARN, targetRoleARN string, tagsDisabled bool) (TrustVerdict, map[string]any) {
+	details := map[string]any{"role_arn": targetRoleARN, "source_role_arn": sourceRoleARN}
+	if oc == nil || oc.AWSSupplement == nil {
+		details["reason"] = "aws_supplement_not_attached"
+		return TrustUnknown, details
+	}
+	role, ok := oc.AWSSupplement.FindIAMRoleByARN(targetRoleARN)
+	if !ok {
+		details["reason"] = "target_role_trust_policy_not_collected"
+		return TrustUnknown, details
+	}
+	_, srcAccount, okSrc := parseIAMRolePartitionAccount(sourceRoleARN)
+	_, dstAccount, okDst := parseIAMRolePartitionAccount(role.ARN)
+	if !okSrc || !okDst {
+		details["reason"] = "role_arn_malformed"
+		return TrustUnknown, details
+	}
+	var rawStmts []any
+	switch s := role.AssumeRolePolicyDocument["Statement"].(type) {
+	case []any:
+		rawStmts = s
+	case map[string]any:
+		rawStmts = []any{s}
+	default:
+		details["reason"] = "trust_policy_statements_invalid"
+		return TrustUnknown, details
+	}
+	principal := func(sm map[string]any) (evaluate.Value, string) {
+		return matchRolePrincipal(sm, sourceRoleARN, srcAccount)
+	}
+	vAssume, rAssume := evalTrustAction(rawStmts, "sts:assumerole", map[string]string{}, principal)
+	vTag, rTag := evalTrustAction(rawStmts, "sts:tagsession", map[string]string{}, principal)
+	vTag, rTag = tagSessionWithTagsDisabled(vTag, rTag, tagsDisabled)
+	switch {
+	case vAssume == TrustDenied:
+		details["reason"] = "assume_role_" + rAssume
+		return TrustDenied, details
+	case vTag == TrustDenied:
+		details["reason"] = "tag_session_" + rTag
+		return TrustDenied, details
+	case vAssume == TrustUnknown:
+		details["reason"] = "assume_role_" + rAssume
+		return TrustUnknown, details
+	case vTag == TrustUnknown:
+		details["reason"] = "tag_session_" + rTag
+		return TrustUnknown, details
+	}
+	if srcAccount != dstAccount {
+		details["reason"] = "cross_account_source_role_identity_policy_not_evaluated"
+		return TrustUnknown, details
+	}
+	details["reason"] = "target_role_trust_policy_allowed"
+	return TrustAllowed, details
+}
+
+// matchRolePrincipal matches a trust statement's Principal against an IAM
+// role. Naming the role's account (root or the bare account ID) delegates
+// to the account's identity policies, which are not collected.
+func matchRolePrincipal(sm map[string]any, roleARN, account string) (evaluate.Value, string) {
+	if _, hasNot := sm["NotPrincipal"]; hasNot {
+		return evaluate.Unknown, "not_principal_unsupported"
+	}
+	p, ok := sm["Principal"]
+	if !ok || p == nil {
+		return evaluate.False, "principal_missing"
+	}
+	switch v := p.(type) {
+	case string:
+		if v == "*" {
+			return evaluate.True, ""
+		}
+		return evaluate.False, "principal_mismatch"
+	case map[string]any:
+		if wildcardAWSPrincipal(v) {
+			return evaluate.True, ""
+		}
+		raw, has := v["AWS"]
+		if !has {
+			return evaluate.False, "principal_not_aws"
+		}
+		list, ok := stringOrSlice(raw)
+		if !ok {
+			return evaluate.Unknown, "aws_principal_shape_unsupported"
+		}
+		delegated := false
+		for _, c := range list {
+			switch {
+			case c == roleARN:
+				return evaluate.True, ""
+			case c == account || strings.HasSuffix(c, ":iam::"+account+":root"):
+				delegated = true
+			}
+		}
+		if delegated {
+			return evaluate.Unknown, "account_principal_needs_identity_policy"
+		}
+		return evaluate.False, "aws_principal_mismatch"
+	default:
+		return evaluate.Unknown, "principal_shape_unsupported"
+	}
 }

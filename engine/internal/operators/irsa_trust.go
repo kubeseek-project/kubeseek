@@ -308,6 +308,14 @@ func evalConditionOperator(op string, block map[string]any, ctxVals map[string]s
 			}
 			continue
 		}
+		if ctxVal == absentConditionKey {
+			// IAM: a key missing from the request satisfies a negated
+			// operator and any ...IfExists operator, and fails the others
+			if negated || strings.HasSuffix(op, "IfExists") {
+				continue
+			}
+			return evaluate.False, "condition_key_absent:" + op + ":" + key
+		}
 		patterns, ok := stringOrSlice(rawExpected)
 		if !ok || len(patterns) == 0 {
 			if unknownWhy == "" {
@@ -453,6 +461,11 @@ func parseIAMRolePartitionAccount(arn string) (partition, account string, ok boo
 	}
 	return parts[1], parts[4], true
 }
+
+// absentConditionKey marks, in a condition context, a key the request is
+// known not to carry (for example the Pod Identity session tags of an
+// association with disableSessionTags).
+const absentConditionKey = "\x00absent"
 
 // oidcProviderStatus reports what the supplement shows of the IAM OIDC
 // provider arn: "present", "absent" (IAM answered NoSuchEntity),

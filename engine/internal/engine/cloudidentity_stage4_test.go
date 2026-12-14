@@ -276,6 +276,29 @@ func TestKubeSeek073PodIdentityAllPaths(t *testing.T) {
 		t.Fatalf("073/p001 missing TagSession: got %s, want F", pr.Result.Value.Letter())
 	}
 
+	// p001: association with a target role -> the Pod gets the target role's
+	// credentials; TRUE once its trust policy lets the association role in
+	// (same account), UNKNOWN while it is not collected
+	const targetRole = "arn:aws:iam::123456789012:role/shop-target"
+	tgtSup := podIdentitySupplement(allowTrust)
+	tgtSup.FieldSet = observation.AWSFieldsV2
+	tgtSup.PodIdentityAssociations[0].TargetRoleARN = targetRole
+	pr = runPathAll(t, eksStage4Cluster(t, tgtSup, piPod), "KubeSeek-073", "p001")
+	if pr.Result.Value != evaluate.Unknown {
+		t.Fatalf("073/p001 target role not collected: got %s, want U", pr.Result.Value.Letter())
+	}
+	tgtSup = podIdentitySupplement(allowTrust)
+	tgtSup.FieldSet = observation.AWSFieldsV2
+	tgtSup.PodIdentityAssociations[0].TargetRoleARN = targetRole
+	tgtSup.IAMRoles = append(tgtSup.IAMRoles, observation.AWSIAMRole{RoleName: "shop-target", ARN: targetRole,
+		AssumeRolePolicyDocument: map[string]any{"Version": "2012-10-17", "Statement": []any{map[string]any{
+			"Effect": "Allow", "Principal": map[string]any{"AWS": testPodIdentityRoleARN},
+			"Action": []any{"sts:AssumeRole", "sts:TagSession"}}}}})
+	pr = runPathAll(t, eksStage4Cluster(t, tgtSup, piPod), "KubeSeek-073", "p001")
+	if pr.Result.Value != evaluate.True {
+		t.Fatalf("073/p001 target role allowed: got %s (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
+	}
+	assertStage4Projection(t, pr, "CLOUD_POD_IDENTITY_OBTAINED", "eks_pod_identity", targetRole)
 	// p001: missing aws-supplement -> UNKNOWN (never false F)
 	pr = runPathAll(t, eksStage4Cluster(t, nil, piPod), "KubeSeek-073", "p001")
 	if pr.Result.Value != evaluate.Unknown {
