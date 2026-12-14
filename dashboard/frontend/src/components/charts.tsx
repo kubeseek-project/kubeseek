@@ -71,7 +71,19 @@ function useBoxWidth(): [RefObject<HTMLDivElement | null>, number] {
 
 export type TrendPoint = {label: string; value: number; title?: string};
 
-export type Series = {name: string; color: string; values: number[]};
+/** values: null where a point has no value; the line breaks there. */
+export type Series = {name: string; color: string; values: (number | null)[]};
+const valueText = (v: number | null, unit: string) => (v === null ? "—" : `${v.toLocaleString()}${unit}`);
+/** The line through the points that have a value, broken where one has none. */
+const linePath = (values: (number | null)[], x: (i: number) => number, y: (v: number) => number) => {
+  let pen = false;
+  return values.map((v, i) => {
+    if (v === null) { pen = false; return ""; }
+    const d = `${pen ? "L" : "M"} ${x(i)} ${y(v)}`;
+    pen = true;
+    return d;
+  }).filter(Boolean).join(" ");
+};
 
 /**
  * Several series over the same points as lines from zero, oldest first, with a
@@ -85,7 +97,7 @@ export function LineTrend({labels, titles, series, height = 200, unit = "개", o
   const top = 14;
   const bottom = 26;
   const n = labels.length;
-  const max = Math.max(1, ...series.flatMap(s => s.values));
+  const max = Math.max(1, ...series.flatMap(s => s.values.filter((v): v is number => v !== null)));
   const step = max <= 10 ? 5 : 10 ** Math.floor(Math.log10(max)) / 2;
   const hi = Math.ceil((max * 1.1) / step) * step;
   const x = (i: number) => left + (n > 1 ? (i / (n - 1)) * (width - left - right) : (width - left - right) / 2);
@@ -98,7 +110,7 @@ export function LineTrend({labels, titles, series, height = 200, unit = "개", o
       <div className="ks-trend-legend">
         {series.map(s => <span key={s.name}><i style={{background: s.color}} />{s.name}</span>)}
       </div>
-      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={labels.map((l, i) => `${l}: ${series.map(s => `${s.name} ${s.values[i]}${unit}`).join(", ")}`).join("; ")} onMouseLeave={() => setHover(null)}>
+      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={labels.map((l, i) => `${l}: ${series.map(s => `${s.name} ${valueText(s.values[i], unit)}`).join(", ")}`).join("; ")} onMouseLeave={() => setHover(null)}>
         {ticks.map(t => (
           <g key={t}>
             <line x1={left} x2={width - right} y1={y(t)} y2={y(t)} stroke="var(--chart-grid)" />
@@ -109,8 +121,8 @@ export function LineTrend({labels, titles, series, height = 200, unit = "개", o
         {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={top} y2={height - bottom} stroke="var(--k-line-strong)" />}
         {series.map(s => (
           <g key={s.name}>
-            <path d={s.values.map((v, i) => `${i ? "L" : "M"} ${x(i)} ${y(v)}`).join(" ")} fill="none" stroke={s.color} strokeWidth={2.5} strokeLinejoin="round" />
-            {s.values.map((v, i) => <circle key={i} cx={x(i)} cy={y(v)} r={hover === i ? 5 : 3} fill={s.color} />)}
+            <path d={linePath(s.values, x, y)} fill="none" stroke={s.color} strokeWidth={2.5} strokeLinejoin="round" />
+            {s.values.map((v, i) => v !== null && <circle key={i} cx={x(i)} cy={y(v)} r={hover === i ? 5 : 3} fill={s.color} />)}
           </g>
         ))}
         {labels.map((_, i) => (
@@ -120,7 +132,7 @@ export function LineTrend({labels, titles, series, height = 200, unit = "개", o
       {hover !== null && (
         <div className="ks-trend-tip">
           <span>{titles?.[hover] ?? labels[hover]}</span>
-          {series.map(s => <b key={s.name}><i style={{background: s.color}} />{s.name} {s.values[hover].toLocaleString()}{unit}</b>)}
+          {series.map(s => <b key={s.name}><i style={{background: s.color}} />{s.name} {valueText(s.values[hover], unit)}</b>)}
         </div>
       )}
     </div>

@@ -9,7 +9,7 @@
 //                                           the same, one path's detail open
 //   #/evaluations/{id}/recommendations      action recommendation
 //   #/checks                                posture checks of the latest evaluation that has them
-//   #/evaluations/{id}/checks?result=&group=&level=&severity=&q=&linked=&accepted=&fw=
+//   #/evaluations/{id}/checks?result=&group=&level=&severity=&q=&linked=&accepted=&infra=&fw=
 //                                           posture checks of one evaluation (fw: a framework's mapping view)
 //   #/evaluations/{id}/checks/{check}?...   the same, one check's detail open
 //   #/settings                              automatic evaluation and audit
@@ -27,9 +27,10 @@ export type OperationsTab = "projects" | "exceptions" | "compare" | "schedules" 
 export type RecommendationsTab = "candidates" | "paths" | "unranked";
 /**
  * linked: "1" keeps the checks with a failing object on a TRUE path. accepted: "show" lists the checks
- * approved exceptions accept every failing object of; they are left out by default. fw: a framework id shows its mapping view.
+ * approved exceptions accept every failing object of; they are left out by default. infra: "show" lists the failing checks
+ * whose failing objects are all node infrastructure; left out by default. fw: a framework id shows its mapping view.
  */
-export type CheckFilter = {result?: string; group?: string; level?: string; severity?: string; q?: string; linked?: string; accepted?: string; fw?: string};
+export type CheckFilter = {result?: string; group?: string; level?: string; severity?: string; q?: string; linked?: string; accepted?: string; infra?: string; fw?: string};
 export type Route =
   | {name: "overview"}
   | {name: "assets"; tab?: AssetTab; evaluation?: string; uid?: string; kind?: string}
@@ -88,7 +89,7 @@ export function parseRoute(hash: string): Route {
   if (p.length === 3 && p[2] === "record") return {name: "record", id};
   if (p.length === 3 && p[2] === "recommendations") return {name: "recommendations", id, criterion: opt("criterion"), tab: RECOMMENDATIONS_TABS.includes(opt("tab") as RecommendationsTab) ? (opt("tab") as RecommendationsTab) : undefined};
   if (p.length === 5 && p[2] === "paths") return {name: "path", id, scenario: p[3], path: p[4], filter: filter()};
-  const checkFilter = (): CheckFilter => ({result: opt("result"), group: opt("group"), level: opt("level"), severity: opt("severity"), q: opt("q"), linked: opt("linked"), accepted: opt("accepted"), fw: opt("fw")});
+  const checkFilter = (): CheckFilter => ({result: opt("result"), group: opt("group"), level: opt("level"), severity: opt("severity"), q: opt("q"), linked: opt("linked"), accepted: opt("accepted"), infra: opt("infra"), fw: opt("fw")});
   if (p.length === 3 && p[2] === "checks") return {name: "checks", id, filter: checkFilter()};
   if (p.length === 4 && p[2] === "checks") return {name: "checks", id, filter: checkFilter(), check: p[3]};
   return {name: "not-found", hash};

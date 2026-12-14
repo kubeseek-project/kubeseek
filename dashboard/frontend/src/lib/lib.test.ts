@@ -14,7 +14,7 @@ import {assumedSentence, assumptionText, byCategory, pathAssumptions, restsOnVul
 import {pathStory, scenarioParts} from "./story.ts";
 import {comparisonRule, pathReason, reasonsLine, reasonText, selectionReasons} from "./selection.ts";
 import {acceptanceNote, acceptanceOf, connectionRefs, countAcceptance, endRef, matchLines} from "./exceptions.ts";
-import {checksToFix, coverage as checkCoverage, filterChecks, linked, passRate, percent, pick, severityCounts, sortChecks, sortChecksBy, tally} from "./checks.ts";
+import {checksToFix, coverage as checkCoverage, filterChecks, infraChecks, infraOnly, linked, passRate, percent, pick, severityCounts, sortChecks, sortChecksBy, tally} from "./checks.ts";
 import type {CheckRow} from "../api/client.ts";
 import {CLUSTER_SCOPE, composition, concentration, coverage, gains, pathTrend, reasonLabel, remediationProgress, starts, unserved} from "./posture.ts";
 
@@ -86,6 +86,8 @@ test("posture: composition and path trend", () => {
   assert.deepEqual(trend.map(p => [p.id, p.TRUE]), [["a", 157], ["c", 150]], "succeeded only, oldest first");
   const checked = pathTrend([{...e("d", "SUCCEEDED", 3), summary: {paths: {TRUE: 3, UNKNOWN: 0}, checks: {checks: {fail: 19}}}}, e("a", "SUCCEEDED", 157)]);
   assert.deepEqual(checked.map(p => p.FAIL), [undefined, 19], "failing checks where the evaluation has checks");
+  const risky = pathTrend([{...e("d", "SUCCEEDED", 3), summary: {paths: {TRUE: 3, UNKNOWN: 0}, checks: {checks: {fail: 19}, fail_objects: 7}}}, {...e("a", "SUCCEEDED", 5), summary: {paths: {TRUE: 5, UNKNOWN: 0}, checks: {checks: {fail: 2}}}}]);
+  assert.deepEqual(risky.map(p => p.RISKY), [undefined, 7], "objects failing a check where the server counted them");
 });
 
 test("dismissed notices", () => {
@@ -757,8 +759,8 @@ test("node infrastructure paths: listed apart, ranked without them", () => {
 test("checks routes round-trip", () => {
   const routes: Route[] = [
     {name: "latest-checks"},
-    {name: "checks", id: "20261207T080245Z-5cf991", filter: {result: "FAIL", group: "pod-security", level: undefined, severity: "HIGH", q: "priv", linked: "1", accepted: "show", fw: undefined}},
-    {name: "checks", id: "20261207T080245Z-5cf991", filter: {result: undefined, group: undefined, level: undefined, severity: undefined, q: undefined, linked: undefined, accepted: undefined, fw: "isms-p"}, check: "pod.privileged"},
+    {name: "checks", id: "20261207T080245Z-5cf991", filter: {result: "FAIL", group: "pod-security", level: undefined, severity: "HIGH", q: "priv", linked: "1", accepted: "show", infra: undefined, fw: undefined}},
+    {name: "checks", id: "20261207T080245Z-5cf991", filter: {result: undefined, group: undefined, level: undefined, severity: undefined, q: undefined, linked: undefined, accepted: undefined, infra: undefined, fw: "isms-p"}, check: "pod.privileged"},
   ];
   for (const r of routes) assert.deepEqual(parseRoute(href(r)), r);
 });
@@ -801,6 +803,17 @@ test("checks: the engine's words, rates and order, no judging", () => {
   assert.deepEqual(checksToFix([...rows, ...acc]).map(r => r.id), ["d", "c", "a2", "a3", "b"]);
   assert.deepEqual(severityCounts(checksToFix(rows)), [{severity: "HIGH", n: 1}, {severity: "MEDIUM", n: 0}, {severity: "LOW", n: 2}]);
   assert.equal(href({name: "checks", id: "e1", filter: {accepted: "show"}}), "#/evaluations/e1/checks?accepted=show");
+  // node infrastructure: a failing check whose failing objects are all marked so is set apart; a mixed one stays
+  const infra = [row("i1", "FAIL", {counts: {pass: 0, fail: 3, unknown: 0}, infrastructure: 3}),
+    row("i2", "FAIL", {counts: {pass: 0, fail: 9, unknown: 0}, infrastructure: 6}),
+    row("i3", "PASS", {infrastructure: 0}),
+    row("i4", "FAIL", {counts: {pass: 0, fail: 2, unknown: 0}, infrastructure: 2, acceptance: {state: "accepted", fail: 2, accepted: 2, exceptions: ["z"]}})];
+  assert.deepEqual(infra.filter(infraOnly).map(r => r.id), ["i1", "i4"]);
+  assert.deepEqual(filterChecks(infra, {}).map(r => r.id), ["i2", "i3"]);
+  assert.deepEqual(filterChecks(infra, {infra: "show"}).map(r => r.id), ["i1", "i2", "i3"]);
+  assert.deepEqual(checksToFix(infra).map(r => r.id), ["i2"]);
+  assert.deepEqual(infraChecks(infra).map(r => r.id), ["i1"], "a wholly accepted one is off both lists");
+  assert.deepEqual(parseRoute("#/evaluations/e1/checks?infra=show"), {name: "checks", id: "e1", filter: {result: undefined, group: undefined, level: undefined, severity: undefined, q: undefined, linked: undefined, accepted: undefined, infra: "show", fw: undefined}});
   // a column sort keeps the default order among ties; rows without a value go last both ways
   assert.deepEqual(sortChecksBy(rows, null).map(r => r.id), sortChecks(rows).map(r => r.id));
   assert.deepEqual(sortChecksBy(rows, {key: "severity", direction: "asc"}).map(r => r.id), ["c", "e", "a", "f", "d", "b"]);

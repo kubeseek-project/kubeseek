@@ -14,7 +14,7 @@ import {ago, dateTime} from "@/lib/format";
 import {LineTrend} from "@/components/charts";
 import {pathGraph} from "@/lib/graph";
 import {byRisk, candidateIndex, familyLabel, infraPaths, targetLabel, topCounts, type PathResult, type Recommendations} from "@/lib/recommend";
-import {checksToFix, linked, passRate, percent, pick, SEVERITY_LABEL, severityCounts} from "@/lib/checks";
+import {checksToFix, infraChecks, linked, passRate, percent, pick, SEVERITY_LABEL, severityCounts} from "@/lib/checks";
 import {href, type CheckFilter} from "@/lib/route";
 import {ErrorNote, Loading, NoData} from "@/components/common";
 import {loadRecommendations} from "@/components/path-evidence";
@@ -116,9 +116,12 @@ function Cluster({done, assets, before}: {done: Evaluation; assets?: AssetList; 
 function Posture({id, data}: {id: string; data: ChecksList}) {
   const t = data.tallies.checks;
   const fix = useMemo(() => checksToFix(data.checks), [data]);
+  // failing checks of node infrastructure only: a slice of their own, not in 취약 or the list
+  const infra = useMemo(() => infraChecks(data.checks).length, [data]);
   const link = (filter: CheckFilter) => href({name: "checks", id, filter});
   const parts: Part[] = [
-    {key: "fail", label: "취약", n: t.fail, link: link({result: "FAIL"})},
+    {key: "fail", label: "취약", n: t.fail - infra, link: link({result: "FAIL"})},
+    ...(infra ? [{key: "infra", label: "노드 인프라", n: infra, link: link({result: "FAIL", infra: "show"})}] : []),
     {key: "unknown", label: "판단 불가", n: t.unknown, link: link({result: "UNKNOWN"})},
     {key: "pass", label: "양호", n: t.pass, link: link({result: "PASS"})},
     ...(t.accepted ? [{key: "accepted", label: "예외 수용", n: t.accepted, link: link({accepted: "show"})}] : []),
@@ -133,7 +136,7 @@ function Posture({id, data}: {id: string; data: ChecksList}) {
       </div>
       <div className="db-body">
       <div className="db-chart">
-        <Ring parts={parts} label="설정 점검 결과"><b>{percent(passRate(t))}</b><small title="양호 ÷ (양호 + 취약). 예외로 수용한 취약은 뺍니다.">양호율</small></Ring>
+        <Ring parts={parts} label="설정 점검 결과"><b>{percent(passRate(t))}</b><small title={`양호 ÷ (양호 + 취약). 예외로 수용한 취약은 뺍니다.${infra ? ` 노드 인프라 점검을 빼면 ${percent(passRate({pass: t.pass, fail: t.fail - infra}))}.` : ""}`}>양호율</small></Ring>
         <Legend parts={parts} />
           {fix.length > 0 && (
             <p className="db-facts">
@@ -154,7 +157,7 @@ function Posture({id, data}: {id: string; data: ChecksList}) {
                 <span className={`ck-sev ${r.severity.toLowerCase()}`}>{SEVERITY_LABEL[r.severity] ?? r.severity}</span>
                 <b title={pick(r.title)}>{pick(r.title)}</b>
                 {linked(r) ? <GitBranch size={13} className="db-on-path" aria-label="성립 경로에 걸림" /> : <span />}
-                <span className="db-n">객체 {r.counts.fail.toLocaleString()}</span>
+                <span className="db-n" title={r.infrastructure ? `노드 인프라 객체 ${r.infrastructure}개는 뺐습니다` : undefined}>객체 {(r.counts.fail - r.infrastructure).toLocaleString()}</span>
               </a>
             </li>
           ))}
@@ -313,17 +316,28 @@ function Namespaces({done, doc, paths, names}: {done: Evaluation; doc: Recommend
   );
 }
 
-/** The TRUE and UNKNOWN paths and the failing checks over the succeeded evaluations; a point opens that evaluation. */
+/**
+ * The TRUE paths, the objects failing a check and the failing checks over the
+ * succeeded evaluations; a point opens that evaluation. A count an evaluation
+ * lacks (no checks, or a server that did not count it) leaves a gap in its line.
+ */
 function Trend({evaluations}: {evaluations: Evaluation[]}) {
   const points = pathTrend(evaluations);
   if (points.length < 2) return null;
   const [before, now] = points.slice(-2);
-  const checks = points.every(p => p.FAIL !== undefined);
+  const has = (k: "RISKY" | "FAIL") => points.some(p => p[k] !== undefined);
+  const change = (k: "RISKY" | "FAIL") => (now[k] !== undefined && before[k] !== undefined ? signed(now[k] - before[k]) : undefined);
+  const values = (k: "RISKY" | "FAIL") => points.map(p => p[k] ?? null);
+  const delta = [
+    `성립 ${signed(now.TRUE - before.TRUE)}`,
+    change("RISKY") && `위험 자산 ${change("RISKY")}`,
+    change("FAIL") && `취약 점검 ${change("FAIL")}`,
+  ].filter(Boolean).join(" · ");
   return (
     <section className="panel db-panel" aria-labelledby="db-trend-title">
       <div className="panel-heading">
         <h2 id="db-trend-title">추이</h2>
-        <span className="db-delta" title="직전 평가 대비">성립 {signed(now.TRUE - before.TRUE)}{checks && ` · 취약 점검 ${signed(now.FAIL! - before.FAIL!)}`}</span>
+        <span className="db-delta" title="직전 평가 대비">{delta}</span>
       </div>
       <div className="db-trend">
         <LineTrend
@@ -332,8 +346,8 @@ function Trend({evaluations}: {evaluations: Evaluation[]}) {
           titles={points.map(p => p.title)}
           series={[
             {name: "성립 경로", color: "var(--k-crit)", values: points.map(p => p.TRUE)},
-            {name: "판단 불가 경로", color: "var(--k-unk)", values: points.map(p => p.UNKNOWN)},
-            ...(checks ? [{name: "취약 점검", color: "var(--k-high)", values: points.map(p => p.FAIL!)}] : []),
+            ...(has("RISKY") ? [{name: "위험 자산", color: "var(--k-unk)", values: values("RISKY")}] : []),
+            ...(has("FAIL") ? [{name: "취약 점검", color: "var(--k-high)", values: values("FAIL")}] : []),
           ]}
           onPick={i => { window.location.hash = href({name: "evaluation", id: points[i].id, filter: {}}); }}
         />
@@ -416,7 +430,6 @@ export function Overview() {
               {evaluations && <Trend evaluations={evaluations} />}
             </div>
           )}
-          <p className="db-note">관측된 설정으로 계산한 결과이며, 실제 침해가 있었다는 뜻은 아닙니다.</p>
         </>
       )}
     </div>

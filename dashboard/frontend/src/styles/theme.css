@@ -649,7 +649,7 @@ a.ov-verdict:focus-visible { outline: 2px solid var(--k-accent); outline-offset:
 /* Alignment pass: one inset per panel, one height per control row. */
 :root[data-theme] :is(.settings-grid, .settings-actions, .privacy-row) { padding-left: 20px; padding-right: 20px; }
 :root[data-theme] .panel > form.ks-form { padding: 16px 20px 20px; }
-:root[data-theme] .content > .page-intro > .inventory-total { line-height: 32.5px; }
+:root[data-theme] .content-body > .page-intro > .inventory-total { line-height: 32.5px; }
 /* The scenario picker reads like the other filter fields beside it. */
 :root[data-theme] .attack-filters .attack-scenario-picker { gap: 7px; font-size: 14px !important; line-height: 21px; }
 :root[data-theme] .attack-filters .attack-scenario-picker > button { height: 42px; }

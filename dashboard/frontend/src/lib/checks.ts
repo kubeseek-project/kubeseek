@@ -94,7 +94,15 @@ export function sortChecksBy(rows: CheckRow[], sort: CheckSort): CheckRow[] {
     return c * dir || rank.get(a.id)! - rank.get(b.id)!;
   });
 }
-/** The checks the filters keep. q matches the id, an alias or either title; fully accepted checks only with accepted=show. */
+/**
+ * A failing check whose failing objects the engine all marked as node infrastructure (CNI and
+ * kube-proxy DaemonSets with host access, control plane Pods): set apart like the paths that start there.
+ */
+export function infraOnly(row: Pick<CheckRow, "result" | "counts" | "infrastructure">): boolean {
+  return row.result === "FAIL" && row.infrastructure > 0 && row.infrastructure >= row.counts.fail;
+}
+
+/** The checks the filters keep. q matches the id, an alias or either title; fully accepted checks only with accepted=show, infraOnly ones only with infra=show. */
 export function filterChecks(rows: CheckRow[], f: CheckFilter): CheckRow[] {
   const q = f.q?.trim().toLowerCase();
   return rows.filter(r =>
@@ -104,6 +112,7 @@ export function filterChecks(rows: CheckRow[], f: CheckFilter): CheckRow[] {
     && (!f.severity || r.severity === f.severity)
     && (!f.linked || linked(r))
     && (f.accepted === "show" || r.acceptance?.state !== "accepted")
+    && (f.infra === "show" || !infraOnly(r))
     && (!q || [r.id, ...r.aliases, r.title.ko, r.title.en].some(s => s.toLowerCase().includes(q))));
 }
 
@@ -124,9 +133,14 @@ export function judgedControls(t: FrameworkTally): number {
   return t.pass + t.fail + t.unknown + t.not_applicable;
 }
 
-/** Failing checks no exception wholly accepts, in the default order: what to fix first. */
+/** Failing checks no exception wholly accepts and not node infrastructure only, in the default order: what to fix first. */
 export function checksToFix(rows: CheckRow[]): CheckRow[] {
-  return sortChecks(rows).filter(r => r.result === "FAIL" && r.acceptance?.state !== "accepted");
+  return sortChecks(rows).filter(r => r.result === "FAIL" && r.acceptance?.state !== "accepted" && !infraOnly(r));
+}
+
+/** The open (not wholly accepted) failing checks that are node infrastructure only. */
+export function infraChecks(rows: CheckRow[]): CheckRow[] {
+  return sortChecks(rows).filter(r => infraOnly(r) && r.acceptance?.state !== "accepted");
 }
 
 /** How many of those checks there are at each severity, highest first. */

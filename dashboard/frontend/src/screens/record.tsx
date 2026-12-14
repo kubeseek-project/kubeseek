@@ -4,7 +4,7 @@ import {api, type Evaluation, type FileName} from "@/api";
 import {useLoad} from "@/lib/use-load";
 import {dateTime, duration, finished, STATE_LABEL, TRIGGER_LABEL} from "@/lib/format";
 import {href} from "@/lib/route";
-import {ErrorNote, Loading, PageIntro, RunProgress, StateBadge, SummaryBar} from "@/components/common";
+import {ErrorNote, Loading, PageIntro, RunProgress, StateBadge, SummaryBar, useLive} from "@/components/common";
 import {ReportMenu} from "@/components/report-menu";
 import {cancelEvaluation, DeleteDialog} from "@/screens/evaluations";
 
@@ -94,7 +94,7 @@ export function RecordView({id}: {id: string}) {
     return e;
   }, [id], poll);
   const [deleting, setDeleting] = useState<Evaluation | null>(null);
-  const e = ev.data;
+  const e = useLive(ev.data);
   const ok = e?.state === "SUCCEEDED";
 
   return (

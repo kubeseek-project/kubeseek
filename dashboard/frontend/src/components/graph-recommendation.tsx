@@ -70,7 +70,7 @@ export function RecommendationDetails({doc, result, label, candidates, marks}: {
           </div>
         );
       })}
-      {limits.length > 0 && <small>{limits.map(l => note(doc, l)).join(" · ")} · 관측된 설정으로 계산한 추정이며 실제 조치 후 재평가 결과가 아닙니다.</small>}
+      {limits.length > 0 && <small>{limits.map(l => note(doc, l)).join(" · ")}</small>}
     </div>
   );
 }

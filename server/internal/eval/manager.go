@@ -141,6 +141,7 @@ func New(c Config) (*Manager, error) {
 			return nil, err
 		}
 	}
+	m.fillFailObjects()
 	m.sched.m = m
 	return m, nil
 }

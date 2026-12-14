@@ -31,7 +31,7 @@ export function kubectlCommands(t: Target): string[] {
   return [`kubectl get ${ref} -o yaml`, `kubectl edit ${ref}`];
 }
 
-export const REMEDIATION_NOTE = "완료 보고는 실제 해소 판정이 아닙니다. 재평가 비교를 통해 해소 여부를 확인하세요.";
+export const REMEDIATION_NOTE = "재평가 비교로 해소 여부를 확인하세요.";
 
 /** note: false when the screen states REMEDIATION_NOTE once for a list of controls. */
 export function RemediationControl({candidate, remediations, note = true}: {candidate: Candidate; remediations: Load<Map<string, Remediation>>; note?: boolean}) {

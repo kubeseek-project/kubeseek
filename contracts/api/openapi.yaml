@@ -502,6 +502,7 @@ paths:
       - $ref: "#/components/parameters/EvaluationID"
       - {name: format, in: path, required: true, schema: {type: string, enum: [ocsf, asff, checks-csv, checks-ocsf, checks-asff]}}
       - {name: lang, in: query, schema: {type: string, enum: [ko, en], default: ko}, description: "checks-csv only: the language of the check titles (the findings' texts are English)"}
+      - {name: infra, in: query, schema: {type: string, enum: [include, exclude], default: include}, description: "checks-csv, checks-ocsf and checks-asff only: exclude leaves out every object the engine marked as node infrastructure (kubeseek checks --exclude-infra); the check results stay the engine's"}
       - {name: aws_account_id, in: query, schema: {type: string, pattern: "^[0-9]{12}$"}, description: "asff and checks-asff only, required there"}
       - {name: region, in: query, schema: {type: string}, description: "asff and checks-asff only, required there"}
       - {name: product_arn, in: query, schema: {type: string}, description: "asff and checks-asff only, required there: arn:aws:securityhub:REGION:ACCOUNT:product/…"}
@@ -987,6 +988,7 @@ components:
           additionalProperties: {type: integer}
           description: Failing checks by severity
         linked: {type: integer, description: Failing checks with a failing object on a TRUE path}
+        fail_objects: {type: integer, description: "Distinct objects failing at least one check; absent when an older evaluation's checks file could not be read to count it"}
         groups:
           type: array
           items:

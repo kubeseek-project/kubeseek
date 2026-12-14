@@ -26,6 +26,7 @@ func TestChecks(t *testing.T) {
 			Checks         map[string]int `json:"checks"`
 			FailBySeverity map[string]int `json:"fail_by_severity"`
 			Linked         int            `json:"linked"`
+			FailObjects    *int           `json:"fail_objects"`
 			Groups         []struct {
 				ID   string `json:"id"`
 				Fail int    `json:"fail"`
@@ -44,6 +45,9 @@ func TestChecks(t *testing.T) {
 	}
 	if sum.Checks.Linked != 1 {
 		t.Errorf("linked %d, want 1 (pod.privileged on CUSTOM-900/p001)", sum.Checks.Linked)
+	}
+	if sum.Checks.FailObjects == nil || *sum.Checks.FailObjects < 1 {
+		t.Errorf("fail_objects %v, want the failing objects counted", sum.Checks.FailObjects)
 	}
 	if len(sum.Checks.Frameworks) != 2 {
 		t.Errorf("frameworks %+v, want isms-p and nist-800-53", sum.Checks.Frameworks)
@@ -298,6 +302,18 @@ func TestCheckExceptions(t *testing.T) {
 	if err := json.Unmarshal(b, &found); err != nil || resp.StatusCode != 200 || found.Format != "kubeseek.asff-checks-export.v1" ||
 		!strings.HasPrefix(found.Args, "--format asff --result all --aws-account-id 123456789012 --aws-region ap-northeast-2 --aws-product-arn arn:aws:securityhub:") {
 		t.Errorf("checks asff: %d %s", resp.StatusCode, b)
+	}
+	// infra=exclude asks the CLI to leave the node infrastructure objects out; anything else but include is refused
+	resp, b = e.do("GET", "/api/v1/evaluations/"+ev.ID+"/export/checks-ocsf?infra=exclude", nil)
+	if err := json.Unmarshal(b, &found); err != nil || resp.StatusCode != 200 || !strings.HasPrefix(found.Args, "--format ocsf --result all --exclude-infra --exceptions ") {
+		t.Errorf("checks ocsf infra=exclude: %d %s", resp.StatusCode, b)
+	}
+	resp, b = e.do("GET", "/api/v1/evaluations/"+ev.ID+"/export/checks-csv?infra=include", nil)
+	if resp.StatusCode != 200 || strings.Contains(string(b), "--exclude-infra") {
+		t.Errorf("checks csv infra=include: %d %s", resp.StatusCode, b)
+	}
+	if resp, _ := e.do("GET", "/api/v1/evaluations/"+ev.ID+"/export/checks-csv?infra=hide", nil); resp.StatusCode != 400 {
+		t.Errorf("checks csv infra=hide: %d", resp.StatusCode)
 	}
 
 	// a comparison has the check changes (the same checks: none)

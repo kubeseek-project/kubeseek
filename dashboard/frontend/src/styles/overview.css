@@ -56,7 +56,8 @@
 .db-seg.unknown, .db-legend i.unknown, .db-dot.unknown { stroke: var(--k-unk); background: var(--k-unk); }
 .db-seg.pass, .db-legend i.pass, .db-dot.accepted { stroke: var(--k-ok); background: var(--k-ok); }
 .db-seg.accepted, .db-legend i.accepted, .db-dot.partial { stroke: var(--k-ink-3); background: var(--k-ink-3); }
-.db-seg.na, .db-seg.unrated, .db-legend i.na, .db-legend i.unrated, .db-dot.infra { stroke: var(--k-line-strong); background: var(--k-line-strong); }
+.db-seg.na, .db-seg.unrated, .db-legend i.na, .db-legend i.unrated { stroke: var(--k-line-strong); background: var(--k-line-strong); }
+.db-seg.infra, .db-legend i.infra, .db-dot.infra { stroke: var(--k-infra); background: var(--k-infra); }
 
 .db-legend { align-self: stretch; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; margin: 0; padding: 0; list-style: none; }
 .db-legend a, .db-legend div { display: flex; align-items: center; gap: 9px; padding: 5px 8px; margin: 0 -8px; border-radius: var(--k-radius-sm); font-size: 13px; color: var(--k-ink-2); text-decoration: none; }
@@ -73,7 +74,7 @@
 .db-dot { width: 8px; height: 8px; border-radius: 50%; }
 
 /* lists under the charts */
-.db-list-head { padding: 2px 20px 6px; }
+.db-list-head { padding: 14px 20px 8px; }
 .db-list-head h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--k-ink-2); }
 .db-list { flex: 1; display: flex; flex-direction: column; margin: 0; padding: 0 10px 10px; list-style: none; }
 .db-list li { flex: 1; display: flex; }
@@ -118,7 +119,6 @@
 .db-delta { font-size: 12px; color: var(--k-ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .db-trend { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 14px 16px 16px; }
 
-.db-note { margin: 0; font-size: 12px; color: var(--k-ink-3); }
 
 @container db (max-width: 1180px) {
   .db-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }

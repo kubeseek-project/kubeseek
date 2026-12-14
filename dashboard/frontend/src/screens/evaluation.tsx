@@ -284,7 +284,7 @@ function PathSheet({evaluation, row, names, recs, recsError, onClose, restoreFoc
                     <div className="attack-choke-card">
                       <span>{label} · 추천 조치</span>
                       {/* what the card's candidates are and are not, before them */}
-                      <small className="ks-rec-note">{STATUS_LABEL[picked.selection_reason?.status ?? ""] ?? picked.selection_reason?.status ?? "—"} · 관측된 설정 기준의 추정이며, 다른 경로까지 끊긴다는 판정은 아닙니다. {REMEDIATION_NOTE}</small>
+                      <small className="ks-rec-note">{STATUS_LABEL[picked.selection_reason?.status ?? ""] ?? picked.selection_reason?.status ?? "—"} · {REMEDIATION_NOTE}</small>
                       {/* several first-ranked candidates: why they tie, said once above them */}
                       {tops.length > 1 && (() => {
                         const why = pathReason(picked, tops[0].key);
@@ -334,7 +334,7 @@ function PathSheet({evaluation, row, names, recs, recsError, onClose, restoreFoc
                       </div>
                     )}
                     <PathAssumptions path={p} />
-                    <small className="path-story-foot"><span className="nowrap">효과 코드 <code>{p.effect ?? "—"}</code></span> · <span className="nowrap">수집 {dateTime(evaluation.collected_at)} 기준</span><br />실제 공격이 발생했다는 뜻은 아닙니다.</small>
+                    <small className="path-story-foot"><span className="nowrap">효과 코드 <code>{p.effect ?? "—"}</code></span> · <span className="nowrap">수집 {dateTime(evaluation.collected_at)} 기준</span></small>
                     {!!folded?.groups && (
                       <div className="graph-group-note">
                         <p>{grouping

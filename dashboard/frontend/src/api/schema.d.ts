@@ -975,6 +975,8 @@ export interface paths {
             query?: {
                 /** @description checks-csv only: the language of the check titles (the findings' texts are English) */
                 lang?: "ko" | "en";
+                /** @description checks-csv, checks-ocsf and checks-asff only: exclude leaves out every object the engine marked as node infrastructure (kubeseek checks --exclude-infra); the check results stay the engine's */
+                infra?: "include" | "exclude";
                 /** @description asff and checks-asff only, required there */
                 aws_account_id?: string;
                 /** @description asff and checks-asff only, required there */
@@ -1019,6 +1021,8 @@ export interface paths {
                 query?: {
                     /** @description checks-csv only: the language of the check titles (the findings' texts are English) */
                     lang?: "ko" | "en";
+                    /** @description checks-csv, checks-ocsf and checks-asff only: exclude leaves out every object the engine marked as node infrastructure (kubeseek checks --exclude-infra); the check results stay the engine's */
+                    infra?: "include" | "exclude";
                     /** @description asff and checks-asff only, required there */
                     aws_account_id?: string;
                     /** @description asff and checks-asff only, required there */
@@ -1758,6 +1762,8 @@ export interface components {
             };
             /** @description Failing checks with a failing object on a TRUE path */
             linked: number;
+            /** @description Distinct objects failing at least one check; absent when an older evaluation's checks file could not be read to count it */
+            fail_objects?: number;
             groups: (components["schemas"]["CheckTally"] & {
                 id: string;
             })[];

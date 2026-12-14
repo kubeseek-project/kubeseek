@@ -25,6 +25,10 @@
 .ck-stat strong em { font-style: normal; font-size: 20px; color: var(--k-ink-2); font-weight: 600; }
 .ck-stat small { font-size: 12px; color: var(--k-ink-3); }
 .ck-stat small b { color: var(--k-crit); }
+/* node infrastructure: the colour the graph gives it */
+.ck-stat small.ck-infra-note { color: var(--k-infra); }
+.ck-infra-n { color: var(--k-infra); font-weight: 600; }
+small.ck-infra-n { font-weight: 500; }
 .ck-stat.fail strong { color: var(--k-crit); }
 .ck-stat.unknown strong { color: var(--k-unk); }
 .ck-stat.minor strong { font-size: 22px; }
@@ -167,6 +171,7 @@
 .ck-donut circle { fill: none; stroke-width: 5; }
 .ck-donut-track { stroke: var(--k-line); }
 .ck-donut-seg.fail { stroke: var(--k-crit); }
+.ck-donut-seg.infra { stroke: var(--k-infra); }
 .ck-donut-seg.unknown { stroke: var(--k-unk); }
 .ck-donut-seg.pass { stroke: var(--k-ok); }
 .ck-donut-seg.not_applicable { stroke: var(--k-line-strong); }
@@ -177,12 +182,14 @@
 .ck-ring-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .ck-ring-name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ck-ring-counts { display: flex; flex-wrap: nowrap; white-space: nowrap; gap: 2px 6px; font-size: 12px; color: var(--k-ink-2); font-variant-numeric: tabular-nums; }
+.ck-ring-counts .infra { color: var(--k-infra); }
 .ck-ring-counts .unknown { color: var(--k-unk); }
 .ck-ring-counts .total { color: var(--k-ink-3); }
 .ck-ring-legend { display: flex; gap: 14px; justify-content: flex-end; margin: 0; padding: 2px 14px 10px; font-size: 11px; color: var(--k-ink-3); }
 .ck-ring-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .ck-ring-legend i { width: 8px; height: 8px; border-radius: 50%; }
 .ck-ring-legend i.fail { background: var(--k-crit); }
+.ck-ring-legend i.infra { background: var(--k-infra); }
 .ck-ring-legend i.unknown { background: var(--k-unk); }
 .ck-ring-legend i.pass { background: var(--k-ok); }
 .ck-ring-legend i.not_applicable { background: var(--k-line-strong); }

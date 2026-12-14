@@ -322,7 +322,7 @@ export function RecommendationsView({id, criterion, tab}: {id: string; criterion
   return (
     <>
       <PageIntro title="조치 추천">
-        경로를 차단하는 조치를 기준별로 비교합니다. 관측된 설정으로 계산한 추정치입니다. 평가 <a className="table-link mono" href={href({name: "evaluation", id, filter: {}})}>{id}</a>
+        경로를 차단하는 조치를 기준별로 비교합니다. 평가 <a className="table-link mono" href={href({name: "evaluation", id, filter: {}})}>{id}</a>
       </PageIntro>
       <ErrorNote error={recs.error}>조치 추천을 읽지 못했습니다.</ErrorNote>
       {recs.loading && !doc ? <Loading /> : doc === null ? <NoData title="조치 추천이 없습니다">이 평가에서는 추천을 계산하지 못했습니다. 평가 정보의 경고를 확인하세요.</NoData>

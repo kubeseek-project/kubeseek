@@ -43,7 +43,18 @@ code { overflow-wrap: anywhere; }
 .ks-muted { color: var(--ks-muted); }
 .ks-small { font-size: 12px; }
 .ks-wrap { white-space: normal !important; overflow-wrap: anywhere; }
-.ks-loading { padding: 14px 0; }
+/* loading: the logo turns a full circle, then rests, like a station passed on the route */
+.ks-loading { display: flex; align-items: center; gap: 10px; margin: 0; padding: 14px 0; font-size: 13px; color: var(--k-ink-3); }
+.ks-loading img { flex: none; width: 22px; height: 22px; animation: ks-turn 1.6s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+.ks-splash { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: var(--k-ground); color: var(--k-ink); font-size: 15px; font-weight: 600; letter-spacing: 0.01em; }
+.ks-splash img { width: 64px; height: 64px; animation: ks-turn 1.6s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+.ks-splash.leaving { opacity: 0; pointer-events: none; transition: opacity 440ms ease-out; }
+@keyframes ks-turn { from { transform: rotate(0deg); } 70%, to { transform: rotate(360deg); } }
+/* a loading indicator: it turns clockwise also when the system asks for less motion,
+   since the turning is what says the page is still working */
+@media (prefers-reduced-motion: reduce) {
+  .ks-loading img, .ks-splash img { animation-duration: 2s !important; animation-iteration-count: infinite !important; }
+}
 .ks-push { margin-left: auto; }
 .ks-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ks-actions .ex-button, .settings-actions .ex-button { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
@@ -180,6 +191,11 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--primary)
 .skip-link:focus-visible { transform: none; }
 /* The skip target takes focus only to move the reading position; it is not a control. */
 #main-content:focus { outline: none; }
+/* The footer sits at the window's foot when a screen is short; a long screen pushes it down as before. */
+.ks-main > .content { flex: 1 0 auto; display: flex; flex-direction: column; }
+.content-body { flex: 1 0 auto; min-width: 0; }
+.main-footer-brand { display: inline-flex; align-items: center; gap: 7px; }
+.main-footer-brand img { flex: none; width: 16px; height: 16px; }
 /* Digits line up in tables and counters. */
 table, .summary-card strong { font-variant-numeric: tabular-nums; }
 /* An input's own error, read with the input through aria-describedby. */
@@ -193,3 +209,5 @@ table, .summary-card strong { font-variant-numeric: tabular-nums; }
 
 /* reports: the Security Hub re-import note under the standard export text */
 .report-export .report-export-note { margin-top: 6px; font-size: 12px; color: var(--k-ink-3); }
+.report-export .report-infra { margin-top: 14px; display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.report-export .report-infra-note { display: block; margin: 4px 0 0 24px; font-size: 12px; color: var(--k-ink-3); }

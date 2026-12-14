@@ -1,10 +1,15 @@
 package eval
 
 import (
+	"encoding/json"
 	"fmt"
+	"io"
+	"os"
+	"path/filepath"
 	"sort"
 
 	"github.com/kubeseek-project/kubeseek/contracts/checks"
+	"github.com/kubeseek-project/kubeseek/server/internal/bundle"
 	"github.com/kubeseek-project/kubeseek/server/internal/store"
 )
 
@@ -39,7 +44,9 @@ type ChecksSummary struct {
 	// FailBySeverity counts failing checks by severity (HIGH, MEDIUM, LOW).
 	FailBySeverity map[string]int `json:"fail_by_severity"`
 	// Linked counts failing checks with a failing object on a TRUE path.
-	Linked         int                `json:"linked"`
+	Linked int `json:"linked"`
+	// FailObjects counts the distinct objects that fail at least one check.
+	FailObjects    int                `json:"fail_objects"`
 	Groups         []GroupTally       `json:"groups"`
 	Frameworks     []FrameworkSummary `json:"frameworks"`
 	ClusterVersion *string            `json:"cluster_version"`
@@ -90,6 +97,7 @@ func SummarizeChecks(c *checks.Results) *ChecksSummary {
 			g.NotApplicable++
 		}
 	}
+	s.FailObjects = FailObjects(c)
 	for _, g := range groups {
 		s.Groups = append(s.Groups, *g)
 	}
@@ -98,6 +106,96 @@ func SummarizeChecks(c *checks.Results) *ChecksSummary {
 		s.Frameworks = append(s.Frameworks, FrameworkSummary{ID: f.ID, Version: f.Version, Summary: f.Summary})
 	}
 	return s
+}
+
+// FailObjects counts the distinct objects the engine judged failing in a
+// failing check; one object failing several checks counts once.
+func FailObjects(c *checks.Results) int {
+	seen := map[string]bool{}
+	for i := range c.Checks {
+		k := &c.Checks[i]
+		if k.Result != checks.Fail {
+			continue
+		}
+		for _, o := range k.Objects {
+			if o.Result != checks.Fail {
+				continue
+			}
+			key := o.UID
+			if key == "" {
+				ns := ""
+				if o.Namespace != nil {
+					ns = *o.Namespace
+				}
+				key = o.Kind + "/" + ns + "/" + o.Name
+			}
+			seen[key] = true
+		}
+	}
+	return len(seen)
+}
+
+// fillFailObjects adds fail_objects to the stored summaries of evaluations
+// finished before the server counted it, from their checks file. An
+// evaluation whose file does not read keeps its summary as it was.
+func (m *Manager) fillFailObjects() {
+	before := ""
+	for {
+		page, err := m.st.List(500, before)
+		if err != nil || len(page) == 0 {
+			return
+		}
+		for _, e := range page {
+			if e.State != store.Succeeded || len(e.Summary) == 0 {
+				continue
+			}
+			var sum map[string]json.RawMessage
+			if json.Unmarshal(e.Summary, &sum) != nil || len(sum["checks"]) == 0 || string(sum["checks"]) == "null" {
+				continue
+			}
+			var cs map[string]json.RawMessage
+			if json.Unmarshal(sum["checks"], &cs) != nil {
+				continue
+			}
+			if _, ok := cs["fail_objects"]; ok {
+				continue
+			}
+			b, err := readLimited(filepath.Join(m.st.Dir(e.ID), bundle.Checks), m.limits.MaxFileBytes)
+			if err != nil {
+				m.log.Printf("evaluation %s: fail_objects not counted: %v", e.ID, err)
+				continue
+			}
+			res, err := checks.Parse(b)
+			if err != nil {
+				m.log.Printf("evaluation %s: fail_objects not counted: %v", e.ID, err)
+				continue
+			}
+			cs["fail_objects"], _ = json.Marshal(FailObjects(res))
+			sum["checks"], _ = json.Marshal(cs)
+			e.Summary, _ = json.Marshal(sum)
+			if err := m.st.Update(e); err != nil {
+				m.log.Printf("evaluation %s: fail_objects not stored: %v", e.ID, err)
+			}
+		}
+		before = page[len(page)-1].ID
+	}
+}
+
+// readLimited reads a file of at most max bytes.
+func readLimited(path string, max int64) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, max+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > max {
+		return nil, fmt.Errorf("larger than %d bytes", max)
+	}
+	return b, nil
 }
 
 // Linked reports whether a failing object of the check lies on a TRUE path.

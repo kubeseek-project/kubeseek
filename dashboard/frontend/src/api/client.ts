@@ -137,10 +137,15 @@ export function createClient(base = "api/v1/", fetcher: Fetch = (input, init) =>
     assets: (id: string, signal?: AbortSignal) => request<AssetList>("GET", `evaluations/${seg(id)}/assets`, undefined, signal),
     asset: (id: string, uid: string, signal?: AbortSignal) =>
       request<AssetDetail>("GET", `evaluations/${seg(id)}/assets/${seg(uid)}`, undefined, signal),
-    exportURL: (id: string, format: ExportFormat, asff?: AsffTarget) =>
-      `${base}evaluations/${seg(id)}/export/${format}` + (format.endsWith("asff") && asff ? query(asff) : ""),
+    /** excludeInfra (checks exports only) leaves out the objects the engine marked as node infrastructure. */
+    exportURL: (id: string, format: ExportFormat, asff?: AsffTarget, excludeInfra = false) =>
+      `${base}evaluations/${seg(id)}/export/${format}` + query({
+        ...(format.endsWith("asff") && asff ? asff : {}),
+        ...(excludeInfra && format.startsWith("checks-") ? {infra: "exclude"} : {}),
+      }),
     /** The posture checks as the CLI writes them in CSV, with the approved check exceptions. */
-    checksCsvURL: (id: string, lang: "ko" | "en" = "ko") => `${base}evaluations/${seg(id)}/export/checks-csv` + query({lang}),
+    checksCsvURL: (id: string, lang: "ko" | "en" = "ko", excludeInfra = false) =>
+      `${base}evaluations/${seg(id)}/export/checks-csv` + query({lang, ...(excludeInfra ? {infra: "exclude"} : {})}),
     comparison: (baseID: string, head: string, signal?: AbortSignal) =>
       request<Comparison>("GET", "comparisons" + query({base: baseID, head}), undefined, signal),
     projects: (signal?: AbortSignal) => request<{projects: Project[]}>("GET", "projects", undefined, signal),

@@ -15,7 +15,6 @@ type Props = {
   settingsHref: string;
   homeHref: string;
   summary: string;
-  version?: string;
   run: EvaluationRun;
   /** The newest succeeded evaluation, whose report files the foot offers. */
   report?: Evaluation;
@@ -35,7 +34,7 @@ export function BrandMark({size = 30}: {size?: number}) {
  * line, the latest report, then the width switch with the theme and settings icons
  * (each screen refreshes its own data). There is no top bar on wide screens.
  */
-export function ConsoleSidebar({active, items, settingsHref, homeHref, summary, version, run, report, theme, setTheme}: Props) {
+export function ConsoleSidebar({active, items, settingsHref, homeHref, summary, run, report, theme, setTheme}: Props) {
   const {isMobile, open, setOpen, setOpenMobile} = useSidebar();
   const expanded = isMobile || open;
   const light = theme === "light";
@@ -89,7 +88,6 @@ export function ConsoleSidebar({active, items, settingsHref, homeHref, summary, 
         <div className="ks-side-status">
           {/* breaks only between the "·" parts, never inside one */}
           <span>{summary.split(" · ").map((part, i) => <Fragment key={i}>{i > 0 && " · "}<span className="ks-keep">{part}</span></Fragment>)}</span>
-          {version && <span>kubeseek-server {version}</span>}
         </div>
         {report
           ? (

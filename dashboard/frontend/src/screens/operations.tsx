@@ -235,7 +235,7 @@ function Compare() {
           options={succeeded.map(e => ({value: e.id, label: evaluationLabel(e)}))} />
         <button disabled={busy || !base || !head || base === head} onClick={() => void compare()}>비교하기</button>
       </div>
-      <p className="workflow-note">성공한 두 평가를 경로 키(시나리오/경로) 기준으로 비교합니다. 판정이 성립(TRUE)에서 불성립(FALSE)으로 바뀐 경우만 “해소”로 집계하며, 판단 불가로 변경되거나 범위 밖인 경로는 해소로 보지 않습니다. 변경된 객체는 참고용으로 함께 표시될 뿐 직접 원인으로 단정하지 않습니다.</p>
+      <p className="workflow-note">성공한 두 평가를 경로 키(시나리오/경로) 기준으로 비교합니다. 판정이 성립(TRUE)에서 불성립(FALSE)으로 바뀐 경우만 “해소”로 집계하며, 판단 불가로 변경되거나 범위 밖인 경로는 해소로 보지 않습니다.</p>
       <ErrorMessage message={error} />
       <ErrorNote error={evaluations.error}>평가 목록을 읽지 못했습니다.</ErrorNote>
       {succeeded.length < 2 && evaluations.data && <p>비교하려면 성공한 평가가 두 개 이상 있어야 합니다.</p>}

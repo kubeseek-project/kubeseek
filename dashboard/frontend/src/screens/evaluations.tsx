@@ -8,7 +8,7 @@ import {api, type Evaluation} from "@/api";
 import {useLoad} from "@/lib/use-load";
 import {dateTime, duration, finished, TRIGGER_LABEL} from "@/lib/format";
 import {href} from "@/lib/route";
-import {Counts, ErrorNote, Loading, NoData, PageIntro, Panel, Picker, RunProgress, StateBadge} from "@/components/common";
+import {Counts, ErrorNote, Loading, NoData, PageIntro, Panel, Picker, RunProgress, StateBadge, useRunning} from "@/components/common";
 import {startEvaluation} from "@/screens/overview";
 import {ReportMenu} from "@/components/report-menu";
 
@@ -62,6 +62,8 @@ export function DeleteDialog({target, onClose, onDeleted}: {target: Evaluation |
 
 export function EvaluationTable({evaluations, onCancel, onDelete}: {evaluations: Evaluation[]; onCancel?: (e: Evaluation) => void; onDelete?: (e: Evaluation) => void}) {
   const actions = !!(onCancel || onDelete);
+  const {evaluation: live} = useRunning();
+  const shown = evaluations.map(e => (live && live.id === e.id && !finished(e.state) ? live : e));
   return (
     <Table aria-label="평가 목록">
       <TableHeader>
@@ -77,7 +79,7 @@ export function EvaluationTable({evaluations, onCancel, onDelete}: {evaluations:
         </TableRow>
       </TableHeader>
       <TableBody>
-        {evaluations.map(e => (
+        {shown.map(e => (
           <TableRow key={e.id}>
             <TableCell><a className="table-link mono" href={href({name: "record", id: e.id})}>{e.id}</a></TableCell>
             <TableCell>{finished(e.state) ? <StateBadge evaluation={e} /> : <div className="ks-run-cell"><RunProgress evaluation={e} label="실행 중" /></div>}</TableCell>
@@ -105,7 +107,9 @@ export function EvaluationTable({evaluations, onCancel, onDelete}: {evaluations:
 }
 
 export function Evaluations() {
-  const first = useLoad(signal => api.evaluations({limit: PAGE}, signal), [], 5000);
+  const running = useRunning();
+  // the list reads again as soon as the shell sees a run start or end
+  const first = useLoad(signal => api.evaluations({limit: PAGE}, signal), [running.evaluation?.id ?? "", running.evaluation ? finished(running.evaluation.state) : false], 5000);
   const [older, setOlder] = useState<Evaluation[]>([]);
   const [end, setEnd] = useState(false);
   const [more, setMore] = useState(false);
@@ -139,6 +143,7 @@ export function Evaluations() {
 
   async function start() {
     const id = await startEvaluation();
+    running.refresh();
     if (id) window.location.hash = href({name: "record", id});
   }
 

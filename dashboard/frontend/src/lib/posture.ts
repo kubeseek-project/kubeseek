@@ -191,19 +191,20 @@ export function composition(list: Counted, before?: Counted): CompositionRow[] {
   }));
 }
 
-export type PathTrendPoint = {id: string; label: string; title: string; TRUE: number; UNKNOWN: number; FAIL?: number};
+export type PathTrendPoint = {id: string; label: string; title: string; TRUE: number; UNKNOWN: number; FAIL?: number; RISKY?: number};
 
 /**
  * TRUE and UNKNOWN path totals of the succeeded evaluations, oldest first (the list comes newest first),
- * and FAIL, the failing posture checks the engine counted, when the evaluation has checks.
+ * FAIL, the failing posture checks the engine counted, and RISKY, the objects failing at least one
+ * of them, when the evaluation has checks (RISKY also needs a server that counted it).
  */
-export function pathTrend(evaluations: {id: string; state: string; collected_at?: string | null; finished_at?: string | null; summary?: {paths?: {TRUE: number; UNKNOWN: number}; checks?: {checks: {fail: number}} | null} | null}[]): PathTrendPoint[] {
+export function pathTrend(evaluations: {id: string; state: string; collected_at?: string | null; finished_at?: string | null; summary?: {paths?: {TRUE: number; UNKNOWN: number}; checks?: {checks: {fail: number}; fail_objects?: number} | null} | null}[]): PathTrendPoint[] {
   return evaluations
     .filter(e => e.state === "SUCCEEDED" && e.summary?.paths)
     .slice()
     .reverse()
     .map(e => {
       const at = dateTime(e.finished_at ?? e.collected_at);
-      return {id: e.id, label: at.slice(5, 16), title: `${at} · ${e.id}`, TRUE: e.summary!.paths!.TRUE, UNKNOWN: e.summary!.paths!.UNKNOWN, FAIL: e.summary!.checks?.checks.fail};
+      return {id: e.id, label: at.slice(5, 16), title: `${at} · ${e.id}`, TRUE: e.summary!.paths!.TRUE, UNKNOWN: e.summary!.paths!.UNKNOWN, FAIL: e.summary!.checks?.checks.fail, RISKY: e.summary!.checks?.fail_objects};
     });
 }

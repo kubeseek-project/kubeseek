@@ -167,7 +167,7 @@ export function AssetSheet({graph, evaluation, selectedId, onSelect, paths, sett
                         <b>{p.name}</b>
                         <span className="mono">{p.scenario}/{p.path}<ChevronRight size={13} /></span>
                       </a>
-                    )) : <p>이 평가의 경로 연결에 이 자산이 없습니다. 경로가 없다는 것이 모든 점검을 통과했다는 뜻은 아닙니다.</p>}
+                    )) : <p>이 평가의 경로 연결에 이 자산이 없습니다.</p>}
                     {failures && (
                       <>
                         <h3>취약한 설정 점검</h3>
@@ -207,7 +207,7 @@ export function AssetSheet({graph, evaluation, selectedId, onSelect, paths, sett
                   </div>
                 ) : (
                   <div className="asset-detail-content">
-                    <p className="relation-explainer">소유자 참조·네임스페이스·selector·spec 참조를 기반으로 확인한 선언적 관계입니다. 실제 공격 가능성을 뜻하지 않습니다.</p>
+                    <p className="relation-explainer">소유자 참조·네임스페이스·selector·spec 참조를 기반으로 확인한 선언적 관계입니다.</p>
                     {relations.length ? relations.map((r, i) => (
                       <button key={i} className="asset-relation-button" onClick={() => onSelect(r.node.id)}>
                         <small>{r.label}</small><b>{r.node.name}</b><span>{r.node.kind}<ChevronRight size={13} /></span>

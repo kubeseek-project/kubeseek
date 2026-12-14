@@ -1,10 +1,10 @@
-import {useEffect, useRef, type ReactNode, type RefObject} from "react";
+import {createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject} from "react";
 import {Database, type LucideIcon} from "lucide-react";
 import {ErrorNotice} from "@/components/notices";
 import {Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle} from "@/components/ui/empty";
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from "@/components/ui/select";
 import type {Evaluation, Summary, Value} from "@/api/client";
-import {PHASE_LABEL, phaseText, SHOWN_VALUES, STATE_LABEL, VALUE_LABEL} from "@/lib/format";
+import {finished, PHASE_LABEL, phaseText, SHOWN_VALUES, STATE_LABEL, VALUE_LABEL} from "@/lib/format";
 
 export function PageIntro({title, children, actions}: {title: string; children?: ReactNode; actions?: ReactNode}) {
   return (
@@ -186,6 +186,30 @@ export function CompareWarnings({warnings}: {warnings: string[]}) {
   );
 }
 
+/**
+ * The running evaluation as the shell last read it, and a way to make the
+ * shell look again (after a screen starts or cancels one). Screens show this
+ * copy of a running evaluation, so their progress is the notice's progress.
+ */
+export const RunningContext = createContext<{evaluation: Evaluation | null; refresh: () => void}>({evaluation: null, refresh: () => {}});
+export const useRunning = () => useContext(RunningContext);
+
+/** e, or the shell's copy of it while it runs; a finished e is newer than any running copy. */
+export function useLive<T extends Evaluation | null | undefined>(e: T): T | Evaluation {
+  const {evaluation} = useRunning();
+  return e && !finished(e.state) && evaluation && evaluation.id === e.id ? evaluation : e;
+}
+
+const LOGO = `${import.meta.env.BASE_URL}logo.png`;
+
+/** A part of a screen waiting for its data: the logo turning. */
 export function Loading() {
-  return <p className="ks-muted ks-loading">불러오는 중…</p>;
+  return <div className="ks-loading" role="status"><img src={LOGO} alt="" draggable={false} /><span>불러오는 중…</span></div>;
+}
+
+/** The whole page until the server first answers; index.html shows the same before the app loads. */
+export function Splash({leaving = false}: {leaving?: boolean}) {
+  // the turn goes on from where index.html's splash, started with the page, had it
+  const [delay] = useState(() => `-${Math.round(performance.now())}ms`);
+  return <div className={leaving ? "ks-splash leaving" : "ks-splash"} role="status" aria-label="불러오는 중" aria-hidden={leaving || undefined}><img src={LOGO} alt="" draggable={false} style={{animationDelay: delay}} /><span>KubeSeek</span></div>;
 }

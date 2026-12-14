@@ -63,6 +63,8 @@ export function ReportsView() {
   const exports = useExportLog();
   const [asff, setAsff] = useState<AsffTarget>({aws_account_id: "", region: "", product_arn: ""});
   const [busy, setBusy] = useState("");
+  // the posture checks exports: with the node infrastructure objects (the default, the whole record) or without
+  const [withInfra, setWithInfra] = useState(true);
   // the evaluation and export (paths or checks) whose JSON_ASFF was asked for before the three values were filled in
   const [asffFor, setAsffFor] = useState<{e: Evaluation; format: ExportFormat} | null>(null);
   // the dialog's title keeps its export while it closes
@@ -87,7 +89,7 @@ export function ReportsView() {
   const standard = (e: Evaluation, format: ExportFormat) => run(`${e.id}:${format}`, async () => {
     const name = `kubeseek-${e.id}-${format}.json`;
     const target = format.endsWith("asff") ? {aws_account_id: asff.aws_account_id.trim(), region: asff.region.trim(), product_arn: asff.product_arn.trim()} : undefined;
-    await fetchDownload(api.exportURL(e.id, format, target), name);
+    await fetchDownload(api.exportURL(e.id, format, target, !withInfra), name);
     return name;
   }, format.endsWith("asff") ? "JSON_ASFF" : "JSON_OCSF");
   const asffExport = (e: Evaluation, format: ExportFormat) => { if (asffReady) void standard(e, format); else setAsffFor({e, format}); };
@@ -158,6 +160,8 @@ export function ReportsView() {
           <AsffFields value={asff} onChange={setAsff} />
           <small>ASFF는 실제 Security Hub 제품 등록값이 필요합니다. 입력값은 이 화면에만 유지되며 저장되지 않습니다. 아래 평가 목록의 ASFF 내보내기에서 이 값을 사용하며, 비어 있으면 내보내기 시 입력을 요청합니다.</small>
         </div>
+        <label className="ks-check report-infra"><input type="checkbox" checked={withInfra} onChange={e => setWithInfra(e.target.checked)} />설정 점검 내보내기에 노드 인프라 객체 포함</label>
+        <small className="report-infra-note">끄면 CNI·kube-proxy·컨트롤 플레인처럼 엔진이 노드 인프라로 표시한 객체를 점검 CSV·OCSF·ASFF에서 뺍니다. 점검 판정은 그대로입니다.</small>
         </section>
       </div>
       {/* the two lists side by side, each scrolling past eight entries */}
@@ -196,7 +200,7 @@ export function ReportsView() {
                     <div className="saved-report-group">
                       <span>점검</span>
                       <div className="ks-seg" role="group" aria-label="설정 점검 내보내기">
-                        <a href={api.checksCsvURL(e.id)} download onClick={() => recordExport(`${e.id}-checks.csv`, "CSV")} title="설정 점검 × 객체 CSV, 승인된 점검 예외 표시 포함">CSV</a>
+                        <a href={api.checksCsvURL(e.id, "ko", !withInfra)} download onClick={() => recordExport(`${e.id}-checks.csv`, "CSV")} title={`설정 점검 × 객체 CSV, 승인된 점검 예외 표시 포함${withInfra ? "" : ", 노드 인프라 객체 제외"}`}>CSV</a>
                         <button type="button" disabled={busy === `${e.id}:checks-ocsf`} onClick={() => void standard(e, "checks-ocsf")} title="설정 점검 × 객체, JSON_OCSF (Compliance Finding)">OCSF</button>
                         <button type="button" disabled={busy === `${e.id}:checks-asff`} onClick={() => asffExport(e, "checks-asff")} title="설정 점검 × 객체, JSON_ASFF (AWS Security Hub)">ASFF</button>
                       </div>

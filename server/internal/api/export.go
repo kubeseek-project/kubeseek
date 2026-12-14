@@ -167,7 +167,9 @@ func awsTarget(w http.ResponseWriter, r *http.Request) ([]string, bool) {
 // findings they accept; the results stay the engine's. lang (ko, the
 // default, or en) is the language of the CSV's titles; the findings' texts
 // are English as the CLI writes them. checks-asff takes the Security Hub
-// target as the path ASFF export does.
+// target as the path ASFF export does. infra=exclude leaves out every object
+// the engine marked as node infrastructure (--exclude-infra); the default,
+// include, exports them all.
 func (s *server) exportChecks(w http.ResponseWriter, r *http.Request, e *store.Evaluation, format string) {
 	kind := format[len("checks-"):]
 	lang := r.URL.Query().Get("lang")
@@ -179,7 +181,19 @@ func (s *server) exportChecks(w http.ResponseWriter, r *http.Request, e *store.E
 		badRequest(w, "lang must be ko or en")
 		return
 	}
+	infra := r.URL.Query().Get("infra")
+	switch infra {
+	case "", "include":
+		infra = ""
+	case "exclude":
+	default:
+		badRequest(w, "infra must be include or exclude")
+		return
+	}
 	args := []string{"checks", s.Store.Dir(e.ID), "--format", kind, "--result", "all"}
+	if infra == "exclude" {
+		args = append(args, "--exclude-infra")
+	}
 	if kind == "csv" {
 		args = append(args, "--lang", lang)
 	}
@@ -213,7 +227,11 @@ func (s *server) exportChecks(w http.ResponseWriter, r *http.Request, e *store.E
 		s.fail(w, err)
 		return
 	}
-	s.record(r, "export."+format, e.ID, "")
+	detail := ""
+	if infra != "" {
+		detail = "infra=" + infra
+	}
+	s.record(r, "export."+format, e.ID, detail)
 	if kind != "csv" {
 		w.Header().Set("Content-Type", jsonType)
 		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": e.ID + "-" + format + ".json"}))

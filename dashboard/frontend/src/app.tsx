@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState, type CSSProperties, type MouseEvent} from "react";
+import {useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent} from "react";
 import {Activity, Boxes, FileText, FolderKanban, GitBranch, History, Info, LayoutDashboard, ShieldCheck, Wrench} from "lucide-react";
 import {Toaster} from "sonner";
 import {SidebarInset, SidebarProvider} from "@/components/ui/sidebar";
@@ -6,11 +6,12 @@ import {api} from "@/api";
 import {href, parseRoute, type Route} from "@/lib/route";
 import {useLoad} from "@/lib/use-load";
 import {useTheme} from "@/lib/theme";
-import {Loading, NoData, RunProgress} from "@/components/common";
-import {ConsoleSidebar, type NavItem} from "@/components/console-sidebar";
+import {Loading, NoData, RunProgress, RunningContext, Splash} from "@/components/common";
+import {BrandMark, ConsoleSidebar, type NavItem} from "@/components/console-sidebar";
 import {ErrorNotice, Notice, Notices} from "@/components/notices";
 import {useDismissed} from "@/lib/dismissed";
 import {latestSucceeded} from "@/lib/latest";
+import {checksToFix} from "@/lib/checks";
 import {acceptanceOf, countAcceptance, EXCEPTIONS_CHANGED} from "@/lib/exceptions";
 import {MobileBar, useEvaluationRun} from "@/components/top-navigation";
 import {useWebMCP} from "@/lib/webmcp";
@@ -24,12 +25,6 @@ import {AssetsView, incompleteKinds, incompleteText} from "@/screens/assets";
 import {ReportsView} from "@/screens/reports";
 import {OperationsView} from "@/screens/operations";
 import {ChecksView, LatestChecks} from "@/screens/checks";
-
-const SOURCE_LABEL: Record<string, string> = {
-  files: "파일 입력 · 고정 스냅샷",
-  collect: "평가마다 수집",
-  watch: "상주 관측",
-};
 
 function useRoute(): Route {
   const [route, setRoute] = useState(() => parseRoute(window.location.hash));
@@ -158,21 +153,58 @@ function useExceptionsChanged() {
 }
 
 /**
- * Failing posture checks of an evaluation that approved exceptions do not fully
- * accept, as the server counts them (a partly accepted check stays failing).
- * engineFail is the engine's count of failing checks, undefined when the
- * evaluation has no checks; the checks are read only while some exception is
- * approved, and again when one is approved or revoked.
+ * Failing posture checks of an evaluation still to fix (checksToFix): not fully
+ * accepted by approved exceptions (a partly accepted check stays failing) and not
+ * of node infrastructure only. engineFail is the engine's count of failing checks,
+ * undefined when the evaluation has no checks; the checks are read again when an
+ * exception is approved or revoked.
  */
 function useOpenChecks(id: string | undefined, engineFail: number | undefined) {
   const changed = useExceptionsChanged();
   return useLoad(async signal => {
     if (!id || engineFail === undefined) return null;
     if (engineFail === 0) return 0;
-    const list = await api.exceptions(signal);
-    if (!list.exceptions.some(x => x.effective_status === "APPROVED")) return engineFail;
-    return (await api.checks(id, signal)).tallies.checks.fail;
+    // the checks to fix: not wholly accepted, not node infrastructure only
+    return checksToFix((await api.checks(id, signal)).checks).length;
   }, [id ?? "", engineFail ?? -1, changed]);
+}
+
+const SPLASH_MIN_MS = 1000;
+const SPLASH_FADE_MS = 440;
+
+/** The share of the logo's cycle its turn takes (ks-turn's 70% keyframe); the rest it stands still. */
+const SPLASH_TURN = 0.7;
+
+/** Milliseconds until the splash logo finishes the turn it is in; 0 when it stands still. */
+function untilTurnEnds(): number {
+  const anim = document.querySelector(".ks-splash img")?.getAnimations()[0];
+  const timing = anim?.effect?.getComputedTiming();
+  const duration = Number(timing?.duration);
+  const progress = timing?.progress;
+  if (!duration || progress == null) return 0;
+  return progress < SPLASH_TURN ? (SPLASH_TURN - progress) * duration : 0;
+}
+
+/**
+ * on until ready and SPLASH_MIN_MS after the page started and the logo has
+ * finished its turn, then leaving while it fades (the logo standing still),
+ * then off.
+ */
+function useSplash(ready: boolean): "on" | "leaving" | "off" {
+  const [state, setState] = useState<"on" | "leaving" | "off">("on");
+  useEffect(() => {
+    if (!ready || state !== "on") return;
+    let t = window.setTimeout(() => {
+      t = window.setTimeout(() => setState("leaving"), untilTurnEnds());
+    }, Math.max(0, SPLASH_MIN_MS - performance.now()));
+    return () => window.clearTimeout(t);
+  }, [ready, state]);
+  useEffect(() => {
+    if (state !== "leaving") return;
+    const t = window.setTimeout(() => setState("off"), SPLASH_FADE_MS);
+    return () => window.clearTimeout(t);
+  }, [state]);
+  return state;
 }
 
 function skipToMain(event: MouseEvent<HTMLAnchorElement>) {
@@ -183,8 +215,11 @@ function skipToMain(event: MouseEvent<HTMLAnchorElement>) {
 export function App() {
   const route = useRoute();
   const [theme, setTheme] = useTheme();
-  const status = useLoad(signal => api.status(signal), [], 5000);
+  const [fast, setFast] = useState(false);
+  // every 2 s while an evaluation runs, so the notice and the screens move together
+  const status = useLoad(signal => api.status(signal), [], fast ? 2000 : 5000);
   const s = status.data;
+  useEffect(() => setFast(!!s?.running), [s?.running]);
   const last = s?.last_finished;
   // the newest succeeded evaluation, also when a later one failed or was canceled
   const latest = useLoad(signal => (last && last.state !== "SUCCEEDED" ? latestSucceeded(signal) : Promise.resolve(null)), [last?.id ?? ""]);
@@ -192,7 +227,7 @@ export function App() {
   const partial = usePartialKinds(done?.id);
   const accepted = useAcceptedPaths(done?.id);
   const openChecks = useOpenChecks(done?.id, done?.summary?.checks?.checks.fail);
-  const running = useLoad(signal => (s?.running ? api.evaluation(s.running, signal) : Promise.resolve(null)), [s?.running ?? ""], 3000);
+  const running = useLoad(signal => (s?.running ? api.evaluation(s.running, signal) : Promise.resolve(null)), [s?.running ?? ""], 2000);
   useEffect(() => { window.scrollTo(0, 0); }, [route.name]);
   const announced = useScreenTitle(route);
   const run = useEvaluationRun(s, status.reload);
@@ -200,11 +235,12 @@ export function App() {
   const [isDismissed, dismiss] = useDismissed();
   const [errorShown, setErrorShown] = useState("");
   useWebMCP(s);
+  const live = useMemo(() => ({evaluation: s?.running ? running.data ?? null : null, refresh: status.reload}), [s?.running, running.data, status.reload]);
 
   const nav: NavItem[] = [
     {id: "overview", label: "대시보드", icon: LayoutDashboard, href: href({name: "overview"})},
     {id: "assets", label: "자산", icon: Boxes, href: href({name: "assets"})},
-    // vulnerable (failing) checks still open: a check all of whose failing objects an approved exception accepts is off the count
+    // failing checks still to fix: one an approved exception wholly accepts, or whose failing objects are all node infrastructure, is off the count
     {id: "checks", label: "설정 점검", icon: ShieldCheck, href: href({name: "latest-checks"}), counter: openChecks.data ?? null, counterLabel: n => `열린 취약 점검 ${n}개`},
     // TRUE paths still open: an approved exception that accepts a whole path takes it off the count
     {id: "graph", label: "보안 그래프", icon: GitBranch, href: href({name: "graph"}), counter: done?.summary ? Math.max(0, done.summary.paths.TRUE - (accepted.data ?? 0)) : null, counterLabel: n => `열린 성립 경로 ${n}개`},
@@ -214,7 +250,16 @@ export function App() {
     {id: "evaluations", label: "평가 기록", icon: History, href: href({name: "evaluations"})},
   ];
 
+  // the logo splash until the server first answers (or fails to), and for at least a second
+  // from the page's start, so the opening never flashes; it then fades over the loaded app
+  const ready = !!s || !!status.error;
+  const splash = useSplash(ready);
+  // the same place in both trees, so the splash (and its turning logo) stays mounted
+  if (!ready) return <><Splash /></>;
+
   return (
+    <>
+    {splash !== "off" && <Splash leaving={splash === "leaving"} />}
     <SidebarProvider defaultOpen={!/(?:^|;\s*)sidebar_state=false(?:;|$)/.test(document.cookie)} style={{"--sidebar-width": "14.5rem", "--sidebar-width-icon": "4rem"} as CSSProperties}>
       {/* Routes live in the hash, so the link moves focus itself instead of changing it. */}
       <a className="skip-link" href="#main-content" onClick={skipToMain}>본문으로 건너뛰기</a>
@@ -224,8 +269,7 @@ export function App() {
         items={nav}
         homeHref={href({name: "overview"})}
         settingsHref={href({name: "settings"})}
-        summary={s ? `${SOURCE_LABEL[s.source] ?? s.source} · 미반영 변경 ${s.pending_changes}건` : status.error ? "서버 연결 오류" : "연결 확인 중"}
-        version={s?.version}
+        summary={s ? `미반영 변경 ${s.pending_changes}건` : status.error ? "서버 연결 오류" : "연결 확인 중"}
         run={run}
         report={done}
         theme={theme}
@@ -234,10 +278,13 @@ export function App() {
       <SidebarInset className="ks-main">
         <MobileBar run={run} />
         <main className="content" id="main-content" tabIndex={-1}>
-          <Screen route={route} />
+          <div className="content-body">
+            <RunningContext.Provider value={live}>
+              <Screen route={route} />
+            </RunningContext.Provider>
+          </div>
           <footer className="main-footer">
-            <span>KubeSeek</span>
-            <span>{s ? `kubeseek-server ${s.version} · ${SOURCE_LABEL[s.source] ?? s.source}` : "서버 확인 중"}</span>
+            <span className="main-footer-brand"><BrandMark size={16} />KubeSeek</span>
             <span>Team LGTM</span>
           </footer>
         </main>
@@ -270,5 +317,6 @@ export function App() {
       </SidebarInset>
       <Toaster theme={theme} richColors position="top-center" customAriaLabel="알림 (Alt+T로 이동)" />
     </SidebarProvider>
+    </>
   );
 }

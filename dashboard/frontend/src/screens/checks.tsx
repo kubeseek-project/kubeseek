@@ -1,5 +1,5 @@
 import {Fragment, useEffect, useMemo, useRef, useState} from "react";
-import {ChevronRight, Download, ExternalLink, GitBranch, ListChecks, RotateCcw, ShieldCheck, ShieldOff} from "lucide-react";
+import {ChevronDown, ChevronRight, Download, ExternalLink, GitBranch, ListChecks, RotateCcw, ShieldCheck, ShieldOff} from "lucide-react";
 import {api} from "@/api";
 import {ApiError, type CheckAcceptance, type CheckRow, type ChecksList, type Evaluation, type ExceptionRef} from "@/api/client";
 import {ErrorNote, FieldSelect, Loading, NoData} from "@/components/common";
@@ -7,7 +7,7 @@ import {CHECK_ACCEPTANCE_LABEL, CheckException, checkAcceptanceNote} from "@/com
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from "@/components/ui/select";
 import {Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle} from "@/components/ui/sheet";
 import {
-  coverage, filterChecks, FRAMEWORK_NAME, groupRank, judgedControls, LEVEL_LABEL, linked, passRate, percent, pick,
+  coverage, filterChecks, FRAMEWORK_NAME, groupRank, infraChecks, infraOnly, judgedControls, LEVEL_LABEL, linked, passRate, percent, pick,
   RESULT_LABEL, SEVERITY_LABEL, sortChecksBy, tally, type CheckSort, type CheckSortKey,
 } from "@/lib/checks";
 import {dateTime, finished} from "@/lib/format";
@@ -76,6 +76,9 @@ function SummaryLine({data}: {data: ChecksList}) {
   const t = {...a, not_applicable: s.checks.not_applicable};
   const unit = byObject ? "객체" : "점검";
   const acc = data.acceptance;
+  // node infrastructure: the open failing checks that are infrastructure only, the failing objects marked so
+  const infra = infraChecks(data.checks).length;
+  const infraObjects = data.checks.reduce((n, c) => n + (c.result === "FAIL" ? c.infrastructure : 0), 0);
   return (
     <section className="panel ck-summary" aria-label="설정 점검 요약">
       <div className="ck-summary-head">
@@ -92,6 +95,8 @@ function SummaryLine({data}: {data: ChecksList}) {
           {t.accepted > 0
             ? <small title="승인된 예외가 받아들인 취약은 판정을 바꾸지 않고 따로 셉니다">예외로 수용 <b>{t.accepted}</b> 제외{!byObject && acc.partially_accepted > 0 ? ` · 일부 수용 ${acc.partially_accepted}` : ""}</small>
             : !byObject && <small>{s.linked > 0 ? <>경로 있음 <b>{s.linked}</b></> : "경로에 걸린 취약 점검 없음"}</small>}
+          {!byObject && infra > 0 && <small className="ck-infra-note" title="취약 객체가 모두 노드 인프라(호스트 접근 DaemonSet, 컨트롤 플레인 Pod)인 점검입니다. 판정은 그대로 취약이며, 목록에서는 기본으로 뺍니다.">노드 인프라만 {infra} 포함 · 빼면 양호율 {percent(passRate({pass: t.pass, fail: t.fail - infra}))}</small>}
+          {byObject && infraObjects > 0 && <small className="ck-infra-note">노드 인프라 객체 {infraObjects.toLocaleString()} 포함</small>}
         </div>
         <div className="ck-stat unknown">
           <span>판단 불가</span>
@@ -113,9 +118,9 @@ function SummaryLine({data}: {data: ChecksList}) {
   );
 }
 
-const DONUT_PARTS = ["fail", "unknown", "pass", "not_applicable"] as const;
+const DONUT_PARTS = ["fail", "infra", "unknown", "pass", "not_applicable"] as const;
 
-/** A ring of one group's results: failed, unknown, passed, not applicable, clockwise from the top. */
+/** A ring of one group's results: failed, node infrastructure only, unknown, passed, not applicable, clockwise from the top. */
 function Donut({tally}: {tally: Record<(typeof DONUT_PARTS)[number], number>}) {
   const total = DONUT_PARTS.reduce((n, k) => n + tally[k], 0);
   const gap = DONUT_PARTS.filter(k => tally[k] > 0).length > 1 ? 1.2 : 0;
@@ -151,21 +156,25 @@ function GroupBars({id, data, filter}: {id: string; data: ChecksList; filter: Ch
       <ul className="ck-ring-grid">
         {groups.map(g => {
           const total = g.pass + g.fail + g.unknown + g.not_applicable;
+          // the failing checks of node infrastructure only, apart from the ones to fix
+          const infra = data.checks.filter(c => c.group === g.id && infraOnly(c)).length;
+          const fail = g.fail - infra;
           const reason = total > 0 && g.unknown * 2 > total ? reasonOf(g.id) : "";
           const name = pick(data.labels.groups[g.id]) || g.id;
           return (
             <li key={g.id}>
               <button className={filter.group === g.id ? "ck-ring active" : "ck-ring"} aria-pressed={filter.group === g.id}
-                aria-label={`${name}: 점검 ${total}개 중 취약 ${g.fail}, 판단 불가 ${g.unknown}, 양호 ${g.pass}, 해당 없음 ${g.not_applicable}`}
+                aria-label={`${name}: 점검 ${total}개 중 취약 ${fail}${infra ? `, 노드 인프라 ${infra}` : ""}, 판단 불가 ${g.unknown}, 양호 ${g.pass}, 해당 없음 ${g.not_applicable}`}
                 title={reason || undefined}
                 onClick={() => go(id, {...filter, group: filter.group === g.id ? undefined : g.id})}>
                 <span className="ck-ring-chart">
-                  <Donut tally={g} />
-                  <span className={g.fail ? "ck-ring-n fail" : "ck-ring-n"}><b>{g.fail}</b><small>취약</small></span>
+                  <Donut tally={{...g, fail, infra}} />
+                  <span className={fail ? "ck-ring-n fail" : "ck-ring-n"}><b>{fail}</b><small>취약</small></span>
                 </span>
                 <span className="ck-ring-text">
                   <span className="ck-ring-name">{name}</span>
                   <span className="ck-ring-counts">
+                    {infra > 0 && <span className="infra">노드 인프라 {infra}</span>}
                     {g.unknown > 0 && <span className="unknown">판단 불가 {g.unknown}</span>}
                     <span>양호 {g.pass}</span>
                     {g.not_applicable > 0 && <span>해당 없음 {g.not_applicable}</span>}
@@ -178,7 +187,7 @@ function GroupBars({id, data, filter}: {id: string; data: ChecksList; filter: Ch
         })}
       </ul>
       <p className="ck-ring-legend" aria-hidden="true">
-        <span><i className="fail" />취약</span><span><i className="unknown" />판단 불가</span><span><i className="pass" />양호</span><span><i className="not_applicable" />해당 없음</span>
+        <span><i className="fail" />취약</span>{infraChecks(data.checks).length > 0 && <span><i className="infra" />노드 인프라</span>}<span><i className="unknown" />판단 불가</span><span><i className="pass" />양호</span><span><i className="not_applicable" />해당 없음</span>
       </p>
     </section>
   );
@@ -188,6 +197,8 @@ function CheckTable({id, data, filter, open}: {id: string; data: ChecksList; fil
   const rows = useMemo(() => sortChecksBy(filterChecks(data.checks, filter), sort), [data, filter, sort]);
   const showAccepted = filter.accepted === "show";
   const acceptedRows = data.checks.filter(c => c.acceptance?.state === "accepted").length;
+  const showInfra = filter.infra === "show";
+  const infraRows = data.checks.filter(infraOnly).length;
   // ascending, descending, then back to the default order
   const sortBy = (key: CheckSortKey) => setSort(prev => prev?.key !== key ? {key, direction: "asc"} : prev.direction === "asc" ? {key, direction: "desc"} : null);
   const columns: [CheckSortKey, string][] = [["title", "점검"], ["group", "묶음"], ["level", "수준"], ["severity", "심각도"], ["result", "결과"], ["objects", "걸린 객체"], ["paths", "경로"]];
@@ -245,6 +256,12 @@ function CheckTable({id, data, filter, open}: {id: string; data: ChecksList; fil
             <button className="text-button" aria-pressed={showAccepted} onClick={() => go(id, {...filter, accepted: showAccepted ? undefined : "show"}, open)}>{showAccepted ? "숨기기" : "보기"}</button>
           </span>
         )}
+        {infraRows > 0 && (
+          <span className="attack-accepted-note ck-infra-toggle" title="취약 객체가 모두 노드 인프라(호스트 접근 DaemonSet, 컨트롤 플레인 Pod)인 점검입니다. 판정은 그대로 취약입니다.">
+            노드 인프라 점검 {infraRows}개 {showInfra ? "포함" : "제외"}
+            <button className="text-button" aria-pressed={showInfra} onClick={() => go(id, {...filter, infra: showInfra ? undefined : "show"}, open)}>{showInfra ? "숨기기" : "보기"}</button>
+          </span>
+        )}
         {sort && <button className="text-button ck-sort-reset" onClick={() => setSort(null)} title="경로 있음 → 심각도 → 취약 객체 수 순서">기본 순서로</button>}
         <div className="attack-result-count"><ListChecks size={16} />점검 <b>{rows.length}</b>개</div>
         </div>
@@ -266,8 +283,12 @@ function CheckTable({id, data, filter, open}: {id: string; data: ChecksList; fil
               {rows.map(r => {
                 const show = () => go(id, filter, r.id);
                 const target = r.counts.pass + r.counts.fail + r.counts.unknown;
+                const infra = infraOnly(r);
+                // a failing check with some objects of node infrastructure counts the others as 취약
+                const mixed = r.result === "FAIL" && !infra && r.infrastructure > 0;
+                const fail = infra ? 0 : mixed ? r.counts.fail - r.infrastructure : r.counts.fail;
                 return (
-                  <tr key={r.id} className={openRow?.id === r.id ? "selected" : undefined} onClick={show}>
+                  <tr key={r.id} className={[openRow?.id === r.id ? "selected" : "", infra ? "infra-row" : ""].filter(Boolean).join(" ") || undefined} onClick={show}>
                     <td>
                       <button ref={el => { if (el) buttons.current.set(r.id, el); else buttons.current.delete(r.id); }}
                         className="attack-path-open" aria-label={`${r.id} 점검 상세 열기`} onClick={ev => { ev.stopPropagation(); show(); }}>
@@ -282,8 +303,9 @@ function CheckTable({id, data, filter, open}: {id: string; data: ChecksList; fil
                       <ResultBadge result={r.result} />
                       <AcceptanceMark acceptance={r.acceptance} />
                       {r.reason && <small className="ck-reason">{pick(data.labels.reasons[r.reason]) || r.reason}</small>}
+                      {infra && <small className="infra-tag">노드 인프라</small>}
                     </td>
-                    <td>{target ? <>{r.counts.fail > 0 ? <b className="ck-fail-n">취약 {r.counts.fail}</b> : r.counts.unknown > 0 ? <b className="ck-unk-n">판단 불가 {r.counts.unknown}</b> : "취약 0"}<small> / 대상 {target}</small></> : "—"}</td>
+                    <td>{target ? <>{fail > 0 ? <><b className="ck-fail-n">취약 {fail}</b>{mixed && <small className="ck-infra-n" title="노드 인프라로 표시된 취약 객체"> · 인프라 {r.infrastructure}</small>}</> : r.counts.fail > 0 ? <b className="ck-infra-n">인프라 {r.counts.fail}</b> : r.counts.unknown > 0 ? <b className="ck-unk-n">판단 불가 {r.counts.unknown}</b> : "취약 0"}<small> / 대상 {target}</small></> : "—"}</td>
                     <td>{linked(r) ? <PathMark /> : "—"}{r.paths.length > 1 && <small> {r.paths.length}개</small>}</td>
                   </tr>
                 );
@@ -295,7 +317,7 @@ function CheckTable({id, data, filter, open}: {id: string; data: ChecksList; fil
           <div className="attack-list-empty">
             <ListChecks size={32} />
             <h3>표시할 점검이 없습니다</h3>
-            <p>선택한 결과·묶음·수준·심각도와 검색어에 맞는 점검이 없습니다.{acceptedRows > 0 && !showAccepted ? " 예외로 수용된 점검은 빠져 있습니다." : ""}</p>
+            <p>선택한 결과·묶음·수준·심각도와 검색어에 맞는 점검이 없습니다.{acceptedRows > 0 && !showAccepted ? " 예외로 수용된 점검은 빠져 있습니다." : ""}{infraRows > 0 && !showInfra ? " 노드 인프라 점검은 빠져 있습니다." : ""}</p>
           </div>
         )}
       </div>
@@ -306,9 +328,43 @@ function CheckTable({id, data, filter, open}: {id: string; data: ChecksList; fil
           <a className="ex-button ck-csv" href={api.checksCsvURL(id)} download title="점검 × 객체 한 줄씩, 승인된 예외 표시 포함 (CLI kubeseek checks --format csv와 같은 파일)"><Download size={14} />점검 CSV</a>
         </div>
       </div>
+      {!showInfra && infraRows > 0 && <InfraChecks id={id} rows={sortChecksBy(filterChecks(data.checks, {...filter, infra: "show"}).filter(infraOnly), null)} onOpen={c => go(id, filter, c)} />}
       {open && !openRow && <p className="ks-error">이 평가에 {open} 점검이 없습니다.</p>}
       <CheckSheet id={id} data={data} row={openRow} onClose={() => go(id, filter)} restoreFocus={() => { if (openRow) buttons.current.get(openRow.id)?.focus(); }} />
     </>
+  );
+}
+
+/**
+ * The failing checks whose failing objects are all node infrastructure, folded under the list they were
+ * taken out of (closed at first), as the graph folds the paths that start there. Each opens its detail.
+ */
+function InfraChecks({id, rows, onOpen}: {id: string; rows: CheckRow[]; onOpen: (check: string) => void}) {
+  if (!rows.length) return null;
+  const grades = ["HIGH", "MEDIUM", "LOW"].map(s => [s, rows.filter(r => r.severity === s).length] as const).filter(([, n]) => n > 0)
+    .map(([s, n]) => `${SEVERITY_LABEL[s]} ${n}`).join(" · ");
+  return (
+    <details className="ks-infra">
+      <summary>
+        <ChevronDown size={14} className="ks-infra-chevron" aria-hidden="true" />
+        <b>노드 인프라 점검</b>
+        <span className="ks-infra-count">{rows.length}개 · {grades}</span>
+      </summary>
+      <div className="ks-infra-body">
+        <p>CNI·kube-proxy처럼 호스트 접근이 필요한 DaemonSet과 컨트롤 플레인 Pod만 취약으로 걸린 점검입니다. 이 구성 요소는 동작에 그 설정이 필요한 경우가 많아 목록에서 따로 모았습니다. 바꿀 때는 해당 구성 요소의 배포 설정(Helm 값, kubeadm 매니페스트)에서 조정합니다.</p>
+        <ul className="ks-infra-list">
+          {rows.map(r => (
+            <li key={r.id}>
+              <a href={href({name: "checks", id, filter: {}, check: r.id})} onClick={ev => { ev.preventDefault(); onOpen(r.id); }}>
+                <SeverityBadge severity={r.severity} />
+                <b>{pick(r.title)}</b>
+                <span className="ks-infra-line">{r.id} · 객체 {r.counts.fail}{r.paths.length > 0 ? ` · 경로 ${r.paths.length}개` : ""}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </details>
   );
 }
 
@@ -422,7 +478,7 @@ function CheckSheet({id, data, row, onClose, restoreFocus}: {id: string; data: C
                       return <li key={p}><a href={href({name: "path", id, scenario, path, filter: {}})}><b>{nameOf.get(p) ?? p}</b><small className="mono">{p}</small><ChevronRight size={13} /></a></li>;
                     })}
                   </ul>
-                  <p className="ks-muted">경로 등급은 바꾸지 않습니다. 이 점검을 고치면 경로의 한 단계가 끊길 수 있습니다.</p>
+                  <p className="ks-muted">이 점검을 고치면 경로의 한 단계가 끊길 수 있습니다.</p>
                 </>
               )}
               {controls.length > 0 && (
@@ -434,7 +490,6 @@ function CheckSheet({id, data, row, onClose, restoreFocus}: {id: string; data: C
                       <p>{list.map(c => c.id).join(", ")}</p>
                     </div>
                   ))}
-                  <p className="ks-muted">통제 항목과 연결만 보여 줍니다. 통제 항목 자체를 판정한 것은 아닙니다.</p>
                 </>
               )}
             </aside>
