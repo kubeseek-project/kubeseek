@@ -176,7 +176,7 @@ func TestRelationsAcrossModels(t *testing.T) {
 	relWitness(e, vul, relPod("a"), relSecret("x"), 1, witnessConn{}, "rb") // the same witness
 	relWitness(e, vul, relPod("a"), relSecret("x"), 2, witnessConn{}, "rb")
 	relWitness(e, vul, relPod("c"), relSecret("x"), 3, witnessConn{}, "rb")
-	gen.retainedRelations(0, 7)
+	gen.retainedRelations(0, 7, nil)
 	reused := &ModelRun{Profile: ModelProfile{ID: "none"}, FixGroups: gen.FixGroups, rel: gen.rel, ReusedFrom: "general"}
 	pr := &PathRun{Models: []*ModelRun{gen, vul, reused}}
 	finishFixes(pr)

@@ -29,6 +29,16 @@ func runSignature(r *Run) []string {
 		out = append(out, d.Selected.Definition.Ref+" "+res(d.Result)+" "+d.VerdictScope)
 		for _, p := range d.Paths {
 			out = append(out, fmt.Sprintf("  %s %s attempts=%d", p.Decl.ID, res(p.Result), p.Attempts))
+			if p.Relations != nil {
+				for _, rel := range p.Relations.Items {
+					path := "-"
+					if rel.Path != nil {
+						path = fmt.Sprintf("%s %+v", rel.Path.Model, rel.Path.Steps)
+					}
+					out = append(out, fmt.Sprintf("    rel %s -> %s example=%+v path=%s omitted=%v",
+						rel.Source.Label, endLabel(rel.Target), rel.Example, path, rel.PathOmitted))
+				}
+			}
 			for _, m := range p.Models {
 				out = append(out, fmt.Sprintf("    %s %s attempts=%d dropped=%d/%d/%d retained=%d covered=%d states=%d reused=%s limited=%v causes=%v",
 					m.Profile.ID, res(m.Result), m.Attempts, m.Dropped, m.DroppedWitnesses, m.DuplicateWitnesses, m.retainedBytes,

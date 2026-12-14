@@ -75,6 +75,9 @@ type Options struct {
 	Workers  int
 	Progress func(event map[string]any)
 	Started  time.Time
+	// examples bounds the relations' example paths the run keeps
+	// (examplepath.go), set by Execute
+	examples *exampleRoom
 }
 
 // Candidate is one evaluated choice assignment.
@@ -314,6 +317,7 @@ func Execute(ctx context.Context, oc *observation.Context, cat *catalog.Catalog,
 	guard := startMemGuard(opt.MemoryGuard)
 	defer guard.close()
 	pool := &evidencePool{} // base shares finished runs left unused
+	opt.examples = &exampleRoom{}
 	selected := sel.Selected(cat)
 	if opt.Workers > 1 && len(selected) > 1 {
 		return executeParallel(ctx, oc, selected, opt, run, guard, pool, stamp, deliver)
@@ -323,6 +327,7 @@ func Execute(ctx context.Context, oc *observation.Context, cat *catalog.Catalog,
 		if err != nil {
 			return nil, err
 		}
+		opt.examples.admit(dr)
 		run.Definitions = append(run.Definitions, dr)
 	}
 	return run, nil
@@ -590,6 +595,7 @@ func (e *pathEval) evaluateQueue(initial []map[string]any) *ModelRun {
 		var wc witnessConn
 		var fg *FixGroup
 		rs := int32(-1)
+		var path func() *ExamplePath
 		if res.Value == evaluate.True {
 			mr.witnesses++
 			wch, _ := toWire(choices).(map[string]any)
@@ -597,6 +603,7 @@ func (e *pathEval) evaluateQueue(initial []map[string]any) *ModelRun {
 			newConn = mr.noteWitness(wc)
 			rs = e.noteRelations(mr, wch, wc, choices["entry"])
 			fg = e.noteFixIn(mr, wch, []*evaluate.Result{res}, rs)
+			path = e.examplePathOf(wch)
 		}
 		newFix := res.Value == evaluate.True && fg.Example < 0
 		tier := witnessTier(newFix, newConn)
@@ -605,12 +612,13 @@ func (e *pathEval) evaluateQueue(initial []map[string]any) *ModelRun {
 			e.retainTrace(mr, res.Value)
 		if retain && res.Value == evaluate.True {
 			mr.retainedWitness(wc)
-			mr.retainedRelations(rs, idx)
+			mr.retainedRelations(rs, idx, path)
 			if fg.Example < 0 {
 				fg.Example = idx
 				tier = tierFix
 			}
 		}
+		mr.notePaths(rs, path)
 		if !retain {
 			mr.Dropped++
 			if res.Value == evaluate.True {

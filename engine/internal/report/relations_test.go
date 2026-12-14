@@ -117,6 +117,58 @@ func TestRelationsWireInfrastructure(t *testing.T) {
 	}
 }
 
+func examplePathOf(src string) *engine.ExamplePath {
+	return &engine.ExamplePath{Model: "general-v1", Omitted: 1, Steps: []engine.ExampleStep{
+		{Step: "entry", Objects: []engine.ExampleObject{{Role: "pod", Label: src, Kind: "Pod", UID: "u-p"}}},
+		{Step: "s01", Action: "create_pod", Request: "create pods", Objects: []engine.ExampleObject{
+			{Role: "result_execution", Label: "Pod app/evil", Kind: "Pod"}}},
+	}}
+}
+
+// Listed relations take their example paths in path and list order within
+// their own bound, without changing what is listed; a path the engine let go
+// and one past the report's bound are counted.
+func TestRelationsWireExamplePaths(t *testing.T) {
+	a, b := relPlan(3), relPlan(2)
+	for _, p := range []*engine.RelationPlan{a, b} {
+		for _, r := range p.Items {
+			r.Path = examplePathOf("Pod app/web-1")
+		}
+	}
+	a.Items[1].Path, a.Items[1].PathOmitted = nil, true // the engine's bound
+	run := relRun(a, b)
+	one := wireSize(examplePathWire(a.Items[0].Path))
+	listed := newRelBudget(run, maxRelationBytes).limit
+	bud := newRelBudgetWith(run, maxRelationBytes, one*3) // a0, a2, b0; not b1
+	if bud.limit != listed {
+		t.Fatalf("limit %d, without paths %d", bud.limit, listed)
+	}
+	var got []string
+	for i, pr := range run.Definitions[0].Paths {
+		w := relationsWire(pr.Relations, pr, bud)
+		if err := schema.Validate(schema.SchemaRelations, w); err != nil {
+			t.Fatal(err)
+		}
+		for _, it := range w["items"].([]any) {
+			got = append(got, fmt.Sprint(it.(map[string]any)["example_path"] != nil))
+		}
+		if want := []int{1, 1}[i]; w["example_paths_omitted"] != want {
+			t.Fatalf("path %d omitted %v", i, w["example_paths_omitted"])
+		}
+	}
+	if strings.Join(got, " ") != "true false true true false" {
+		t.Fatalf("example paths %v", got)
+	}
+	ep := relationsWire(a, run.Definitions[0].Paths[0], bud)["items"].([]any)[0].(map[string]any)["example_path"].(map[string]any)
+	s1 := ep["steps"].([]any)[1].(map[string]any)
+	if ep["model"] != "general-v1" || s1["request"] != "create pods" || s1["objects"].([]any)[0].(map[string]any)["uid"] != nil {
+		t.Fatalf("example path %v", ep)
+	}
+	if _, ok := ep["steps"].([]any)[0].(map[string]any)["action"]; ok {
+		t.Fatal("an entry without an action says one")
+	}
+}
+
 // The contract refuses what the engine never writes.
 func TestRelationsContractIsClosed(t *testing.T) {
 	cases := map[string]func(map[string]any){
@@ -132,9 +184,24 @@ func TestRelationsContractIsClosed(t *testing.T) {
 		"unknown infrastructure": func(w map[string]any) {
 			w["items"].([]any)[0].(map[string]any)["source"].(map[string]any)["infrastructure"] = "monitoring"
 		},
+		"no example path": func(w map[string]any) { delete(w["items"].([]any)[0].(map[string]any), "example_path") },
+		"a step with a body": func(w map[string]any) {
+			step := w["items"].([]any)[0].(map[string]any)["example_path"].(map[string]any)["steps"].([]any)[1].(map[string]any)
+			step["body"] = map[string]any{"spec": map[string]any{}}
+		},
+		"an object with labels": func(w map[string]any) {
+			step := w["items"].([]any)[0].(map[string]any)["example_path"].(map[string]any)["steps"].([]any)[0].(map[string]any)
+			step["objects"].([]any)[0].(map[string]any)["labels"] = map[string]any{"app": "web"}
+		},
 	}
 	for name, mutate := range cases {
-		w := relationsWire(relPlan(2), &engine.PathRun{}, wideBudget())
+		p := relPlan(2)
+		p.Items[0].Path = examplePathOf("Pod app/web-1")
+		run := relRun(p)
+		w := relationsWire(p, run.Definitions[0].Paths[0], newRelBudget(run, maxRelationBytes))
+		if err := schema.Validate(schema.SchemaRelations, w); err != nil {
+			t.Fatalf("%s: before the change: %v", name, err)
+		}
 		mutate(w)
 		err := schema.Validate(schema.SchemaRelations, w)
 		if err == nil || !strings.Contains(err.Error(), "schema_validation_failed") {

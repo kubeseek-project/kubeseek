@@ -598,6 +598,7 @@ func executeParallel(ctx context.Context, oc *observation.Context, selected []*c
 			if err != nil {
 				return nil, err
 			}
+			opt.examples.admit(dr)
 			run.Definitions = append(run.Definitions, dr)
 		case j.err != nil:
 			return nil, j.err
@@ -605,6 +606,7 @@ func executeParallel(ctx context.Context, oc *observation.Context, selected []*c
 			for _, ev := range j.events {
 				deliver(ev)
 			}
+			opt.examples.admit(j.dr)
 			run.Definitions = append(run.Definitions, j.dr)
 			j.dr, j.events, j.ops = nil, nil, nil
 		}

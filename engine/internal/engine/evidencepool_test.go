@@ -119,7 +119,7 @@ func TestWitnessPriorityDisplaces(t *testing.T) {
 		results = append(results, &evaluate.Result{Value: evaluate.True, Operands: []*evaluate.Result{{}}})
 		wc := witnessConn{ids: ids}
 		mr.retainedWitness(wc)
-		mr.retainedRelations(0, idx)
+		mr.retainedRelations(0, idx, nil)
 		mr.keep(idx, idx, 10, tier, wc, 0)
 		mr.retained(evaluate.True, 10, idx > 0, len(mr.Candidates)-1, idx)
 	}
@@ -162,7 +162,7 @@ func TestWitnessPriorityDisplaces(t *testing.T) {
 	}
 	mr2 := &ModelRun{rel: &relRun{list: []*relation{{example: -1}}, sets: [][]int32{{0}}}}
 	mr2.Candidates = []*Candidate{{Index: 7}}
-	mr2.retainedRelations(0, 7)
+	mr2.retainedRelations(0, 7, nil)
 	mr2.keep(7, -1, 50, tierConn, witnessConn{}, 0)
 	mr2.retainedBytes = 50
 	if !e.displace(mr2, tierFix, nil) || mr2.rel.list[0].example != -1 || mr2.DroppedWitnesses != 1 {

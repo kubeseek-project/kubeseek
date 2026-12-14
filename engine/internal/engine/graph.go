@@ -1868,6 +1868,7 @@ func (g *graphRun) leaf(n *gnode, last *evaluate.Result) {
 		var wc witnessConn
 		var fg *FixGroup
 		rs := int32(-1)
+		var path func() *ExamplePath
 		if r.Value == evaluate.True {
 			mr.witnesses++
 			// the budget goes first to connections not shown yet
@@ -1876,6 +1877,7 @@ func (g *graphRun) leaf(n *gnode, last *evaluate.Result) {
 			newConn = mr.noteWitness(wc)
 			rs = g.e.noteRelations(mr, wch, wc, rp.tr.choices["entry"])
 			fg = g.e.noteFixIn(mr, wch, rp.tr.results, rs) // fix points
+			path = g.e.examplePathOf(wch)
 		}
 		// fix groups without an example first, then connections (5.5)
 		newFix := r.Value == evaluate.True && fg.Example < 0
@@ -1885,12 +1887,13 @@ func (g *graphRun) leaf(n *gnode, last *evaluate.Result) {
 			g.e.retainTrace(mr, r.Value)
 		if retain && r.Value == evaluate.True {
 			mr.retainedWitness(wc)
-			mr.retainedRelations(rs, g.idx)
+			mr.retainedRelations(rs, g.idx, path)
 			if fg.Example < 0 {
 				fg.Example = g.idx
 				tier = tierFix
 			}
 		}
+		mr.notePaths(rs, path) // the first witness of a relation names its steps
 		at := -1
 		if ri == 0 {
 			// a lineage that is not retained contributes only its value,

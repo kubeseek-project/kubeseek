@@ -112,6 +112,9 @@ type relation struct {
 	lastStep   bool    // a witness's (or seed's) last step choice named it
 	example    int     // candidate index of a retained witness; -1 when none is
 	untraced   uint64  // untraced lineages (seeds)
+	// path: the example path (examplepath.go) of the retained example, or
+	// of the first witness when none is retained
+	path *ExamplePath
 }
 
 // relRun is the relation record of a model run. A traced witness keeps the
@@ -230,14 +233,18 @@ func (e *pathEval) noteRelations(mr *ModelRun, wchoices map[string]any, wc witne
 }
 
 // retainedRelations notes the candidate index of a retained witness in its
-// relations.
-func (mr *ModelRun) retainedRelations(set int32, idx int) {
+// relations; a relation it becomes the example of takes its example path
+// (path, nil: kept as it is).
+func (mr *ModelRun) retainedRelations(set int32, idx int, path func() *ExamplePath) {
 	if mr.rel == nil || set < 0 {
 		return
 	}
 	for _, r := range mr.rel.sets[set] {
 		if rel := mr.rel.list[r]; rel.example < 0 {
 			rel.example = idx
+			if path != nil {
+				rel.path = path()
+			}
 		}
 	}
 }
@@ -755,6 +762,12 @@ type Relation struct {
 	Points        []int
 	PointsOmitted int
 	Example       FixExample
+	// Path is the example path (examplepath.go) of its retained example,
+	// else of the first witness that showed it; nil for a relation of
+	// untraced lineages only, or when the run's bound let it go
+	// (PathOmitted)
+	Path        *ExamplePath
+	PathOmitted bool
 }
 
 // RelationPlan is the relations of a path.
@@ -827,6 +840,11 @@ func planRelations(pr *PathRun, plan *FixPlan) *RelationPlan {
 			}
 			if m.r.Example.Model < 0 && rel.example >= 0 {
 				m.r.Example = FixExample{Model: mi, Index: rel.example}
+				if rel.path != nil {
+					m.r.Path = rel.path // the retained example's own path
+				}
+			} else if m.r.Path == nil {
+				m.r.Path = rel.path
 			}
 		}
 		for s, g := range mr.FixGroups {

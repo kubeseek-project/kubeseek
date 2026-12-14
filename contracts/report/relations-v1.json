@@ -3,7 +3,7 @@
   "title": "KubeSeek relations v1",
   "description": "paths[].witness_coverage.relations of a scenario-engine report (paths with true witnesses): every distinct (start, target) pair of the path with a true witness or an untraced true lineage, apart from evidence retention. A listed relation holds. When complete is true, a pair that is not listed has no true witness in this run (it may still be U); when complete is false, an unlisted pair says nothing. Items are sorted by witnesses (descending), untraced lineages (descending), source label, target label, source uid and target uid. The engine contract tests validate every report against this file.",
   "type": "object",
-  "required": ["complete", "incomplete_reasons", "total", "listed", "untraced_lineages", "unseeded_lineages", "target_unresolved", "relation_bound", "items"],
+  "required": ["complete", "incomplete_reasons", "total", "listed", "untraced_lineages", "unseeded_lineages", "target_unresolved", "relation_bound", "example_paths_omitted", "items"],
   "additionalProperties": false,
   "properties": {
     "complete": {"description": "the relations (listed or not) are every relation with a true witness or lineage of the path", "type": "boolean"},
@@ -19,6 +19,7 @@
     "unseeded_lineages": {"description": "of those, the lineages whose start and target are not recorded", "$ref": "#/$defs/count"},
     "target_unresolved": {"description": "witnesses and lineages whose target was not determined", "$ref": "#/$defs/count"},
     "relation_bound": {"description": "witnesses and lineages with a relation past the engine's bound per model run", "$ref": "#/$defs/count"},
+    "example_paths_omitted": {"description": "listed relations with a traced witness whose example_path is null: the engine keeps at most 16 MB of example paths per run (settled definitions first, in selection order), and a report's listed relations show at most 4 MB of them (in path and list order, apart from the 8 MB of the list)", "$ref": "#/$defs/count"},
     "items": {"type": "array", "maxItems": 2048, "items": {"$ref": "#/$defs/relation"}}
   },
   "allOf": [
@@ -44,7 +45,7 @@
     },
     "relation": {
       "type": "object",
-      "required": ["source", "target", "target_basis", "models", "witnesses", "untraced_lineages", "points", "points_omitted", "example_lineage"],
+      "required": ["source", "target", "target_basis", "models", "witnesses", "untraced_lineages", "points", "points_omitted", "example_lineage", "example_path"],
       "additionalProperties": false,
       "properties": {
         "source": {"description": "null when the path chooses no start (a scenario without an entry choice)", "oneOf": [{"type": "null"}, {"$ref": "#/$defs/end"}]},
@@ -55,12 +56,52 @@
         "untraced_lineages": {"description": "true lineages counted without a trace that recorded this start and target", "$ref": "#/$defs/count"},
         "points": {"description": "positions in fix_points.points of the points its traced witnesses rest on", "type": "array", "uniqueItems": true, "items": {"type": "integer", "minimum": 0, "maximum": 63}},
         "points_omitted": {"description": "points its traced witnesses rest on that fix_points does not list", "$ref": "#/$defs/count"},
-        "example_lineage": {"description": "lineage_id of one of its witnesses retained in the report, or null", "type": ["string", "null"]}
+        "example_lineage": {"description": "lineage_id of one of its witnesses retained in the report, or null", "type": ["string", "null"]},
+        "example_path": {"description": "the steps of one of its witnesses with the objects each chose: the witness example_lineage names when there is one, else the first witness that showed the relation; null for a relation of untraced lineages only, or past a bound (example_paths_omitted)", "oneOf": [{"type": "null"}, {"$ref": "#/$defs/example_path"}]}
       },
       "allOf": [
         {"if": {"properties": {"target": {"type": "null"}}}, "then": {"properties": {"target_basis": {"const": "NONE"}}}},
         {"if": {"properties": {"target_basis": {"const": "NONE"}}}, "then": {"properties": {"target": {"type": "null"}}}}
       ]
+    },
+    "example_path": {
+      "description": "a witness of a relation, step by step. Only object names and request names: no request bodies, fingerprints, labels, properties or returned data",
+      "type": "object",
+      "required": ["model", "steps", "omitted"],
+      "additionalProperties": false,
+      "properties": {
+        "model": {"description": "the model of the witness", "type": "string", "minLength": 1},
+        "steps": {
+          "description": "entry (the start), path (bindings no step reads), then the definition's steps in order; a binding goes to the first step that reads it",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["step", "objects"],
+            "additionalProperties": false,
+            "properties": {
+              "step": {"description": "entry, path, or the step id (s01, s02 ...)", "type": "string", "minLength": 1},
+              "action": {"description": "the action the step uses", "type": "string", "minLength": 1},
+              "request": {"description": "the step's request: verb and resource (with its subresource), or an operation name", "type": "string", "minLength": 1},
+              "objects": {
+                "description": "the objects the step chose, at most 4 per choice; role is the choice's name or the reference it came from (pod, serviceaccount, operator, data ...); uid is null for an object the attacker makes",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["role", "label", "kind", "uid"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "role": {"type": "string", "minLength": 1},
+                    "label": {"type": "string", "minLength": 1},
+                    "kind": {"type": "string", "minLength": 1},
+                    "uid": {"type": ["string", "null"], "minLength": 1}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "omitted": {"description": "choices of the witness that name no object and no request", "$ref": "#/$defs/count"}
+      }
     }
   }
 }

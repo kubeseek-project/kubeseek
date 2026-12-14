@@ -13,19 +13,33 @@ const maxRelationItems = 2048
 // maxRelationBytes bounds the listed relations of a report (their JSON).
 const maxRelationBytes = 8 << 20
 
+// maxExamplePathBytes bounds the example paths of a report's listed
+// relations (their JSON), apart from maxRelationBytes.
+const maxExamplePathBytes = 4 << 20
+
 // relBudget shares the report's listed relations among its paths: every path
 // lists at most the same number of relations (limit), the largest number
 // whose lists fit in the byte bound together. A path with fewer relations
-// lists them all, so only the paths with the most relations are cut.
+// lists them all, so only the paths with the most relations are cut. The
+// listed relations then take their example paths in path and list order
+// while they fit in their own bound, so example paths never unlist a
+// relation.
 type relBudget struct {
 	limit int
 	wires map[*engine.RelationPlan][]map[string]any
+	// pathsOmitted: listed relations of a plan whose example path a bound
+	// (the engine's or the report's) let go
+	pathsOmitted map[*engine.RelationPlan]int
 }
 
 // newRelBudget renders the relations of every path of the run and picks the
 // shared limit.
 func newRelBudget(run *engine.Run, maxBytes int) *relBudget {
-	b := &relBudget{wires: map[*engine.RelationPlan][]map[string]any{}}
+	return newRelBudgetWith(run, maxBytes, maxExamplePathBytes)
+}
+
+func newRelBudgetWith(run *engine.Run, maxBytes, maxPathBytes int) *relBudget {
+	b := &relBudget{wires: map[*engine.RelationPlan][]map[string]any{}, pathsOmitted: map[*engine.RelationPlan]int{}}
 	var sizes [][]int
 	for _, dr := range run.Definitions {
 		for _, pr := range dr.Paths {
@@ -62,7 +76,58 @@ func newRelBudget(run *engine.Run, maxBytes int) *relBudget {
 		}
 	}
 	b.limit = lo
+	used := 0
+	for _, dr := range run.Definitions {
+		for _, pr := range dr.Paths {
+			p := pr.Relations
+			if p == nil {
+				continue
+			}
+			ws := b.wires[p]
+			for i := 0; i < len(ws) && i < b.limit; i++ {
+				r := p.Items[i]
+				ws[i]["example_path"] = nil
+				if r.Path == nil {
+					if r.PathOmitted {
+						b.pathsOmitted[p]++
+					}
+					continue
+				}
+				w := examplePathWire(r.Path)
+				if sz := wireSize(w); used+sz <= maxPathBytes {
+					ws[i]["example_path"] = w
+					used += sz
+				} else {
+					b.pathsOmitted[p]++
+				}
+			}
+		}
+	}
 	return b
+}
+
+// examplePathWire renders a relation's example path.
+func examplePathWire(p *engine.ExamplePath) map[string]any {
+	steps := []any{}
+	for _, s := range p.Steps {
+		objs := []any{}
+		for _, o := range s.Objects {
+			var uid any
+			if o.UID != "" {
+				uid = o.UID
+			}
+			objs = append(objs, map[string]any{"role": o.Role, "label": o.Label, "kind": o.Kind, "uid": uid})
+		}
+		st := map[string]any{"step": s.Step, "objects": objs}
+		if s.Action != "" {
+			st["action"] = s.Action
+		}
+		if s.Request != "" {
+			st["request"] = s.Request
+		}
+		steps = append(steps, st)
+	}
+	return map[string]any{"model": p.Model, "steps": steps, "omitted": p.Omitted}
 }
 
 // relationsWire renders a path's relations for witness_coverage.relations:
@@ -83,20 +148,25 @@ func relationsWire(p *engine.RelationPlan, pr *engine.PathRun, b *relBudget) map
 		reasons = append(reasons, "search_limited")
 	}
 	items := []any{}
+	omitted := 0
 	if b != nil {
 		ws, ok := b.wires[p]
 		for i := 0; i < len(p.Items) && i < b.limit; i++ {
 			if ok {
 				items = append(items, ws[i])
-			} else {
-				items = append(items, relationWire(p.Items[i], pr))
+			} else { // a plan the budget did not see: no example path
+				w := relationWire(p.Items[i], pr)
+				w["example_path"] = nil
+				items = append(items, w)
 			}
 		}
+		omitted = b.pathsOmitted[p]
 	}
 	return map[string]any{
 		"complete": p.Complete(), "incomplete_reasons": reasons, "total": len(p.Items), "listed": len(items),
 		"untraced_lineages": i64(p.Untraced), "unseeded_lineages": i64(p.Unseeded),
-		"target_unresolved": i64(p.TargetUnresolved), "relation_bound": i64(p.Bound), "items": items,
+		"target_unresolved": i64(p.TargetUnresolved), "relation_bound": i64(p.Bound),
+		"example_paths_omitted": omitted, "items": items,
 	}
 }
 
