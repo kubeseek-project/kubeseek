@@ -194,7 +194,7 @@ export function ReportsView() {
                   <KindMenu label="경로" busy={busy.startsWith(`${e.id}:`)}>
                     <DropdownMenuItem onSelect={() => void pathsFile(e)}>CSV<span className="ks-menu-hint">경로 목록</span></DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => void standard(e, "ocsf")}>OCSF<span className="ks-menu-hint">성립 경로 JSON</span></DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => asffExport(e, "asff")}>ASFF<span className="ks-menu-hint">Security Hub</span></DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => asffExport(e, "asff")}>ASFF<span className="ks-menu-hint">AWS Security Hub</span></DropdownMenuItem>
                   </KindMenu>
                   {e.summary?.checks && (
                     <KindMenu label="점검" busy={busy.startsWith(`${e.id}:`)}>
@@ -202,7 +202,7 @@ export function ReportsView() {
                         <a href={api.checksCsvURL(e.id, "ko", !withInfra)} download onClick={() => recordExport(`${e.id}-checks.csv`, "CSV")}>CSV<span className="ks-menu-hint">{withInfra ? "점검 × 객체" : "노드 인프라 제외"}</span></a>
                       </DropdownMenuItem>
                       <DropdownMenuItem onSelect={() => void standard(e, "checks-ocsf")}>OCSF<span className="ks-menu-hint">점검 × 객체 JSON</span></DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => asffExport(e, "checks-asff")}>ASFF<span className="ks-menu-hint">Security Hub</span></DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => asffExport(e, "checks-asff")}>ASFF<span className="ks-menu-hint">AWS Security Hub</span></DropdownMenuItem>
                     </KindMenu>
                   )}
                 </div>

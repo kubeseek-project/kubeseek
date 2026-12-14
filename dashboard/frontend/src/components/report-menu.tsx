@@ -58,14 +58,14 @@ function useReportFiles(evaluation: Evaluation) {
     <>
       <DropdownMenuItem onSelect={() => { const name = `kubeseek-${id}-paths.csv`; void run(name, "CSV", async () => download(name, await pathsCSV(id), "text/csv;charset=utf-8")); }}><Download />CSV<span className="ks-menu-hint">경로 목록</span></DropdownMenuItem>
       <DropdownMenuItem onSelect={() => standard("ocsf")}><Download />OCSF<span className="ks-menu-hint">성립 경로 JSON</span></DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => setAsking("asff")}><Download />ASFF<span className="ks-menu-hint">Security Hub</span></DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => setAsking("asff")}><Download />ASFF<span className="ks-menu-hint">AWS Security Hub</span></DropdownMenuItem>
     </>
   );
   const checkItems = (
     <>
       <DropdownMenuItem onSelect={() => { const name = `kubeseek-${id}-checks.csv`; void run(name, "CSV", () => fetchDownload(api.checksCsvURL(id, "ko", excludeInfra), name, "text/csv;charset=utf-8")); }}><Download />CSV<span className="ks-menu-hint">{excludeInfra ? "노드 인프라 제외" : "점검 × 객체"}</span></DropdownMenuItem>
       <DropdownMenuItem onSelect={() => standard("checks-ocsf")}><Download />OCSF<span className="ks-menu-hint">점검 × 객체 JSON</span></DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => setAsking("checks-asff")}><Download />ASFF<span className="ks-menu-hint">Security Hub</span></DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => setAsking("checks-asff")}><Download />ASFF<span className="ks-menu-hint">AWS Security Hub</span></DropdownMenuItem>
     </>
   );
   const dialog = (

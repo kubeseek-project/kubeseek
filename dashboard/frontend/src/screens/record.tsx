@@ -26,9 +26,9 @@ const RESULT_FILES: {name: FileName; label: string}[] = [
 /** The standard-format exports the reports screen offers, for one evaluation: paths always, checks when it has them. */
 const STANDARD_EXPORTS: {format: ExportFormat; label: string; hint: string}[] = [
   {format: "ocsf", label: "OCSF", hint: "성립 경로 JSON"},
-  {format: "asff", label: "ASFF", hint: "Security Hub"},
+  {format: "asff", label: "ASFF", hint: "AWS Security Hub"},
   {format: "checks-ocsf", label: "OCSF", hint: "점검 × 객체 JSON"},
-  {format: "checks-asff", label: "ASFF", hint: "Security Hub"},
+  {format: "checks-asff", label: "ASFF", hint: "AWS Security Hub"},
 ];
 
 /** The result files of one evaluation in one menu; the recommendations file only when the run made one. */
