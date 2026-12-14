@@ -529,6 +529,68 @@ func TestInstallScanNow(t *testing.T) {
 	}
 }
 
+// TestInstallAskHow: at a terminal without --image or --agentless,
+// install asks how to install and the image, then the usual questions.
+func TestInstallAskHow(t *testing.T) {
+	// 1 (Enter), a bad image then a good one, no dashboard, no Secret
+	// list, default schedule, no first scan, yes
+	r, calls := runKubectl(t, "ok", "\nnot an image!\nk:1\n\nn\n\nn\ny\n", true, "install")
+	apply := callsOf(calls, "apply")
+	if r.code != exitOK || len(apply) != 1 {
+		t.Fatalf("exit %d, %d apply calls: %s", r.code, len(apply), r.stderr)
+	}
+	if apply[0].Stdin != mustRender(t, installSpec{image: "k:1", schedule: defaultSchedule}) {
+		t.Errorf("answers not applied:\n%s", apply[0].Stdin)
+	}
+	for _, s := range []string{"How to install?", "1) Scheduled scans in the cluster", "2) Agentless", "KubeSeek publishes no image", "docker push", "Scanner image", `"not an image!"`, "Also run the dashboard"} {
+		if !strings.Contains(r.stderr, s) {
+			t.Errorf("stderr lacks %q: %s", s, r.stderr)
+		}
+	}
+
+	// 2: agentless, no image asked
+	r, calls = runKubectl(t, "ok", "3\n2\nn\ny\n", true, "install")
+	if apply := callsOf(calls, "apply"); r.code != exitOK || len(apply) != 1 || !strings.Contains(apply[0].Stdin, readGroupBinding) || strings.Contains(apply[0].Stdin, "kind: CronJob") {
+		t.Fatalf("agentless (exit %d): %s", r.code, r.stderr)
+	}
+	if strings.Contains(r.stderr, "Scanner image") || !strings.Contains(r.stderr, "Answer 1 or 2.") {
+		t.Errorf("agentless: stderr %s", r.stderr)
+	}
+
+	// a flag of the in-cluster install: only the image is asked
+	r, _ = runKubectl(t, "ok", "k:1\nn\n\nn\ny\n", true, "install", "--no-dashboard")
+	if r.code != exitOK || strings.Contains(r.stderr, "How to install?") || !strings.Contains(r.stderr, "Scanner image") {
+		t.Errorf("--no-dashboard (exit %d): %s", r.code, r.stderr)
+	}
+
+	// no kubectl: said before anything is asked, with the YAML of both ways
+	r, _ = runKubectl(t, "missing", "1\nk:1\n", true, "install")
+	if r.code != exitRuntime || strings.Contains(r.stderr, "How to install?") ||
+		!strings.Contains(r.stderr, "kubeseek install --image IMAGE --dry-run") || !strings.Contains(r.stderr, "kubeseek install --agentless --dry-run") {
+		t.Errorf("no kubectl, asking: exit %d %s", r.code, r.stderr)
+	}
+	// and agentless gets its own YAML command
+	r, _ = runKubectl(t, "missing", "", false, "install", "--agentless", "--yes", "--secrets")
+	if r.code != exitRuntime || !strings.Contains(r.stderr, "kubeseek install --agentless --dry-run") || strings.Contains(r.stderr, "--image IMAGE") {
+		t.Errorf("no kubectl, agentless: exit %d %s", r.code, r.stderr)
+	}
+
+	// the end of input: cancelled before kubectl
+	r, calls = runKubectl(t, "ok", "", true, "install")
+	if r.code != exitOK || len(calls) != 0 || !strings.Contains(r.stdout, "Cancelled") {
+		t.Errorf("no answer (exit %d, %d calls): %s%s", r.code, len(calls), r.stdout, r.stderr)
+	}
+	// not a terminal, --yes or --dry-run: --image is still required
+	for _, args := range [][]string{{"install", "--yes", "--secrets"}, {"install", "--dry-run"}} {
+		if r, _ := runKubectl(t, "ok", "", true, args...); r.code != exitUsage || !strings.Contains(r.stderr, "--image is required") {
+			t.Errorf("%v: exit %d %s", args, r.code, r.stderr)
+		}
+	}
+	if r, _ := runKubectl(t, "ok", "1\nk:1\n", false, "install"); r.code != exitUsage || !strings.Contains(r.stderr, "--image is required") {
+		t.Errorf("not a terminal: exit %d %s", r.code, r.stderr)
+	}
+}
+
 func TestInstallAsk(t *testing.T) {
 	// no dashboard, no Secret list, default schedule, no first scan, yes
 	r, calls := runKubectl(t, "ok", "\nn\n\nn\ny\n", true, "install", "--image", "k:1")

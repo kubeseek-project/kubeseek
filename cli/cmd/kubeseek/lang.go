@@ -105,7 +105,7 @@ var messages = map[string][2]string{
 	"f_agentless_uninstall": {"remove only the agentless group bindings (keeps ClusterRoles if an in-cluster install exists)", "에이전트리스 그룹 바인딩만 삭제(인클러스터 설치가 남아 있으면 ClusterRole 유지)"},
 	"f_group":               {"Kubernetes group bound by --agentless", "--agentless로 바인딩할 Kubernetes 그룹 이름"},
 	"f_node_selector":       {"schedule scan and dashboard Pods on nodes with this label (KEY=VALUE, repeatable)", "스캔·대시보드 Pod를 이 라벨이 있는 노드에 고정(KEY=VALUE, 반복 가능)"},
-	"f_image":               {"image holding kubeseek, scenario-engine and kubeseek-collector (built from the Dockerfile); required unless --agentless", "kubeseek, scenario-engine, kubeseek-collector가 든 이미지(Dockerfile로 빌드); --agentless가 아니면 필수"},
+	"f_image":               {"image holding kubeseek, scenario-engine and kubeseek-collector (built from the Dockerfile); required unless --agentless (at a terminal it is asked)", "kubeseek, scenario-engine, kubeseek-collector가 든 이미지(Dockerfile로 빌드); --agentless가 아니면 필수(터미널에서는 없으면 물음)"},
 	"f_yes_install":         {"do not ask: install with the flags' values. The Secret list is still asked unless --secrets or --no-secrets is given", "묻지 않고 플래그 값으로 설치. Secret 목록 권한은 --secrets나 --no-secrets가 없으면 그래도 물음"},
 	"f_yes_uninstall":       {"do not ask before deleting", "묻지 않고 삭제"},
 	"f_dry_run":             {"print the YAML instead of applying it (kubectl not needed)", "적용하지 않고 YAML만 출력(kubectl 필요 없음)"},

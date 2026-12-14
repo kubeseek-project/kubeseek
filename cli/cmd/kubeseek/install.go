@@ -21,6 +21,73 @@ import (
 
 const kubectlTool = "kubectl"
 
+func init() {
+	for k, v := range installAskMessages {
+		messages[k] = v
+	}
+}
+
+// installAskMessages: the first questions of install at a terminal, when
+// neither --image nor --agentless says how to install.
+var installAskMessages = map[string][2]string{
+	"q_mode":          {"How to install?", "어떻게 설치할까요?"},
+	"mode_incluster":  {"1) Scheduled scans in the cluster: a CronJob runs the scanner image you built (the dashboard can come too)", "1) 클러스터 안에서 정기 검사: 직접 빌드한 스캐너 이미지로 CronJob이 검사합니다(대시보드도 고를 수 있음)"},
+	"mode_agentless":  {"2) Agentless: read-only ClusterRoles and group bindings for scans from outside, nothing running in the cluster", "2) 에이전트 없이: 바깥에서 검사할 읽기 전용 권한만 설치합니다(클러스터에서 도는 것 없음)"},
+	"q_mode_pick":     {"Number [1]:", "번호 [1]:"},
+	"e_mode_pick":     {"Answer 1 or 2.", "1이나 2로 답하세요."},
+	"image_none":      {"KubeSeek publishes no image: build it and push it to a registry the cluster can pull from.", "KubeSeek은 이미지를 배포하지 않습니다. 직접 빌드해서 클러스터가 받을 수 있는 레지스트리에 올리세요."},
+	"image_push":      {"Push:\tdocker push REGISTRY/kubeseek:TAG", "올리기:\tdocker push REGISTRY/kubeseek:TAG"},
+	"h_dry_incluster": {"YAML only (1, in the cluster):\tkubeseek install --image IMAGE --dry-run", "YAML만 받기(1, 클러스터 안):\tkubeseek install --image IMAGE --dry-run"},
+	"h_dry_agentless": {"YAML only (2, agentless):\tkubeseek install --agentless --dry-run", "YAML만 받기(2, 에이전트 없이):\tkubeseek install --agentless --dry-run"},
+	"q_image":         {"Scanner image (e.g. registry.example.com/kubeseek:1.0):", "스캐너 이미지 주소(예: registry.example.com/kubeseek:1.0):"},
+}
+
+// askHow asks how to install, then the image for an install in the
+// cluster. ok is false when the questions were stopped (Ctrl+C, the end
+// of input).
+func (a *app) askHow(p *prompter, s *installSpec, mode bool) (ok bool) {
+	if mode {
+		fmt.Fprintln(a.stderr, a.t("q_mode"))
+		fmt.Fprintln(a.stderr, "  "+a.t("mode_incluster"))
+		fmt.Fprintln(a.stderr, "  "+a.t("mode_agentless"))
+		for {
+			ans, ok := p.line(a.t("q_mode_pick"), "1")
+			if !ok {
+				return false
+			}
+			if ans == "1" || ans == "2" {
+				s.agentless = ans == "2"
+				break
+			}
+			fmt.Fprintln(a.stderr, a.e(cYellow, a.t("e_mode_pick")))
+		}
+		if s.agentless {
+			return true
+		}
+		fmt.Fprintln(a.stderr)
+	}
+	fmt.Fprintln(a.stderr, a.t("image_none"))
+	t := &table{}
+	for _, key := range []string{"h_image_build", "image_push"} {
+		h := a.hint(key)
+		t.add(h[0], a.e(cCyan, h[1]))
+	}
+	t.print(a.stderr, "  ")
+	for {
+		v, ok := p.line(a.t("q_image"), "")
+		if !ok {
+			return false
+		}
+		if validImage(v) {
+			s.image = v
+			return true
+		}
+		if v != "" {
+			fmt.Fprintln(a.stderr, a.e(cYellow, a.tf("e_image", v)))
+		}
+	}
+}
+
 // kube runs kubectl with the user's --kubeconfig and --context.
 type kube struct {
 	a      *app
@@ -29,11 +96,10 @@ type kube struct {
 }
 
 func (a *app) newKube(kubeconfig, context string) (*kube, error) {
-	path, err := a.toolPath(kubectlTool)
-	if err != nil || !exists(path) {
-		return nil, withHints(runtimeErr(errors.New(a.tf("e_tool_missing", kubectlTool))),
-			a.hint("h_kubectl"), a.hint("h_dry_run"))
+	if err := a.haveKubectl(a.hint("h_dry_run")); err != nil {
+		return nil, err
 	}
+	path, _ := a.toolPath(kubectlTool)
 	k := &kube{a: a, path: path}
 	if kubeconfig != "" {
 		k.global = append(k.global, "--kubeconfig", kubeconfig)
@@ -42,6 +108,15 @@ func (a *app) newKube(kubeconfig, context string) (*kube, error) {
 		k.global = append(k.global, "--context", context)
 	}
 	return k, nil
+}
+
+// haveKubectl: kubectl is found, else its error: how to get it, then
+// hints (what works without it).
+func (a *app) haveKubectl(hints ...[2]string) error {
+	if path, err := a.toolPath(kubectlTool); err == nil && exists(path) {
+		return nil
+	}
+	return withHints(runtimeErr(errors.New(a.tf("e_tool_missing", kubectlTool))), append([][2]string{a.hint("h_kubectl")}, hints...)...)
 }
 
 func (k *kube) cmd(stdin io.Reader, args ...string) *exec.Cmd {
@@ -201,6 +276,21 @@ func (p *prompter) ask(q, def string) string {
 	return l
 }
 
+// line asks for one line: def for an empty one; ok is false at the end
+// of input or on Ctrl+C.
+func (p *prompter) line(q, def string) (string, bool) {
+	fmt.Fprint(p.a.stderr, q+" ")
+	l, err := p.in.ReadString('\n')
+	if p.a.ctx.Err() != nil || (err != nil && strings.TrimSpace(l) == "") {
+		fmt.Fprintln(p.a.stderr)
+		return "", false
+	}
+	if l = strings.TrimSpace(l); l == "" {
+		return def, true
+	}
+	return l, true
+}
+
 // yes asks a yes/no question; def is the answer for Enter.
 func (p *prompter) yes(q string, def bool) bool {
 	hint := "[y/N]"
@@ -275,6 +365,24 @@ func (a *app) installCmd() *cobra.Command {
 			if fs.Changed("secrets") {
 				s.secrets = secrets
 			}
+			// at a terminal, how to install and the image are asked when
+			// the flags do not say (one prompter: answers typed ahead stay)
+			var p *prompter
+			if !s.agentless && s.image == "" && !dryRun && !yes && a.interactive() && !fs.Changed("group") {
+				inCluster := false
+				for _, name := range []string{"dashboard", "no-dashboard", "schedule", "storage-class", "network-policy", "exclude-self", "node-selector", "scan-now"} {
+					inCluster = inCluster || fs.Changed(name)
+				}
+				// without kubectl nothing can be installed: say so before asking
+				if err := a.haveKubectl(a.hint("h_dry_incluster"), a.hint("h_dry_agentless")); err != nil {
+					return err
+				}
+				p = a.prompter()
+				if !a.askHow(p, &s, !inCluster) {
+					fmt.Fprintln(a.stdout, a.t("cancelled"))
+					return nil
+				}
+			}
 			if s.agentless {
 				for _, name := range []string{"image", "dashboard", "no-dashboard", "schedule", "storage-class", "network-policy", "exclude-self", "node-selector", "scan-now"} {
 					if fs.Changed(name) {
@@ -340,6 +448,9 @@ func (a *app) installCmd() *cobra.Command {
 			if !chosen && !a.interactive() {
 				return withHints(usageErr(errors.New(a.t("e_secrets_choice"))), a.hint("h_secrets_yes", cmd), a.hint("h_secrets_no", cmd))
 			}
+			if err := a.haveKubectl(dryHint); err != nil { // the YAML of this install
+				return err
+			}
 			k, err := a.newKube(kubeconfig, context)
 			if err != nil {
 				return err
@@ -349,8 +460,7 @@ func (a *app) installCmd() *cobra.Command {
 				return err
 			}
 			fmt.Fprintln(a.stdout, a.tf("inst_target", target))
-			var p *prompter
-			if ask || !chosen {
+			if p == nil && (ask || !chosen) {
 				p = a.prompter()
 			}
 			if ask && !s.agentless && !fs.Changed("dashboard") && !fs.Changed("no-dashboard") {
