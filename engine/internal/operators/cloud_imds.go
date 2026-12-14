@@ -124,6 +124,12 @@ func cloudIMDSReachable(env Env, args map[string]any) *evaluate.Result {
 	v := FlowAllowed(oc, src, dst, 80, "TCP")
 	switch v.v {
 	case evaluate.False:
+		// Pod NetworkPolicy does not filter the host network namespace,
+		// which a privileged container sharing the host PID namespace can
+		// enter (nsenter -t 1 -n); as at hop limit 1, that stays possible
+		if !hostNet && hostNamespaceEntry(ix, exec) {
+			return evaluate.Unresolved(evaluate.StatusInputMissing, "ec2_imds_host_network_entry_possible", details)
+		}
 		return v.carry(evaluate.Decided(false, "imds_egress_blocked_by_network_policy", details))
 	case evaluate.Unknown:
 		return evaluate.Unresolved(evaluate.StatusInputMissing, v.reason, details)

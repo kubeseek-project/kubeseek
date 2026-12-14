@@ -268,6 +268,32 @@ func TestCloudIMDSReachableCases(t *testing.T) {
 		t.Fatalf("Egress NetworkPolicy blocking IMDS with EKS policy agent: got %s (%s), want F", r.Value.Letter(), r.Reason)
 	}
 
+	// 8b. the same policy does not filter a privileged container sharing the
+	// host PID namespace, which can enter the host network namespace ->
+	// UNKNOWN, as at hop limit 1 (enforcement evidenced by a Cilium CRD)
+	ciliumCRD := &observation.Resource{
+		Ref: observation.ResourceRef{ClusterID: "k8s:eks", APIVersion: "apiextensions.k8s.io/v1", Kind: "CustomResourceDefinition", Name: "ciliumnetworkpolicies.cilium.io", UID: "crd-cilium"},
+		Properties: map[string]any{
+			"spec": map[string]any{
+				"group":    "cilium.io",
+				"names":    map[string]any{"kind": "CiliumNetworkPolicy"},
+				"versions": []any{map[string]any{"name": "v2", "served": true}},
+			},
+		},
+	}
+	r = cloudIMDSReachable(testEnv{imdsTestContext(p, node, npBlockIMDS, ciliumCRD)}, map[string]any{
+		"execution": execOf(p), "target": mkTarget("enabled", "optional", int64(2)),
+	})
+	if r.Value != evaluate.False {
+		t.Fatalf("Egress NetworkPolicy blocking IMDS with Cilium: got %s (%s), want F", r.Value.Letter(), r.Reason)
+	}
+	r = cloudIMDSReachable(testEnv{imdsTestContext(pPID, node, npBlockIMDS, ciliumCRD)}, map[string]any{
+		"execution": execOf(pPID), "target": mkTarget("enabled", "optional", int64(2)),
+	})
+	if r.Value != evaluate.Unknown || r.Reason != "ec2_imds_host_network_entry_possible" {
+		t.Fatalf("privileged hostPID pod behind an egress policy: got %s (%s), want U", r.Value.Letter(), r.Reason)
+	}
+
 	// 9. Egress NetworkPolicy blocking IMDS WITHOUT observed NetworkPolicy enforcement -> UNKNOWN
 	r = cloudIMDSReachable(testEnv{imdsTestContext(p, node, npBlockIMDS)}, map[string]any{
 		"execution": execOf(p), "target": mkTarget("enabled", "optional", int64(2)),
