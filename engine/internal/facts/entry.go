@@ -372,7 +372,7 @@ func NodeFootholds(env *Env) []Foothold {
 			"authentication": auth, "node_ref": n.Ref.Wire()}
 		out = append(out, Foothold{Operator: op, Source: podPos})
 	}
-	return out
+	return append(out, nodeCloudRoleFootholds(env)...)
 }
 
 // kubeletClientKeyDir holds the kubelet's client certificate and key in a

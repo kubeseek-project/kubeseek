@@ -357,6 +357,9 @@ func cmdRun(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	// node identities obtained through a node's cloud role join the start
+	// pool only together with the cloud identity paths
+	oc.CloudIdentityPaths = cloudDecision.Applied()
 	var plan *engine.ModelPlan
 	if f.models != "NONE" {
 		if plan, err = engine.LoadModelPlan(); err != nil {

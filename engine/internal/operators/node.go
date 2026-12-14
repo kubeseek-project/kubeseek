@@ -52,6 +52,9 @@ func nodeSubjectUsable(env Env, args map[string]any) *evaluate.Result {
 	}
 	op, _ := args["operator"].(map[string]any)
 	auth, _ := op["authentication"].(map[string]any)
+	if str(auth["kind"]) == facts.NodeCloudRoleAuth {
+		return nodeCloudRoleUsable(env, node, auth)
+	}
 	if auth["obtained"] != true {
 		return evaluate.Unresolved(evaluate.StatusInputMissing, "node_credential_not_held", nil)
 	}

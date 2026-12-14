@@ -118,6 +118,12 @@ type Context struct {
 	// AWSSupplement is the optional read-only AWS EKS supplement
 	// (aws.go, kubeseek.aws-supplement.v1)
 	AWSSupplement *AWSSupplement
+	// CloudIdentityPaths is set by the runner when the run applies the cloud
+	// identity paths (--cloud-paths decided APPLIED). The start pool then also
+	// holds node identities obtained through a node's cloud role, so turning
+	// the cloud identity paths off leaves every other path as it was. It is a
+	// run option, not an input document: it does not enter ContextSHA.
+	CloudIdentityPaths bool
 }
 
 // InitialStateID is the identifier of the observed (unmodified) state.

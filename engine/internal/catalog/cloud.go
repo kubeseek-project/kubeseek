@@ -37,6 +37,9 @@ type CloudPathsDecision struct {
 	Unverified bool   // true while live EKS verification has not been completed
 }
 
+// Applied reports whether the run evaluates cloud identity paths.
+func (d *CloudPathsDecision) Applied() bool { return d != nil && d.Status == "APPLIED" }
+
 // Wire renders the decision for reports and digests.
 func (d *CloudPathsDecision) Wire() map[string]any {
 	if d == nil {
