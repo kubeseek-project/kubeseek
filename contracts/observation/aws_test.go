@@ -246,3 +246,52 @@ func TestParseAWSSupplementStage4Sections(t *testing.T) {
 		t.Fatal("expected error when collections.ec2_instances is FORBIDDEN with non-empty ec2_instances")
 	}
 }
+
+// Bugs: duplicate role ARNs / instance ids / association ids were accepted
+// (lookups return the first), and the envelope could contradict the cluster.
+func TestParseAWSSupplementRejectsDuplicatesAndEnvelopeMismatch(t *testing.T) {
+	for _, tc := range []struct {
+		name, want string
+		mutate     func(doc map[string]any)
+	}{
+		{"duplicate role arn (case-insensitive)", "duplicate iam_roles arn", func(doc map[string]any) {
+			roles := doc["iam_roles"].([]any)
+			dup := map[string]any{}
+			for k, v := range roles[0].(map[string]any) {
+				dup[k] = v
+			}
+			dup["arn"] = "arn:aws:iam::123456789012:role/SHOP-IRSA-ROLE"
+			doc["iam_roles"] = append(roles, dup)
+		}},
+		{"duplicate ec2 instance id", "duplicate ec2_instances", func(doc map[string]any) {
+			doc["collections"].(map[string]any)[AWSSectionEC2Instances] = map[string]any{"status": AWSStatusComplete}
+			inst := map[string]any{"instance_id": "i-0123456789abcdef0", "metadata_options": map[string]any{}}
+			doc["ec2_instances"] = []any{inst, map[string]any{"instance_id": "i-0123456789abcdef0", "metadata_options": map[string]any{"http_tokens": "optional"}}}
+		}},
+		{"duplicate association id", "duplicate pod_identity_associations", func(doc map[string]any) {
+			doc["collections"].(map[string]any)[AWSSectionPodIdentityAssociations] = map[string]any{"status": AWSStatusComplete}
+			a := func(sa string) map[string]any {
+				return map[string]any{"association_id": "a-0123456789abcdef0", "namespace": "shop", "service_account": sa, "role_arn": "arn:aws:iam::123456789012:role/r"}
+			}
+			doc["pod_identity_associations"] = []any{a("api"), a("web")}
+		}},
+		{"cluster_name differs from cluster.name", "cluster_name", func(doc map[string]any) {
+			doc["cluster_name"] = "other-eks"
+		}},
+		{"region differs from cluster.arn", "cluster.arn region", func(doc map[string]any) {
+			doc["region"] = "us-east-1"
+		}},
+		{"account differs from cluster.arn", "cluster.arn account", func(doc map[string]any) {
+			doc["account_id"] = "999999999999"
+		}},
+	} {
+		doc := sampleAWSSupplementDoc("k8s:dup")
+		tc.mutate(doc)
+		if _, err := wire.Seal(doc); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ParseAWSSupplement(doc); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err = %v, want %q", tc.name, err, tc.want)
+		}
+	}
+}

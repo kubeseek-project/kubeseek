@@ -333,7 +333,63 @@ func validateAWSSupplementConsistency(a *AWSSupplement) error {
 	if (ipSt == AWSStatusForbidden || ipSt == AWSStatusNotCollected) && len(a.IAMInstanceProfiles) > 0 {
 		return inputErr("aws_supplement_invalid: collections.iam_instance_profiles is %s but iam_instance_profiles is non-empty", ipSt)
 	}
+	if cl := a.Cluster; cl != nil {
+		if cl.Name != "" && a.ClusterName != "" && a.ClusterName != cl.Name {
+			return inputErr("aws_supplement_invalid: cluster_name %q does not match cluster.name %q", a.ClusterName, cl.Name)
+		}
+		if region, account, ok := eksClusterARNParts(cl.ARN); ok {
+			if a.Region != "" && a.Region != region {
+				return inputErr("aws_supplement_invalid: region %q does not match cluster.arn region %q", a.Region, region)
+			}
+			if a.AccountID != "" && a.AccountID != account {
+				return inputErr("aws_supplement_invalid: account_id %q does not match cluster.arn account %q", a.AccountID, account)
+			}
+		}
+	}
+	// Lookups return the first match, so a duplicate would silently hide the
+	// other copy. IAM names are case-insensitive, so role ARNs are compared
+	// that way.
+	seen := map[string]bool{}
+	for _, r := range a.IAMRoles {
+		k := strings.ToLower(r.ARN)
+		if seen[k] {
+			return inputErr("aws_supplement_invalid: duplicate iam_roles arn %q", r.ARN)
+		}
+		seen[k] = true
+	}
+	seen = map[string]bool{}
+	for _, inst := range a.EC2Instances {
+		if seen[inst.InstanceID] {
+			return inputErr("aws_supplement_invalid: duplicate ec2_instances instance_id %q", inst.InstanceID)
+		}
+		seen[inst.InstanceID] = true
+	}
+	seen = map[string]bool{}
+	for _, assoc := range a.PodIdentityAssociations {
+		if seen[assoc.AssociationID] {
+			return inputErr("aws_supplement_invalid: duplicate pod_identity_associations association_id %q", assoc.AssociationID)
+		}
+		seen[assoc.AssociationID] = true
+	}
+	seen = map[string]bool{}
+	for _, prof := range a.IAMInstanceProfiles {
+		k := strings.ToLower(prof.ARN)
+		if seen[k] {
+			return inputErr("aws_supplement_invalid: duplicate iam_instance_profiles arn %q", prof.ARN)
+		}
+		seen[k] = true
+	}
 	return nil
+}
+
+// eksClusterARNParts returns the region and account of an EKS cluster ARN
+// (arn:<partition>:eks:<region>:<account>:cluster/<name>).
+func eksClusterARNParts(arn string) (region, account string, ok bool) {
+	parts := strings.SplitN(arn, ":", 6)
+	if len(parts) != 6 || parts[0] != "arn" || parts[2] != "eks" || parts[3] == "" || parts[4] == "" {
+		return "", "", false
+	}
+	return parts[3], parts[4], true
 }
 
 func stringSlice(v any) []string {
