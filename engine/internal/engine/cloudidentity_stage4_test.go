@@ -273,6 +273,13 @@ func TestKubeSeek073PodIdentityAllPaths(t *testing.T) {
 		t.Fatalf("073/p001 FORBIDDEN associations: got %s, want U", pr.Result.Value.Letter())
 	}
 
+	// p001: the role's trust policy not collected (iam:GetRole denied, or a
+	// saved file without the role) -> UNKNOWN: the effect is the role itself
+	pr = runPathAll(t, eksStage4Cluster(t, podIdentitySupplement(nil), piPod), "KubeSeek-073", "p001")
+	if pr.Result.Value != evaluate.Unknown {
+		t.Fatalf("073/p001 trust policy not collected: got %s, want U", pr.Result.Value.Letter())
+	}
+
 	// p002: create Pod with Pod Identity SA -> TRUE with pods create, FALSE without
 	pr = runPathAll(t, eksStage4Cluster(t, podIdentitySupplement(allowTrust)), "KubeSeek-073", "p002")
 	if pr.Result.Value != evaluate.False {
