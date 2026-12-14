@@ -58,6 +58,7 @@ const TEXT: Record<string, string> = {
   EKS_AUTHORIZER_CHAIN_DEFAULT: "EKS 기본 인가 체인(Node, RBAC, EKS 액세스 정책)을 따른다",
   EKS_AWS_AUTH_HONORED: "EKS 인증 모드가 API 전용이 아니어서 aws-auth ConfigMap이 적용된다",
   EKS_ANONYMOUS_HEALTH_ONLY: "EKS 1.32 이상은 익명 요청을 상태 점검 엔드포인트(/healthz, /livez, /readyz)에서만 인증한다",
+  EKS_ADMISSION_PLUGINS_DEFAULT: "EKS API 서버는 그 Kubernetes 버전에 대해 AWS가 문서로 밝힌 어드미션 컨트롤러만 켠다",
 };
 
 /** The sentence for an assumption; its code when there is none. */
