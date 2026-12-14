@@ -236,9 +236,10 @@ func checkAgentlessBinding(t *testing.T, path, wantName, wantRole string) {
 				Name     string `yaml:"name"`
 			} `yaml:"roleRef"`
 			Subjects []struct {
-				Kind     string `yaml:"kind"`
-				APIGroup string `yaml:"apiGroup"`
-				Name     string `yaml:"name"`
+				Kind      string `yaml:"kind"`
+				APIGroup  string `yaml:"apiGroup"`
+				Name      string `yaml:"name"`
+				Namespace string `yaml:"namespace"`
 			} `yaml:"subjects"`
 		}
 		if err := dec.Decode(&doc); errors.Is(err, io.EOF) {
@@ -253,8 +254,12 @@ func checkAgentlessBinding(t *testing.T, path, wantName, wantRole string) {
 		if doc.RoleRef.APIGroup != "rbac.authorization.k8s.io" || doc.RoleRef.Kind != "ClusterRole" || doc.RoleRef.Name != wantRole {
 			t.Errorf("%s: roleRef = %+v, want ClusterRole/%s", path, doc.RoleRef, wantRole)
 		}
-		if len(doc.Subjects) != 1 || doc.Subjects[0].Kind != "Group" || doc.Subjects[0].APIGroup != "rbac.authorization.k8s.io" || doc.Subjects[0].Name != "kubeseek-readers" {
-			t.Errorf("%s: subjects = %+v, want single Group kubeseek-readers", path, doc.Subjects)
+		// the group of people given access, and the service account whose
+		// tokens kubeseek access issues (reader.yaml)
+		s := doc.Subjects
+		if len(s) != 2 || s[0].Kind != "Group" || s[0].APIGroup != "rbac.authorization.k8s.io" || s[0].Name != "kubeseek-readers" ||
+			s[1].Kind != "ServiceAccount" || s[1].Namespace != "kubeseek" || s[1].Name != "kubeseek-reader" {
+			t.Errorf("%s: subjects = %+v, want Group kubeseek-readers and ServiceAccount kubeseek/kubeseek-reader", path, doc.Subjects)
 		}
 	}
 	if docs != 1 {
