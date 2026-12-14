@@ -60,10 +60,11 @@ func exportResults(results []string) map[string]bool {
 	return want
 }
 
-// chkFindings are the objects of rows the results ask for.
-func (v *chkView) chkFindings(rows []*chkRow, results []string) []chkFinding {
+// chkFindings are the objects of rows the results ask for. exclInfra
+// (--exclude-infra) leaves out the objects of node infrastructure
+// components, whatever their result; left counts those the results asked for.
+func (v *chkView) chkFindings(rows []*chkRow, results []string, exclInfra bool) (out []chkFinding, left int) {
 	want := exportResults(results)
-	var out []chkFinding
 	for _, r := range rows {
 		for _, o := range r.objects {
 			res := o.Result
@@ -74,6 +75,10 @@ func (v *chkView) chkFindings(rows []*chkRow, results []string) []chkFinding {
 			if !want[res] {
 				continue
 			}
+			if exclInfra && o.Infrastructure != nil {
+				left++
+				continue
+			}
 			f := chkFinding{c: r.c, o: o}
 			if len(acc) > 0 {
 				f.accepted = v.x.acceptedIDs(acc)
@@ -82,7 +87,7 @@ func (v *chkView) chkFindings(rows []*chkRow, results []string) []chkFinding {
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].key("") < out[j].key("") })
-	return out
+	return out, left
 }
 
 // standards are a check's grounds as OCSF names them.
@@ -197,7 +202,7 @@ func (v *chkView) unmapped(ev exportEval, f *chkFinding) map[string]any {
 }
 
 // checksExport writes the findings of rows.
-func (a *app) checksExport(w io.Writer, format, dir string, v *chkView, rows []*chkRow, results []string, t asffTarget) error {
+func (a *app) checksExport(w io.Writer, format, dir string, v *chkView, rows []*chkRow, results []string, exclInfra bool, t asffTarget) error {
 	ev := exportEval{id: filepath.Base(dir), cluster: snapshotCluster(dir), at: time.Now()}
 	if abs, err := filepath.Abs(dir); err == nil {
 		ev.id = filepath.Base(abs)
@@ -208,7 +213,7 @@ func (a *app) checksExport(w io.Writer, format, dir string, v *chkView, rows []*
 	if ev.cluster == "" {
 		fmt.Fprintln(a.stderr, a.e(cYellow, a.t("warning")+":")+" "+a.tf("w_export_no_snapshot", filepath.Join(dir, snapshotFile)))
 	}
-	fs := v.chkFindings(rows, results)
+	fs, infraLeft := v.chkFindings(rows, results, exclInfra)
 	suppressed := 0
 	for _, f := range fs {
 		if f.accepted != nil {
@@ -231,6 +236,9 @@ func (a *app) checksExport(w io.Writer, format, dir string, v *chkView, rows []*
 	}
 	if v.exc != nil {
 		head["exceptions_sha256"] = v.exc.SHA256
+	}
+	if exclInfra { // objects of node infrastructure components left out
+		head["infrastructure_excluded"] = infraLeft
 	}
 	if format == "ocsf" {
 		head["ocsf_version"] = "1.3.0"

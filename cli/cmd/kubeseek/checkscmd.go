@@ -28,6 +28,7 @@ type chkFlags struct {
 	result, group, level, severity []string
 	namespace, framework           string
 	includeInfra, run              bool
+	excludeInfra                   bool // --exclude-infra: csv, ocsf, asff
 	format, output                 string
 	exceptions                     string // --exceptions FILE
 	customChecks                   []string
@@ -71,6 +72,7 @@ func (a *app) checksCmd() *cobra.Command {
 	a.own(fs, advanced, "aws-region", "", "f_aws_region", &o.aws.region)
 	a.own(fs, advanced, "aws-product-arn", "", "f_aws_product", &o.aws.product)
 	a.own(fs, advanced, "include-infra", "", "f_checks_include_infra", &o.includeInfra)
+	a.own(fs, advanced, "exclude-infra", "", "f_checks_exclude_infra", &o.excludeInfra)
 	a.own(fs, advanced, "run", "", "f_checks_run", &o.run)
 	a.own(fs, advanced, "custom-checks", "", "f_custom_checks", dirsVar{&o.customChecks})
 	return c
@@ -103,6 +105,9 @@ func (a *app) checks(o *chkFlags, args []string) error {
 	}
 	if o.format != "asff" && !o.aws.empty() {
 		return usageErr(errors.New(a.tf("e_flag_format", "--aws-*", o.format)))
+	}
+	if o.excludeInfra && o.format != "csv" && o.format != "ocsf" && o.format != "asff" {
+		return usageErr(errors.New(a.tf("e_flag_format", "--exclude-infra", o.format)))
 	}
 	var err error
 	if o.result, err = a.lowerAll("--result", o.result, []string{"fail", "unknown", "pass", "na", "accepted", "all"}); err != nil {
@@ -229,14 +234,14 @@ func (a *app) checks(o *chkFlags, args []string) error {
 	default:
 		rows, nsCluster := a.filterRows(v, o)
 		if o.format == "ocsf" || o.format == "asff" {
-			if err := a.checksExport(&buf, o.format, dir, v, rows, o.result, o.aws); err != nil {
+			if err := a.checksExport(&buf, o.format, dir, v, rows, o.result, o.excludeInfra, o.aws); err != nil {
 				return runtimeErr(err)
 			}
 		} else if o.format == "csv" {
 			if toFile {
 				buf.WriteString("\uFEFF")
 			}
-			a.checksCSV(&buf, v, rows, o.result)
+			a.checksCSV(&buf, v, rows, o.result, o.excludeInfra)
 		} else {
 			a.checksList(&buf, v, dir, o, rows, nsCluster, color)
 		}
@@ -848,8 +853,10 @@ func (a *app) frameworkView(w io.Writer, v *chkView, fid string, color bool) err
 // without objects is one row with the object cells empty.
 // checksCSV writes the rows' objects --result picks (as the standard
 // findings: default failing, accepted and unknown); a check without
-// objects is one row when its result is picked.
-func (a *app) checksCSV(w io.Writer, v *chkView, rows []*chkRow, results []string) {
+// objects is one row when its result is picked. exclInfra (--exclude-infra)
+// leaves out the objects of node infrastructure components, whatever their
+// result; the check_result cell stays the engine's.
+func (a *app) checksCSV(w io.Writer, v *chkView, rows []*chkRow, results []string, exclInfra bool) {
 	want := exportResults(results)
 	withExc := v.exc != nil
 	head := []string{"check", "title", "group", "level", "severity", "check_result", "kind", "namespace", "name", "object_result",
@@ -898,7 +905,7 @@ func (a *app) checksCSV(w io.Writer, v *chkView, rows []*chkRow, results []strin
 			if res == checks.Fail && len(v.acceptedBy(ck.ID, ob.UID)) > 0 {
 				res = resAccepted
 			}
-			if want[res] {
+			if want[res] && !(exclInfra && ob.Infrastructure != nil) {
 				objs = append(objs, ob)
 			}
 		}

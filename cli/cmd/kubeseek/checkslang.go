@@ -41,6 +41,7 @@ var checkMessages = map[string][2]string{
 	"f_checks_framework":     {"show a framework's controls: isms-p, nist-800-53 (a reference, not a compliance verdict)", "기준 통제 항목 보기: isms-p, nist-800-53 (참고이며 준수 판정이 아님)"},
 	"f_format_checks":        {"output format: text, json (checks.json as it is), csv (one row per check and object), ocsf or asff (one finding per check and object); for csv, ocsf and asff --result picks the objects, default fail, accepted and unknown", "출력 형식: text, json(checks.json 그대로), csv(점검×객체 한 줄), ocsf·asff(점검×객체 한 건). csv·ocsf·asff는 --result로 객체를 고름(기본 실패·수용·판단 불가)"},
 	"f_checks_include_infra": {"also list node infrastructure objects with the others", "노드 인프라 객체도 목록에 섞어 보기"},
+	"f_checks_exclude_infra": {"csv, ocsf, asff: leave out the objects of node infrastructure components, whatever their result (default: exported)", "csv, ocsf, asff: 노드 인프라 구성 요소의 객체를 결과와 관계없이 빼기(기본: 내보냄)"},
 	"f_checks_run":           {"add the posture checks to a result without checks.json", "checks.json이 없는 결과에 설정 점검 더하기"},
 	"f_custom_checks":        {"custom posture check YAML file or directory (repeatable)", "사용자 정의 설정 점검 YAML 파일 또는 디렉터리 (반복 지정 가능)"},
 

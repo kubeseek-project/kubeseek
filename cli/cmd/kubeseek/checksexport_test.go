@@ -19,6 +19,7 @@ type exportDoc struct {
 	Checks     string           `json:"checks_sha256"`
 	Exceptions string           `json:"exceptions_sha256"`
 	Cut        *int             `json:"related_requirements_truncated"`
+	InfraLeft  *int             `json:"infrastructure_excluded"`
 	OCSF       []map[string]any `json:"findings"`
 	ASFF       []map[string]any `json:"Findings"`
 }
@@ -150,7 +151,37 @@ func TestChecksExport(t *testing.T) {
 		t.Errorf("asff statuses: %v", statuses)
 	}
 
+	// --exclude-infra: the node infrastructure object (calico-node, failing)
+	// is left out and counted; the check's other objects stay
+	const calico = "c-123/pod.privileged/DaemonSet/kube-system/calico-node"
+	if d.InfraLeft != nil {
+		t.Errorf("infrastructure_excluded without --exclude-infra: %d", *d.InfraLeft)
+	}
+	d = readExport(t, runApp(t, "", "checks", dir, "--format", "ocsf"))
+	if byUID(d.OCSF)[calico] == nil {
+		t.Errorf("calico-node not exported by default")
+	}
+	d = readExport(t, runApp(t, "", "checks", dir, "--format", "ocsf", "--exclude-infra"))
+	if d.Exported != 7 || d.InfraLeft == nil || *d.InfraLeft != 1 || byUID(d.OCSF)[calico] != nil || byUID(d.OCSF)[api] == nil {
+		t.Errorf("ocsf --exclude-infra: %+v", d)
+	}
+	d = readExport(t, runApp(t, "", append([]string{"checks", dir, "--format", "asff", "--exclude-infra", "--result", "all"}, aws...)...))
+	if d.Exported != 13 || d.InfraLeft == nil || *d.InfraLeft != 1 {
+		t.Errorf("asff --exclude-infra --result all: %+v", d)
+	}
+	for _, f := range d.ASFF {
+		if f["Id"] == "kubeseek/"+calico {
+			t.Errorf("calico-node in asff --exclude-infra")
+		}
+	}
+	// a result that picks no infrastructure object counts none
+	if d := readExport(t, runApp(t, "", "checks", dir, "--format", "ocsf", "--exclude-infra", "--result", "pass")); d.InfraLeft == nil || *d.InfraLeft != 0 {
+		t.Errorf("--result pass --exclude-infra: %+v", d)
+	}
+
 	for _, args := range [][]string{
+		{"checks", dir, "--exclude-infra"},
+		{"checks", dir, "--format", "json", "--exclude-infra"},
 		{"checks", dir, "pod.privileged", "--format", "ocsf"},
 		{"checks", dir, "--format", "ocsf", "--aws-region", "ap-northeast-2"},
 		{"checks", dir, "--format", "asff"}, // no AWS account, nothing to ask

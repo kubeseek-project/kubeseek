@@ -345,6 +345,15 @@ func TestChecksFormats(t *testing.T) {
 	if lines = csvLines(t, runApp(t, "", "checks", dir, "--format", "csv", "--result", "na")); len(lines) != 1+1 {
 		t.Errorf("--result na csv has %d lines:\n%s", len(lines), strings.Join(lines, "\n"))
 	}
+	// --exclude-infra leaves out calico-node; its check stays, still FAIL
+	lines = csvLines(t, runApp(t, "", "checks", dir, "--format", "csv", "--exclude-infra"))
+	all := strings.Join(lines, "\n")
+	if len(lines) != 1+4+3 || strings.Contains(all, "calico-node") || !strings.Contains(all, `"pod.privileged"`) {
+		t.Errorf("csv --exclude-infra has %d lines:\n%s", len(lines), all)
+	}
+	if !strings.Contains(strings.Join(csvLines(t, runApp(t, "", "checks", dir, "--format", "csv")), "\n"), "calico-node") {
+		t.Error("csv leaves out calico-node by default")
+	}
 }
 
 func csvLines(t *testing.T, r result) []string {
