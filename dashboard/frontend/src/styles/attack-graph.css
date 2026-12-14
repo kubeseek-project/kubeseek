@@ -211,6 +211,9 @@ body:has(.attack-detail-sheet[data-state=open]) [data-slot=sheet-overlay]{z-inde
 .attack-evidence-tab .ks-relations{margin-top:14px;padding-top:10px;border-top:1px solid var(--k-line)}
 .attack-evidence-tab .ks-relations>h4{margin:0 0 4px;font-size:13px}
 .attack-evidence-tab .ks-relations>p{margin:0 0 6px;color:var(--k-ink-3)}
+.attack-evidence-tab .ks-relation-example{margin-top:2px;font-size:11px}
+.attack-evidence-tab .ks-relation-example>summary{cursor:pointer;color:var(--k-ink-3)}
+.attack-evidence-tab .ks-relation-example ol{margin:2px 0 0;padding-left:18px}
 /* inside a card the label sits above its value, so a value gets the card's width and names break at spaces */
 .attack-evidence-tab .ks-card-grid .ks-kv{display:block}
 .attack-evidence-tab .ks-card-grid .ks-kv dt{margin-top:5px;font-size:11px}

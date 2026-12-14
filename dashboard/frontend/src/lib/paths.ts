@@ -142,7 +142,46 @@ export const RELATION_REASONS: Record<string, string> = {
  * sourceInfra / targetInfra: the engine marked that end as node infrastructure
  * (daemonset_host_access | control_plane); absent otherwise. The dashboard only reads it.
  */
-export type Relation = {source?: string; target?: string; models: string[]; witnesses?: number; points: number[]; sourceInfra?: string; targetInfra?: string};
+export type Relation = {
+  source?: string; target?: string; models: string[]; witnesses?: number; points: number[]; sourceInfra?: string; targetInfra?: string;
+  /** one witness of the pair step by step (example_path); absent when the report has none for it */
+  example?: ExamplePath;
+};
+
+/**
+ * A step of an example path: the start ("entry"), bindings no step reads
+ * ("path") or a step id (s01 ...), with the objects it chose by name only.
+ */
+export type ExampleStep = {step: string; action?: string; request?: string; objects: {role: string; label: string}[]};
+export type ExamplePath = {model: string; steps: ExampleStep[]};
+
+function examplePath(v: unknown): ExamplePath | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const e = v as Record<string, unknown>;
+  const steps: ExampleStep[] = [];
+  for (const raw of Array.isArray(e.steps) ? e.steps : []) {
+    if (!raw || typeof raw !== "object") continue;
+    const s = raw as Record<string, unknown>;
+    const step = str(s.step);
+    if (!step) continue;
+    const objects = (Array.isArray(s.objects) ? s.objects : []).flatMap(o => {
+      const m = o && typeof o === "object" ? (o as Record<string, unknown>) : {};
+      const label = str(m.label);
+      return label ? [{role: str(m.role) ?? "", label}] : [];
+    });
+    const action = str(s.action), request = str(s.request);
+    steps.push({step, ...(action ? {action} : {}), ...(request ? {request} : {}), objects});
+  }
+  return steps.length ? {model: str(e.model) ?? "", steps} : undefined;
+}
+
+/** A step of an example path in words: 시작, 경로 대상, N단계. */
+export function stepName(step: string): string {
+  if (step === "entry") return "시작";
+  if (step === "path") return "경로 대상";
+  const n = /^s(\d+)$/.exec(step);
+  return n ? `${Number(n[1])}단계` : step;
+}
 export type Relations = {complete: boolean; reasons: string[]; total: number; listed: number; items: Relation[]};
 
 /**
@@ -161,6 +200,7 @@ export function relations(path: DigestPath): Relations | undefined {
   for (const raw of Array.isArray(rel.items) ? rel.items : []) {
     if (!raw || typeof raw !== "object") continue;
     const r = raw as Record<string, unknown>;
+    const example = examplePath(r.example_path);
     items.push({
       source: label(r.source),
       target: label(r.target),
@@ -169,6 +209,7 @@ export function relations(path: DigestPath): Relations | undefined {
       points: (Array.isArray(r.points) ? r.points : []).filter((n): n is number => typeof n === "number"),
       ...(infra(r.source) ? {sourceInfra: infra(r.source)} : {}),
       ...(infra(r.target) ? {targetInfra: infra(r.target)} : {}),
+      ...(example ? {example} : {}),
     });
   }
   return {

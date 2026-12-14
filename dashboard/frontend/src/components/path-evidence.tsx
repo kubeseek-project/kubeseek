@@ -1,7 +1,7 @@
 import type {ReactNode} from "react";
 import {Info, ShieldOff} from "lucide-react";
 import {api, ApiError, type DigestPath, type Names} from "@/api";
-import {fixPoints, objectLabel, RELATION_REASONS, relations, type Relations, splitRelations, uniqueConnections} from "@/lib/paths";
+import {type ExamplePath, fixPoints, objectLabel, RELATION_REASONS, relations, type Relations, splitRelations, stepName, uniqueConnections} from "@/lib/paths";
 import {candidateIndex, criterionResult, parseRecommendations, pathResult, type Recommendations} from "@/lib/recommend";
 import {pathReason, reasonText} from "@/lib/selection";
 import {CandidateCard, CriterionSummary, WholeNames} from "@/components/recommendation-parts";
@@ -69,6 +69,25 @@ function Lines({items}: {items: string[]}) {
 /** Relations shown before the rest fold. */
 const RELATIONS_SHOWN = 10;
 
+/** One witness of a pair step by step, folded under its line. */
+function RelationExample({example}: {example: ExamplePath}) {
+  return (
+    <details className="ks-relation-example">
+      <summary>가는 길 예시{example.model && ` (모델 ${example.model}의 증인 하나)`}</summary>
+      <ol className="ks-lines">
+        {example.steps.map((s, i) => (
+          <li key={i}>
+            <b>{stepName(s.step)}</b>
+            {s.action && <> <code>{s.action}</code></>}
+            {s.request && <span className="ks-muted"> ({s.request})</span>}
+            {s.objects.length > 0 && <>: {s.objects.map(o => o.label).join(", ")}</>}
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
 /**
  * Every start and target the path holds from, under the fix points (its
  * points are their numbers): one line each, the rest folded.
@@ -94,6 +113,7 @@ function PathRelations({rel}: {rel: Relations | undefined}) {
       <li key={i}>
         {r.source ?? <span className="ks-muted">시작 선택 없음</span>} → <b>{r.target ?? <span className="ks-muted">목표를 정하지 못함</span>}</b>{r.targetInfra && <span className="ks-muted"> (노드 인프라)</span>}
         {tail && <span className="ks-detail">{tail}</span>}
+        {r.example && <RelationExample example={r.example} />}
       </li>
     );
   };

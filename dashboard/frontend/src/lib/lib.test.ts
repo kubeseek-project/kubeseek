@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {href, parseRoute, type Route} from "./route.ts";
 import {ago, dateTime, duration, phaseText} from "./format.ts";
 import {addDismissed} from "./dismissed.ts";
-import {countValues, fixPoints, groupByScenario, objectLabel, RELATION_REASONS, relations, splitRelations, searchPaths, sortPaths, uniqueConnections} from "./paths.ts";
+import {countValues, fixPoints, groupByScenario, objectLabel, RELATION_REASONS, relations, splitRelations, searchPaths, sortPaths, stepName, uniqueConnections} from "./paths.ts";
 import {containView, groupGraph, groupMarks, pathBounds, pathGraph, pathLayout, pathLayoutFor, recommendationMarks, routeOf, traceThrough} from "./graph.ts";
 import {byRisk, infraPaths, parseRecommendations, pathResult, riskBasis, riskReasons, severityLine, topCounts, unrankedCandidates, type Recommendations} from "./recommend.ts";
 import {ApiError, createClient} from "../api/client.ts";
@@ -154,14 +154,23 @@ test("paths: starts and targets", () => {
       complete: false, incomplete_reasons: ["search_limited"], total: 3, listed: 2, items: [
         {source: {label: "Deployment big-monolith/hunger-check", kind: "Deployment", uid: "d"}, target: {label: "Secret big-monolith/vaultapikey", kind: "Secret", uid: "s"},
           target_basis: "CONNECTION", models: ["general-v1", "vulnerable-v1"], witnesses: 2, points: [0], points_omitted: 0},
-        {source: null, target: null, target_basis: "NONE", models: ["general-v1"], witnesses: 1, points: [], points_omitted: 0},
+        {source: null, target: null, target_basis: "NONE", models: ["general-v1"], witnesses: 1, points: [], points_omitted: 0,
+          example_path: {model: "general-v1", omitted: 1, steps: [
+            {step: "entry", objects: [{role: "pod", label: "Pod lab/a", kind: "Pod", uid: "p"}, {role: "x", label: "", kind: "Pod", uid: null}]},
+            {step: "s01", action: "read_secret", request: "get secrets", objects: []},
+            {objects: []},
+          ]}},
       ],
     },
   });
   assert.deepEqual(relations(path), {complete: false, reasons: ["search_limited"], total: 3, listed: 2, items: [
     {source: "Deployment big-monolith/hunger-check", target: "Secret big-monolith/vaultapikey", models: ["general-v1", "vulnerable-v1"], witnesses: 2, points: [0]},
-    {source: undefined, target: undefined, models: ["general-v1"], witnesses: 1, points: []},
+    {source: undefined, target: undefined, models: ["general-v1"], witnesses: 1, points: [], example: {model: "general-v1", steps: [
+      {step: "entry", objects: [{role: "pod", label: "Pod lab/a"}]},
+      {step: "s01", action: "read_secret", request: "get secrets", objects: []},
+    ]}},
   ]});
+  assert.deepEqual(["entry", "path", "s01", "s12", "other"].map(stepName), ["시작", "경로 대상", "1단계", "12단계", "other"]);
   assert.equal(relations(p("a", "b", "TRUE")), undefined);
   assert.equal(RELATION_REASONS.search_limited, "탐색 한도");
   // the engine's node infrastructure marks: pairs starting there fold away, an app reaching an infrastructure Pod stays
