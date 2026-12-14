@@ -5,7 +5,7 @@
 | 하위 | 내용 |
 | --- | --- |
 | `rbac/base/` | 기본 읽기 권한. `rbac.yaml`: Namespace `kubeseek`(PSA restricted), SA `kubeseek`, ClusterRole `kubeseek-read`(get/list). `secrets.yaml`: ClusterRole `kubeseek-secrets-list`(Secret list만), 뺄 수 있도록 따로 둔다 |
-| `rbac/agentless/` | 에이전트리스 외부 스캔용 그룹 바인딩. `rbac-group.yaml`, `secrets-group.yaml`: `rbac/base/`의 ClusterRole을 Kubernetes 그룹(`kubeseek-readers`)에 연결한다 |
+| `rbac/agentless/` | 에이전트리스 외부 스캔용. `reader.yaml`: Namespace `kubeseek`와 읽기 전용 SA `kubeseek-reader`(토큰은 `kubeseek access`가 만료 있게 발급). `rbac-group.yaml`, `secrets-group.yaml`: `rbac/base/`의 ClusterRole을 Kubernetes 그룹(`kubeseek-readers`)과 SA `kubeseek-reader`에 연결한다 |
 | `run/` | 실행: 결과 PVC, 1회 Job, 주기 CronJob, NetworkPolicy(선택), 결과 복사용 임시 Pod |
 | `dashboard/` | 대시보드 서버(선택): `server.yaml`에 서버 데이터 PVC, Deployment `kubeseek-dashboard`, Service(ClusterIP) |
 | `../Dockerfile` | 이미지: `kubeseek`, `scenario-engine`, `kubeseek-collector`, `action-recommendation`, 대시보드 서버 `kubeseek-server`·`kubeseek-runner`와 대시보드 정적 파일 |
@@ -46,9 +46,10 @@ Amazon EKS에서는 클러스터 안에 Pod나 이미지를 두지 않고, 클�
    kubeseek install --agentless --dry-run > rbac.yaml    # YAML만 출력
    ```
    - Secret 목록 권한은 기본값이 없습니다. `--secrets`·`--no-secrets`가 없으면 `--yes`여도 경고와 함께 묻고, 터미널이 아니면 exit 2입니다.
-   - `ClusterRole`(`kubeseek-read`, `kubeseek-secrets-list`)과 그룹 `ClusterRoleBinding`(`kubeseek-read-group`, `kubeseek-secrets-list-group`)만 만듭니다. Namespace, ServiceAccount, CronJob, PVC, 이미지는 만들지 않습니다.
+   - `ClusterRole`(`kubeseek-read`, `kubeseek-secrets-list`)과 `ClusterRoleBinding`(`kubeseek-read-group`, `kubeseek-secrets-list-group`)을 만듭니다. 바인딩은 그룹과 함께 서비스 계정 `kubeseek/kubeseek-reader`도 연결하므로 그 Namespace와 ServiceAccount도 만듭니다. CronJob, PVC, 이미지는 만들지 않습니다.
+   - `aws eks get-token`으로 로그인한 context에서는 서비스 계정 토큰의 kubeconfig를 쓰지 않습니다. 아래 IAM 역할 연결을 씁니다. 토큰 kubeconfig가 따로 필요하면 `--output` 같은 플래그를 주거나 `kubeseek access`를 실행합니다([온프레미스](#온프레미스에서-읽기-전용-kubeconfig-만들기)와 같음).
    - 설치 뒤 그룹과 Secret 목록 권한은 `kubeseek settings --agentless`로 보고 바꿉니다(예: `--group sec-readers`, `--no-secrets`). 권한을 빼면 그 바인딩을 지웁니다.
-   - 인클러스터 설치와 공존할 수 있습니다. `kubeseek uninstall --agentless`는 그룹 바인딩만 지우고, 인클러스터 SA 바인딩이 남아 있으면 ClusterRole은 유지합니다.
+   - 인클러스터 설치와 공존할 수 있습니다. `kubeseek uninstall --agentless`는 바인딩과 서비스 계정만 지우고, 인클러스터 SA 바인딩이 남아 있으면 ClusterRole은 유지합니다.
 
 2. **AWS 쪽 IAM 주체 연결 (클러스터 관리자 1회):**
    - 먼저 클러스터 인증 모드를 확인합니다:
@@ -190,51 +191,61 @@ kubeadm, k3s, RKE2 같은 온프레미스 클러스터에는 컨트롤 플레인
 | k3s | `/etc/rancher/k3s/k3s.yaml` |
 | RKE2 | `/etc/rancher/rke2/rke2.yaml` |
 
-이 파일로도 검사할 수 있지만 관리자 권한 전부가 들어 있습니다. 검사용으로는 `kubeseek-readers` 그룹에 든 클라이언트 인증서로 읽기 전용 kubeconfig를 따로 만드는 편이 낫습니다. 아래는 관리자가 kubectl이 되는 Linux(보통 컨트롤 플레인 노드)에서 한 번 실행합니다.
+이 파일로도 검사할 수 있지만 관리자 권한 전부가 들어 있습니다. 검사용으로는 읽기 전용 서비스 계정의 만료 있는 토큰을 담은 kubeconfig를 따로 받는 편이 낫습니다. 관리자 kubeconfig가 있는 곳(보통 컨트롤 플레인 노드)에서 한 번 실행합니다.
 
 ```sh
-# 1. 읽기 전용 권한 (한 번): ClusterRole과 kubeseek-readers 그룹 바인딩
 kubeseek install --agentless
-
-# 2. 키와 인증서 요청. O=가 그룹 이름(--group을 바꿨다면 그 이름)
-openssl genrsa -out scanner.key 2048
-openssl req -new -key scanner.key -subj "/CN=kubeseek-scanner/O=kubeseek-readers" -out scanner.csr
-
-# 3. 클러스터에 서명 요청, 승인, 인증서 받기 (여기서는 유효기간 90일)
-cat <<EOF | kubectl apply -f -
-apiVersion: certificates.k8s.io/v1
-kind: CertificateSigningRequest
-metadata:
-  name: kubeseek-scanner
-spec:
-  request: $(base64 -w0 < scanner.csr)
-  signerName: kubernetes.io/kube-apiserver-client
-  expirationSeconds: 7776000
-  usages: ["client auth"]
-EOF
-kubectl certificate approve kubeseek-scanner
-kubectl get csr kubeseek-scanner -o jsonpath='{.status.certificate}' | base64 -d > scanner.crt
-
-# 4. 새 kubeconfig 파일에 담기. 서버 주소와 CA는 지금 쓰는 관리자 kubeconfig에서 가져옴
-SERVER=$(kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}')
-kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.certificate-authority-data}' | base64 -d > ca.crt
-kubectl --kubeconfig scanner.kubeconfig config set-cluster onprem --server="$SERVER" --certificate-authority=ca.crt --embed-certs
-kubectl --kubeconfig scanner.kubeconfig config set-credentials kubeseek-scanner --client-certificate=scanner.crt --client-key=scanner.key --embed-certs
-kubectl --kubeconfig scanner.kubeconfig config set-context onprem --cluster=onprem --user=kubeseek-scanner
-kubectl --kubeconfig scanner.kubeconfig config use-context onprem
 ```
 
-검사할 컴퓨터에는 `scanner.kubeconfig` 하나만 옮깁니다. 그 컴퓨터에는 kubectl이 없어도 됩니다.
+권한을 만든 뒤 터미널에서 이렇게 묻습니다. 대괄호 안이 기본값이고 Enter로 받습니다.
+
+```text
+검사할 컴퓨터에서 API 서버에 닿는 주소 [https://10.0.0.1:6443]: https://127.0.0.1:16443
+주소가 바뀌면 API 서버 인증서에 그 주소가 없을 수 있어, 인증서에 든 이름으로 확인합니다(없으면 -).
+API 서버 인증서에 든 이름 [10.0.0.1]: kubernetes
+토큰 유효기간 [30d]:
+kubeconfig를 쓸 곳 [kubeseek-reader-kubernetes-admin-kubernetes.kubeconfig]: scanner.kubeconfig
+```
+
+검사할 컴퓨터에는 이 파일 하나만 옮깁니다. 그 컴퓨터에는 kubectl이 없어도 됩니다.
 
 ```sh
 kubeseek scan --kubeconfig scanner.kubeconfig --html
 ```
 
-- **서버 주소:** k3s처럼 `SERVER`가 `https://127.0.0.1:6443`으로 나오면, 검사할 컴퓨터에서 닿는 주소(노드 IP, 로드밸런서)로 바꿉니다. 그 주소가 API 서버 인증서에 들어 있지 않으면 인증서 확인에서 막힙니다. 인증서에 든 이름을 쓰거나 SSH 터널(`ssh -L 6443:127.0.0.1:6443 노드`)로 붙습니다.
-- **키 보관:** `scanner.kubeconfig`에는 키가 들어 있어 그 자체가 접속 권한입니다. 읽기 전용이어도 클러스터 구성 전체를 볼 수 있으니 메신저나 메일로 돌리지 않습니다. 작업이 끝나면 `scanner.key`, `scanner.csr`, `scanner.crt`, `ca.crt`를 지웁니다.
-- **기한과 회수:** 클라이언트 인증서는 하나만 골라 취소할 수 없습니다. 유효기간을 짧게 잡고, 막아야 하면 `kubeseek settings --agentless --group 다른-그룹`이나 `kubeseek uninstall --agentless`로 그룹 바인딩을 바꾸거나 지웁니다.
-- **base64:** `base64 -w0`은 GNU coreutils의 옵션입니다. macOS에서는 `base64 -i scanner.csr | tr -d '\n'`을 씁니다.
+- **무엇을 만드나:** 네임스페이스 `kubeseek`, 서비스 계정 `kubeseek-reader`, 읽기 전용 ClusterRole과 이를 그 서비스 계정과 그룹 `kubeseek-readers`에 연결하는 ClusterRoleBinding(`rbac/agentless/`). Pod와 이미지는 없습니다.
+- **토큰:** API 서버의 TokenRequest로 받는 만료 있는 토큰입니다(`kubectl create token`과 같음). 클러스터에 Secret으로 저장되지 않습니다. API 서버가 `--service-account-max-token-expiration`으로 더 짧게 주면 그렇게 알려 줍니다.
+- **서버 주소와 인증서 이름:** 주소에는 검사할 컴퓨터에서 API 서버에 닿는 주소(노드 IP, 로드밸런서, SSH 터널)를 씁니다. 관리자 kubeconfig의 주소가 `https://127.0.0.1:6443`(k3s 등)이면 기본값이 없으니 꼭 적습니다.
+  - 주소가 API 서버 인증서의 이름(SAN)에 없으면 인증서 확인에서 막힙니다. 그래서 주소가 바뀌면 인증서에 든 이름을 묻고 `tls-server-name`으로 적습니다. kubeseek은 이 이름을 확인하려고 API 서버에 따로 접속하지 않습니다.
+  - kubeadm 인증서에는 보통 `127.0.0.1`이 없고 `kubernetes`가 들어 있어서, SSH 터널로 붙을 때 `kubernetes`라고 답합니다. k3s 인증서에는 `127.0.0.1`이 들어 있습니다.
 
+  ```sh
+  # 인증서에 든 이름 보기 (kubeadm 컨트롤 플레인)
+  openssl x509 -in /etc/kubernetes/pki/apiserver.crt -noout -ext subjectAltName
+  # 검사할 컴퓨터에서 터널 열기 (따로 둔 창에서)
+  ssh -N -L 16443:127.0.0.1:6443 사용자@컨트롤플레인
+  ```
+- **묻지 않고(CI):** `kubeseek install --agentless --yes --secrets --server https://127.0.0.1:16443 --tls-server-name kubernetes --token-duration 30d --output scanner.kubeconfig`. 주지 않은 값은 기본값을 쓰고, `--output` 파일이 이미 있으면 아무것도 바꾸지 않고 멈춥니다(종료 코드 2).
+- **파일 권한:** 쓴 사람만 읽을 수 있게 막아 둡니다(Windows는 상속을 끊고 본인만 남긴 ACL, Linux·macOS는 0600). 막지 못하면 파일은 남기고 직접 막는 명령(`icacls`, `chmod 600`)을 보여 줍니다. 토큰이 든 파일은 그 자체가 접속 권한이니 메신저나 메일로 돌리지 않습니다.
+- **기한과 회수:** 토큰이 끝나면 `kubeseek access`로 새로 받습니다. 다시 설치하지 않고, 지난번 주소와 인증서 이름을 기본값으로 씁니다. 준 토큰은 하나씩 취소할 수 없습니다. 모두 끊으려면 `kubeseek uninstall --agentless`로 서비스 계정을 지웁니다.
+- **정리:** 권한을 지울 때 `kubectl delete -f`로 통째로 지우면, 클러스터 안 설치와 함께 쓰는 ClusterRole `kubeseek-read`까지 지워집니다. `kubeseek uninstall --agentless`를 씁니다. 네임스페이스 `kubeseek`는 클러스터 안 설치의 결과가 남아 있을 수 있어 지우지 않습니다.
+
+kubeseek을 쓰지 않는 관리자라면 YAML과 kubectl만으로 같은 파일을 만듭니다.
+
+```sh
+kubeseek install --agentless --dry-run > kubeseek-agentless.yaml   # 또는 deploy/rbac의 base 두 파일과 agentless 세 파일
+kubectl apply -f kubeseek-agentless.yaml
+TOKEN=$(kubectl -n kubeseek create token kubeseek-reader --duration=720h)
+kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.certificate-authority-data}' | base64 -d > ca.crt
+kubectl --kubeconfig scanner.kubeconfig config set-cluster onprem --server=https://주소:6443 --certificate-authority=ca.crt --embed-certs
+kubectl --kubeconfig scanner.kubeconfig config set-credentials kubeseek-reader --token="$TOKEN"
+kubectl --kubeconfig scanner.kubeconfig config set-context onprem --cluster=onprem --user=kubeseek-reader
+kubectl --kubeconfig scanner.kubeconfig config use-context onprem
+chmod 600 scanner.kubeconfig && rm ca.crt
+```
+
+- 주소가 인증서에 없으면 `set-cluster`에 `--tls-server-name=kubernetes`처럼 인증서에 든 이름을 더합니다.
+- `base64 -d`는 GNU coreutils 기준입니다. macOS에서는 `base64 -D`를 씁니다.
 ## 설치와 실행
 
 ```sh

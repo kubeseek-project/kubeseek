@@ -1,0 +1,24 @@
+# KubeSeek agentless install: the service account a scan from another
+# computer signs in as, on clusters without a group sign-in for it (kubeadm,
+# k3s, RKE2 and other self-managed clusters). kubeseek install --agentless and
+# kubeseek access ask the API server for an expiring token of it
+# (TokenRequest, kubectl create token) and write it into a kubeconfig file; no
+# token is stored in the cluster. The group bindings next to this file bind
+# it together with the group. Deleting it ends every token it was given.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kubeseek
+  labels:
+    app.kubernetes.io/name: kubeseek
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kubeseek-reader
+  namespace: kubeseek
+  labels:
+    app.kubernetes.io/name: kubeseek
+automountServiceAccountToken: false

@@ -27,8 +27,10 @@ var manifestFiles = []struct{ name, deploy string }{
 	{"dashboard.yaml", "dashboard/server.yaml"},
 }
 
-// agentlessFiles are the group ClusterRoleBindings of deploy/rbac/agentless/.
+// agentlessFiles are deploy/rbac/agentless/: the reader service account and
+// the group ClusterRoleBindings (which bind it too).
 var agentlessFiles = []struct{ name, deploy string }{
+	{"reader.yaml", "rbac/agentless/reader.yaml"},
 	{"rbac-group.yaml", "rbac/agentless/rbac-group.yaml"},
 	{"secrets-group.yaml", "rbac/agentless/secrets-group.yaml"},
 }
@@ -51,7 +53,8 @@ const (
 	defaultGroup        = "kubeseek-readers"
 	readGroupBinding    = "kubeseek-read-group"
 	secretsGroupBinding = "kubeseek-secrets-list-group"
-	manifestImage       = "kubeseek:dev" // the image name in deploy/run/cronjob.yaml and deploy/dashboard/server.yaml
+	readerSA            = "kubeseek-reader" // the service account of the agentless install (reader.yaml)
+	manifestImage       = "kubeseek:dev"    // the image name in deploy/run/cronjob.yaml and deploy/dashboard/server.yaml
 	dashboardDeployment = "kubeseek-dashboard"
 	dashboardService    = "kubeseek-dashboard"
 	dashboardPort       = 8080 // the Service port in deploy/dashboard/server.yaml
@@ -59,7 +62,7 @@ const (
 
 // installSpec is what install sets in the manifests.
 type installSpec struct {
-	agentless     bool   // RBAC ClusterRoles + Group ClusterRoleBindings only (no namespace/workloads)
+	agentless     bool   // RBAC ClusterRoles, the reader service account and the bindings only (no workloads)
 	group         string // Group subject name for --agentless (default kubeseek-readers)
 	image         string
 	schedule      string            // cron, UTC (the CronJob's timeZone)
@@ -244,8 +247,10 @@ func replaceOnce(s, old, new string) (string, error) {
 	return strings.Replace(s, old, new, 1), nil
 }
 
-// renderAgentlessManifests renders only the shared ClusterRoles from
-// deploy/rbac/base and the Group ClusterRoleBindings from deploy/rbac/agentless.
+// renderAgentlessManifests renders the reader service account (and its
+// namespace), the shared ClusterRoles from deploy/rbac/base and the
+// ClusterRoleBindings from deploy/rbac/agentless, which bind the group and
+// the service account.
 func renderAgentlessManifests(s installSpec) (string, error) {
 	group := s.group
 	if group == "" {
@@ -256,7 +261,11 @@ func renderAgentlessManifests(s installSpec) (string, error) {
 	if s.secrets {
 		pairs = append(pairs, pair{"secrets.yaml", "secrets-group.yaml"})
 	}
-	var docs []string
+	reader, err := manifest("reader.yaml")
+	if err != nil {
+		return "", err
+	}
+	docs := []string{reader}
 	for _, p := range pairs {
 		base, err := manifest(p.base)
 		if err != nil {

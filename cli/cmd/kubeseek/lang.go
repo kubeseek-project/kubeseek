@@ -80,7 +80,9 @@ var messages = map[string][2]string{
 		"With --dashboard (asked when not given) the dashboard server runs in the cluster too, as the same\n" +
 		"service account, with its own data volume; kubeseek dashboard opens it. It needs about 2 GB of memory.\n\n" +
 		"KubeSeek publishes no image: build it from the repository's Dockerfile and push it to your registry.\n" +
-		"With --agentless, install only the read-only ClusterRoles and group bindings for external scans (no image or workloads).\n" +
+		"With --agentless, install only read access for scans from another computer (no image or workloads): the\n" +
+		"read-only ClusterRoles bound to a group and to the service account kubeseek-reader, and write a kubeconfig\n" +
+		"with an expiring token of it (asked at a terminal; not for an EKS sign-in, which uses the group).\n" +
 		"Before anything is written, kubeseek checks your permissions, shows what it will create and asks.",
 		"현재 context의 클러스터에 KubeSeek을 설치합니다: kubeseek 네임스페이스, 읽기 권한을 가진 서비스 계정,\n" +
 			"결과 볼륨, 매일 도는 스캔(CronJob). kubeseek가 deploy/의 매니페스트를 만들고 kubectl이 적용하므로\n" +
@@ -88,21 +90,25 @@ var messages = map[string][2]string{
 			"--dashboard를 주면(주지 않으면 묻습니다) 대시보드 서버도 같은 서비스 계정으로 클러스터에서 돌고,\n" +
 			"데이터 볼륨을 따로 씁니다. kubeseek dashboard로 엽니다. 메모리가 2GB쯤 필요합니다.\n\n" +
 			"KubeSeek은 이미지를 배포하지 않습니다. 저장소의 Dockerfile로 빌드해 자기 레지스트리에 올리세요.\n" +
-			"--agentless를 주면 외부 스캔용 읽기 전용 ClusterRole과 그룹 바인딩만 설치합니다(이미지·워크로드 없음).\n" +
+			"--agentless를 주면 다른 컴퓨터에서 검사할 읽기 권한만 설치합니다(이미지·워크로드 없음). 읽기 전용\n" +
+			"ClusterRole을 그룹과 서비스 계정 kubeseek-reader에 연결하고, 그 계정의 만료 있는 토큰으로 kubeconfig\n" +
+			"파일을 씁니다(터미널에서는 물어봄. EKS 로그인이면 그룹을 쓰므로 쓰지 않음).\n" +
 			"쓰기 전에 권한을 확인하고, 무엇을 만들지 보여 준 뒤 묻습니다."},
 	"ex_install": {"  # Build the image and install\n  docker build -t registry.example.com/kubeseek:1 .\n  docker push registry.example.com/kubeseek:1\n  kubeseek install --image registry.example.com/kubeseek:1\n\n  # Agentless: install read-only RBAC for a group (for remote scan, e.g. EKS)\n  kubeseek install --agentless\n\n  # Only print the YAML (review, GitOps)\n  kubeseek install --image registry.example.com/kubeseek:1 --dry-run > kubeseek.yaml\n\n  # No questions (CI), with the Secret list, first scan right away\n  kubeseek install --image registry.example.com/kubeseek:1 --yes --secrets --scan-now\n\n  # With the dashboard, on a cluster without a default StorageClass\n  kubeseek install --image registry.example.com/kubeseek:1 --dashboard --storage-class local-path",
 		"  # 이미지 빌드 후 설치\n  docker build -t registry.example.com/kubeseek:1 .\n  docker push registry.example.com/kubeseek:1\n  kubeseek install --image registry.example.com/kubeseek:1\n\n  # 에이전트리스: 외부 스캔(EKS 등)을 위한 그룹 읽기 권한만 설치\n  kubeseek install --agentless\n\n  # YAML만 출력(검토, GitOps)\n  kubeseek install --image registry.example.com/kubeseek:1 --dry-run > kubeseek.yaml\n\n  # 묻지 않고 Secret 목록 권한과 함께 설치하고 첫 스캔 바로 실행(CI)\n  kubeseek install --image registry.example.com/kubeseek:1 --yes --secrets --scan-now\n\n  # 대시보드와 함께, 기본 StorageClass가 없는 클러스터\n  kubeseek install --image registry.example.com/kubeseek:1 --dashboard --storage-class local-path"},
 	"uninstall_short": {"Remove what kubeseek install created (with kubectl)", "kubeseek install이 만든 것 삭제(kubectl 사용)"},
 	"uninstall_long": {"Delete the scheduled scan, its jobs, the service account and the cluster roles of kubeseek install.\n" +
 		"The results volume and the kubeseek namespace stay unless --delete-results is given.\n" +
-		"With --agentless, remove only the group bindings (and the ClusterRoles if no in-cluster install remains).",
+		"With --agentless, remove only the bindings and the service account kubeseek-reader, which ends every token\n" +
+		"kubeseek access gave (and the ClusterRoles if no in-cluster install remains).",
 		"kubeseek install이 만든 정기 스캔, 그 Job, 서비스 계정, 클러스터 역할을 지웁니다.\n" +
 			"결과 볼륨과 kubeseek 네임스페이스는 --delete-results를 줄 때만 지웁니다.\n" +
-			"--agentless를 주면 그룹 바인딩만 지우고, 인클러스터 설치가 없을 때만 ClusterRole도 함께 지웁니다."},
-	"ex_uninstall": {"  kubeseek uninstall\n\n  # Remove the agentless group bindings\n  kubeseek uninstall --agentless\n\n  # Also delete the results (the kubeseek namespace)\n  kubeseek uninstall --delete-results",
-		"  kubeseek uninstall\n\n  # 에이전트리스 그룹 바인딩 삭제\n  kubeseek uninstall --agentless\n\n  # 결과(kubeseek 네임스페이스)까지 삭제\n  kubeseek uninstall --delete-results"},
-	"f_agentless":           {"install only the read-only ClusterRoles and group bindings for external scans (no namespace or workloads)", "외부 스캔용 읽기 전용 ClusterRole과 그룹 바인딩만 설치(네임스페이스·워크로드 없음)"},
-	"f_agentless_uninstall": {"remove only the agentless group bindings (keeps ClusterRoles if an in-cluster install exists)", "에이전트리스 그룹 바인딩만 삭제(인클러스터 설치가 남아 있으면 ClusterRole 유지)"},
+			"--agentless를 주면 바인딩과 서비스 계정 kubeseek-reader만 지웁니다. kubeseek access로 준 토큰도 모두\n" +
+			"끊깁니다. 인클러스터 설치가 없을 때만 ClusterRole도 함께 지웁니다."},
+	"ex_uninstall": {"  kubeseek uninstall\n\n  # Remove the agentless access (bindings, service account)\n  kubeseek uninstall --agentless\n\n  # Also delete the results (the kubeseek namespace)\n  kubeseek uninstall --delete-results",
+		"  kubeseek uninstall\n\n  # 에이전트리스 권한 삭제(바인딩, 서비스 계정)\n  kubeseek uninstall --agentless\n\n  # 결과(kubeseek 네임스페이스)까지 삭제\n  kubeseek uninstall --delete-results"},
+	"f_agentless":           {"install only read access for scans from another computer and write a kubeconfig for it (no workloads)", "다른 컴퓨터에서 검사할 읽기 권한만 설치하고 그 kubeconfig를 씀(워크로드 없음)"},
+	"f_agentless_uninstall": {"remove only the agentless bindings and service account, ending its tokens (keeps ClusterRoles if an in-cluster install exists)", "에이전트리스 바인딩과 서비스 계정만 삭제, 그 토큰도 끊김(인클러스터 설치가 남아 있으면 ClusterRole 유지)"},
 	"f_group":               {"Kubernetes group bound by --agentless", "--agentless로 바인딩할 Kubernetes 그룹 이름"},
 	"f_node_selector":       {"schedule scan and dashboard Pods on nodes with this label (KEY=VALUE, repeatable)", "스캔·대시보드 Pod를 이 라벨이 있는 노드에 고정(KEY=VALUE, 반복 가능)"},
 	"f_image":               {"image holding kubeseek, scenario-engine and kubeseek-collector (built from the Dockerfile); required unless --agentless (at a terminal it is asked)", "kubeseek, scenario-engine, kubeseek-collector가 든 이미지(Dockerfile로 빌드); --agentless가 아니면 필수(터미널에서는 없으면 물음)"},
@@ -117,7 +123,7 @@ var messages = map[string][2]string{
 	"f_network_policy":      {"add a NetworkPolicy that lets the scan reach the API server only", "스캔이 API 서버에만 나가게 하는 NetworkPolicy 추가"},
 	"f_delete_results":      {"also delete the results volume and the kubeseek namespace", "결과 볼륨과 kubeseek 네임스페이스까지 삭제"},
 	"inst_target":           {"Cluster: %s", "대상 클러스터: %s"},
-	"inst_mode_agentless":   {"Mode: agentless (read-only ClusterRoles and group bindings only)", "방식: 에이전트리스(읽기 전용 ClusterRole과 그룹 바인딩만)"},
+	"inst_mode_agentless":   {"Mode: agentless (read-only ClusterRoles, group and service account bindings only)", "방식: 에이전트리스(읽기 전용 ClusterRole, 그룹·서비스 계정 바인딩만)"},
 	"inst_group":            {"Group: %s", "그룹: %s"},
 	"inst_image":            {"Image: %s", "이미지: %s"},
 	"inst_schedule":         {"Scan: %s (cron, UTC)", "정기 스캔: %s (cron, UTC)"},
@@ -131,7 +137,7 @@ var messages = map[string][2]string{
 	"inst_update":                 {"KubeSeek is already installed here: the objects below are updated.", "이미 설치되어 있습니다. 아래 리소스를 갱신합니다."},
 	"inst_resources":              {"Objects to create or update:", "만들거나 갱신할 리소스:"},
 	"inst_grants":                 {"Permissions of the kubeseek service account:", "kubeseek 서비스 계정에 주는 권한:"},
-	"inst_grants_group":           {"Permissions of group %s:", "그룹 %s에 주는 권한:"},
+	"inst_grants_group":           {"Permissions of group %s and service account kubeseek/kubeseek-reader:", "그룹 %s와 서비스 계정 kubeseek/kubeseek-reader에 주는 권한:"},
 	"grant_read":                  {"kubeseek-read: get and list of the cluster's objects, Secrets excepted", "kubeseek-read: 클러스터 오브젝트 get·list (Secret 제외)"},
 	"grant_secrets":               {"kubeseek-secrets-list: list Secrets in every namespace. It asks for metadata only, but this permission can read their values", "kubeseek-secrets-list: 모든 네임스페이스의 Secret 목록. 메타데이터만 요청하지만, 이 권한으로는 값도 읽을 수 있습니다"},
 	"grant_no_secrets":            {"No Secret list: most attack paths stay U (undecided), so paths that hold may go undetected", "Secret 목록 권한 없음: 공격 경로 대부분이 판단 불가로 남아, 성립하는 경로도 탐지하지 못할 수 있습니다"},

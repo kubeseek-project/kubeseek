@@ -188,6 +188,7 @@ func (k *kube) target() (string, error) {
 // permission is one `kubectl auth can-i` question of install.
 type permission struct {
 	verb, resource string
+	sub            string // a subresource (token)
 	namespaced     bool   // in the kubeseek namespace
 	all            bool   // in every namespace
 	why            string // message key, for one the plain create does not explain
@@ -196,6 +197,8 @@ type permission struct {
 func installPermissions(s installSpec) []permission {
 	if s.agentless {
 		ps := []permission{
+			{verb: "create", resource: "namespaces"},
+			{verb: "create", resource: "serviceaccounts", namespaced: true},
 			{verb: "create", resource: "clusterroles.rbac.authorization.k8s.io"},
 			{verb: "create", resource: "clusterrolebindings.rbac.authorization.k8s.io"},
 		}
@@ -233,6 +236,9 @@ func (k *kube) missing(ps []permission) ([]string, error) {
 	var out []string
 	for _, p := range ps {
 		args := []string{"auth", "can-i", p.verb, p.resource}
+		if p.sub != "" {
+			args = append(args, "--subresource="+p.sub)
+		}
 		if p.namespaced {
 			args = append(args, "-n", installNamespace)
 		} else if p.all {
@@ -347,6 +353,7 @@ func (a *app) installCmd() *cobra.Command {
 	var kubeconfig, context string
 	var dryRun, yes, secrets, noSecrets, noDashboard, scanNow bool
 	var nodeSelectors []string
+	var af accessFlags
 	c := &cobra.Command{
 		Use:     "install",
 		Short:   a.t("install_short"),
@@ -355,6 +362,7 @@ func (a *app) installCmd() *cobra.Command {
 		Args:    cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			fs := c.Flags()
+			af.read(c)
 			// The Secret list has no default: without --secrets or
 			// --no-secrets it is asked, --yes or not (a terminal is needed).
 			if fs.Changed("secrets") && fs.Changed("no-secrets") {
@@ -398,6 +406,9 @@ func (a *app) installCmd() *cobra.Command {
 			} else {
 				if fs.Changed("group") {
 					return usageErr(errors.New(a.t("e_group_needs_agentless")))
+				}
+				if n := af.any(); n != "" {
+					return usageErr(errors.New(a.tf("e_access_needs_agentless", n)))
 				}
 				if s.dashboard && noDashboard {
 					return usageErr(errors.New(a.t("e_dashboard_both")))
@@ -489,7 +500,37 @@ func (a *app) installCmd() *cobra.Command {
 					scanNow = p.yes(a.t("q_scan_now"), true)
 				}
 			}
-			miss, err := k.missing(installPermissions(s))
+			// the kubeconfig for scans from another computer: asked here,
+			// written after the apply (not for an EKS sign-in, whose way is
+			// the group and an access entry, unless its flags are given)
+			var acc *accessPlan
+			if s.agentless {
+				src, err := k.adminContext()
+				if err != nil {
+					return err
+				}
+				if !src.eks || af.any() != "" {
+					prev, _, _ := k.readerAnnotations()
+					var q *prompter
+					if ask {
+						q = p
+					}
+					pl, ok, err := a.planAccess(q, src, &af, prev)
+					if err != nil {
+						return err
+					}
+					if !ok {
+						fmt.Fprintln(a.stdout, a.t("cancelled"))
+						return nil
+					}
+					acc = pl
+				}
+			}
+			perms := installPermissions(s)
+			if acc != nil {
+				perms = append(perms, permission{verb: "create", resource: "serviceaccounts", sub: "token", namespaced: true})
+			}
+			miss, err := k.missing(perms)
 			if err != nil {
 				return err
 			}
@@ -508,6 +549,12 @@ func (a *app) installCmd() *cobra.Command {
 				storage = k.storageNote(s)
 			}
 			a.installPlan(s, y, strings.TrimSpace(existing) != "", storage, scanNow)
+			if acc != nil {
+				for _, l := range a.planLines(acc) {
+					fmt.Fprintln(a.stdout, l)
+				}
+				fmt.Fprintln(a.stdout)
+			}
 			if ask && !p.yes(a.t("q_continue"), false) {
 				fmt.Fprintln(a.stdout, a.t("cancelled"))
 				return nil
@@ -527,12 +574,23 @@ func (a *app) installCmd() *cobra.Command {
 					fmt.Fprintln(a.stdout, a.c(cYellow, a.tf("warn_fargate_ebs", strings.Join(fp, ", "))))
 				}
 			}
+			if acc != nil {
+				fmt.Fprintln(a.stdout)
+				fmt.Fprintln(a.stdout, a.c(cGreen, a.t("inst_done")))
+				if err := a.issueAccess(k, acc); err != nil {
+					return withHints(err, a.hint("h_access_again"))
+				}
+				fmt.Fprintln(a.stdout)
+				a.accessNext(k, acc)
+				return nil
+			}
 			a.installNext(k, s, scanNow)
 			return nil
 		},
 	}
 	fs := c.Flags()
 	a.own(fs, basic, "agentless", "", "f_agentless", &s.agentless)
+	af.bind(a, c)
 	a.own(fs, basic, "image", "", "f_image", &s.image)
 	a.own(fs, basic, "yes", "y", "f_yes_install", &yes)
 	a.own(fs, basic, "dry-run", "", "f_dry_run", &dryRun)
@@ -834,6 +892,7 @@ func (a *app) uninstallCmd() *cobra.Command {
 				targets = []string{
 					"clusterrolebinding/" + secretsGroupBinding,
 					"clusterrolebinding/" + readGroupBinding,
+					"serviceaccount/" + readerSA,
 				}
 				saSec, err := k.clusterRoleBindingExists("kubeseek-secrets-list")
 				if err != nil {
@@ -901,12 +960,7 @@ func (a *app) uninstallCmd() *cobra.Command {
 				fmt.Fprintln(a.stdout, a.t("cancelled"))
 				return nil
 			}
-			var args []string
-			if agentless {
-				args = append([]string{"delete", "--ignore-not-found"}, targets...)
-			} else {
-				args = append([]string{"-n", installNamespace, "delete", "--ignore-not-found"}, targets...)
-			}
+			args := append([]string{"-n", installNamespace, "delete", "--ignore-not-found"}, targets...)
 			if err := k.stream(nil, args...); err != nil {
 				return err
 			}

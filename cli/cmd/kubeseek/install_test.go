@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,13 +11,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The tests stand in for kubectl with this test binary too: it answers as
 // kubectl does in mode fakeKubectlEnv and records every call in the file
 // fakeKubectlLogEnv names.
 const (
-	fakeKubectlEnv    = "KUBESEEK_TEST_FAKE_KUBECTL" // ok | deny | nosecret | down | nocontext | existing | applyfail | missing | nostorage | rolloutfail | nodash | fwdfail
+	fakeKubectlEnv    = "KUBESEEK_TEST_FAKE_KUBECTL" // ok | deny | nosecret | down | nocontext | existing | applyfail | missing | nostorage | rolloutfail | nodash | fwdfail | loopback | eks | insecure | noreader | readerprev | tokenfail | tokenshort
 	fakeKubectlLogEnv = "KUBESEEK_TEST_FAKE_KUBECTL_LOG"
 )
 
@@ -59,6 +61,8 @@ func fakeKubectl(mode string, args []string, log string) int {
 		switch {
 		case slices.Contains(args, "current-context"):
 			fmt.Println("test-ctx")
+		case slices.Contains(args, "--raw"): // the context the access kubeconfig copies
+			fmt.Print(fakeRawContext(mode))
 		case slices.Contains(args, "view") && slices.Contains(args, "json"): // the first screen's contexts
 			fmt.Print(`{"current-context":"test-ctx","contexts":[{"name":"test-ctx","context":{"cluster":"c1"}},{"name":"other-ctx","context":{"cluster":"c2"}}],` +
 				`"clusters":[{"name":"c1","cluster":{"server":"https://127.0.0.1:6443"}},{"name":"c2","cluster":{"server":"https://10.9.9.9:6443"}}]}`)
@@ -77,6 +81,14 @@ func fakeKubectl(mode string, args []string, log string) int {
 		fmt.Println("yes")
 	case "get":
 		switch {
+		case slices.Contains(args, "serviceaccount"):
+			switch mode {
+			case "noreader":
+			case "readerprev":
+				fmt.Print(`{"metadata":{"name":"kubeseek-reader","annotations":{"kubeseek/access-server":"https://127.0.0.1:16443","kubeseek/access-tls-server-name":"kubernetes"}}}`)
+			default:
+				fmt.Print(`{"metadata":{"name":"kubeseek-reader"}}`)
+			}
 		case slices.Contains(args, "cronjob/"+scanCronJob) && slices.Contains(args, "name"): // the first screen's install check
 			switch mode {
 			case "existing":
@@ -170,7 +182,27 @@ func fakeKubectl(mode string, args []string, log string) int {
 			return 1
 		}
 		fmt.Println("namespace/kubeseek serverside-applied")
+	case "annotate":
+		fmt.Println("serviceaccount/kubeseek-reader annotated")
 	case "create":
+		if slices.Contains(args, "token") {
+			if mode == "tokenfail" {
+				fmt.Fprintln(os.Stderr, `error: failed to create token: serviceaccounts "kubeseek-reader" is forbidden`)
+				return 1
+			}
+			life := 30 * 24 * time.Hour
+			for _, x := range args {
+				if v, ok := strings.CutPrefix(x, "--duration="); ok {
+					life, _ = time.ParseDuration(v)
+				}
+			}
+			if mode == "tokenshort" {
+				life = 24 * time.Hour
+			}
+			exp := time.Now().Add(life).UTC().Format(time.RFC3339)
+			fmt.Print(`{"kind":"TokenRequest","status":{"token":"fake.reader.token","expirationTimestamp":"` + exp + `"}}`)
+			return 0
+		}
 		if mode == "createfail" {
 			fmt.Fprintln(os.Stderr, `error: failed to create job: jobs.batch "kubeseek-scan-202612010000" already exists`)
 			return 1
@@ -195,6 +227,23 @@ func fakeKubectl(mode string, args []string, log string) int {
 		return 1
 	}
 	return 0
+}
+
+// fakeRawContext is kubectl config view --raw --minify --flatten -o json:
+// an API server another computer reaches with a CA, unless the mode says
+// loopback, eks (an aws eks get-token sign-in) or insecure.
+func fakeRawContext(mode string) string {
+	server, extra, user := "https://10.0.0.1:6443", `,"certificate-authority-data":"`+base64.StdEncoding.EncodeToString([]byte("FAKE CA"))+`"`, `{"token":"admin"}`
+	switch mode {
+	case "loopback":
+		server = "https://127.0.0.1:6443"
+	case "eks":
+		user = `{"exec":{"command":"aws","args":["--region","ap-northeast-2","eks","get-token","--cluster-name","c"]}}`
+	case "insecure":
+		extra = `,"insecure-skip-tls-verify":true`
+	}
+	return `{"current-context":"test-ctx","contexts":[{"name":"test-ctx","context":{"cluster":"c1","user":"u1"}}],` +
+		`"clusters":[{"name":"c1","cluster":{"server":"` + server + `"` + extra + `}}],"users":[{"name":"u1","user":` + user + `}]}`
 }
 
 // fakeInstallJSON is kubectl get -o json of the install objects in the
@@ -246,6 +295,12 @@ func fakeInstallJSON(mode string) string {
 // kubectl calls made.
 func runKubectl(t *testing.T, mode, input string, tty bool, args ...string) (result, []kubectlCall) {
 	t.Helper()
+	return runKubectlIn(t, t.TempDir(), mode, input, tty, args...)
+}
+
+// runKubectlIn is runKubectl with relative files written in dir.
+func runKubectlIn(t *testing.T, dir, mode, input string, tty bool, args ...string) (result, []kubectlCall) {
+	t.Helper()
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -265,6 +320,7 @@ func runKubectl(t *testing.T, mode, input string, tty bool, args ...string) (res
 		a.toolEnv = append(a.toolEnv, fakeKubectlEnv+"="+mode, fakeKubectlLogEnv+"="+log)
 		a.stdin = strings.NewReader(input)
 		a.in, a.tty = tty, tty
+		a.dir = dir
 	}, args...)
 	var calls []kubectlCall
 	if f, err := os.Open(log); err == nil {
@@ -561,8 +617,9 @@ func TestInstallAskHow(t *testing.T) {
 		}
 	}
 
-	// 2: agentless, no image asked
-	r, calls = runKubectl(t, "ok", "3\n2\nn\ny\n", true, "install")
+	// 2: agentless, no image asked; the kubeconfig questions take their
+	// defaults (address, lifetime, file)
+	r, calls = runKubectl(t, "ok", "3\n2\nn\n\n\n\ny\n", true, "install")
 	if apply := callsOf(calls, "apply"); r.code != exitOK || len(apply) != 1 || !strings.Contains(apply[0].Stdin, readGroupBinding) || strings.Contains(apply[0].Stdin, "kind: CronJob") {
 		t.Fatalf("agentless (exit %d): %s", r.code, r.stderr)
 	}
@@ -862,6 +919,8 @@ func TestRenderAgentlessManifests(t *testing.T) {
 		got = append(got, r.kind+" "+r.namespace+"/"+r.name)
 	}
 	want := []string{
+		"Namespace /kubeseek",
+		"ServiceAccount kubeseek/kubeseek-reader",
 		"ClusterRole /kubeseek-read",
 		"ClusterRoleBinding /kubeseek-read-group",
 		"ClusterRole /kubeseek-secrets-list",
@@ -870,13 +929,17 @@ func TestRenderAgentlessManifests(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("agentless resources:\n got %q\nwant %q", got, want)
 	}
-	for _, forbidden := range []string{"kind: Namespace", "kind: ServiceAccount", "kind: CronJob", "kind: PersistentVolumeClaim", "kind: Deployment"} {
+	for _, forbidden := range []string{"kind: CronJob", "kind: PersistentVolumeClaim", "kind: Deployment", "name: kubeseek\n  namespace"} {
 		if strings.Contains(y, forbidden) {
 			t.Errorf("agentless render must not contain %q", forbidden)
 		}
 	}
 	if strings.Count(y, "kind: Group") != 2 || strings.Count(y, "name: kubeseek-readers\n") != 2 {
 		t.Errorf("agentless group subjects missing:\n%s", y)
+	}
+	// both bindings also bind the reader service account
+	if strings.Count(y, "  - kind: ServiceAccount\n    name: kubeseek-reader\n    namespace: kubeseek\n") != 2 {
+		t.Errorf("agentless service account subjects missing:\n%s", y)
 	}
 
 	// custom group and --no-secrets
@@ -885,7 +948,7 @@ func TestRenderAgentlessManifests(t *testing.T) {
 	for _, r := range resources(y) {
 		got = append(got, r.kind+" "+r.namespace+"/"+r.name)
 	}
-	want = []string{"ClusterRole /kubeseek-read", "ClusterRoleBinding /kubeseek-read-group"}
+	want = []string{"Namespace /kubeseek", "ServiceAccount kubeseek/kubeseek-reader", "ClusterRole /kubeseek-read", "ClusterRoleBinding /kubeseek-read-group"}
 	if !slices.Equal(got, want) {
 		t.Errorf("agentless --no-secrets resources:\n got %q\nwant %q", got, want)
 	}
@@ -954,8 +1017,9 @@ func TestInstallAgentless(t *testing.T) {
 		}
 	}
 
-	// --yes applies ClusterRoles + Group ClusterRoleBindings and prints AWS next steps with the group filled in
-	r, calls = runKubectl(t, "ok", "", false, "install", "--agentless", "--group", "sec-readers", "--yes", "--secrets")
+	// --yes on an EKS sign-in applies the ClusterRoles and bindings and
+	// prints AWS next steps with the group filled in (no token)
+	r, calls = runKubectl(t, "eks", "", false, "install", "--agentless", "--group", "sec-readers", "--yes", "--secrets")
 	if r.code != exitOK {
 		t.Fatalf("agentless --yes: exit %d: %s", r.code, r.stderr)
 	}
@@ -964,6 +1028,8 @@ func TestInstallAgentless(t *testing.T) {
 		canI = append(canI, strings.Join(c.Args[2:], " "))
 	}
 	wantCanI := []string{
+		"create namespaces",
+		"create serviceaccounts -n kubeseek",
 		"create clusterroles.rbac.authorization.k8s.io",
 		"create clusterrolebindings.rbac.authorization.k8s.io",
 		"list secrets --all-namespaces",
@@ -990,8 +1056,12 @@ func TestInstallAgentless(t *testing.T) {
 		}
 	}
 
-	// interactive ask only asks about Secrets (not dashboard or schedule)
-	r, calls = runKubectl(t, "ok", "n\ny\n", true, "install", "--agentless")
+	if len(callsOf(calls, "create")) != 0 || strings.Contains(r.stdout, "kubeconfig for scans") {
+		t.Errorf("EKS sign-in: a token was issued:\n%s", r.stdout)
+	}
+
+	// interactive ask only asks about Secrets and the kubeconfig (not dashboard or schedule)
+	r, calls = runKubectl(t, "ok", "n\n\n\n\ny\n", true, "install", "--agentless")
 	if r.code != exitOK || len(callsOf(calls, "apply")) != 1 {
 		t.Fatalf("agentless interactive: exit %d: %s", r.code, r.stderr)
 	}
@@ -1027,9 +1097,10 @@ func TestUninstallAgentless(t *testing.T) {
 		t.Fatalf("uninstall --agentless: exit %d, %d delete calls: %s", r.code, len(del), r.stderr)
 	}
 	want := []string{
-		"--context", "eks-prod", "delete", "--ignore-not-found",
+		"--context", "eks-prod", "-n", "kubeseek", "delete", "--ignore-not-found",
 		"clusterrolebinding/kubeseek-secrets-list-group",
 		"clusterrolebinding/kubeseek-read-group",
+		"serviceaccount/kubeseek-reader",
 		"clusterrole/kubeseek-secrets-list",
 		"clusterrole/kubeseek-read",
 	}
@@ -1047,9 +1118,10 @@ func TestUninstallAgentless(t *testing.T) {
 		t.Fatalf("coexist-incluster: exit %d: %s", r.code, r.stderr)
 	}
 	wantOnlyBindings := []string{
-		"delete", "--ignore-not-found",
+		"-n", "kubeseek", "delete", "--ignore-not-found",
 		"clusterrolebinding/kubeseek-secrets-list-group",
 		"clusterrolebinding/kubeseek-read-group",
+		"serviceaccount/kubeseek-reader",
 	}
 	if !slices.Equal(del[0].Args, wantOnlyBindings) {
 		t.Errorf("coexist-incluster delete:\n got %q\nwant %q", del[0].Args, wantOnlyBindings)

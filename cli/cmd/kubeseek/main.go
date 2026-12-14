@@ -45,6 +45,7 @@ type app struct {
 	vt       bool       // stderr takes cursor movement (progress on two lines)
 	cols     func() int // width of the terminal on stderr
 	toolEnv  []string   // tests: added to the tools' environment
+	dir      string     // tests: where relative files kubeseek writes go ("" the working directory)
 	outTTY   bool       // stdout is a terminal (kubeseek alone opens the shell)
 	inShell  bool       // the command runs in the kubeseek shell
 	lastDir  string     // results directory of the last scan (report without DIR)
@@ -219,7 +220,7 @@ func (a *app) newRoot() *cobra.Command {
 		c.GroupID = "scan"
 		root.AddCommand(c)
 	}
-	for _, c := range []*cobra.Command{a.installCmd(), a.settingsCmd(), a.dashboardCmd(), a.serveCmd(), a.mcpCmd(), a.resultsCmd(), a.uninstallCmd()} {
+	for _, c := range []*cobra.Command{a.installCmd(), a.accessCmd(), a.settingsCmd(), a.dashboardCmd(), a.serveCmd(), a.mcpCmd(), a.resultsCmd(), a.uninstallCmd()} {
 		c.GroupID = "install"
 		root.AddCommand(c)
 	}
