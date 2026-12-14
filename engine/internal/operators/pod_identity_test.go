@@ -79,7 +79,7 @@ func TestEvaluatePodIdentityTrustPolicy(t *testing.T) {
 		t.Fatalf("explicit deny TagSession: got %s, want DENIED", v)
 	}
 
-	// 5. Conditions matching SourceAccount and RequestTags -> ALLOWED
+	// 5. Conditions matching the documented RequestTags -> ALLOWED
 	v, _ = EvaluatePodIdentityTrustPolicy(podIdentityCtx(map[string]any{
 		"Version": "2012-10-17",
 		"Statement": []any{map[string]any{
@@ -88,7 +88,6 @@ func TestEvaluatePodIdentityTrustPolicy(t *testing.T) {
 			"Action":    []any{"sts:AssumeRole", "sts:TagSession"},
 			"Condition": map[string]any{
 				"StringEquals": map[string]any{
-					"aws:SourceAccount":                         "123456789012",
 					"aws:RequestTag/eks-cluster-name":           "shop-eks",
 					"aws:RequestTag/kubernetes-namespace":       "shop",
 					"aws:RequestTag/kubernetes-service-account": "checkout",
@@ -98,6 +97,20 @@ func TestEvaluatePodIdentityTrustPolicy(t *testing.T) {
 	}), "shop", "checkout", roleARN)
 	if v != TrustAllowed {
 		t.Fatalf("matching conditions: got %s, want ALLOWED", v)
+	}
+
+	// 5b. AWS documents no aws:SourceAccount value for Pod Identity -> UNKNOWN
+	v, _ = EvaluatePodIdentityTrustPolicy(podIdentityCtx(map[string]any{
+		"Version": "2012-10-17",
+		"Statement": []any{map[string]any{
+			"Effect":    "Allow",
+			"Principal": map[string]any{"Service": "pods.eks.amazonaws.com"},
+			"Action":    []any{"sts:AssumeRole", "sts:TagSession"},
+			"Condition": map[string]any{"StringEquals": map[string]any{"aws:SourceAccount": "123456789012"}},
+		}},
+	}), "shop", "checkout", roleARN)
+	if v != TrustUnknown {
+		t.Fatalf("SourceAccount condition: got %s, want UNKNOWN", v)
 	}
 
 	// 6. Mismatched kubernetes-namespace RequestTag -> DENIED
