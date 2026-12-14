@@ -51,8 +51,18 @@ function sortValue(row: Row, key: SortKey): string | number | null {
     case "target": return endpoint(row.graph.ends)?.name ?? null;
     case "namespace": return row.namespaces || null;
     case "steps": return row.graph.steps || null;
-    case "risk": return typeof row.risk?.risk?.score === "number" ? -row.risk.risk.score : null;
+    case "risk": return riskOrder(row.risk);
   }
+}
+
+/** The column shows the grade, so the grade orders it first and the score only breaks ties
+ *  within a grade; a path with neither sorts last. */
+function riskOrder(result?: PathResult): number | null {
+  const severity = result?.impact?.severity?.toLowerCase();
+  const score = typeof result?.risk?.score === "number" ? result.risk.score : null;
+  const rank = severity && RISKS.includes(severity) ? RISKS.indexOf(severity) : null;
+  if (rank === null && score === null) return null;
+  return (rank ?? RISKS.length) * 1e9 - (score ?? 0);
 }
 
 function sortRows(rows: Row[], sort: Sort): Row[] {
@@ -409,8 +419,8 @@ function EvaluationPicker({id}: {id: string}) {
 
 // Page size of the path list, kept in this browser.
 const PREFS = "kubeseek.paths.prefs";
-// Riskiest first ("asc" on risk is the highest score first, since sortValue negates
-// it: rank 1 first). A picked order lasts while the app is open; a reload starts
+// Riskiest first ("asc" on risk is the highest grade first, then the highest score
+// within it; see riskOrder). A picked order lasts while the app is open; a reload starts
 // riskiest first again.
 const RISK_FIRST: Sort = {key: "risk", direction: "asc"};
 let sessionSort: Sort = RISK_FIRST;
@@ -558,7 +568,7 @@ function PathTable({evaluation: e, filter, open}: {evaluation: Evaluation; filte
     return inScenario.filter(r => searched.has(r.key));
   };
   const matching = narrow(all);
-  const infraMatching = sortRows(narrow(kept.filter(r => r.infra)), {key: "risk", direction: "desc"});
+  const infraMatching = sortRows(narrow(kept.filter(r => r.infra)), RISK_FIRST);
   const counts = countValues(matching.map(r => r.path));
   // partly accepted ones count as open
   const partial = countAcceptance(matching.filter(r => r.path.value === "TRUE").map(r => r.acceptance)).partial;
