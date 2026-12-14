@@ -32,6 +32,10 @@ type EKSIAMPrincipal struct {
 	AssociatedPolicies []observation.AWSAssociatedAccessPolicy
 	SystemMasters      bool
 	ClusterAdminPolicy bool
+	// Undecided names why the mapping cannot be relied on as a grant (two
+	// different aws-auth rows for the ARN, or an access entry that may
+	// shadow it was not collected); its grants are then unknown.
+	Undecided string
 }
 
 // eksAccessPolicyRules maps AWS-managed EKS Access Policy short names (the path
@@ -243,19 +247,34 @@ func EKSIAMPrincipalsOf(oc *observation.Context) []EKSIAMPrincipal {
 	useAwsAuth := authMode != "API"
 	useAccessEntries := authMode != "CONFIG_MAP"
 
+	// the authenticator compares ARNs case-insensitively
 	byARN := map[string]*EKSIAMPrincipal{}
 	ensure := func(arn string) *EKSIAMPrincipal {
-		p, ok := byARN[arn]
+		k := strings.ToLower(arn)
+		p, ok := byARN[k]
 		if !ok {
 			p = &EKSIAMPrincipal{PrincipalARN: arn}
-			byARN[arn] = p
+			byARN[k] = p
 		}
 		return p
 	}
 
 	if useAwsAuth {
+		seen := map[string]awsAuthRow{}
+		// in API_AND_CONFIG_MAP an access entry shadows the aws-auth row of
+		// the same ARN; without the access entries that cannot be ruled out
+		entriesMissing := authMode == "API_AND_CONFIG_MAP" && !oc.AWSSupplement.HasCompleteSection(observation.AWSSectionAccessEntries)
 		for _, m := range readAwsAuthMappings(oc) {
 			p := ensure(m.arn)
+			k := strings.ToLower(m.arn)
+			if prev, dup := seen[k]; dup && !sameAwsAuthRow(prev, m) {
+				// one mapping per ARN applies, never the union of rows
+				p.Undecided = "eks_aws_auth_duplicate_mapping"
+			}
+			seen[k] = m
+			if entriesMissing && p.Undecided == "" {
+				p.Undecided = "eks_access_entries_not_collected"
+			}
 			p.Kind = m.kind
 			if p.Username == "" {
 				p.Username = m.username
@@ -277,6 +296,7 @@ func EKSIAMPrincipalsOf(oc *observation.Context) []EKSIAMPrincipal {
 				p.Usernames = appendUniqueStrings(nil, ae.Username)
 				p.Groups = appendUniqueStrings(nil, ae.KubernetesGroups...)
 				p.Sources = []string{"access_entry"}
+				p.Undecided = ""
 			} else {
 				if p.Kind == "" {
 					p.Kind = "access_entry"
@@ -338,7 +358,7 @@ func readAwsAuthMappings(oc *observation.Context) []awsAuthRow {
 		for _, r := range list {
 			m, _ := r.(map[string]any)
 			arn := str(m[arnKey])
-			if arn == "" {
+			if arn == "" || (kind == "role" && !awsAuthRoleARN(arn)) {
 				continue
 			}
 			out = append(out, awsAuthRow{
@@ -352,6 +372,30 @@ func readAwsAuthMappings(oc *observation.Context) []awsAuthRow {
 	add("role", "rolearn", val["map_roles"])
 	add("user", "userarn", val["map_users"])
 	return out
+}
+
+// awsAuthRoleARN: the form a mapRoles rolearn must have to match anyone. The
+// authenticator compares the caller's role ARN with its path removed, so a
+// rolearn with a path, or an sts assumed-role ARN, never matches.
+func awsAuthRoleARN(arn string) bool {
+	parts := strings.SplitN(arn, ":", 6)
+	if len(parts) != 6 || parts[0] != "arn" || parts[2] != "iam" {
+		return false
+	}
+	name, ok := strings.CutPrefix(parts[5], "role/")
+	return ok && name != "" && !strings.Contains(name, "/")
+}
+
+func sameAwsAuthRow(a, b awsAuthRow) bool {
+	if a.username != b.username || len(a.groups) != len(b.groups) {
+		return false
+	}
+	for i := range a.groups {
+		if a.groups[i] != b.groups[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func awsAuthObserved(oc *observation.Context) (bool, string) {
@@ -465,6 +509,12 @@ func eksDirectAuthorize(oc *observation.Context, v *RBACView, subj Subject, req 
 		if !eksPrincipalMatchesUser(p, subj.User) {
 			continue
 		}
+		if p.Undecided != "" {
+			if unknownWhy == "" {
+				unknownWhy = p.Undecided
+			}
+			continue
+		}
 		if p.SystemMasters {
 			d := copyMap(details)
 			d["authorizer_basis"] = "EKS_IAM_SYSTEM_MASTERS"
@@ -546,6 +596,11 @@ func eksNodeHasUnresolvedIAMGrants(oc *observation.Context, user string) (bool, 
 			return true, why
 		}
 	}
+	// a node role may also have an access entry with policies (EKS Auto Mode
+	// custom node roles do)
+	if (authMode == "API" || authMode == "API_AND_CONFIG_MAP") && !oc.AWSSupplement.HasCompleteSection(observation.AWSSectionAccessEntries) {
+		return true, "eks_access_entries_not_collected"
+	}
 	for _, p := range EKSIAMPrincipalsOf(oc) {
 		matched := eksPrincipalMatchesUser(p, user) || eksTemplateUsernameMayMatch(p.Username, user)
 		if !matched {
@@ -558,6 +613,9 @@ func eksNodeHasUnresolvedIAMGrants(oc *observation.Context, user string) (bool, 
 		}
 		if !matched {
 			continue
+		}
+		if p.Undecided != "" {
+			return true, p.Undecided
 		}
 		if !eksPrincipalMatchesUser(p, user) && len(p.AssociatedPolicies) > 0 {
 			return true, "eks_node_iam_extra_grants_unresolved"
@@ -652,11 +710,11 @@ func eksDefaultChainAuthorize(env Env, oc *observation.Context, subj Subject, re
 			return evaluate.Unresolved(evaluate.StatusInputMissing, "eks_access_entries_not_collected", d)
 		}
 	case "CONFIG_MAP":
-		// In CONFIG_MAP mode, EKS disables the Access Entries API, so only
-		// kube-system/aws-auth must be completely observed.
-		if ok, why := awsAuthObserved(oc); !ok {
-			return evaluate.Unresolved(evaluate.StatusInputMissing, why, d)
-		}
+		// In CONFIG_MAP mode the IAM principal that created the cluster holds
+		// system:masters through a mapping that appears in no visible
+		// configuration (neither aws-auth nor RBAC), so any IAM principal may
+		// be it: a denial is not decided.
+		return evaluate.Unresolved(evaluate.StatusInputMissing, "eks_cluster_creator_unobserved", d)
 	case "API_AND_CONFIG_MAP":
 		if !oc.AWSSupplement.HasCompleteSection(observation.AWSSectionAccessEntries) {
 			return evaluate.Unresolved(evaluate.StatusInputMissing, "eks_access_entries_not_collected", d)

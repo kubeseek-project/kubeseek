@@ -1029,6 +1029,10 @@ func authorize(env Env, st facts.State, subj Subject, req Request, label string)
 		}
 		return evaluate.Unresolved(evaluate.StatusInputMissing, why, details)
 	}
+	// an EKS mapping of the subject that could not be decided may grant req
+	if eksPolicyUnknown != "" {
+		return evaluate.Unresolved(evaluate.StatusInputMissing, eksPolicyUnknown, details)
+	}
 	return evaluate.Decided(false, label+"_rbac_denied", details)
 }
 
@@ -1291,9 +1295,14 @@ func rbacRulesHeld(env Env, args map[string]any) *evaluate.Result {
 		return evaluate.Decided(true, "rules_held_system_masters", nil)
 	}
 	oc := ctxOf(env)
+	eksUndecided := ""
 	if oc != nil && subj.User != "" && !strings.HasPrefix(subj.User, "system:serviceaccount:") {
 		for _, p := range EKSIAMPrincipalsOf(oc) {
 			if !eksPrincipalMatchesUser(p, subj.User) {
+				continue
+			}
+			if p.Undecided != "" {
+				eksUndecided = p.Undecided
 				continue
 			}
 			if p.SystemMasters {
@@ -1320,6 +1329,9 @@ func rbacRulesHeld(env Env, args map[string]any) *evaluate.Result {
 				// the missing rule
 				if len(v.Unresolved) > 0 {
 					return evaluate.Unresolved(evaluate.StatusInputMissing, "hypothetical_rbac_change_unresolved", nil)
+				}
+				if eksUndecided != "" {
+					return evaluate.Unresolved(evaluate.StatusInputMissing, eksUndecided, nil)
 				}
 				if oc != nil && subj.User != "" && !strings.HasPrefix(subj.User, "system:serviceaccount:") && eksHasMatchingTemplateUsername(oc, subj.User) {
 					return evaluate.Unresolved(evaluate.StatusInputMissing, "eks_iam_template_username_unresolved", nil)

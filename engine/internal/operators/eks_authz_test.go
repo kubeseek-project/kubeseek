@@ -229,15 +229,17 @@ func TestEKSAuthorizeModelAndK11Assumptions(t *testing.T) {
 		}
 	}
 
-	// 9. CONFIG_MAP mode: Access Entries API is disabled (NOT_COLLECTED), but complete aws-auth confirms F
+	// 9. CONFIG_MAP mode: the cluster creator's system:masters mapping is in
+	// no visible configuration, so even a complete aws-auth leaves an IAM
+	// principal's denial UNKNOWN
 	ocCM := eksAuthzContext(t, "CONFIG_MAP", nil, awsAuth, false)
 	ocCM.AWSSupplement.Collections[observation.AWSSectionAccessEntries] = observation.AWSCollectionStatus{
 		Status: observation.AWSStatusNotCollected,
 		Reason: "authentication_mode_config_map_access_entries_disabled",
 	}
 	rCM := authorize(eksModelEnv{testEnv{ocCM}, "GENERAL"}, facts.Observed(ocCM), Subject{User: "other-iam-user"}, secretGet, "rbac")
-	if rCM.Value != evaluate.False || len(rCM.Assumptions) != 1 || rCM.Assumptions[0] != EKSAuthorizerChainDefault {
-		t.Fatalf("CONFIG_MAP mode denial: got %s (%s, %v), want F with %s", rCM.Value.Letter(), rCM.Reason, rCM.Assumptions, EKSAuthorizerChainDefault)
+	if rCM.Value != evaluate.Unknown || rCM.Reason != "eks_cluster_creator_unobserved" {
+		t.Fatalf("CONFIG_MAP mode denial: got %s (%s, %v), want U (eks_cluster_creator_unobserved)", rCM.Value.Letter(), rCM.Reason, rCM.Assumptions)
 	}
 
 	// 10. Unknown / empty authentication_mode -> MUST stay UNKNOWN (never false F)
@@ -379,5 +381,51 @@ func TestEKSAuthorizeModelAndK11Assumptions(t *testing.T) {
 	cNone := controllerCandidates(eksModelEnv{testEnv{ocCtrl}, "NONE"}, ocCtrl, stCtrl, "example.io", "widgets", "shop")
 	if cNone.open == "" || len(cNone.assumptions) != 0 {
 		t.Fatalf("controllerCandidates NONE leaked cache from GENERAL: open=%q assumptions=%v", cNone.open, cNone.assumptions)
+	}
+}
+
+// aws-auth rows that cannot match anyone, or that are ambiguous, never grant.
+func TestEKSAwsAuthEdgeMappings(t *testing.T) {
+	secretGet := Request{Verb: "get", APIGroup: "", Resource: "secrets", Namespace: "shop"}
+	mapping := func(rows ...map[string]any) map[string]any {
+		list := make([]any, 0, len(rows))
+		for _, r := range rows {
+			list = append(list, r)
+		}
+		return map[string]any{"state": "PRESENT", "value": map[string]any{"map_roles": list}}
+	}
+	masters := func(arn, user string) map[string]any {
+		return map[string]any{"rolearn": arn, "username": user, "groups": []any{"system:masters"}}
+	}
+	cases := []struct {
+		name, mode string
+		awsAuth    map[string]any
+		entries    bool
+		user       string
+	}{
+		// the authenticator compares the caller's role ARN without its path
+		{"role ARN with path", "CONFIG_MAP", mapping(masters("arn:aws:iam::123456789012:role/team/admin", "team-admin")), false, "team-admin"},
+		{"sts assumed-role ARN", "CONFIG_MAP", mapping(masters("arn:aws:sts::123456789012:assumed-role/r/sess", "sess-user")), false, "sess-user"},
+		// one mapping per ARN applies, never the union
+		{"duplicate rows", "CONFIG_MAP", mapping(masters("arn:aws:iam::123456789012:role/dup", "u1"),
+			map[string]any{"rolearn": "arn:aws:iam::123456789012:role/dup", "username": "u2", "groups": []any{"viewers"}}), false, "u2"},
+		// an access entry not collected may shadow the aws-auth row
+		{"access entries not collected", "API_AND_CONFIG_MAP", mapping(masters("arn:aws:iam::123456789012:role/m", "m")), false, "m"},
+	}
+	for _, tc := range cases {
+		oc := eksAuthzContext(t, tc.mode, nil, tc.awsAuth, tc.entries)
+		if tc.mode == "API_AND_CONFIG_MAP" {
+			oc.AWSSupplement.Collections[observation.AWSSectionAccessEntries] = observation.AWSCollectionStatus{Status: observation.AWSStatusForbidden}
+		}
+		r := authorize(eksModelEnv{testEnv{oc}, "NONE"}, facts.Observed(oc), Subject{User: tc.user}, secretGet, "rbac")
+		if r.Value == evaluate.True {
+			t.Errorf("%s: got T (%s), want not T", tc.name, r.Reason)
+		}
+	}
+	// case differences in the ARN still name the same principal
+	oc := eksAuthzContext(t, "CONFIG_MAP", nil, mapping(masters("arn:aws:iam::123456789012:role/Ops", "ops"),
+		masters("arn:aws:iam::123456789012:role/ops", "ops")), false)
+	if ps := EKSIAMPrincipalsOf(oc); len(ps) != 1 {
+		t.Fatalf("ARN case variants: %d principals, want 1", len(ps))
 	}
 }
