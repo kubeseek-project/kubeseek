@@ -13,7 +13,7 @@
   "id": "CUSTOM-900",
   "integrity": {
     "algorithm": "sha256",
-    "value": "a04f51a4f9abd0864e30d893c6e0f86ed1644b78946b94783da9e8234cd93309"
+    "value": "d0d258a97dcca2d28a39330e7a1fc25581cbfd93e2fdc92e00ae6a5b139a3e12"
   },
   "name": "field-900",
   "path_evidence": "POTENTIAL",
@@ -176,12 +176,24 @@
         "reasons": [],
         "relations": {
           "complete": false,
+          "example_paths_omitted": 0,
           "incomplete_reasons": [
             "target_unresolved"
           ],
           "items": [
             {
               "example_lineage": "922d58cfb8c680dd60638aaaa4b282a6854dce33bddfbfc14449ea1ab82ee7a4",
+              "example_path": {
+                "model": "none",
+                "omitted": 0,
+                "steps": [
+                  {
+                    "action": "inspect",
+                    "objects": [],
+                    "step": "s01"
+                  }
+                ]
+              },
               "models": [
                 "none"
               ],
@@ -324,9 +336,9 @@
   },
   "source_report_integrity": {
     "algorithm": "sha256",
-    "value": "b610239b2ac0c08746597d60065eb414291275b22ea43e8b26b95cb30e747e60"
+    "value": "990cdfb4f2dce6a7ba11dae0a2eca6cdea3466ffea0f0a58da3baaa30da88f52"
   },
-  "source_report_sha256": "dfe345f8e5e307470a25247d64ef629119b302181c3f74353e1fbda3782c24fa",
+  "source_report_sha256": "f723e05ee802c10889da80c19422a94b92897121df2e4a1c1f8ad0d1ee790fa6",
   "supplement_sha256": null,
   "verdict_scope": "AUTHORED_GOAL"
 }

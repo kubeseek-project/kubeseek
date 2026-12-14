@@ -178,6 +178,7 @@
       "csr.issuance_allowed",
       "data.delivery_supported",
       "discovery.target_known",
+      "eks.aws_auth_honored",
       "endpoints.pod_address_consumed",
       "execution.controlled",
       "execution.interface_supported",
@@ -327,7 +328,7 @@
   },
   "integrity": {
     "algorithm": "sha256",
-    "value": "e145b969836d9e7161fe6f91e9341ca9cbf9bfd19127cf48c0881f7179806db5"
+    "value": "bdcb777a736bb2cd793c941d2c42fb73def24e666e0565cd25a4a010fb3b3bf8"
   },
   "path_summary": {
     "FALSE": 1,
@@ -818,12 +819,24 @@
             "reasons": [],
             "relations": {
               "complete": false,
+              "example_paths_omitted": 0,
               "incomplete_reasons": [
                 "target_unresolved"
               ],
               "items": [
                 {
                   "example_lineage": "922d58cfb8c680dd60638aaaa4b282a6854dce33bddfbfc14449ea1ab82ee7a4",
+                  "example_path": {
+                    "model": "none",
+                    "omitted": 0,
+                    "steps": [
+                      {
+                        "action": "inspect",
+                        "objects": [],
+                        "step": "s01"
+                      }
+                    ]
+                  },
                   "models": [
                     "none"
                   ],

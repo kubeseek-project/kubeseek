@@ -1,7 +1,7 @@
 KubeSeek 판정 요약
 보고서 발행: 완료. 상세 근거는 연결된 JSON 보고서에 있습니다.
-JSON 저장 파일 SHA-256: 0d243e22cd1195dd28832fe384bdc4f8b26eec539891b072a99542a4b7b862a2
-보고서 무결성 SHA-256 (canonical 본문): e145b969836d9e7161fe6f91e9341ca9cbf9bfd19127cf48c0881f7179806db5
+JSON 저장 파일 SHA-256: d3e8524a6236d2590f6a3dbe8489af78e882eeac83d963badb41ea1968c58f7a
+보고서 무결성 SHA-256 (canonical 본문): bdcb777a736bb2cd793c941d2c42fb73def24e666e0565cd25a4a010fb3b3bf8
 스냅샷 SHA-256: aa7f4b1ec83042e7bb0e76eda9c9e5584ab6fa57d85bdd029086ad853cac454f
 분석 SHA-256: b4a560f9c1be59169b886021b84841053f1bca434f7f1d71284603cbdfc1b4a8
 입력 컨텍스트 SHA-256: aa7f4b1ec83042e7bb0e76eda9c9e5584ab6fa57d85bdd029086ad853cac454f
