@@ -2,7 +2,7 @@
 
 Writes model-plan.json's scope_sha256 (the SHA-256 of scope.json) and
 scenarios/source-lock.json (the SHA-256 of scope.json, model-plan.json,
-controller-catalog.json, every definitions/*.yaml and the posture check
+controller-catalog.json, cloud-scope.json, every definitions/*.yaml and the posture check
 catalog checks/*.yaml and its framework mappings checks/mappings/*.yaml). Run from the repository root:
 
     python -I tools/source-lock.py
@@ -28,6 +28,7 @@ files = {
     "scope.json": scope_sha,
     "model-plan.json": sha(mp_path),
     "controller-catalog.json": sha(os.path.join(policy, "controller-catalog.json")),
+    "cloud-scope.json": sha(os.path.join(policy, "cloud-scope.json")),
 }
 ddir = os.path.join(scenarios, "definitions")
 for name in sorted(os.listdir(ddir)):
