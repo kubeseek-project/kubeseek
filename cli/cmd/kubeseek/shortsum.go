@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -35,6 +36,8 @@ var shortMessages = map[string][2]string{
 	"short_more":      {"More", "자세히 보기"},
 	"f_full_summary":  {"print the whole summary (every path that holds, why paths are undetermined, the posture checks, notes) instead of the short one", "짧은 요약 대신 전체 요약 출력(성립 경로 전부, 판단 불가 이유, 설정 점검, 참고)"},
 	"short_full":      {"full summary: paths, why undetermined, posture checks, notes", "전체 요약: 경로, 판단 불가 이유, 설정 점검, 참고"},
+	"sum_rel":         {"start → target pairs the paths hold from: %d (over %d paths that hold)", "성립 관계(시작 → 목표) %d쌍 (성립 경로 %d개)"},
+	"sum_rel_partial": {" · the lists of %d paths may miss some (the path detail says why)", " · 그중 %d개 경로는 목록이 빠졌을 수 있음 (이유는 경로 상세)"},
 }
 
 // shortIn is what writeShort reads from writeSummary's pass over the paths.
@@ -44,6 +47,44 @@ type shortIn struct {
 	firstTrue               string
 	exc                     *exceptions.Result
 	rd                      *recDoc
+	rels                    relTally
+}
+
+// relTally counts the starts and targets of the paths that hold, from
+// their relations in the digest; a report without them counts none.
+type relTally struct {
+	paths, partial int   // paths with a list, those whose list may miss some
+	pairs          int64 // their pairs, each path's counted on its own
+}
+
+func (r *relTally) add(p digestPath) {
+	if len(p.Relations) == 0 {
+		return
+	}
+	var rel struct {
+		Complete bool     `json:"complete"`
+		Total    looseInt `json:"total"`
+	}
+	if json.Unmarshal(p.Relations, &rel) != nil || !rel.Total.ok {
+		return
+	}
+	r.paths++
+	r.pairs += rel.Total.n
+	if !rel.Complete {
+		r.partial++
+	}
+}
+
+// relLine is the one line on the starts and targets; "" without any list.
+func (a *app) relLine(r relTally) string {
+	if r.paths == 0 {
+		return ""
+	}
+	s := a.tf("sum_rel", r.pairs, r.paths)
+	if r.partial > 0 {
+		s += a.tf("sum_rel_partial", r.partial)
+	}
+	return s
 }
 
 // shortFix is the fixes of one target, in the short summary.
@@ -106,6 +147,9 @@ func (a *app) writeShort(w io.Writer, d *digestDoc, in summaryIn, s shortIn, c f
 	}
 	if s.nInfra > 0 {
 		fmt.Fprintln(w, "  "+c(cDim, a.tf("short_infra", s.nInfra)))
+	}
+	if l := a.relLine(s.rels); l != "" {
+		fmt.Fprintln(w, "  "+c(cDim, l))
 	}
 
 	// fix first

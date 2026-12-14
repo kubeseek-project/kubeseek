@@ -24,6 +24,9 @@ func shortFixture(t *testing.T) (*digestDoc, string) {
 	} {
 		d.Paths = append(d.Paths, digestPath{Scenario: p.s, Path: p.p, Name: "n", Value: p.v})
 	}
+	// two paths carry a start and target list, one of them incomplete
+	d.Paths[0].Relations = json.RawMessage(`{"complete": true, "total": 3, "listed": 3, "items": []}`)
+	d.Paths[2].Relations = json.RawMessage(`{"complete": false, "incomplete_reasons": ["search_limited"], "total": 2, "listed": 2, "items": []}`)
 	cuts := func(ids ...string) []map[string]any {
 		var out []map[string]any
 		for _, id := range ids {
@@ -87,6 +90,7 @@ func TestShortSummary(t *testing.T) {
 	for _, want := range []string{
 		"성립 경로 5개 · 판단 불가 1개 · 불성립 2개",
 		"성립 경로 중 1개는 노드 인프라에서만 시작해",
+		"성립 관계(시작 → 목표) 5쌍 (성립 경로 2개) · 그중 1개 경로는 목록이 빠졌을 수 있음 (이유는 경로 상세)",
 		"먼저 고칠 것",
 		"1.  RBAC 바인딩 제거 또는 RBAC 규칙 축소  RoleBinding ns/rb  경로 3개",
 		"조치 하나로 끊기지 않는 성립 경로 1개",
@@ -118,6 +122,19 @@ func TestShortSummary(t *testing.T) {
 	out, _ = run("en", summaryIn{})
 	if !strings.Contains(out, "paths that hold: 5 · undetermined: 1 · do not hold: 2") || strings.Contains(out, "Fix first") || !strings.Contains(out, "kubeseek report r --full") {
 		t.Errorf("without a recommendation:\n%s", out)
+	}
+
+	// the full summary has the same line; a report without the lists none
+	var full bytes.Buffer
+	if _, err := (&app{lang: "ko"}).writeSummary(&full, d, summaryIn{shown: "r"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(full.String(), "성립 관계(시작 → 목표) 5쌍 (성립 경로 2개)") {
+		t.Errorf("full summary without the relations line:\n%s", full.String())
+	}
+	d.Paths[0].Relations, d.Paths[2].Relations = nil, nil
+	if out, _ = run("ko", summaryIn{}); strings.Contains(out, "성립 관계") {
+		t.Errorf("a report without relations has the line:\n%s", out)
 	}
 }
 

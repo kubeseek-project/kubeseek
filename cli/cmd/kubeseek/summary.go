@@ -179,7 +179,8 @@ func (a *app) writeSummary(w io.Writer, d *digestDoc, in summaryIn) (int, error)
 	byScen := map[string]*scen{}
 	whys := map[string]*why{}
 	nTrue, nUnknown, nFalse := 0, 0, 0
-	firstTrue := "" // the riskiest path that holds, for the next steps
+	var rels relTally // the starts and targets of the paths that hold
+	firstTrue := ""   // the riskiest path that holds, for the next steps
 	exc := a.applyExceptions(in.exc, d)
 	nAcc, nPart, partConns, partWitness := 0, 0, 0, 0
 	// With an action recommendation the paths that hold go riskiest first:
@@ -230,6 +231,7 @@ func (a *app) writeSummary(w io.Writer, d *digestDoc, in summaryIn) (int, error)
 		switch p.Value {
 		case "TRUE":
 			nTrue++
+			rels.add(p)
 			acc, part := false, false
 			if exc != nil {
 				switch pr := exc.Path(p.Scenario, p.Path); {
@@ -314,7 +316,7 @@ func (a *app) writeSummary(w io.Writer, d *digestDoc, in summaryIn) (int, error)
 	total := nTrue + nUnknown + nFalse
 	if in.short {
 		return a.writeShort(w, d, in, shortIn{nTrue: nTrue, nUnknown: nUnknown, nFalse: nFalse, nAcc: nAcc, nPart: nPart,
-			nInfra: len(infraHidden), firstTrue: firstTrue, exc: exc, rd: rd}, c), nil
+			nInfra: len(infraHidden), firstTrue: firstTrue, exc: exc, rd: rd, rels: rels}, c), nil
 	}
 
 	// header
@@ -346,6 +348,10 @@ func (a *app) writeSummary(w io.Writer, d *digestDoc, in summaryIn) (int, error)
 	if exc != nil {
 		fmt.Fprintln(w)
 		fmt.Fprintln(w, "  "+a.tf("sum_exc", nAcc, nPart, nTrue-nAcc-nPart, filepath.Base(in.exc.file)))
+	}
+	if l := a.relLine(rels); l != "" {
+		fmt.Fprintln(w)
+		fmt.Fprintln(w, "  "+c(cDim, l))
 	}
 
 	// paths that hold, then those from node infrastructure
