@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -155,6 +156,10 @@ func (a *app) scanDir(fs *pflag.FlagSet, in string, o *evalFlags) error {
 	out := in
 	if o.output != "" {
 		out = o.output
+		// an AWS supplement already in -o DIR belongs to another collection
+		if p := filepath.Join(out, awsSupplementFile); !same(in, out) && exists(p) {
+			return withHints(usageErr(errors.New(a.tf("e_dir_not_empty", out, awsSupplementFile))), a.hint("h_other_dir"))
+		}
 	} else {
 		for _, f := range []string{reportFile, recommendFile, checksFile} {
 			if exists(filepath.Join(in, f)) {
@@ -331,8 +336,8 @@ func (a *app) preflight(fs *pflag.FlagSet, o *evalFlags, output string, collecti
 		}
 	}
 	if output != "" {
-		for _, f := range []string{reportFile, recommendFile, checksFile, snapshotFile} {
-			if !collecting && f == snapshotFile {
+		for _, f := range []string{reportFile, recommendFile, checksFile, snapshotFile, awsSupplementFile} {
+			if !collecting && (f == snapshotFile || f == awsSupplementFile) {
 				continue
 			}
 			if exists(filepath.Join(output, f)) {
@@ -603,7 +608,22 @@ func (a *app) evaluate(fs *pflag.FlagSet, pl *plan, in, out string, o *evalFlags
 	if p := filepath.Join(in, probesFile); exists(p) {
 		probes = p
 	}
-	if awsSup == "" {
+	// an explicit --aws-supplement is kept with the results once the engine
+	// accepts it, so that scanning or comparing them later sees the same AWS
+	// evidence
+	var keepAWS []byte
+	if awsSup != "" {
+		if dst := filepath.Join(out, awsSupplementFile); !same(awsSup, dst) {
+			raw, err := os.ReadFile(awsSup)
+			if err != nil {
+				return runtimeErr(err)
+			}
+			if old, err := os.ReadFile(dst); err == nil && !bytes.Equal(old, raw) {
+				return withHints(usageErr(errors.New(a.tf("e_dir_not_empty", out, awsSupplementFile))), a.hint("h_other_dir"))
+			}
+			keepAWS = raw
+		}
+	} else {
 		if p := filepath.Join(out, awsSupplementFile); exists(p) {
 			awsSup = p
 		} else if p := filepath.Join(in, awsSupplementFile); exists(p) {
@@ -650,6 +670,12 @@ func (a *app) evaluate(fs *pflag.FlagSet, pl *plan, in, out string, o *evalFlags
 				a.hint("h_timeout", moreTime(value(fs, "timeout"))))
 		}
 		return toolFailed(err, engineRun)
+	}
+	if keepAWS != nil {
+		if err := writeAtomic(filepath.Join(out, awsSupplementFile), keepAWS); err != nil {
+			st.stop()
+			return runtimeErr(err)
+		}
 	}
 	st.done(a.tf("step_eval_done", ev.total, st.elapsed()))
 

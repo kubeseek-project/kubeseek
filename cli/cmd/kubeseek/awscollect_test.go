@@ -222,4 +222,28 @@ func TestScanWithAWSSupplementEndToEnd(t *testing.T) {
 	if r2.code == 0 || !strings.Contains(r2.stderr, "aws_supplement_cluster_mismatch") {
 		t.Fatalf("expected cluster mismatch failure, got code=%d stderr=%q", r2.code, r2.stderr)
 	}
+	if exists(filepath.Join(outDir2, "aws-supplement.json")) {
+		t.Fatal("a rejected --aws-supplement was kept with the results")
+	}
+
+	// An accepted --aws-supplement is kept with the results; another one in
+	// -o DIR is refused.
+	goodSup := filepath.Join(t.TempDir(), "good-aws.json")
+	if err := os.WriteFile(goodSup, makeAWSSup(clusterID), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	outDir3 := filepath.Join(t.TempDir(), "out3")
+	if r3 := runApp(t, "", "scan", inDir, "--scenario", scenario, "--no-checks", "--no-recommend", "--aws-supplement", goodSup, "-o", outDir3); r3.code != 0 {
+		t.Fatalf("scan --aws-supplement failed (exit %d): %s", r3.code, r3.stderr)
+	}
+	if kept, err := os.ReadFile(filepath.Join(outDir3, "aws-supplement.json")); err != nil || string(kept) != string(makeAWSSup(clusterID)) {
+		t.Fatalf("--aws-supplement not kept with the results: %v", err)
+	}
+	outDir4 := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outDir4, "aws-supplement.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r4 := runApp(t, "", "scan", inDir, "--scenario", scenario, "--no-checks", "--no-recommend", "-o", outDir4); r4.code == 0 {
+		t.Fatal("scan -o DIR with a stale aws-supplement.json was accepted")
+	}
 }
