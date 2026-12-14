@@ -64,6 +64,8 @@ func Of(c *candidate.Candidate, ix *cluster.Index, t *policy.SettingImpact) Grad
 		g.node(c)
 	case candidate.FamilyAutomount:
 		g.token(c)
+	case candidate.FamilyIAMTrust:
+		g.cloud(c)
 	default:
 		g.unclassified("family " + c.Family)
 	}
@@ -506,6 +508,25 @@ func (g *grader) node(c *candidate.Candidate) {
 			if !hit {
 				g.unclassified(s)
 			}
+		}
+	}
+}
+
+// ---- cloud settings ----
+
+// cloud: the trust policy condition the change takes away from the
+// ServiceAccounts that do not name the role (one role: narrow scope).
+func (g *grader) cloud(c *candidate.Candidate) {
+	for _, ch := range c.Changes {
+		hit := false
+		for _, row := range g.t.Cloud {
+			if has(row.Settings, candidate.IAMTrustSetting) {
+				hit = true
+				g.add(row.ID, row.Class, ScopeNarrow, candidate.IAMTrustSetting+" ("+ch.Object.Label()+")")
+			}
+		}
+		if !hit {
+			g.unclassified(candidate.IAMTrustSetting)
 		}
 	}
 }

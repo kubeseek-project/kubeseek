@@ -89,7 +89,10 @@ type SettingImpact struct {
 	RBAC                []RBACRow         `yaml:"rbac"`
 	Workload            []SettingRow      `yaml:"workload"`
 	Node                []SettingRow      `yaml:"node"`
-	Token               struct {
+	// Cloud: cloud provider settings outside the Kubernetes API (an IAM
+	// role's trust policy).
+	Cloud []SettingRow `yaml:"cloud"`
+	Token struct {
 		ID    string `yaml:"id"`
 		Doc   string `yaml:"doc"`
 		Basis `yaml:",inline"`
@@ -203,7 +206,7 @@ func LoadSettingImpact(path string, im *Impact) (*SettingImpact, error) {
 			}
 		}
 	}
-	for _, rows := range [][]SettingRow{s.Workload, s.Node} {
+	for _, rows := range [][]SettingRow{s.Workload, s.Node, s.Cloud} {
 		for _, r := range rows {
 			n := 0
 			if len(r.Settings) > 0 {
@@ -290,7 +293,7 @@ func (s *SettingImpact) Refs() References {
 	for _, r := range s.RBAC {
 		add(r.ID, r.Doc, r.Basis)
 	}
-	for _, rows := range [][]SettingRow{s.Workload, s.Node} {
+	for _, rows := range [][]SettingRow{s.Workload, s.Node, s.Cloud} {
 		for _, r := range rows {
 			add(r.ID, r.Doc, r.Basis)
 		}

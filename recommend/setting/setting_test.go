@@ -339,7 +339,7 @@ func TestTokenGradeIsTheServiceAccountsPermissions(t *testing.T) {
 
 func TestTableIsCheckedAgainstTheImpactClasses(t *testing.T) {
 	tb := table(t)
-	if !tb.Usable() || tb.PolicyVersion != "kubeseek-setting-impact/1.1" || tb.Score("node_control") != 9 || tb.Score("internal_reach") != 2 {
+	if !tb.Usable() || tb.PolicyVersion != "kubeseek-setting-impact/1.2" || tb.Score("node_control") != 9 || tb.Score("internal_reach") != 2 {
 		t.Fatalf("table: %s %s", tb.Status, tb.PolicyVersion)
 	}
 	// every class the table names is the impact table's
@@ -360,11 +360,11 @@ func TestRowsCarryTheirBasis(t *testing.T) {
 		source, url string
 		cis         []string
 	}{
-		"R-01": {"RBAC", "https://kubernetes.io/docs/concepts/security/rbac-good-practices/#escalate-verb", []string{"5.1.8"}},
-		"R-04": {"OWN", "", []string{"5.1.3"}},
-		"R-11": {"OWN", "", []string{}},
-		"W-02": {"PSS", "https://kubernetes.io/docs/concepts/security/pod-security-standards/#baseline", []string{"5.2.3", "5.2.4", "5.2.9"}},
-		"T-01": {"RBAC", "https://kubernetes.io/docs/concepts/security/rbac-good-practices/#minimize-distribution-of-privileged-tokens", []string{"5.1.6"}},
+		"R-01":  {"RBAC", "https://kubernetes.io/docs/concepts/security/rbac-good-practices/#escalate-verb", []string{"5.1.8"}},
+		"R-04":  {"OWN", "", []string{"5.1.3"}},
+		"R-11":  {"OWN", "", []string{}},
+		"W-02":  {"PSS", "https://kubernetes.io/docs/concepts/security/pod-security-standards/#baseline", []string{"5.2.3", "5.2.4", "5.2.9"}},
+		"T-01":  {"RBAC", "https://kubernetes.io/docs/concepts/security/rbac-good-practices/#minimize-distribution-of-privileged-tokens", []string{"5.1.6"}},
 	} {
 		got, ok := refs.Rows[id]
 		if !ok || got.Source != w.source || got.URL != w.url || strings.Join(got.CIS, ",") != strings.Join(w.cis, ",") {

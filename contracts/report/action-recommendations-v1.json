@@ -124,8 +124,8 @@
     "userId": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$", "not": {"anyOf": [{"$ref": "#/$defs/builtinCriterion"}, {"const": "PREFERENCE"}]}},
     "metricName": {"type": "string", "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$", "description": "<criterion prefix>.<metric>"},
     "direction": {"enum": ["higher", "lower"]},
-    "family": {"enum": ["rbac.binding.remove", "rbac.rule.narrow", "workload.security", "node.setting", "admission.psa", "serviceaccount.automount", "networkpolicy.create"]},
-    "fixKind": {"enum": ["RBAC_GRANT", "WORKLOAD_SECURITY", "NODE_SETTING", "ADMISSION_GAP", "TOKEN_EXPOSURE", "NETWORK_GAP"]},
+    "family": {"enum": ["rbac.binding.remove", "rbac.rule.narrow", "workload.security", "node.setting", "admission.psa", "serviceaccount.automount", "networkpolicy.create", "cloud.iam_trust"]},
+    "fixKind": {"enum": ["RBAC_GRANT", "WORKLOAD_SECURITY", "NODE_SETTING", "ADMISSION_GAP", "TOKEN_EXPOSURE", "NETWORK_GAP", "CLOUD_IAM_TRUST"]},
     "hasBuiltins": {
       "description": "the four built-in criteria are always ranked",
       "allOf": [
@@ -477,11 +477,11 @@
         },
         "action_scores": {
           "type": "object",
-          "required": ["rbac.binding.remove", "rbac.rule.narrow", "workload.security", "node.setting", "admission.psa", "serviceaccount.automount", "networkpolicy.create"],
+          "required": ["rbac.binding.remove", "rbac.rule.narrow", "workload.security", "node.setting", "admission.psa", "serviceaccount.automount", "networkpolicy.create", "cloud.iam_trust"],
           "propertyNames": {"$ref": "#/$defs/family"},
           "additionalProperties": {"$ref": "#/$defs/percent"}
         },
-        "excluded_families": {"type": "array", "items": {"$ref": "#/$defs/family"}, "uniqueItems": true, "maxItems": 6},
+        "excluded_families": {"type": "array", "items": {"$ref": "#/$defs/family"}, "uniqueItems": true, "maxItems": 7},
         "unknown": {"type": "array", "items": {"properties": {"reason": {"const": "all_weighted_criteria_unknown"}}}}
       }
     },

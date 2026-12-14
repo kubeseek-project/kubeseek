@@ -33,6 +33,12 @@ const ReasonControlPlane = candidate.LimitControlPlane
 // known (zero would be a guess).
 const ReasonNodePodsNotObserved = "node_pods_not_observed"
 
+// ReasonCloudRoleUseNotObserved: narrowing an IAM role's trust policy
+// takes the role from the ServiceAccounts that use it without naming it;
+// which workloads assume the role is in the cloud's logs, not the
+// snapshot.
+const ReasonCloudRoleUseNotObserved = "cloud_role_use_not_observed"
+
 // wildcardVerbs is how many verbs "*" stands for when counting removed
 // verbs (the eight standard resource verbs).
 const wildcardVerbs = 8
@@ -46,6 +52,10 @@ func ServiceImpactMin(set *candidate.Set, ix *cluster.Index) *Result {
 	for _, c := range set.Candidates {
 		if c.NotObserved {
 			r.unknown(c.Key, candidate.LimitObjectNotObserved, nil)
+			continue
+		}
+		if c.Family == candidate.FamilyIAMTrust {
+			r.unknown(c.Key, ReasonCloudRoleUseNotObserved, nil)
 			continue
 		}
 		if c.Family == candidate.FamilyWorkloadSecurity || c.Family == candidate.FamilyNodeSetting || c.Family == candidate.FamilyAutomount {

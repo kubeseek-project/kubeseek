@@ -20,6 +20,7 @@ const (
 	FamilyWorkloadSecurity = "workload.security"
 	FamilyNodeSetting      = "node.setting"
 	FamilyAutomount        = "serviceaccount.automount"
+	FamilyIAMTrust         = "cloud.iam_trust"
 )
 
 // Limitations attached to candidates or path hits.
@@ -56,6 +57,13 @@ const (
 	LimitNodeInfrastructure = "node_infrastructure_component"
 	// serviceaccount.automount
 	LimitExistingPodsKeepToken = "existing_pods_keep_token"
+	// cloud.iam_trust: the trust policy is changed with the cloud API, and
+	// the ServiceAccounts that use the role without naming it lose it
+	// (whether any does is not observed); sessions already issued last
+	// until they expire.
+	LimitCloudIAMPolicy       = "cloud_iam_policy_outside_k8s_api"
+	LimitUnnamedSubjectsLose  = "unnamed_serviceaccounts_lose_role"
+	LimitIssuedSessionsRemain = "issued_role_sessions_remain_until_expiry"
 )
 
 // PathHit is what a candidate does to one path.
@@ -149,6 +157,11 @@ type Candidate struct {
 	settings        []string
 	staticPodOfNode string
 	tokenSA         *adapter.Ref // serviceaccount.automount: the token's ServiceAccount
+	// cloud.iam_trust: the trusted OIDC provider, the audience and the
+	// subjects meant to use the role
+	oidcProvider string
+	audience     string
+	intended     []string
 }
 
 // Set is the candidates of one report.
@@ -178,7 +191,8 @@ func Build(rep *adapter.Report, ix *cluster.Index) *Set {
 					c, ok := set.ByKey[key]
 					if !ok {
 						c = &Candidate{Key: key, Family: fam, FixKind: alt.Kind, Fix: alt.Fix, Alternative: sortedRefs(alt.Objects),
-							Assumed: alt.Assumed, container: alt.Container, settings: alt.Settings, staticPodOfNode: alt.StaticPodOfNode}
+							Assumed: alt.Assumed, container: alt.Container, settings: alt.Settings, staticPodOfNode: alt.StaticPodOfNode,
+							oidcProvider: alt.OIDCProviderARN, audience: alt.Audience, intended: append([]string{}, alt.IntendedSubjects...)}
 						set.ByKey[key] = c
 						set.Candidates = append(set.Candidates, c)
 					}
@@ -229,6 +243,8 @@ func Build(rep *adapter.Report, ix *cluster.Index) *Set {
 		case FamilyAutomount:
 			c.addLimit(LimitWorkloadFunction)
 			c.planAutomount(ix)
+		case FamilyIAMTrust:
+			c.planIAMTrust()
 		}
 		for _, ch := range c.Changes {
 			if !ch.Observed {
@@ -260,6 +276,8 @@ func familiesOf(kind string) []string {
 		return []string{FamilyNodeSetting}
 	case "TOKEN_EXPOSURE":
 		return []string{FamilyAutomount}
+	case "CLOUD_IAM_TRUST":
+		return []string{FamilyIAMTrust}
 	}
 	return nil
 }
@@ -593,6 +611,8 @@ func (c *Candidate) Describe() string {
 			where = "ServiceAccount, 이 계정으로 도는 Pod 다시 만들기"
 		}
 		return fmt.Sprintf("토큰 자동 마운트 끄기: %s (%s, automountServiceAccountToken: false)", strings.Join(names, ", "), where)
+	case FamilyIAMTrust:
+		return fmt.Sprintf("IAM 역할 신뢰 정책 좁히기: %s (%s)", strings.Join(names, ", "), describeSettings(c.iamTrustSettings()))
 	}
 	return strings.Join(names, ", ")
 }

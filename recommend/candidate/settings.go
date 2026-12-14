@@ -181,6 +181,53 @@ func (c *Candidate) planNodeSetting(ix *cluster.Index) {
 	}
 }
 
+// ---- cloud.iam_trust (CLOUD_IAM_TRUST) ----
+
+// ModeIAMTrustPolicy is the procedure mode of the IAM role trust policy
+// change.
+const ModeIAMTrustPolicy = "iam_trust_policy"
+
+// IAMTrustSetting names the trust policy condition the change rewrites
+// (setting-impact.yaml cloud rows).
+const IAMTrustSetting = "iam_trust_policy_sub"
+
+// planIAMTrust narrows the role's trust policy with the cloud API: the
+// statement that trusts the cluster's OIDC provider keeps only the
+// subjects meant to use the role (the ServiceAccounts that name it) with
+// StringEquals and the audience fixed; with none, the statement goes. The
+// role is an AWS object, not in the snapshot: the engine names it only
+// from the collected trust policy, so the change counts as observed.
+func (c *Candidate) planIAMTrust() {
+	c.addLimit(LimitUnnamedSubjectsLose)
+	for _, o := range c.Alternative {
+		c.Targets = append(c.Targets, o)
+		c.Changes = append(c.Changes, Change{
+			Object:      o,
+			Mode:        ModeIAMTrustPolicy,
+			Observed:    true,
+			Settings:    c.iamTrustSettings(),
+			Limitations: []string{LimitCloudIAMPolicy, LimitIssuedSessionsRemain},
+		})
+	}
+}
+
+// iamTrustSettings: the conditions the narrowed statement keeps.
+func (c *Candidate) iamTrustSettings() []string {
+	if len(c.intended) == 0 {
+		return []string{IAMTrustSetting + ": remove the statement trusting " + c.oidcProvider}
+	}
+	return []string{
+		IAMTrustSetting + ": StringEquals " + strings.Join(c.intended, ", "),
+		"iam_trust_policy_aud: StringEquals " + c.audience,
+	}
+}
+
+// IAMTrust returns the trusted OIDC provider, the audience and the
+// subjects meant to use the role (cloud.iam_trust).
+func (c *Candidate) IAMTrust() (provider, audience string, intended []string) {
+	return c.oidcProvider, c.audience, append([]string{}, c.intended...)
+}
+
 // describeSettings lists at most three settings.
 func describeSettings(s []string) string {
 	if len(s) <= 3 {

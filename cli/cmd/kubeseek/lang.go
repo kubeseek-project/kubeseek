@@ -406,6 +406,7 @@ var messages = map[string][2]string{
 	"fam_workload.security":        {"Remove workload host access", "워크로드 호스트 접근 설정 제거"},
 	"fam_admission.psa":            {"Pod Security Admission label", "Pod Security Admission 라벨"},
 	"fam_networkpolicy.create":     {"Add NetworkPolicy", "NetworkPolicy 추가"},
+	"fam_cloud.iam_trust":          {"Narrow IAM role trust policy", "IAM 역할 신뢰 정책 좁히기"},
 	"fam_serviceaccount.automount": {"ServiceAccount token automount", "서비스 계정 토큰 자동 마운트"},
 	"warning":                      {"Warning", "경고"},
 	"w_rec_missing":                {"%s not found: no action recommendation (put it next to kubeseek or set %s; --no-recommend turns it off)", "%s 프로그램을 찾지 못해 조치 추천을 만들지 않았습니다 (kubeseek와 같은 곳에 두거나 %s에 경로 지정, 끄려면 --no-recommend)"},

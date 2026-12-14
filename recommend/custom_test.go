@@ -111,7 +111,7 @@ func TestCustomCriteriaParse(t *testing.T) {
 		`{"id": "a", "name": "n", ` + w + `, "action_scores": {"rbac.rule.narrow": -1}}`,
 		`{"id": "a", "name": "n", ` + w + `, "excluded": ["rbac.rule.narrow", "rbac.rule.narrow"]}`,
 		`{"id": "a", "name": "n", ` + w + `, "excluded": ["quota"]}`,
-		`{"id": "a", "name": "n", ` + w + `, "excluded": ["rbac.binding.remove", "rbac.rule.narrow", "workload.security", "node.setting", "admission.psa", "serviceaccount.automount", "networkpolicy.create"]}`,
+		`{"id": "a", "name": "n", ` + w + `, "excluded": ["rbac.binding.remove", "rbac.rule.narrow", "workload.security", "node.setting", "admission.psa", "serviceaccount.automount", "networkpolicy.create", "cloud.iam_trust"]}`,
 		`{"id": "a", "name": "n", ` + w + `, "deleted": "yes"}`,
 		`{"id": "a", "name": "n", ` + w + `, "metrics": [{"metric": "ease.steps"}]}`,
 		`{"id": "a", "name": "n", ` + lx + `, "weights": {"RISK": 1}}`,
@@ -142,7 +142,7 @@ func TestCriteriaRulesBeyondTheSchema(t *testing.T) {
 		"weight of weighted": `{"id": "a", "name": "n", "kind": "weighted", "weights": {"b": 1}}, {"id": "b", "name": "n", ` + w + `}`,
 		"unknown weight":     `{"id": "a", "name": "n", "kind": "weighted", "weights": {"OTHER": 1}}`,
 		"all excluded": `{"id": "a", "name": "n", ` + w + `, "excluded": ["rbac.binding.remove", "rbac.rule.narrow", "workload.security", "node.setting", "admission.psa", "serviceaccount.automount"]},
-		 {"id": "b", "name": "n", ` + w + `, "excluded": ["rbac.binding.remove", "rbac.rule.narrow", "workload.security", "node.setting", "admission.psa", "serviceaccount.automount", "networkpolicy.create"]}`,
+		 {"id": "b", "name": "n", ` + w + `, "excluded": ["rbac.binding.remove", "rbac.rule.narrow", "workload.security", "node.setting", "admission.psa", "serviceaccount.automount", "networkpolicy.create", "cloud.iam_trust"]}`,
 	} {
 		doc := strings.Replace(f, "%s", body, 1)
 		v, err := wire.Decode([]byte(doc), wire.Limits{MaxBytes: 1 << 20, MaxDepth: 16, MaxVisits: 100000})

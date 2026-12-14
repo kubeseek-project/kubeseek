@@ -81,6 +81,12 @@ type Alternative struct {
 	ServiceAccount *Ref   `json:"service_account,omitempty"`
 	Volume         string `json:"volume,omitempty"`
 	GovernedBy     string `json:"governed_by,omitempty"`
+	// CLOUD_IAM_TRUST: the OIDC provider the role's trust policy trusts, the
+	// token audience and the subjects meant to use the role (the
+	// ServiceAccounts that name it; empty when none does).
+	OIDCProviderARN  string   `json:"oidc_provider_arn,omitempty"`
+	Audience         string   `json:"audience,omitempty"`
+	IntendedSubjects []string `json:"intended_subjects,omitempty"`
 	// EngineKey is the enabler key when the engine reports it.
 	EngineKey string `json:"engine_key,omitempty"`
 }
@@ -462,6 +468,12 @@ func parseAlternative(m map[string]any) (Alternative, error) {
 		}
 		alt.Volume = str(d, "volume")
 		alt.GovernedBy = str(d, "governed_by")
+		alt.OIDCProviderARN = str(d, "oidc_provider_arn")
+		alt.Audience = str(d, "audience")
+		alt.IntendedSubjects = strs(d["intended_subjects"])
+	}
+	if alt.Kind == "CLOUD_IAM_TRUST" && (alt.OIDCProviderARN == "" || alt.Audience == "") {
+		return alt, errors.New("iam trust detail missing")
 	}
 	if (alt.Kind == "WORKLOAD_SECURITY" || alt.Kind == "NODE_SETTING") && len(alt.Settings) == 0 {
 		return alt, errors.New("settings missing")
