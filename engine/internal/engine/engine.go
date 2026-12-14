@@ -177,9 +177,12 @@ type ModelRun struct {
 	UCombos        []*UCombo
 	UCombosOmitted uint64
 	uComboIdx      map[string]int
-	shown          map[string]bool
+	shown          map[string]int // connection ID -> retained witnesses showing it
 	witnesses      int
 	retainedBytes  int64
+	// kept: retained witnesses that are not a fix group's example, which a
+	// witness of a higher priority may displace (evidencepool.go)
+	kept []keptWitness
 	// diagBytes: of retainedBytes, traces that are not true; diagKept the
 	// ones that may give way to a witness (diagMovable bytes), diagGaveWay
 	// whether some did (evidencepool.go)
@@ -595,14 +598,17 @@ func (e *pathEval) evaluateQueue(initial []map[string]any) *ModelRun {
 			rs = e.noteRelations(mr, wch, wc, choices["entry"])
 			fg = e.noteFixIn(mr, wch, []*evaluate.Result{res}, rs)
 		}
+		newFix := res.Value == evaluate.True && fg.Example < 0
+		tier := witnessTier(newFix, newConn)
 		retain := idx == 0 || firstWitness ||
-			(res.Value == evaluate.True && newConn && e.witnessFits(mr)) ||
+			(res.Value == evaluate.True && (newFix || newConn) && e.witnessFitsAt(mr, tier)) ||
 			e.retainTrace(mr, res.Value)
 		if retain && res.Value == evaluate.True {
 			mr.retainedWitness(wc)
 			mr.retainedRelations(rs, idx)
 			if fg.Example < 0 {
 				fg.Example = idx
+				tier = tierFix
 			}
 		}
 		if !retain {
@@ -620,8 +626,13 @@ func (e *pathEval) evaluateQueue(initial []map[string]any) *ModelRun {
 		}
 		c.steps = finalizeSteps(c.steps)
 		size := retainedSize(choices, c)
-		if res.Value == evaluate.True && (newConn || firstWitness) {
-			e.giveWay(mr, size, func(at int) { results[at] = results[at].WithoutOperands() })
+		if res.Value == evaluate.True {
+			dropOps := func(at int) { results[at] = results[at].WithoutOperands() }
+			if newConn || firstWitness || newFix {
+				e.giveWay(mr, size, dropOps)
+			}
+			e.displace(mr, tier, dropOps)
+			mr.keep(idx, len(results), size, tier, wc, rs)
 		}
 		mr.retained(res.Value, size, idx > 0, len(mr.Candidates), len(results))
 		cand := &Candidate{

@@ -1877,14 +1877,18 @@ func (g *graphRun) leaf(n *gnode, last *evaluate.Result) {
 			rs = g.e.noteRelations(mr, wch, wc, rp.tr.choices["entry"])
 			fg = g.e.noteFixIn(mr, wch, rp.tr.results, rs) // fix points
 		}
+		// fix groups without an example first, then connections (5.5)
+		newFix := r.Value == evaluate.True && fg.Example < 0
+		tier := witnessTier(newFix, newConn)
 		retain := g.idx == 0 || firstWitness ||
-			(r.Value == evaluate.True && newConn && g.e.witnessFits(mr)) ||
+			(r.Value == evaluate.True && (newFix || newConn) && g.e.witnessFitsAt(mr, tier)) ||
 			g.e.retainTrace(mr, r.Value)
 		if retain && r.Value == evaluate.True {
 			mr.retainedWitness(wc)
 			mr.retainedRelations(rs, g.idx)
 			if fg.Example < 0 {
 				fg.Example = g.idx
+				tier = tierFix
 			}
 		}
 		at := -1
@@ -1915,8 +1919,13 @@ func (g *graphRun) leaf(n *gnode, last *evaluate.Result) {
 		steps := finalizeSteps(rp.tr.steps)
 		cr := &candidateRun{choices: rp.tr.choices, calcs: rp.tr.calcs, steps: steps}
 		size := retainedSize(rp.tr.choices, cr)
-		if r.Value == evaluate.True && (newConn || firstWitness) {
-			g.e.giveWay(mr, size, func(at int) { g.results[at] = g.results[at].WithoutOperands() })
+		if r.Value == evaluate.True {
+			dropOps := func(at int) { g.results[at] = g.results[at].WithoutOperands() }
+			if newConn || firstWitness || newFix {
+				g.e.giveWay(mr, size, dropOps)
+			}
+			g.e.displace(mr, tier, dropOps)
+			mr.keep(g.idx, at, size, tier, wc, rs)
 		}
 		mr.retained(r.Value, size, g.idx > 0, len(mr.Candidates), at)
 		cand := &Candidate{

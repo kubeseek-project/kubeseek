@@ -17,6 +17,13 @@ import "github.com/kubeseek-project/kubeseek/engine/internal/evaluate"
 // witness reported for its connection may take the room of the latest of
 // them, as long as they keep half the base share. A run without witnesses
 // keeps them as before.
+//
+// Witnesses are kept in priority order (fix points design 5.5): first the
+// first witness of a fix group no retained witness shows yet (its fix
+// points get an example), then a witness of a connection not shown yet,
+// then the rest (full reports). A witness that does not fit may displace
+// kept witnesses of a lower priority, the latest first; a fix group's
+// example is never displaced. The total stays within the same budget.
 
 type evidencePool struct {
 	avail int64
@@ -112,7 +119,129 @@ func (e *pathEval) reclaimable(mr *ModelRun) int64 {
 // witnessFits is witnessWithinBudget counting the room traces that are not
 // true would give way.
 func (e *pathEval) witnessFits(mr *ModelRun) bool {
-	return mr.witnessWithinBudgetAt(mr.retainedBytes-e.reclaimable(mr), e.witnessBudget())
+	return e.witnessFitsAt(mr, tierRest)
+}
+
+// Witness priorities (lower first).
+const (
+	tierFix  = 1 // the first witness of a fix group without an example
+	tierConn = 2 // a witness of a connection not shown yet
+	tierRest = 3 // any other witness (full reports)
+)
+
+// witnessTier is the priority of a true witness: newFix when its fix group
+// has no retained example, newConn when it shows a connection not shown.
+func witnessTier(newFix, newConn bool) int {
+	switch {
+	case newFix:
+		return tierFix
+	case newConn:
+		return tierConn
+	}
+	return tierRest
+}
+
+// keptWitness is a retained witness that is not a fix group's example.
+type keptWitness struct {
+	index  int      // candidate index
+	at     int      // its result in the run's results, -1: none
+	size   int64    // retained bytes
+	tier   int      // tierConn or tierRest
+	ids    []string // the connections it shows
+	opaque bool     // it has no verifiable connection (or an unverifiable one)
+	rel    int32    // its relation set, -1: none
+}
+
+// displaceable is the room kept witnesses of a lower priority than tier
+// would give way.
+func (mr *ModelRun) displaceable(tier int) int64 {
+	var n int64
+	for _, k := range mr.kept {
+		if k.tier > tier {
+			n += k.size
+		}
+	}
+	return n
+}
+
+// witnessFitsAt is witnessFits for a witness of the given priority, counting
+// the room the kept witnesses below it would give way.
+func (e *pathEval) witnessFitsAt(mr *ModelRun, tier int) bool {
+	return mr.witnessWithinBudgetAt(mr.retainedBytes-e.reclaimable(mr)-mr.displaceable(tier), e.witnessBudget())
+}
+
+// keep records a retained witness that a witness of a higher priority may
+// displace (a fix group's example is not recorded).
+func (mr *ModelRun) keep(idx, at int, size int64, tier int, wc witnessConn, rel int32) {
+	if tier == tierFix {
+		return
+	}
+	mr.kept = append(mr.kept, keptWitness{index: idx, at: at, size: size, tier: tier, ids: wc.ids,
+		opaque: len(wc.ids) == 0 || wc.unverifiable > 0, rel: rel})
+}
+
+// displace makes room for a witness of the given priority: while the run is
+// not within its witness budget, the latest kept witness of the lowest
+// priority below it is dropped (its trace, its result's operands through
+// drop, the connections and relation examples it showed). It returns
+// whether a witness was dropped.
+func (e *pathEval) displace(mr *ModelRun, tier int, drop func(at int)) bool {
+	gave := false
+	for {
+		if mr.witnessWithinBudgetAt(mr.retainedBytes, e.witnessBudget()) {
+			return gave
+		}
+		pick := -1
+		for i := len(mr.kept) - 1; i >= 0; i-- {
+			k := mr.kept[i]
+			if k.tier > tier && (pick < 0 || k.tier > mr.kept[pick].tier) {
+				pick = i
+			}
+		}
+		if pick < 0 {
+			return gave
+		}
+		k := mr.kept[pick]
+		mr.kept = append(mr.kept[:pick], mr.kept[pick+1:]...)
+		mr.dropKept(k, drop)
+		gave = true
+	}
+}
+
+// dropKept forgets a kept witness: the report no longer retains it.
+func (mr *ModelRun) dropKept(k keptWitness, drop func(at int)) {
+	pos := -1
+	for i := len(mr.Candidates) - 1; i >= 0; i-- {
+		if mr.Candidates[i].Index == k.index {
+			pos = i
+			break
+		}
+	}
+	if pos >= 0 {
+		mr.Candidates = append(mr.Candidates[:pos], mr.Candidates[pos+1:]...)
+		for i := range mr.diagKept {
+			if mr.diagKept[i].pos > pos {
+				mr.diagKept[i].pos--
+			}
+		}
+	}
+	mr.retainedBytes -= k.size
+	mr.Dropped++
+	if mr.unshowWitness(k.ids) || k.opaque {
+		mr.DroppedWitnesses++ // a connection the report no longer shows
+	} else {
+		mr.DuplicateWitnesses++
+	}
+	if mr.rel != nil && k.rel >= 0 {
+		for _, r := range mr.rel.sets[k.rel] {
+			if rel := mr.rel.list[r]; rel.example == k.index {
+				rel.example = -1
+			}
+		}
+	}
+	if k.at >= 0 && drop != nil {
+		drop(k.at)
+	}
 }
 
 // retained books the bytes of a kept trace; a trace that is not true and

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/kubeseek-project/kubeseek/engine/internal/catalog"
@@ -101,6 +102,71 @@ func TestDiagnosticTracesGiveWayToWitnesses(t *testing.T) {
 	}
 	if diagBudget(0) != 0 || diagBudget(1) != 1 || diagBudget(7) != 3 {
 		t.Fatal("diagBudget")
+	}
+}
+
+// A witness that does not fit displaces kept witnesses of a lower priority:
+// the rest before connections, the latest first, never a fix group's
+// example. A dropped witness loses its trace, its result's operands, the
+// connections only it showed and its relation examples.
+func TestWitnessPriorityDisplaces(t *testing.T) {
+	e := &pathEval{opt: Options{EvidenceBudget: 30}}
+	mr := &ModelRun{rel: &relRun{list: []*relation{{example: -1}}, sets: [][]int32{{0}}}}
+	var results []*evaluate.Result
+	add := func(tier int, ids ...string) {
+		idx := len(results)
+		mr.Candidates = append(mr.Candidates, &Candidate{Index: idx})
+		results = append(results, &evaluate.Result{Value: evaluate.True, Operands: []*evaluate.Result{{}}})
+		wc := witnessConn{ids: ids}
+		mr.retainedWitness(wc)
+		mr.retainedRelations(0, idx)
+		mr.keep(idx, idx, 10, tier, wc, 0)
+		mr.retained(evaluate.True, 10, idx > 0, len(mr.Candidates)-1, idx)
+	}
+	drop := func(at int) { results[at] = results[at].WithoutOperands() }
+	indexes := func() []int {
+		var out []int
+		for _, c := range mr.Candidates {
+			out = append(out, c.Index)
+		}
+		return out
+	}
+	add(tierFix, "a")  // 0: a fix group's example
+	add(tierConn, "b") // 1
+	add(tierRest, "b") // 2: shows b again
+	if e.witnessFitsAt(mr, tierRest) || e.witnessFitsAt(mr, tierConn) != true || !e.witnessFitsAt(mr, tierFix) {
+		t.Fatal("fits: the rest finds no room; a connection or a fix group finds the rest's")
+	}
+	// a connection witness displaces the rest, not the connection witness
+	if !e.displace(mr, tierConn, drop) || fmt.Sprint(indexes()) != "[0 1]" || mr.DuplicateWitnesses != 1 || mr.DroppedWitnesses != 0 {
+		t.Fatalf("after a connection: %v dup %d dropped %d", indexes(), mr.DuplicateWitnesses, mr.DroppedWitnesses)
+	}
+	add(tierConn, "c") // 3
+	if e.witnessFitsAt(mr, tierConn) {
+		t.Fatal("a connection witness displaces another")
+	}
+	// a fix group's first witness displaces the latest connection witness
+	if !e.displace(mr, tierFix, drop) || fmt.Sprint(indexes()) != "[0 1]" || mr.DroppedWitnesses != 1 || mr.retainedBytes != 20 {
+		t.Fatalf("after a fix group: %v dropped %d bytes %d", indexes(), mr.DroppedWitnesses, mr.retainedBytes)
+	}
+	if mr.shown["c"] != 0 || mr.shown["b"] != 1 || len(results[3].Operands) != 0 || len(results[2].Operands) != 0 || len(results[1].Operands) != 1 {
+		t.Fatalf("shown %v, operands kept %d %d %d", mr.shown, len(results[1].Operands), len(results[2].Operands), len(results[3].Operands))
+	}
+	add(tierFix, "d") // 4
+	add(tierFix, "e") // 5: over the budget, the connection witness 1 is left
+	if !e.displace(mr, tierFix, drop) || fmt.Sprint(indexes()) != "[0 4 5]" || e.displace(mr, tierFix, drop) {
+		t.Fatalf("examples are never displaced: %v", indexes())
+	}
+	if mr.rel.list[0].example != 0 {
+		t.Fatalf("relation example %d", mr.rel.list[0].example)
+	}
+	mr2 := &ModelRun{rel: &relRun{list: []*relation{{example: -1}}, sets: [][]int32{{0}}}}
+	mr2.Candidates = []*Candidate{{Index: 7}}
+	mr2.retainedRelations(0, 7)
+	mr2.keep(7, -1, 50, tierConn, witnessConn{}, 0)
+	mr2.retainedBytes = 50
+	if !e.displace(mr2, tierFix, nil) || mr2.rel.list[0].example != -1 || mr2.DroppedWitnesses != 1 {
+		t.Fatalf("a dropped witness keeps its relation example %d (dropped %d)", mr2.rel.list[0].example, mr2.DroppedWitnesses)
 	}
 }
 

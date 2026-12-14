@@ -69,7 +69,7 @@ func (mr *ModelRun) noteWitness(wc witnessConn) bool {
 		return true
 	}
 	for _, id := range wc.ids {
-		if !mr.shown[id] {
+		if mr.shown[id] == 0 {
 			return true
 		}
 	}
@@ -79,11 +79,24 @@ func (mr *ModelRun) noteWitness(wc witnessConn) bool {
 // retainedWitness records the connections a retained witness shows.
 func (mr *ModelRun) retainedWitness(wc witnessConn) {
 	if mr.shown == nil {
-		mr.shown = map[string]bool{}
+		mr.shown = map[string]int{}
 	}
 	for _, id := range wc.ids {
-		mr.shown[id] = true
+		mr.shown[id]++
 	}
+}
+
+// unshowWitness forgets the connections of a retained witness that gave
+// way; it reports whether one of them is no longer shown.
+func (mr *ModelRun) unshowWitness(ids []string) bool {
+	gone := false
+	for _, id := range ids {
+		if mr.shown[id]--; mr.shown[id] <= 0 {
+			delete(mr.shown, id)
+			gone = true
+		}
+	}
+	return gone
 }
 
 // ConnectionIDs lists the connections of every witness, sorted.
