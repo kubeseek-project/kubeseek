@@ -228,7 +228,7 @@ func (a *app) interactive() bool { return a.in && a.tty }
 func (a *app) installCmd() *cobra.Command {
 	s := installSpec{schedule: defaultSchedule, group: defaultGroup}
 	var kubeconfig, context string
-	var dryRun, yes, noSecrets, noDashboard bool
+	var dryRun, yes, noSecrets, noDashboard, scanNow bool
 	var nodeSelectors []string
 	c := &cobra.Command{
 		Use:     "install",
@@ -240,7 +240,7 @@ func (a *app) installCmd() *cobra.Command {
 			fs := c.Flags()
 			s.secrets = !noSecrets
 			if s.agentless {
-				for _, name := range []string{"image", "dashboard", "no-dashboard", "schedule", "storage-class", "network-policy", "exclude-self", "node-selector"} {
+				for _, name := range []string{"image", "dashboard", "no-dashboard", "schedule", "storage-class", "network-policy", "exclude-self", "node-selector", "scan-now"} {
 					if fs.Changed(name) {
 						return usageErr(errors.New(a.tf("e_agentless_flag", "--"+name)))
 					}
@@ -323,6 +323,9 @@ func (a *app) installCmd() *cobra.Command {
 						fmt.Fprintln(a.stderr, a.tf("e_schedule", s.schedule))
 					}
 				}
+				if !s.agentless && !fs.Changed("scan-now") {
+					scanNow = p.yes(a.t("q_scan_now"), true)
+				}
 			}
 			miss, err := k.missing(installPermissions(s))
 			if err != nil {
@@ -342,7 +345,7 @@ func (a *app) installCmd() *cobra.Command {
 				existing, _ = k.out("get", "cronjob", scanCronJob, "-n", installNamespace, "--ignore-not-found", "-o", "name")
 				storage = k.storageNote(s)
 			}
-			a.installPlan(s, y, strings.TrimSpace(existing) != "", storage)
+			a.installPlan(s, y, strings.TrimSpace(existing) != "", storage, scanNow)
 			if ask && !p.yes(a.t("q_continue"), false) {
 				fmt.Fprintln(a.stdout, a.t("cancelled"))
 				return nil
@@ -362,7 +365,7 @@ func (a *app) installCmd() *cobra.Command {
 					fmt.Fprintln(a.stdout, a.c(cYellow, a.tf("warn_fargate_ebs", strings.Join(fp, ", "))))
 				}
 			}
-			a.installNext(k, s)
+			a.installNext(k, s, scanNow)
 			return nil
 		},
 	}
@@ -375,6 +378,7 @@ func (a *app) installCmd() *cobra.Command {
 	a.own(fs, basic, "context", "", "f_kubectl_context", &context)
 	a.own(fs, basic, "dashboard", "", "f_dashboard", &s.dashboard)
 	a.own(fs, basic, "no-dashboard", "", "f_no_dashboard", &noDashboard)
+	a.own(fs, basic, "scan-now", "", "f_scan_now", &scanNow)
 	a.own(fs, advanced, "group", "", "f_group", &s.group)
 	a.own(fs, advanced, "schedule", "", "f_schedule", &s.schedule)
 	a.own(fs, advanced, "no-secrets", "", "f_no_secrets", &noSecrets)
@@ -510,7 +514,7 @@ func (a *app) waitDashboard(k *kube) error {
 
 // installPlan shows what install will create or update and the
 // permissions it grants.
-func (a *app) installPlan(s installSpec, y string, existing bool, storage string) {
+func (a *app) installPlan(s installSpec, y string, existing bool, storage string, scanNow bool) {
 	w := a.stdout
 	if s.agentless {
 		fmt.Fprintln(w, a.t("inst_mode_agentless"))
@@ -518,6 +522,7 @@ func (a *app) installPlan(s installSpec, y string, existing bool, storage string
 	} else {
 		fmt.Fprintln(w, a.tf("inst_image", s.image))
 		fmt.Fprintln(w, a.tf("inst_schedule", s.schedule))
+		fmt.Fprintln(w, a.t(map[bool]string{true: "inst_scan_now", false: "inst_scan_later"}[scanNow]))
 		fmt.Fprintln(w, a.t(map[bool]string{true: "inst_dashboard_on", false: "inst_dashboard_off"}[s.dashboard]))
 		if s.excludeSelf {
 			fmt.Fprintln(w, a.t("inst_exclude_self"))
@@ -565,8 +570,11 @@ func (a *app) installPlan(s installSpec, y string, existing bool, storage string
 	}
 }
 
-// installNext tells how to run the first scan now and where the results are.
-func (a *app) installNext(k *kube, s installSpec) {
+// installNext starts the first scan when asked to (a Job from the CronJob;
+// it does not wait for it), or tells how to, and where the results are. A
+// Job that cannot be created leaves the install in place: it warns and
+// shows the command instead.
+func (a *app) installNext(k *kube, s installSpec, scanNow bool) {
 	if s.agentless {
 		fmt.Fprintln(a.stdout)
 		fmt.Fprintln(a.stdout, a.c(cGreen, a.t("inst_done")))
@@ -583,11 +591,23 @@ func (a *app) installNext(k *kube, s installSpec) {
 		return
 	}
 	job := "kubeseek-scan-" + a.now().UTC().Format("200601021504")
+	create := []string{"-n", installNamespace, "create", "job", "--from=cronjob/" + scanCronJob, job}
+	started := false
 	fmt.Fprintln(a.stdout)
 	fmt.Fprintln(a.stdout, a.c(cGreen, a.t("inst_done")))
+	if scanNow {
+		if _, err := k.out(create...); err != nil {
+			fmt.Fprintln(a.stdout, a.c(cYellow, a.tf("warn_scan_now", err)))
+		} else {
+			started = true
+			fmt.Fprintln(a.stdout, a.tf("inst_scan_started", installNamespace+"/"+job))
+		}
+	}
 	fmt.Fprintln(a.stdout, a.t("next_steps"))
 	t := &table{}
-	t.add(a.t("next_first"), a.c(cCyan, k.line("-n", installNamespace, "create", "job", "--from=cronjob/"+scanCronJob, job)))
+	if !started {
+		t.add(a.t("next_first"), a.c(cCyan, k.line(create...)))
+	}
 	t.add(a.t("next_logs"), a.c(cCyan, k.line("-n", installNamespace, "logs", "-f", "job/"+job)))
 	t.add(a.t("next_results"), a.c(cCyan, strings.Join(append([]string{"kubeseek", "results", "pull"}, k.global...), " ")))
 	if s.dashboard {

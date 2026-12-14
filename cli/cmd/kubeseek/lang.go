@@ -90,8 +90,8 @@ var messages = map[string][2]string{
 			"KubeSeek은 이미지를 배포하지 않습니다. 저장소의 Dockerfile로 빌드해 자기 레지스트리에 올리세요.\n" +
 			"--agentless를 주면 외부 스캔용 읽기 전용 ClusterRole과 그룹 바인딩만 설치합니다(이미지·워크로드 없음).\n" +
 			"쓰기 전에 권한을 확인하고, 무엇을 만들지 보여 준 뒤 묻습니다."},
-	"ex_install": {"  # Build the image and install\n  docker build -t registry.example.com/kubeseek:1 .\n  docker push registry.example.com/kubeseek:1\n  kubeseek install --image registry.example.com/kubeseek:1\n\n  # Agentless: install read-only RBAC for a group (for remote scan, e.g. EKS)\n  kubeseek install --agentless\n\n  # Only print the YAML (review, GitOps)\n  kubeseek install --image registry.example.com/kubeseek:1 --dry-run > kubeseek.yaml\n\n  # No questions (CI)\n  kubeseek install --image registry.example.com/kubeseek:1 --yes\n\n  # With the dashboard, on a cluster without a default StorageClass\n  kubeseek install --image registry.example.com/kubeseek:1 --dashboard --storage-class local-path",
-		"  # 이미지 빌드 후 설치\n  docker build -t registry.example.com/kubeseek:1 .\n  docker push registry.example.com/kubeseek:1\n  kubeseek install --image registry.example.com/kubeseek:1\n\n  # 에이전트리스: 외부 스캔(EKS 등)을 위한 그룹 읽기 권한만 설치\n  kubeseek install --agentless\n\n  # YAML만 출력(검토, GitOps)\n  kubeseek install --image registry.example.com/kubeseek:1 --dry-run > kubeseek.yaml\n\n  # 묻지 않고 설치(CI)\n  kubeseek install --image registry.example.com/kubeseek:1 --yes\n\n  # 대시보드와 함께, 기본 StorageClass가 없는 클러스터\n  kubeseek install --image registry.example.com/kubeseek:1 --dashboard --storage-class local-path"},
+	"ex_install": {"  # Build the image and install\n  docker build -t registry.example.com/kubeseek:1 .\n  docker push registry.example.com/kubeseek:1\n  kubeseek install --image registry.example.com/kubeseek:1\n\n  # Agentless: install read-only RBAC for a group (for remote scan, e.g. EKS)\n  kubeseek install --agentless\n\n  # Only print the YAML (review, GitOps)\n  kubeseek install --image registry.example.com/kubeseek:1 --dry-run > kubeseek.yaml\n\n  # No questions (CI), first scan right away\n  kubeseek install --image registry.example.com/kubeseek:1 --yes --scan-now\n\n  # With the dashboard, on a cluster without a default StorageClass\n  kubeseek install --image registry.example.com/kubeseek:1 --dashboard --storage-class local-path",
+		"  # 이미지 빌드 후 설치\n  docker build -t registry.example.com/kubeseek:1 .\n  docker push registry.example.com/kubeseek:1\n  kubeseek install --image registry.example.com/kubeseek:1\n\n  # 에이전트리스: 외부 스캔(EKS 등)을 위한 그룹 읽기 권한만 설치\n  kubeseek install --agentless\n\n  # YAML만 출력(검토, GitOps)\n  kubeseek install --image registry.example.com/kubeseek:1 --dry-run > kubeseek.yaml\n\n  # 묻지 않고 설치하고 첫 스캔 바로 실행(CI)\n  kubeseek install --image registry.example.com/kubeseek:1 --yes --scan-now\n\n  # 대시보드와 함께, 기본 StorageClass가 없는 클러스터\n  kubeseek install --image registry.example.com/kubeseek:1 --dashboard --storage-class local-path"},
 	"uninstall_short": {"Remove what kubeseek install created (with kubectl)", "kubeseek install이 만든 것 삭제(kubectl 사용)"},
 	"uninstall_long": {"Delete the scheduled scan, its jobs, the service account and the cluster roles of kubeseek install.\n" +
 		"The results volume and the kubeseek namespace stay unless --delete-results is given.\n" +
@@ -136,6 +136,12 @@ var messages = map[string][2]string{
 	"grant_no_secrets":            {"No Secret list: most verdicts will be U (undecided)", "Secret 목록 권한 없음: 판정 대부분이 U(미확정)가 됩니다"},
 	"q_secrets":                   {"Let KubeSeek list Secrets? Without it most verdicts are U (undecided).", "Secret 목록 권한을 줄까요? 없으면 판정 대부분이 U(미확정)가 됩니다."},
 	"q_schedule":                  {"Scan schedule (cron, UTC) [%s]:", "정기 스캔 시각(cron, UTC) [%s]:"},
+	"q_scan_now":                  {"Run the first scan right after installing?", "설치가 끝나면 첫 스캔을 바로 돌릴까요?"},
+	"f_scan_now":                  {"run the first scan right after installing (asked when not given)", "설치가 끝나면 첫 스캔을 바로 실행(주지 않으면 물음)"},
+	"inst_scan_now":               {"First scan: right after installing", "첫 스캔: 설치 직후 바로"},
+	"inst_scan_later":             {"First scan: at the next scheduled time", "첫 스캔: 다음 정기 스캔 시각에"},
+	"inst_scan_started":           {"Started the first scan: Job %s", "첫 스캔을 시작했습니다: Job %s"},
+	"warn_scan_now":               {"Warning: could not start the first scan (%v). KubeSeek is installed; run the command below.", "경고: 첫 스캔을 시작하지 못했습니다(%v). 설치는 끝났으니 아래 명령으로 돌리세요."},
 	"q_continue":                  {"Continue?", "계속할까요?"},
 	"cancelled":                   {"Cancelled: nothing was changed.", "취소했습니다. 아무것도 바꾸지 않았습니다."},
 	"inst_done":                   {"Installed.", "설치했습니다."},

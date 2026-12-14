@@ -283,6 +283,7 @@ kubeseek install --image registry.example.com/kubeseek:1 --dashboard
 ~~~
 
 - `install`은 kubectl로 네임스페이스, 읽기 권한, 결과 볼륨, 매일 도는 CronJob을 만듭니다. 쓰기 전에 무엇을 만들지 보여 주고 묻습니다.
+- 설치가 끝나면 첫 스캔을 바로 돌릴지 묻습니다. 묻지 않는 곳(`--yes`)에서는 `--scan-now`를 주면 바로 돕니다.
 - `--dashboard`를 주면 대시보드 서버도 클러스터에서 돕니다. 메모리가 2GB쯤 필요합니다.
 - 대시보드는 `kubeseek dashboard`로 엽니다(127.0.0.1로 port-forward).
 - 쌓인 결과는 `kubeseek results`로 보고, `kubeseek results pull`로 `kubeseek-results/`에 가져옵니다.

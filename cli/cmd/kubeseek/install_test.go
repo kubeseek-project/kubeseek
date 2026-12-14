@@ -153,6 +153,12 @@ func fakeKubectl(mode string, args []string, log string) int {
 			return 1
 		}
 		fmt.Println("namespace/kubeseek serverside-applied")
+	case "create":
+		if mode == "createfail" {
+			fmt.Fprintln(os.Stderr, `error: failed to create job: jobs.batch "kubeseek-scan-202612010000" already exists`)
+			return 1
+		}
+		fmt.Println("job.batch/" + args[len(args)-1] + " created")
 	case "delete":
 		fmt.Println(`cronjob.batch "kubeseek-scan" deleted`)
 	case "wait":
@@ -400,11 +406,68 @@ func TestInstallYes(t *testing.T) {
 	if strings.Contains(r.stderr, "?") {
 		t.Errorf("--yes asked: %s", r.stderr)
 	}
+	if len(callsOf(calls, "create")) != 0 || !strings.Contains(r.stdout, "First scan: at the next scheduled time") {
+		t.Errorf("--yes without --scan-now started a scan:\n%s", r.stdout)
+	}
+}
+
+func TestInstallScanNow(t *testing.T) {
+	r, calls := runKubectl(t, "ok", "", false, "install", "--image", "k:1", "--yes", "--scan-now", "--context", "prod")
+	create := callsOf(calls, "create")
+	if r.code != exitOK || len(create) != 1 {
+		t.Fatalf("exit %d, %d create calls: %s", r.code, len(create), r.stderr)
+	}
+	if got := strings.Join(create[0].Args, " "); !strings.HasPrefix(got, "--context prod -n kubeseek create job --from=cronjob/kubeseek-scan kubeseek-scan-") {
+		t.Errorf("create: %s", got)
+	}
+	for _, s := range []string{"First scan: right after installing", "Started the first scan: Job kubeseek/kubeseek-scan-", "logs -f job/kubeseek-scan-", "kubeseek results pull"} {
+		if !strings.Contains(r.stdout, s) {
+			t.Errorf("stdout lacks %q:\n%s", s, r.stdout)
+		}
+	}
+	if strings.Contains(r.stdout, "First scan now") {
+		t.Errorf("still tells how to start the scan it started:\n%s", r.stdout)
+	}
+	// the scan comes after the apply
+	if i, j := slices.IndexFunc(calls, func(c kubectlCall) bool { return c.verb() == "apply" }), slices.IndexFunc(calls, func(c kubectlCall) bool { return c.verb() == "create" }); i > j {
+		t.Errorf("scan started before apply: %d > %d", i, j)
+	}
+
+	// a Job that cannot be created: still installed, the command is shown
+	r, _ = runKubectl(t, "createfail", "", false, "install", "--image", "k:1", "--yes", "--scan-now")
+	if r.code != exitOK || !strings.Contains(r.stdout, "could not start the first scan") || !strings.Contains(r.stdout, "already exists") ||
+		!strings.Contains(r.stdout, "First scan now") {
+		t.Errorf("create failure (exit %d):\n%s", r.code, r.stdout)
+	}
+
+	// asked: Enter is yes; n is no
+	r, calls = runKubectl(t, "ok", "\n\n\n\ny\n", true, "install", "--image", "k:1")
+	if r.code != exitOK || len(callsOf(calls, "create")) != 1 || !strings.Contains(r.stderr, "Run the first scan right after installing? [Y/n]") {
+		t.Errorf("Enter did not start the scan (exit %d): %s", r.code, r.stderr)
+	}
+	r, calls = runKubectl(t, "ok", "\n\n\nn\ny\n", true, "install", "--image", "k:1")
+	if r.code != exitOK || len(callsOf(calls, "apply")) != 1 || len(callsOf(calls, "create")) != 0 {
+		t.Errorf("n started the scan (exit %d): %s", r.code, r.stderr)
+	}
+	// the flag is not asked
+	r, _ = runKubectl(t, "ok", "\n\n\ny\n", true, "install", "--image", "k:1", "--scan-now")
+	if r.code != exitOK || strings.Contains(r.stderr, "first scan") {
+		t.Errorf("--scan-now asked (exit %d): %s", r.code, r.stderr)
+	}
+	// cancelled: no scan
+	r, calls = runKubectl(t, "ok", "\n\n\n\n\n", true, "install", "--image", "k:1")
+	if len(callsOf(calls, "create")) != 0 {
+		t.Errorf("cancelled install started a scan: %s", r.stdout)
+	}
+	// agentless has no scan
+	if r, _ := runKubectl(t, "ok", "", false, "install", "--agentless", "--scan-now", "--yes"); r.code != exitUsage {
+		t.Errorf("--agentless --scan-now: exit %d", r.code)
+	}
 }
 
 func TestInstallAsk(t *testing.T) {
-	// no dashboard, no Secret list, default schedule, yes
-	r, calls := runKubectl(t, "ok", "\nn\n\ny\n", true, "install", "--image", "k:1")
+	// no dashboard, no Secret list, default schedule, no first scan, yes
+	r, calls := runKubectl(t, "ok", "\nn\n\nn\ny\n", true, "install", "--image", "k:1")
 	apply := callsOf(calls, "apply")
 	if r.code != exitOK || len(apply) != 1 {
 		t.Fatalf("exit %d, %d apply calls: %s", r.code, len(apply), r.stderr)
@@ -425,7 +488,7 @@ func TestInstallAsk(t *testing.T) {
 	}
 
 	// a bad schedule is asked again; a flag is not asked
-	r, calls = runKubectl(t, "ok", "daily\n30 1 * * *\nyes\n", true, "install", "--image", "k:1", "--no-secrets", "--no-dashboard")
+	r, calls = runKubectl(t, "ok", "daily\n30 1 * * *\nn\nyes\n", true, "install", "--image", "k:1", "--no-secrets", "--no-dashboard")
 	if apply := callsOf(calls, "apply"); r.code != exitOK || len(apply) != 1 || !strings.Contains(apply[0].Stdin, `schedule: "30 1 * * *"`) {
 		t.Fatalf("exit %d: %s", r.code, r.stderr)
 	}
@@ -434,14 +497,14 @@ func TestInstallAsk(t *testing.T) {
 	}
 
 	// a dashboard answered yes is applied and waited for
-	r, calls = runKubectl(t, "ok", "y\n\n\ny\n", true, "install", "--image", "k:1")
+	r, calls = runKubectl(t, "ok", "y\n\n\nn\ny\n", true, "install", "--image", "k:1")
 	if apply := callsOf(calls, "apply"); r.code != exitOK || len(apply) != 1 || !strings.Contains(apply[0].Stdin, "kind: Deployment") ||
 		len(callsOf(calls, "rollout")) != 1 {
 		t.Errorf("dashboard answer not applied (exit %d): %s", r.code, r.stderr)
 	}
 
 	// Enter at the confirmation: nothing applied
-	r, calls = runKubectl(t, "ok", "\n\n\n\n", true, "install", "--image", "k:1")
+	r, calls = runKubectl(t, "ok", "\n\n\n\n\n", true, "install", "--image", "k:1")
 	if r.code != exitOK || len(callsOf(calls, "apply")) != 0 || !strings.Contains(r.stdout, "Cancelled") {
 		t.Errorf("exit %d, applied %d: %s", r.code, len(callsOf(calls, "apply")), r.stdout)
 	}
