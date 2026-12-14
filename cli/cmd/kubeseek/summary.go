@@ -149,6 +149,7 @@ func (a *app) summary(w io.Writer, in summaryIn) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	a.lastDigest, a.lastDigestOf = d, in.report
 	return a.writeSummary(w, d, in)
 }
 

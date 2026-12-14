@@ -52,7 +52,18 @@ type shortFix struct {
 	target   string
 	assumed  bool
 	cut      map[string]bool
-	risk     int // the highest risk of the paths it cuts, -1: none graded
+	risk     int   // the highest risk of the paths it cuts, -1: none graded
+	cands    []int // its candidates in the recommendation
+}
+
+// cutIDs are the paths the fix cuts, sorted.
+func (f *shortFix) cutIDs() []string {
+	ids := make([]string, 0, len(f.cut))
+	for id := range f.cut {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids
 }
 
 // writeShort prints the short summary and returns the paths that hold and
@@ -79,21 +90,10 @@ func (a *app) writeShort(w io.Writer, d *digestDoc, in summaryIn, s shortIn, c f
 
 	// the one count line
 	fmt.Fprintln(w)
-	parts := []string{c(cRed, c(cBold, a.tf("short_hold", s.nTrue)))}
-	if s.nTrue == 0 {
-		parts[0] = c(cGreen, a.t("sum_none"))
-	}
-	parts = append(parts, c(cYellow, a.tf("short_unknown", s.nUnknown)), c(cDim, a.tf("short_false", s.nFalse)))
 	if v := in.chk.view; v != nil {
 		a.accept(v, in.exc, d.ClusterID)
-		t, _ := exceptions.Tallies(v.res, v.exc)
-		chk := c(cRed, a.tf("short_chk_fail", t.Fail))
-		if t.Accepted > 0 {
-			chk += " " + c(cDim, a.tf("chk_accepted", t.Accepted))
-		}
-		parts = append(parts, chk)
 	}
-	fmt.Fprintln(w, "  "+strings.Join(parts, " · "))
+	fmt.Fprintln(w, a.countLine(s.nTrue, s.nUnknown, s.nFalse, in.chk.view, c))
 	if s.exc != nil && in.exc != nil {
 		fmt.Fprintln(w, "  "+a.tf("sum_exc", s.nAcc, s.nPart, s.nTrue-s.nAcc-s.nPart, filepath.Base(in.exc.file)))
 		// exceptions that do nothing here are worth a look now
@@ -150,21 +150,59 @@ func (a *app) writeShort(w io.Writer, d *digestDoc, in summaryIn, s shortIn, c f
 // hold on their own: the fixes of one target are one line, their cut paths
 // counted once.
 func (a *app) writeFixFirst(w io.Writer, d *digestDoc, in summaryIn, s shortIn, c func(string, string) string) {
-	rd := s.rd
-	if rd == nil {
+	if s.rd == nil {
 		return
 	}
-	// the paths a fix may count: they hold, no exception accepts them, and
-	// they do not start from node infrastructure only (unless shown)
+	fixes, uncut := a.fixGroups(d, s.rd, s.exc, in.rec.infra)
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, c(cBold, a.t("short_fix_title"))+"  "+c(cDim, a.t("short_fix_note")))
+	if len(fixes) == 0 {
+		fmt.Fprintln(w, "  "+c(cDim, a.t("short_no_cut")))
+		return
+	}
+	const shown = 5
+	t := &table{right: map[int]bool{3: true}}
+	for i, f := range fixes {
+		if i == shown {
+			break
+		}
+		t.add(a.fixRow(i, f, c)...)
+	}
+	t.print(w, "  ")
+	if len(fixes) > shown {
+		fmt.Fprintln(w, "  "+c(cDim, a.tf("short_fix_more", len(fixes)-shown)))
+	}
+	if uncut > 0 {
+		fmt.Fprintln(w, "  "+c(cDim, a.tf("short_uncut", uncut)))
+	}
+}
+
+// fixRow is the line of fix i: number, what, target, paths it cuts.
+func (a *app) fixRow(i int, f *shortFix, c func(string, string) string) []string {
+	target := f.target
+	if f.assumed {
+		target += "  " + c(cDim, a.t("rec_assumed"))
+	}
+	return []string{fmt.Sprintf("%d.", i+1), c(cBold, strings.Join(f.families, a.t("short_or"))), target, c(cDim, a.tf("sum_paths", len(f.cut)))}
+}
+
+// fixGroups are the fixes of the recommendation by target, those that cut
+// the most paths first, and how many open paths no single fix cuts. The
+// paths a fix may count hold, no exception accepts them, and they do not
+// start from node infrastructure only (unless infraShown).
+func (a *app) fixGroups(d *digestDoc, rd *recDoc, exc *exceptions.Result, infraShown bool) (fixes []*shortFix, uncut int) {
+	if rd == nil {
+		return nil, 0
+	}
 	open := map[string]bool{}
 	infra := rd.infraPaths()
 	for _, p := range d.Paths {
 		id := p.Scenario + "/" + p.Path
-		if p.Value != "TRUE" || (infra[id] && !in.rec.infra) {
+		if p.Value != "TRUE" || (infra[id] && !infraShown) {
 			continue
 		}
-		if s.exc != nil {
-			if pr := s.exc.Path(p.Scenario, p.Path); pr != nil && pr.State == exceptions.Accepted {
+		if exc != nil {
+			if pr := exc.Path(p.Scenario, p.Path); pr != nil && pr.State == exceptions.Accepted {
 				continue
 			}
 		}
@@ -172,10 +210,9 @@ func (a *app) writeFixFirst(w io.Writer, d *digestDoc, in summaryIn, s shortIn, 
 	}
 	risks := rd.pathRisks()
 	byTarget := map[string]*shortFix{}
-	var fixes []*shortFix
 	cutAny := map[string]bool{}
 	for i, x := range rd.Candidates {
-		if x.Infrastructure != "" && !in.rec.infra {
+		if x.Infrastructure != "" && !infraShown {
 			continue
 		}
 		var cut []string
@@ -201,6 +238,7 @@ func (a *app) writeFixFirst(w io.Writer, d *digestDoc, in summaryIn, s shortIn, 
 			f.families = append(f.families, fam)
 		}
 		f.assumed = f.assumed || x.Assumed != ""
+		f.cands = append(f.cands, i)
 		for _, id := range cut {
 			f.cut[id] = true
 			cutAny[id] = true
@@ -218,32 +256,7 @@ func (a *app) writeFixFirst(w io.Writer, d *digestDoc, in summaryIn, s shortIn, 
 		}
 		return fixes[i].target < fixes[j].target
 	})
-
-	fmt.Fprintln(w)
-	fmt.Fprintln(w, c(cBold, a.t("short_fix_title"))+"  "+c(cDim, a.t("short_fix_note")))
-	if len(fixes) == 0 {
-		fmt.Fprintln(w, "  "+c(cDim, a.t("short_no_cut")))
-		return
-	}
-	const shown = 5
-	t := &table{right: map[int]bool{3: true}}
-	for i, f := range fixes {
-		if i == shown {
-			break
-		}
-		target := f.target
-		if f.assumed {
-			target += "  " + c(cDim, a.t("rec_assumed"))
-		}
-		t.add(fmt.Sprintf("%d.", i+1), c(cBold, strings.Join(f.families, a.t("short_or"))), target, c(cDim, a.tf("sum_paths", len(f.cut))))
-	}
-	t.print(w, "  ")
-	if len(fixes) > shown {
-		fmt.Fprintln(w, "  "+c(cDim, a.tf("short_fix_more", len(fixes)-shown)))
-	}
-	if n := len(open) - len(cutAny); n > 0 {
-		fmt.Fprintln(w, "  "+c(cDim, a.tf("short_uncut", n)))
-	}
+	return fixes, len(open) - len(cutAny)
 }
 
 // fixObject is the object a candidate key fixes ("family|KIND|Kind/ns/name

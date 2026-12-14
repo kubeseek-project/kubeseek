@@ -1,0 +1,682 @@
+package main
+
+import (
+	"bufio"
+	"fmt"
+	"io"
+	"os/exec"
+	"runtime"
+	"strconv"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+// The result screen (ux-design 4.3-4.5): after the short summary of scan or
+// report at a terminal, Enter opens the results as pages to move through
+// with the arrow keys. A page is a list (fixes, paths, checks, ...) or a
+// text (a path's detail, a check's detail) or a question (export). The
+// pages are made from the same data and writers as the text output
+// (explorepages.go); this file only shows them and reads the keys. Without
+// cursor movement (TERM=dumb) the same pages are numbered lines to answer
+// with a number.
+
+func init() {
+	for k, v := range exploreMessages {
+		messages[k] = v
+	}
+}
+
+var exploreMessages = map[string][2]string{
+	"x_offer":       {"Enter: explore the results · q: quit", "Enter: 결과 살펴보기 · q: 끝내기"},
+	"x_offer_lines": {"Enter: explore the results · q Enter: quit > ", "Enter: 결과 살펴보기 · q Enter: 끝내기 > "},
+	"x_keys_list":   {"↑↓ move · Enter open · / find · Esc back · q quit", "↑↓ 이동 · Enter 열기 · / 찾기 · Esc 뒤로 · q 끝내기"},
+	"x_keys_text":   {"↑↓ PgUp PgDn scroll · Esc back · q quit", "↑↓ PgUp PgDn 스크롤 · Esc 뒤로 · q 끝내기"},
+	"x_keys_input":  {"Enter OK · Esc cancel", "Enter 확인 · Esc 취소"},
+	"x_keys_find":   {"Enter keep · Esc clear", "Enter 유지 · Esc 지우기"},
+	"x_busy":        {"Working...", "처리 중..."},
+	"x_none_found":  {"Nothing matches.", "찾은 항목이 없습니다."},
+	"x_find":        {"find: ", "찾기: "},
+	"x_found":       {"found %d · /%s", "%d개 찾음 · /%s"},
+	"x_lines_list":  {"number · /text find · Enter back · q quit > ", "번호 · /글자 찾기 · Enter 뒤로 · q 끝내기 > "},
+	"x_lines_text":  {"Enter back · q quit > ", "Enter 뒤로 · q 끝내기 > "},
+	"x_lines_input": {"(Enter: %s) > ", "(Enter: %s) > "},
+	"x_lines_bad":   {"No item %s.", "%s번 항목이 없습니다."},
+}
+
+// xItem is a line of a list page. A note is a line that is not chosen
+// (a heading, a remark, a gap).
+type xItem struct {
+	label string                 // as shown: colored, aligned
+	find  string                 // what / matches ("" : the label)
+	open  func() (*xPage, error) // a page
+	act   func() (string, error) // or an action: its result line
+	note  bool
+}
+
+// xPage is one screen: a list (items), a text (text) or a question
+// (input).
+type xPage struct {
+	title string
+	head  []string
+	items []xItem
+	text  []string
+	input *xInput
+	cur   int // the chosen item, of those shown
+	top   int // the first item or text line shown
+	query string
+}
+
+// xInput is a question: a value with a default, its check and what comes
+// after it.
+type xInput struct {
+	prompt, value string
+	check         func(string) string // "": fine; else what is wrong
+	done          func(string) (*xPage, error)
+}
+
+func textPage(title string, text string) *xPage {
+	return &xPage{title: title, text: strings.Split(strings.TrimRight(text, "\n"), "\n")}
+}
+
+func noteItem(label string) xItem { return xItem{label: label, note: true} }
+
+// shown are the items of the page the query keeps, by index.
+func (p *xPage) shown() []int {
+	q := strings.ToLower(p.query)
+	var out []int
+	for i, it := range p.items {
+		if q != "" {
+			s := it.find
+			if s == "" {
+				s = ansi.Strip(it.label)
+			}
+			if it.note || !strings.Contains(strings.ToLower(s), q) {
+				continue
+			}
+		}
+		out = append(out, i)
+	}
+	return out
+}
+
+// chosen is the item under the cursor, nil: none.
+func (p *xPage) chosen() *xItem {
+	vis := p.shown()
+	if p.cur < 0 || p.cur >= len(vis) {
+		return nil
+	}
+	it := &p.items[vis[p.cur]]
+	if it.note {
+		return nil
+	}
+	return it
+}
+
+// firstPick puts the cursor on the first item that can be chosen.
+func (p *xPage) firstPick() {
+	vis := p.shown()
+	p.cur, p.top = 0, 0
+	for i, k := range vis {
+		if !p.items[k].note {
+			p.cur = i
+			return
+		}
+	}
+}
+
+// ---- the screen ----
+
+type explorer struct {
+	a      *app
+	stack  []*xPage
+	w, h   int
+	color  bool
+	status string
+	busy   bool
+	find   bool // typing a query
+}
+
+// xDone is the end of an item's open or act, which run apart from the
+// keys.
+type xDone struct {
+	page *xPage
+	msg  string
+	err  error
+}
+
+func newExplorer(a *app, root *xPage, color bool) *explorer {
+	root.firstPick()
+	return &explorer{a: a, stack: []*xPage{root}, color: color, w: 80, h: 24}
+}
+
+func (m *explorer) c(code, s string) string { return paint(m.color, code, s) }
+
+func (m *explorer) page() *xPage { return m.stack[len(m.stack)-1] }
+
+func (m *explorer) Init() tea.Cmd { return nil }
+
+func (m *explorer) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.w, m.h = msg.Width, msg.Height
+	case xDone:
+		m.busy = false
+		switch {
+		case msg.err != nil:
+			m.status = m.c(cRed, m.a.t("error")+":") + " " + firstLine(msg.err.Error())
+		case msg.page != nil:
+			msg.page.firstPick()
+			m.stack = append(m.stack, msg.page)
+		default:
+			m.status = msg.msg
+		}
+	case tea.KeyPressMsg:
+		return m, m.key(msg)
+	}
+	return m, nil
+}
+
+func firstLine(s string) string {
+	s, _, _ = strings.Cut(strings.TrimSpace(s), "\n")
+	return s
+}
+
+func (m *explorer) key(k tea.KeyPressMsg) tea.Cmd {
+	s := k.String()
+	if s == "ctrl+c" {
+		return tea.Quit
+	}
+	if m.busy {
+		return nil
+	}
+	m.status = ""
+	p := m.page()
+	switch {
+	case p.input != nil:
+		return m.inputKey(p, k)
+	case m.find:
+		m.findKey(p, k)
+		return nil
+	}
+	switch s {
+	case "q":
+		return tea.Quit
+	case "esc", "left", "h", "backspace":
+		if p.query != "" {
+			p.query = ""
+			p.firstPick()
+			return nil
+		}
+		return m.back()
+	case "up", "k":
+		m.move(p, -1)
+	case "down", "j":
+		m.move(p, 1)
+	case "pgup":
+		m.move(p, -m.room(p))
+	case "pgdown", "space":
+		m.move(p, m.room(p))
+	case "home", "g":
+		m.move(p, -1<<30)
+	case "end", "G":
+		m.move(p, 1<<30)
+	case "/":
+		if p.text == nil {
+			m.find = true
+		}
+	case "enter", "right", "l":
+		if p.text != nil {
+			if s == "enter" {
+				return m.back()
+			}
+			return nil
+		}
+		return m.open(p.chosen())
+	}
+	return nil
+}
+
+func (m *explorer) back() tea.Cmd {
+	if len(m.stack) == 1 {
+		return tea.Quit
+	}
+	m.stack = m.stack[:len(m.stack)-1]
+	return nil
+}
+
+// open runs an item's page or action apart from the keys.
+func (m *explorer) open(it *xItem) tea.Cmd {
+	if it == nil || (it.open == nil && it.act == nil) {
+		return nil
+	}
+	m.busy = true
+	open, act := it.open, it.act
+	return func() tea.Msg {
+		if open != nil {
+			p, err := open()
+			return xDone{page: p, err: err}
+		}
+		s, err := act()
+		return xDone{msg: s, err: err}
+	}
+}
+
+func (m *explorer) inputKey(p *xPage, k tea.KeyPressMsg) tea.Cmd {
+	in := p.input
+	switch k.String() {
+	case "esc":
+		return m.back()
+	case "enter":
+		v := strings.TrimSpace(in.value)
+		if in.check != nil {
+			if bad := in.check(v); bad != "" {
+				m.status = m.c(cYellow, bad)
+				return nil
+			}
+		}
+		done := in.done
+		return m.open(&xItem{open: func() (*xPage, error) { return done(v) }})
+	case "backspace":
+		if r := []rune(in.value); len(r) > 0 {
+			in.value = string(r[:len(r)-1])
+		}
+	case "ctrl+u":
+		in.value = ""
+	default:
+		if k.Text != "" {
+			in.value += k.Text
+		}
+	}
+	return nil
+}
+
+func (m *explorer) findKey(p *xPage, k tea.KeyPressMsg) {
+	switch k.String() {
+	case "esc":
+		p.query, m.find = "", false
+		p.firstPick()
+	case "enter":
+		m.find = false
+	case "up":
+		m.move(p, -1)
+	case "down":
+		m.move(p, 1)
+	case "backspace":
+		if r := []rune(p.query); len(r) > 0 {
+			p.query = string(r[:len(r)-1])
+			p.firstPick()
+		}
+	default:
+		if k.Text != "" {
+			p.query += k.Text
+			p.firstPick()
+		}
+	}
+}
+
+// move moves the cursor of a list (over the notes) or scrolls a text by n.
+func (m *explorer) move(p *xPage, n int) {
+	if p.text != nil {
+		p.top = clamp(p.top+n, 0, max(0, len(m.wrapped(p))-m.room(p)))
+		return
+	}
+	vis := p.shown()
+	if len(vis) == 0 {
+		return
+	}
+	step := 1
+	if n < 0 {
+		step = -1
+	}
+	cur := clamp(p.cur+n, 0, len(vis)-1)
+	// off a note, in the direction moved, else back
+	for i := cur; i >= 0 && i < len(vis); i += step {
+		if !p.items[vis[i]].note {
+			p.cur = i
+			return
+		}
+	}
+	for i := cur; i >= 0 && i < len(vis); i -= step {
+		if !p.items[vis[i]].note {
+			p.cur = i
+			return
+		}
+	}
+}
+
+func clamp(v, lo, hi int) int { return max(lo, min(v, hi)) }
+
+// room is how many item or text lines the page has on the screen.
+func (m *explorer) room(p *xPage) int {
+	used := 1 + len(p.head) + 1 + 2 // title, head, gap, status and keys
+	if len(p.head) > 0 {
+		used++
+	}
+	return max(3, m.h-used)
+}
+
+// wrapped is the text of a text page folded to the width.
+func (m *explorer) wrapped(p *xPage) []string {
+	var out []string
+	for _, l := range p.text {
+		out = append(out, strings.Split(ansi.Wrap(l, max(20, m.w-1), ""), "\n")...)
+	}
+	return out
+}
+
+func (m *explorer) View() tea.View {
+	v := tea.NewView(m.render())
+	v.AltScreen = true
+	return v
+}
+
+// render draws the page on top.
+func (m *explorer) render() string {
+	p := m.page()
+	w := max(20, m.w-1)
+	var lines []string
+	add := func(s string) { lines = append(lines, ansi.Truncate(s, w, "…")) }
+	add(m.c(cBold, p.title))
+	if len(p.head) > 0 {
+		lines = append(lines, "")
+		for _, h := range p.head {
+			add(h)
+		}
+	}
+	lines = append(lines, "")
+	room := m.room(p)
+	keys := m.a.t("x_keys_list")
+	switch {
+	case p.input != nil:
+		add(p.input.prompt)
+		add("  " + p.input.value + m.c(cCyan, "▏"))
+		keys = m.a.t("x_keys_input")
+		room -= 2
+	case p.text != nil:
+		text := m.wrapped(p)
+		p.top = clamp(p.top, 0, max(0, len(text)-room))
+		end := min(len(text), p.top+room)
+		for _, l := range text[p.top:end] {
+			add(l)
+		}
+		room -= end - p.top
+		keys = m.a.t("x_keys_text")
+		if len(text) > end || p.top > 0 {
+			keys += "  " + fmt.Sprintf("%d-%d/%d", p.top+1, end, len(text))
+		}
+	default:
+		vis := p.shown()
+		if p.cur >= p.top+room {
+			p.top = p.cur - room + 1
+		}
+		if p.cur < p.top {
+			p.top = p.cur
+		}
+		p.top = clamp(p.top, 0, max(0, len(vis)-room))
+		end := min(len(vis), p.top+room)
+		for i := p.top; i < end; i++ {
+			it := p.items[vis[i]]
+			switch {
+			case it.note:
+				add("  " + it.label)
+			case i == p.cur:
+				add(m.c(cCyan, m.c(cBold, "> ")) + it.label)
+			default:
+				add("  " + it.label)
+			}
+		}
+		room -= end - p.top
+		if len(vis) == 0 && p.query != "" {
+			add("  " + m.c(cDim, m.a.t("x_none_found")))
+			room--
+		}
+		if len(vis) > end || p.top > 0 {
+			keys += "  " + fmt.Sprintf("%d-%d/%d", p.top+1, end, len(vis))
+		}
+		if m.find {
+			keys = m.a.t("x_keys_find")
+		}
+	}
+	for ; room > 0; room-- {
+		lines = append(lines, "")
+	}
+	status := m.status
+	switch {
+	case m.busy:
+		status = m.c(cDim, m.a.t("x_busy"))
+	case m.find:
+		status = m.a.t("x_find") + p.query + m.c(cCyan, "▏")
+	case status == "" && p.query != "":
+		status = m.c(cDim, m.a.tf("x_found", len(p.shown()), p.query))
+	}
+	lines = append(lines, "")
+	add(status)
+	add(m.c(cDim, keys))
+	return strings.Join(lines, "\n")
+}
+
+// ---- running it ----
+
+// canExplore: the result screen may be offered: a person at a terminal,
+// not inside it already, not in CI. In the kubeseek shell only with cursor
+// movement: there a line answer would take the next command's line.
+func (a *app) canExplore() bool {
+	return a.in && a.outTTY && a.tty && !a.exploring && a.getenv("CI") == "" && (!a.inShell || a.cursorScreen())
+}
+
+// cursorScreen: the terminal takes cursor movement (else numbered lines).
+func (a *app) cursorScreen() bool { return a.vt && a.getenv("TERM") != "dumb" }
+
+// offerExplore asks after a summary whether to open the result screen of
+// results directory dir, and opens it.
+func (a *app) offerExplore(load func() (*xPage, error)) error {
+	if !a.canExplore() {
+		return nil
+	}
+	fmt.Fprintln(a.stderr)
+	if !a.askExplore() {
+		return nil
+	}
+	root, err := load()
+	if err != nil {
+		return err
+	}
+	return a.explore(root)
+}
+
+// askExplore waits for Enter (yes) or q, Esc, Ctrl+C (no).
+func (a *app) askExplore() bool {
+	if !a.cursorScreen() {
+		fmt.Fprint(a.stderr, a.t("x_offer_lines"))
+		line, err := a.lineReader().ReadString('\n')
+		if err != nil && line == "" {
+			fmt.Fprintln(a.stderr)
+			return false
+		}
+		return strings.TrimSpace(line) == ""
+	}
+	m := &xAsk{text: a.e(cDim, a.t("x_offer"))}
+	if _, err := tea.NewProgram(m, tea.WithOutput(a.stderr)).Run(); err != nil {
+		return false
+	}
+	return m.yes
+}
+
+// xAsk is the one line that waits for Enter.
+type xAsk struct {
+	text      string
+	yes, done bool
+}
+
+func (m *xAsk) Init() tea.Cmd { return nil }
+
+func (m *xAsk) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if k, ok := msg.(tea.KeyPressMsg); ok {
+		switch k.String() {
+		case "enter", "space", "right":
+			m.yes, m.done = true, true
+			return m, tea.Quit
+		case "q", "esc", "ctrl+c", "n":
+			m.done = true
+			return m, tea.Quit
+		}
+	}
+	return m, nil
+}
+
+func (m *xAsk) View() tea.View {
+	if m.done {
+		return tea.NewView("")
+	}
+	return tea.NewView(m.text)
+}
+
+// explore shows the pages from root until q, Esc on root or Ctrl+C. What
+// the pages' work writes meanwhile is dropped: it would break the screen.
+func (a *app) explore(root *xPage) error {
+	if !a.cursorScreen() {
+		return a.exploreLines(root)
+	}
+	a.exploring = true
+	stdout, stderr := a.stdout, a.stderr
+	a.stdout, a.stderr = io.Discard, io.Discard
+	restore := a.onInterrupt(func() {}) // Ctrl+C is a key here
+	defer func() {
+		restore()
+		a.stdout, a.stderr, a.exploring = stdout, stderr, false
+	}()
+	_, err := tea.NewProgram(newExplorer(a, root, a.color)).Run()
+	return err
+}
+
+// exploreLines is the result screen as numbered lines, for a terminal
+// without cursor movement: a number opens, an empty line goes back.
+func (a *app) exploreLines(root *xPage) error {
+	a.exploring = true
+	defer func() { a.exploring = false }()
+	r := a.lineReader()
+	w := a.stdout
+	c := a.c
+	stack := []*xPage{root}
+	for len(stack) > 0 {
+		p := stack[len(stack)-1]
+		fmt.Fprintln(w)
+		fmt.Fprintln(w, c(cBold, p.title))
+		for _, h := range p.head {
+			fmt.Fprintln(w, h)
+		}
+		prompt := a.t("x_lines_list")
+		var picks []int
+		switch {
+		case p.input != nil:
+			fmt.Fprintln(w, p.input.prompt)
+			prompt = a.tf("x_lines_input", p.input.value)
+		case p.text != nil:
+			for _, l := range p.text {
+				fmt.Fprintln(w, l)
+			}
+			prompt = a.t("x_lines_text")
+		default:
+			fmt.Fprintln(w)
+			for _, i := range p.shown() {
+				it := p.items[i]
+				if it.note {
+					fmt.Fprintln(w, "     "+it.label)
+					continue
+				}
+				picks = append(picks, i)
+				fmt.Fprintf(w, "%4d %s\n", len(picks), it.label)
+			}
+		}
+		fmt.Fprint(a.stderr, prompt)
+		line, err := r.ReadString('\n')
+		if err != nil && line == "" {
+			fmt.Fprintln(a.stderr)
+			return nil
+		}
+		line = strings.TrimSpace(line)
+		switch {
+		case line == "q":
+			return nil
+		case p.input != nil:
+			v := line
+			if v == "" {
+				v = p.input.value
+			}
+			if p.input.check != nil {
+				if bad := p.input.check(v); bad != "" {
+					fmt.Fprintln(a.stderr, a.e(cYellow, bad))
+					continue
+				}
+			}
+			next, err := p.input.done(v)
+			a.linesResult(&stack, next, "", err)
+		case line == "":
+			if p.query != "" {
+				p.query = ""
+				continue
+			}
+			stack = stack[:len(stack)-1]
+		case strings.HasPrefix(line, "/") && p.text == nil:
+			p.query = strings.TrimPrefix(line, "/")
+		case p.text != nil:
+			stack = stack[:len(stack)-1]
+		default:
+			n, err := strconv.Atoi(line)
+			if err != nil || n < 1 || n > len(picks) {
+				fmt.Fprintln(a.stderr, a.tf("x_lines_bad", line))
+				continue
+			}
+			it := p.items[picks[n-1]]
+			switch {
+			case it.open != nil:
+				next, err := it.open()
+				a.linesResult(&stack, next, "", err)
+			case it.act != nil:
+				msg, err := it.act()
+				a.linesResult(&stack, nil, msg, err)
+			}
+		}
+	}
+	return nil
+}
+
+func (a *app) linesResult(stack *[]*xPage, next *xPage, msg string, err error) {
+	switch {
+	case err != nil:
+		fmt.Fprintln(a.stderr, a.e(cRed, a.t("error")+":")+" "+firstLine(err.Error()))
+	case next != nil:
+		*stack = append(*stack, next)
+	case msg != "":
+		fmt.Fprintln(a.stderr, msg)
+	}
+}
+
+// lineReader reads stdin by lines: one buffer for every question, so a
+// line typed ahead is not lost between them.
+func (a *app) lineReader() *bufio.Reader {
+	if a.lines == nil || a.linesOf != a.stdin {
+		a.lines, a.linesOf = bufio.NewReader(a.stdin), a.stdin
+	}
+	return a.lines
+}
+
+// openFile opens a file with the program the system gives its kind.
+func openFile(path string) error {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", path)
+	case "darwin":
+		cmd = exec.Command("open", path)
+	default:
+		cmd = exec.Command("xdg-open", path)
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go cmd.Wait()
+	return nil
+}

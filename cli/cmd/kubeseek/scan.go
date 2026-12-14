@@ -806,6 +806,13 @@ func (a *app) evaluate(fs *pflag.FlagSet, pl *plan, in, out string, o *evalFlags
 	if recErr != nil {
 		return recErr
 	}
+	// the short summary at a terminal, no gate asked: Enter opens the
+	// result screen
+	if !o.full && o.criterion == "" && !o.failOnPaths && o.failOnChecks == "" {
+		if err := a.offerExplore(a.exploreDir(out, dirs, o.includeInfra, o.exc)); err != nil {
+			return runtimeErr(err)
+		}
+	}
 	return a.gates(o, holding, chk.view)
 }
 

@@ -6,3 +6,7 @@ This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 The dashboard includes components adapted from shadcn/ui (MIT License,
 Copyright (c) 2023 shadcn). Its license text is in
 dashboard/licenses/shadcn-tailwind-4.13.0.LICENSE.md.
+
+The kubeseek command-line tool is built with third-party Go modules, among
+them Bubble Tea and its terminal libraries (MIT License, Copyright (c)
+Charmbracelet, Inc.). Their licenses are in cli/THIRD_PARTY_LICENSES.txt.

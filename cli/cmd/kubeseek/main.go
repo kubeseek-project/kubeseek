@@ -9,6 +9,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -48,6 +49,15 @@ type app struct {
 	inShell  bool       // the command runs in the kubeseek shell
 	lastDir  string     // results directory of the last scan (report without DIR)
 	intr     interrupts // what Ctrl+C does now
+	// the result screen (explore.go): open now; the digest the summary
+	// read, and of which report, so the screen does not read it again
+	exploring    bool
+	lastDigest   *digestDoc
+	lastDigestOf string
+	// lines reads stdin by lines for the screen's questions, one buffer
+	// for all of them (of stdin linesOf)
+	lines   *bufio.Reader
+	linesOf io.Reader
 }
 
 func main() {

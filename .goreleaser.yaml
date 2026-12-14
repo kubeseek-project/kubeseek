@@ -114,6 +114,7 @@ archives:
       - LICENSE
       - NOTICE
       - README.md
+      - cli/THIRD_PARTY_LICENSES.txt
       # a single file with dst is placed at dst: renamed
       - src: mcp/README.md
         dst: MCP.md

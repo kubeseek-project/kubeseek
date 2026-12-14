@@ -194,8 +194,14 @@ func (a *app) reportCmd() *cobra.Command {
 				return runtimeErr(err)
 			}
 			if output == "" || output == "-" {
-				_, err := a.stdout.Write(buf.Bytes())
-				return runtimeErr(err)
+				if _, err := a.stdout.Write(buf.Bytes()); err != nil {
+					return runtimeErr(err)
+				}
+				// the short summary at a terminal: Enter opens the result screen
+				if format == "text" && pathID == "" && !full && !pf.active() && rec.criterion == "" {
+					return runtimeErr(a.offerExplore(a.exploreDir(filepath.Dir(path), dirs, includeInfra, exc)))
+				}
+				return nil
 			}
 			return runtimeErr(writeAtomic(output, buf.Bytes()))
 		},
