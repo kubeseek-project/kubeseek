@@ -317,11 +317,32 @@ var eksPodIdentityAgentIP = net.ParseIP("169.254.170.23")
 // podIdentityAgentReachable: the token alone yields no credentials, the
 // execution must reach the node's Pod Identity Agent. EKS documents that
 // Fargate does not support Pod Identity; like other Fargate constraints that
-// is not decided false here, it is unknown.
+// is not decided false here, it is unknown. The agent is the add-on's
+// DaemonSet Pod on the execution's node; when none is observed there (add-on
+// not installed, not scheduled there, or built into the node image as on
+// Auto Mode) the result is unknown, never decided either way.
 func podIdentityAgentReachable(oc *observation.Context, ix *facts.Index, exec, details map[string]any) *evaluate.Result {
+	// a Pod not yet scheduled may land on any node: every node must qualify
+	var nodes []string
 	if node, _, _, ok := executionPlacement(ix, exec); ok && node != "" {
+		nodes = []string{node}
+	} else {
+		if ok, why := ix.CollectionComplete("Node"); !ok {
+			return evaluate.Unresolved(evaluate.StatusInputMissing, "node_collection_incomplete:"+why, details)
+		}
+		for _, n := range ix.Kind("Node") {
+			nodes = append(nodes, n.Ref.Name)
+		}
+		if len(nodes) == 0 {
+			return evaluate.Unresolved(evaluate.StatusInputMissing, "execution_node_not_observed", details)
+		}
+	}
+	for _, node := range nodes {
 		if n := ix.Find("Node", "", node); n != nil && n.Labels != nil && n.Labels["eks.amazonaws.com/compute-type"] == "fargate" {
 			return evaluate.Unresolved(evaluate.StatusInputMissing, "eks_pod_identity_on_fargate", details)
+		}
+		if !podIdentityAgentOnNode(ix, node) {
+			return evaluate.Unresolved(evaluate.StatusInputMissing, "eks_pod_identity_agent_not_observed_on_node", details)
 		}
 	}
 	src, ok := endOf(ix, exec)
@@ -336,4 +357,22 @@ func podIdentityAgentReachable(oc *observation.Context, ix *facts.Index, exec, d
 		return evaluate.Unresolved(evaluate.StatusInputMissing, v.reason, details)
 	}
 	return v.carry(evaluate.Decided(true, "cloud_pod_identity_and_trust_policy_valid", details))
+}
+
+// podIdentityAgentOnNode: a running Pod of the eks-pod-identity-agent
+// DaemonSet (kube-system, named after it) is observed on node.
+func podIdentityAgentOnNode(ix *facts.Index, node string) bool {
+	for _, p := range ix.Kind("Pod") {
+		if p.Ref.Namespace != "kube-system" || !strings.HasPrefix(p.Ref.Name, "eks-pod-identity-agent-") {
+			continue
+		}
+		if str(get(p.Properties, "spec", "nodeName")) != node {
+			continue
+		}
+		if phase := str(get(p.Properties, "status", "phase")); phase != "" && phase != "Running" {
+			continue
+		}
+		return true
+	}
+	return false
 }

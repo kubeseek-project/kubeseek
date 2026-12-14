@@ -65,6 +65,11 @@ func eksStage4Cluster(t *testing.T, sup *observation.AWSSupplement, extra ...any
 		node,
 		synPod("app", "attacker", "ip-10-0-1-10.ec2.internal", "attacker-sa", "10.244.0.10"),
 	)
+	// the Pod Identity Agent runs only where the add-on is installed; it is
+	// host-network, so it would itself reach IMDS in the 074 tests
+	if sup != nil && len(sup.PodIdentityAssociations) > 0 {
+		base = append(base, podIdentityAgentPod("ip-10-0-1-10.ec2.internal"))
+	}
 	base = append(base, extra...)
 	oc := synSnapshot(t, stage4Collections, base...)
 	if sup != nil {
@@ -140,6 +145,19 @@ func imdsSupplement(endpoint, tokens string, hop *int64) *observation.AWSSupplem
 			RoleARNs:            []string{testNodeIAMRoleARN},
 		}},
 	}
+}
+
+// podIdentityAgentPod is the eks-pod-identity-agent DaemonSet Pod on node
+// (host network, no ServiceAccount token).
+func podIdentityAgentPod(node string) map[string]any {
+	return synObj("v1", "Pod", "kube-system", "eks-pod-identity-agent-x7k2p", map[string]any{
+		"spec": map[string]any{
+			"nodeName": node, "hostNetwork": true, "serviceAccountName": "eks-pod-identity-agent",
+			"automountServiceAccountToken": false,
+			"containers":                   []any{map[string]any{"name": "eks-pod-identity-agent", "image": "eks/eks-pod-identity-agent:v0.1"}},
+		},
+		"status": runningStatus("10.0.1.10"),
+	}, map[string]any{"app.kubernetes.io/name": "eks-pod-identity-agent"})
 }
 
 func podIdentityPod(name, sa string, mountInSecondContainerOnly bool) map[string]any {
@@ -293,6 +311,19 @@ func TestKubeSeek073PodIdentityAllPaths(t *testing.T) {
 		t.Fatalf("073/p001 trust policy not collected: got %s, want U", pr.Result.Value.Letter())
 	}
 
+	// p001: no Pod Identity Agent observed on the Pod's node (add-on not
+	// installed or not scheduled there) -> UNKNOWN: the token alone yields
+	// no credentials
+	agentlessNode := synObj("v1", "Node", "", "ip-10-0-1-20.ec2.internal", map[string]any{
+		"spec":   map[string]any{"providerID": "aws:///us-east-1a/i-0fedcba9876543210"},
+		"status": map[string]any{"conditions": []any{map[string]any{"type": "Ready", "status": "True"}}},
+	}, map[string]any{"eks.amazonaws.com/nodegroup": "ng-1"})
+	piAgentless := podIdentityPod("pi-agentless", "pi-sa", false)
+	piAgentless["properties"].(map[string]any)["spec"].(map[string]any)["nodeName"] = "ip-10-0-1-20.ec2.internal"
+	pr = runPathAll(t, eksStage4Cluster(t, podIdentitySupplement(allowTrust), agentlessNode, piAgentless), "KubeSeek-073", "p001")
+	if pr.Result.Value != evaluate.Unknown {
+		t.Fatalf("073/p001 without an agent on the node: got %s, want U (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
+	}
 	// p002: create Pod with Pod Identity SA -> TRUE with pods create, FALSE without
 	pr = runPathAll(t, eksStage4Cluster(t, podIdentitySupplement(allowTrust)), "KubeSeek-073", "p002")
 	if pr.Result.Value != evaluate.False {
