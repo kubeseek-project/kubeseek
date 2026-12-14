@@ -127,11 +127,23 @@ func irsaNamespaceMatches(s IRSATrustSubject, ns string) bool {
 
 // irsaSubjectName: the ServiceAccount name an attacker creates for the
 // subject (lower case: object names are, and an IgnoreCase condition
-// accepts it).
+// accepts it). When the filled name is not a valid object name (a long
+// pattern runs past 63 characters a label or 253 the name), '*' matches
+// nothing instead.
 func irsaSubjectName(s IRSATrustSubject) string {
+	name := irsaFill(s, irsaPatternStar)
+	if s.Pattern && !validObjectName(name) {
+		if short := irsaFill(s, ""); validObjectName(short) {
+			return short
+		}
+	}
+	return name
+}
+
+func irsaFill(s IRSATrustSubject, star string) string {
 	name := s.Name
 	if s.Pattern {
-		name = strings.NewReplacer("*", irsaPatternStar, "?", irsaPatternOne).Replace(name)
+		name = strings.NewReplacer("*", star, "?", irsaPatternOne).Replace(name)
 	}
 	if s.IgnoreCase {
 		name = strings.ToLower(name)
