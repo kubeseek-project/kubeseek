@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"io"
 	"os/exec"
@@ -43,6 +44,8 @@ var exploreMessages = map[string][2]string{
 	"x_lines_text":  {"Enter back · q quit > ", "Enter 뒤로 · q 끝내기 > "},
 	"x_lines_input": {"(Enter: %s) > ", "(Enter: %s) > "},
 	"x_lines_bad":   {"No item %s.", "%s번 항목이 없습니다."},
+	"x_back_ask":    {"Enter: back · q: quit", "Enter: 돌아가기 · q: 끝내기"},
+	"x_back_lines":  {"Enter: back · q Enter: quit > ", "Enter: 돌아가기 · q Enter: 끝내기 > "},
 }
 
 // xItem is a line of a list page. A note is a line that is not chosen
@@ -52,13 +55,20 @@ type xItem struct {
 	find  string                 // what / matches ("" : the label)
 	open  func() (*xPage, error) // a page
 	act   func() (string, error) // or an action: its result line
-	note  bool
+	back  bool                   // after act: back to the page before
+	// or work in the terminal itself (a scan, a server): the screen gives
+	// way while it runs and comes back after it; true: quit instead
+	run    func() bool
+	direct bool // after run: back at once (else Enter first)
+	quit   bool // the item ends the screen
+	note   bool
 }
 
 // xPage is one screen: a list (items), a text (text) or a question
 // (input).
 type xPage struct {
 	title string
+	logo  []string // drawn in place of the title, where the screen has room
 	head  []string
 	items []xItem
 	text  []string
@@ -66,14 +76,19 @@ type xPage struct {
 	cur   int // the chosen item, of those shown
 	top   int // the first item or text line shown
 	query string
+	// refresh makes the page again when it is back on top after a run or
+	// an action; load is slow work to do apart once it is shown
+	refresh func() *xPage
+	load    func()
 }
 
 // xInput is a question: a value with a default, its check and what comes
-// after it.
+// after it: a page, or work in the terminal (run).
 type xInput struct {
 	prompt, value string
 	check         func(string) string // "": fine; else what is wrong
 	done          func(string) (*xPage, error)
+	run           func(string) bool
 }
 
 func textPage(title string, text string) *xPage {
@@ -135,7 +150,9 @@ type explorer struct {
 	color  bool
 	status string
 	busy   bool
-	find   bool // typing a query
+	find   bool   // typing a query
+	run    func() // work for the terminal: the screen quits for it
+	direct bool   // of run: back at once
 }
 
 // xDone is the end of an item's open or act, which run apart from the
@@ -143,8 +160,12 @@ type explorer struct {
 type xDone struct {
 	page *xPage
 	msg  string
+	back bool
 	err  error
 }
+
+// xLoaded is the end of a page's load.
+type xLoaded struct{}
 
 func newExplorer(a *app, root *xPage, color bool) *explorer {
 	root.firstPick()
@@ -155,12 +176,43 @@ func (m *explorer) c(code, s string) string { return paint(m.color, code, s) }
 
 func (m *explorer) page() *xPage { return m.stack[len(m.stack)-1] }
 
-func (m *explorer) Init() tea.Cmd { return nil }
+func (m *explorer) Init() tea.Cmd { return m.loadTop() }
+
+// loadTop starts the load of the page on top, once.
+func (m *explorer) loadTop() tea.Cmd {
+	p := m.page()
+	load := p.load
+	if load == nil {
+		return nil
+	}
+	p.load = nil
+	return func() tea.Msg {
+		load()
+		return xLoaded{}
+	}
+}
+
+// refreshTop makes the page on top again, where it was.
+func (m *explorer) refreshTop() tea.Cmd {
+	p := m.page()
+	if p.refresh == nil {
+		return nil
+	}
+	np := p.refresh()
+	np.cur, np.top, np.query = p.cur, p.top, p.query
+	if vis := np.shown(); np.cur >= len(vis) || (np.cur < len(vis) && np.items[vis[np.cur]].note) {
+		np.firstPick()
+	}
+	m.stack[len(m.stack)-1] = np
+	return m.loadTop()
+}
 
 func (m *explorer) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
+	case xLoaded:
+		return m, m.refreshTop()
 	case xDone:
 		m.busy = false
 		switch {
@@ -169,8 +221,13 @@ func (m *explorer) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case msg.page != nil:
 			msg.page.firstPick()
 			m.stack = append(m.stack, msg.page)
+			return m, m.loadTop()
+		case msg.back:
+			m.status = msg.msg
+			return m, m.back()
 		default:
 			m.status = msg.msg
+			return m, m.refreshTop()
 		}
 	case tea.KeyPressMsg:
 		return m, m.key(msg)
@@ -243,23 +300,33 @@ func (m *explorer) back() tea.Cmd {
 		return tea.Quit
 	}
 	m.stack = m.stack[:len(m.stack)-1]
-	return nil
+	return m.refreshTop()
 }
 
-// open runs an item's page or action apart from the keys.
+// open runs an item's page or action apart from the keys; work for the
+// terminal quits the screen first (explore runs it and comes back).
 func (m *explorer) open(it *xItem) tea.Cmd {
-	if it == nil || (it.open == nil && it.act == nil) {
+	switch {
+	case it == nil:
+		return nil
+	case it.quit:
+		return tea.Quit
+	case it.run != nil:
+		run := it.run
+		m.run, m.direct = func() { m.a.runQuit = run() }, it.direct
+		return tea.Quit
+	case it.open == nil && it.act == nil:
 		return nil
 	}
 	m.busy = true
-	open, act := it.open, it.act
+	open, act, back := it.open, it.act, it.back
 	return func() tea.Msg {
 		if open != nil {
 			p, err := open()
 			return xDone{page: p, err: err}
 		}
 		s, err := act()
-		return xDone{msg: s, err: err}
+		return xDone{msg: s, back: back && err == nil, err: err}
 	}
 }
 
@@ -275,6 +342,10 @@ func (m *explorer) inputKey(p *xPage, k tea.KeyPressMsg) tea.Cmd {
 				m.status = m.c(cYellow, bad)
 				return nil
 			}
+		}
+		if in.run != nil {
+			run := in.run
+			return m.open(&xItem{run: func() bool { return run(v) }})
 		}
 		done := in.done
 		return m.open(&xItem{open: func() (*xPage, error) { return done(v) }})
@@ -350,11 +421,20 @@ func clamp(v, lo, hi int) int { return max(lo, min(v, hi)) }
 
 // room is how many item or text lines the page has on the screen.
 func (m *explorer) room(p *xPage) int {
-	used := 1 + len(p.head) + 1 + 3 // title, head, gap; gap, status and keys
+	used := len(m.top(p)) + len(p.head) + 1 + 3 // title, head, gap; gap, status and keys
 	if len(p.head) > 0 {
 		used++
 	}
 	return max(3, m.h-used)
+}
+
+// top is the page's first lines: its logo, when the screen is wide and
+// tall enough for it and a list under it, else its title.
+func (m *explorer) top(p *xPage) []string {
+	if len(p.logo) > 0 && m.w > bannerCols && m.h >= len(p.logo)+len(p.head)+14 {
+		return p.logo
+	}
+	return []string{m.c(cBold, p.title)}
 }
 
 // wrapped is the text of a text page folded to the width.
@@ -378,7 +458,9 @@ func (m *explorer) render() string {
 	w := max(20, m.w-1)
 	var lines []string
 	add := func(s string) { lines = append(lines, ansi.Truncate(s, w, "…")) }
-	add(m.c(cBold, p.title))
+	for _, l := range m.top(p) {
+		add(l)
+	}
 	if len(p.head) > 0 {
 		lines = append(lines, "")
 		for _, h := range p.head {
@@ -476,7 +558,7 @@ func (a *app) offerExplore(load func() (*xPage, error)) error {
 		return nil
 	}
 	fmt.Fprintln(a.stderr)
-	if !a.askExplore() {
+	if !a.askLine("x_offer", "x_offer_lines") {
 		return nil
 	}
 	root, err := load()
@@ -486,10 +568,11 @@ func (a *app) offerExplore(load func() (*xPage, error)) error {
 	return a.explore(root)
 }
 
-// askExplore waits for Enter (yes) or q, Esc, Ctrl+C (no).
-func (a *app) askExplore() bool {
+// askLine shows one line (message key; lines: without cursor movement)
+// and waits for Enter (yes) or q, Esc, Ctrl+C (no).
+func (a *app) askLine(key, lines string) bool {
 	if !a.cursorScreen() {
-		fmt.Fprint(a.stderr, a.t("x_offer_lines"))
+		fmt.Fprint(a.stderr, a.t(lines))
 		line, err := a.lineReader().ReadString('\n')
 		if err != nil && line == "" {
 			fmt.Fprintln(a.stderr)
@@ -497,7 +580,7 @@ func (a *app) askExplore() bool {
 		}
 		return strings.TrimSpace(line) == ""
 	}
-	m := &xAsk{text: a.e(cDim, a.t("x_offer"))}
+	m := &xAsk{text: a.e(cDim, a.t(key))}
 	if _, err := tea.NewProgram(m, tea.WithOutput(a.stderr)).Run(); err != nil {
 		return false
 	}
@@ -536,9 +619,27 @@ func (m *xAsk) View() tea.View {
 // explore shows the pages from root until q, Esc on root or Ctrl+C. What
 // the pages' work writes meanwhile is dropped: it would break the screen.
 func (a *app) explore(root *xPage) error {
+	a.explores++
 	if !a.cursorScreen() {
 		return a.exploreLines(root)
 	}
+	m := newExplorer(a, root, a.color)
+	for {
+		if err := a.showScreen(m); err != nil || m.run == nil {
+			return err
+		}
+		run, direct := m.run, m.direct
+		m.run, m.status = nil, ""
+		if a.runHere(run, direct) {
+			return nil
+		}
+		m.refreshTop()
+	}
+}
+
+// showScreen runs the screen until it quits. What the pages' work writes
+// meanwhile is dropped.
+func (a *app) showScreen(m *explorer) error {
 	a.exploring = true
 	stdout, stderr := a.stdout, a.stderr
 	a.stdout, a.stderr = io.Discard, io.Discard
@@ -547,8 +648,35 @@ func (a *app) explore(root *xPage) error {
 		restore()
 		a.stdout, a.stderr, a.exploring = stdout, stderr, false
 	}()
-	_, err := tea.NewProgram(newExplorer(a, root, a.color)).Run()
+	_, err := tea.NewProgram(m).Run()
 	return err
+}
+
+// runHere runs an item's work in the terminal: Ctrl+C stops that work
+// only. Then, unless it showed a result screen of its own or is direct,
+// it waits for Enter so what it wrote can be read. true: quit.
+func (a *app) runHere(run func(), direct bool) (quit bool) {
+	explores := a.explores
+	base := a.ctx
+	ctx, cancel := context.WithCancel(base)
+	a.ctx, a.runQuit = ctx, false
+	restore := a.onInterrupt(cancel)
+	run()
+	stopped := ctx.Err() != nil
+	restore()
+	cancel()
+	a.ctx = base
+	if a.runQuit {
+		return true
+	}
+	if stopped {
+		fmt.Fprintln(a.stderr, a.e(cYellow, a.t("shell_stopped")))
+	}
+	if direct || a.explores != explores {
+		return false
+	}
+	fmt.Fprintln(a.stderr)
+	return !a.askLine("x_back_ask", "x_back_lines")
 }
 
 // exploreLines is the result screen as numbered lines, for a terminal
@@ -562,6 +690,23 @@ func (a *app) exploreLines(root *xPage) error {
 	stack := []*xPage{root}
 	for len(stack) > 0 {
 		p := stack[len(stack)-1]
+		// its slow work here and now, then the page made again
+		for range 3 {
+			if p.load != nil {
+				load := p.load
+				p.load = nil
+				load()
+			}
+			if p.refresh == nil {
+				break
+			}
+			np := p.refresh()
+			np.query = p.query
+			stack[len(stack)-1], p = np, np
+			if np.load == nil {
+				break
+			}
+		}
 		fmt.Fprintln(w)
 		fmt.Fprintln(w, c(cBold, p.title))
 		for _, h := range p.head {
@@ -611,6 +756,13 @@ func (a *app) exploreLines(root *xPage) error {
 					continue
 				}
 			}
+			if p.input.run != nil {
+				run := p.input.run
+				if a.runLines(func() bool { return run(v) }) {
+					return nil
+				}
+				continue
+			}
 			next, err := p.input.done(v)
 			a.linesResult(&stack, next, "", err)
 		case line == "":
@@ -631,16 +783,31 @@ func (a *app) exploreLines(root *xPage) error {
 			}
 			it := p.items[picks[n-1]]
 			switch {
+			case it.quit:
+				return nil
+			case it.run != nil:
+				if a.runLines(it.run) {
+					return nil
+				}
 			case it.open != nil:
 				next, err := it.open()
 				a.linesResult(&stack, next, "", err)
 			case it.act != nil:
 				msg, err := it.act()
 				a.linesResult(&stack, nil, msg, err)
+				if err == nil && it.back {
+					stack = stack[:len(stack)-1]
+				}
 			}
 		}
 	}
 	return nil
+}
+
+// runLines is runHere for the numbered lines: what the work writes stays
+// on the screen, so nothing is waited for.
+func (a *app) runLines(run func() bool) (quit bool) {
+	return a.runHere(func() { a.runQuit = run() }, true)
 }
 
 func (a *app) linesResult(stack *[]*xPage, next *xPage, msg string, err error) {

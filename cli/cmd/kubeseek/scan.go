@@ -403,7 +403,7 @@ func (a *app) preflight(fs *pflag.FlagSet, o *evalFlags, output string, collecti
 // It also returns the target API server URL when known (for AWS cluster
 // endpoint verification).
 func (a *app) collectInto(fs *pflag.FlagSet, output string, needServer bool, st *steps) (string, string, error) {
-	targetServer := ""
+	targetServer, targetContext := "", ""
 	if !st.quiet || needServer {
 		args := append([]string{"target"}, toolArgs(fs, collectorCollect, "kubeconfig", "context", "allow-insecure-tls")...)
 		r := &toolRun{tool: collectorTool, args: args}
@@ -412,7 +412,7 @@ func (a *app) collectInto(fs *pflag.FlagSet, output string, needServer bool, st 
 		}
 		var t struct{ Context, Server string }
 		if json.Unmarshal(r.out.Bytes(), &t) == nil {
-			targetServer = t.Server
+			targetServer, targetContext = t.Server, t.Context
 			if !st.quiet {
 				fmt.Fprintln(a.stderr, a.tf("target", t.Context, t.Server))
 			}
@@ -472,8 +472,38 @@ func (a *app) collectInto(fs *pflag.FlagSet, output string, needServer bool, st 
 			return "", "", runtimeErr(err)
 		}
 	}
+	if targetServer != "" {
+		writeTarget(dir, targetContext, targetServer)
+	}
 	st.done(a.tf("step_collect_done", res.Complete, res.Incomplete, st.elapsed()))
 	return dir, targetServer, nil
+}
+
+// target.json says which kubeconfig context and API server a collection
+// came from: the first screen finds a cluster's results by it (home.go).
+// The cluster's own id says nothing of the context it is reached by.
+const targetFile = "target.json"
+
+type targetDoc struct {
+	Context string `json:"context"`
+	Server  string `json:"server"`
+}
+
+// writeTarget writes dir's target.json; failing is no error of the scan.
+func writeTarget(dir, context, server string) {
+	b, err := json.Marshal(targetDoc{context, server})
+	if err == nil {
+		os.WriteFile(filepath.Join(dir, targetFile), append(b, '\n'), 0o600)
+	}
+}
+
+// readTarget is dir's target.json (zero without one).
+func readTarget(dir string) targetDoc {
+	var t targetDoc
+	if b, err := os.ReadFile(filepath.Join(dir, targetFile)); err == nil {
+		json.Unmarshal(b, &t)
+	}
+	return t
 }
 
 // resultsDir makes kubeseek-results/<cluster>-<YYYYMMDD-HHMMSS> (with -2,

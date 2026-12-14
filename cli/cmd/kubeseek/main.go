@@ -58,6 +58,11 @@ type app struct {
 	// for all of them (of stdin linesOf)
 	lines   *bufio.Reader
 	linesOf io.Reader
+	// screens opened (a result screen after a scan shows as one more), and
+	// whether the work a screen ran asked to quit (explore.go)
+	explores int
+	runQuit  bool
+	inHome   bool // the first screen is open (home.go)
 }
 
 func main() {
@@ -177,13 +182,17 @@ func (a *app) newRoot() *cobra.Command {
 		Example:       a.t("ex_root"),
 		SilenceErrors: true,
 		SilenceUsage:  true,
-		// kubeseek alone: the shell at a terminal (shell.go), else the
-		// short start screen; --help has the rest.
+		// kubeseek alone: at a terminal the first screen (home.go), or the
+		// shell (shell.go) where the cursor cannot move; else the short
+		// start screen; --help has the rest.
 		// Other words still fail as unknown commands (cobra checks the
 		// root's arguments against its subcommands).
 		RunE: func(c *cobra.Command, _ []string) error {
-			if !a.inShell && a.interactive() && a.outTTY {
-				a.shell() // kubeseek alone at a terminal: wait for commands
+			if !a.inShell && !a.inHome && a.interactive() && a.outTTY {
+				if a.cursorScreen() && a.getenv("CI") == "" {
+					return a.home()
+				}
+				a.shell() // wait for commands
 				return nil
 			}
 			a.start(c.OutOrStdout())

@@ -1,0 +1,304 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+// homeApp is an app for the first screen in Korean, without colors, with
+// the fake kubectl in mode (its calls logged to the returned file).
+func homeApp(t *testing.T, mode string) (*app, string) {
+	t.Helper()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := filepath.Join(t.TempDir(), "kubectl.log")
+	env := map[string]string{toolEnv[kubectlTool]: self, toolEnv[serverTool]: self, toolEnv[engineTool]: enginePath,
+		toolEnv[recommendTool]: filepath.Join(t.TempDir(), "missing", recommendTool), "KUBESEEK_CONFIG_DIR": t.TempDir()}
+	var out, errb bytes.Buffer
+	a := &app{ctx: context.Background(), lang: "ko", stdout: &out, stderr: &errb,
+		getenv:  func(k string) string { return env[k] },
+		toolEnv: []string{fakeKubectlEnv + "=" + mode, fakeKubectlLogEnv + "=" + log},
+		now:     func() time.Time { return time.Date(2026, 12, 8, 10, 0, 0, 0, time.Local) }}
+	return a, log
+}
+
+// settle runs what a screen started (a load, a page) until it is done.
+func settle(m *explorer, cmd tea.Cmd) {
+	for cmd != nil {
+		msg := cmd()
+		if _, ok := msg.(tea.QuitMsg); ok {
+			return
+		}
+		_, cmd = m.Update(msg)
+	}
+}
+
+// homeResults puts two results of one cluster in kubeseek-results, the
+// newer made by a scan here (target.json of the fake kubectl's server).
+func homeResults(t *testing.T) (older, newer string) {
+	t.Helper()
+	in, src := collected(t), filepath.Join(t.TempDir(), "src")
+	if r := runApp(t, "", "scan", in, "-o", src, "--scenario", recScenario); r.code != exitOK {
+		t.Fatalf("scan: exit %d\n%s", r.code, r.stderr)
+	}
+	older, newer = filepath.Join(resultsBase, "k8s-ns-ks-20261206-101500"), filepath.Join(resultsBase, "k8s-ns-ks-20261207-090000")
+	for _, dst := range []string{older, newer} {
+		if err := os.MkdirAll(dst, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		for f, from := range map[string]string{reportFile: src, snapshotFile: in} {
+			b, err := os.ReadFile(filepath.Join(from, f))
+			if err != nil {
+				t.Fatal(err)
+			}
+			os.WriteFile(filepath.Join(dst, f), b, 0o600)
+		}
+	}
+	writeTarget(newer, "test-ctx", "https://127.0.0.1:6443")
+	return older, newer
+}
+
+// TestHomeScreen: the cluster, its last scan and install; the saved
+// results, one opened with its comparison; another context for the run.
+func TestHomeScreen(t *testing.T) {
+	t.Chdir(t.TempDir())
+	older, newer := homeResults(t)
+	a, log := homeApp(t, "existing")
+	st := &homeState{}
+	m := newExplorer(a, a.homePage(st), false)
+	m.w, m.h = 110, 30
+	want := func(what string, wants ...string) {
+		t.Helper()
+		v := m.render()
+		for _, w := range wants {
+			if !strings.Contains(v, w) {
+				t.Errorf("%s: lacks %q:\n%s", what, w, v)
+			}
+		}
+	}
+	want("before the check", "클러스터 설치  확인 중...")
+	settle(m, m.Init())
+	want("home", "KubeSeek", "클러스터  test-ctx  (https://127.0.0.1:6443)",
+		"마지막 검사  25시간 전 · k8s-ns-ks-20261207-090000", "클러스터 설치  정기 검사 · 대시보드",
+		"> 지금 검사", "결과 보기", "지난 결과와 비교", "클러스터 바꾸기", "대시보드 열기", "클러스터에 설치·설정",
+		"AI 클라이언트 연결", "명령 직접 입력", "끝내기")
+
+	// the saved results, newest first, one of this cluster; one opens
+	settle(m, press2(m, "down", "enter"))
+	want("results", "결과 보기", "결과 2개", "클러스터에서 새 결과 가져오기", "k8s-ns-ks-20261207-090000", "이 클러스터", "k8s-ns-ks-20261206-101500", "다른 폴더 열기")
+	settle(m, press2(m, "down", "enter"))
+	want("a result", "KubeSeek 결과", "지난 결과와 비교 (k8s-ns-ks-20261206-101500)")
+	settle(m, press2(m, "end", "enter"))
+	want("its comparison", "같은 일을 하는 명령: kubeseek diff", "이전  "+older, "최신  "+newer, "경로 판정 변화")
+	settle(m, press2(m, "esc", "esc", "esc"))
+	want("back home", "> 결과 보기")
+
+	// another context: used by this run, the install asked again
+	settle(m, press2(m, "down", "down", "enter"))
+	want("contexts", "고른 context는 이번 실행에서만", "test-ctx", "지금", "other-ctx", "https://10.9.9.9:6443")
+	settle(m, press2(m, "down", "enter"))
+	want("other context", "클러스터  other-ctx  (https://10.9.9.9:6443)  이번 실행에서 고름",
+		"가장 최근 결과", "이번 실행에서 other-ctx를 씁니다.")
+	b, _ := os.ReadFile(log)
+	if !strings.Contains(string(b), `"--context","other-ctx","-n","kubeseek","get","cronjob/kubeseek-scan"`) {
+		t.Errorf("the install of the other context was not asked:\n%s", b)
+	}
+	if !press(m, "q") {
+		t.Error("q did not quit")
+	}
+}
+
+// press2 is press for a screen whose work is settled after it: it returns
+// the command the last key started.
+func press2(m *explorer, keys ...string) tea.Cmd {
+	var cmd tea.Cmd
+	for _, k := range keys {
+		settle(m, cmd)
+		_, cmd = m.Update(keyOf(k))
+	}
+	return cmd
+}
+
+// TestHomeStates: no install, an install that cannot be asked, no
+// kubectl, no saved results.
+func TestHomeStates(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, c := range []struct {
+		mode        string
+		wants, nots []string
+	}{
+		{"ok", []string{"클러스터 설치  없음", "마지막 검사  아직 없음", "> 지금 검사", "대시보드 열기"}, []string{"지난 결과와 비교"}},
+		{"down", []string{"클러스터 설치  확인하지 못함: Unable to connect"}, nil},
+		{"nocontext", []string{"kubeconfig를 읽지 못했습니다", "클러스터에 설치·설정"}, []string{"클러스터 설치  "}},
+	} {
+		a, _ := homeApp(t, c.mode)
+		m := newExplorer(a, a.homePage(&homeState{}), false)
+		m.w, m.h = 110, 30
+		settle(m, m.Init())
+		v := m.render()
+		for _, w := range c.wants {
+			if !strings.Contains(v, w) {
+				t.Errorf("%s: lacks %q:\n%s", c.mode, w, v)
+			}
+		}
+		for _, w := range c.nots {
+			if strings.Contains(v, w) {
+				t.Errorf("%s: has %q:\n%s", c.mode, w, v)
+			}
+		}
+	}
+
+	// no kubectl: the scan still runs on the kubeconfig's context
+	a, _ := homeApp(t, "ok")
+	get := a.getenv
+	a.getenv = func(k string) string {
+		if k == toolEnv[kubectlTool] {
+			return filepath.Join(t.TempDir(), "missing", kubectlTool)
+		}
+		return get(k)
+	}
+	st := &homeState{}
+	v := newExplorer(a, a.homePage(st), false).render()
+	for _, w := range []string{"kubectl을 찾지 못해", "> 지금 검사", "클러스터에 설치·설정"} {
+		if !strings.Contains(v, w) {
+			t.Errorf("no kubectl: lacks %q:\n%s", w, v)
+		}
+	}
+	// what is installed is not known: the settings are there to try
+	m := newExplorer(a, a.installPage(st), false)
+	v = m.render()
+	for _, w := range []string{"kubectl을 찾지 못해", "설치하기", "설정 보기·바꾸기", "지우기"} {
+		if !strings.Contains(v, w) {
+			t.Errorf("no kubectl, install page: lacks %q:\n%s", w, v)
+		}
+	}
+	// known not installed: install only
+	a2, _ := homeApp(t, "ok")
+	st2 := &homeState{}
+	m2 := newExplorer(a2, a2.homePage(st2), false)
+	settle(m2, m2.Init())
+	if v := newExplorer(a2, a2.installPage(st2), false).render(); strings.Contains(v, "설정 보기") || !strings.Contains(v, "설치하기") {
+		t.Errorf("not installed, install page:\n%s", v)
+	}
+}
+
+// TestHomeLogo: the first screen has the banner where colors are on and
+// the screen has room, the title else; the page fits either way.
+func TestHomeLogo(t *testing.T) {
+	t.Chdir(t.TempDir())
+	a, _ := homeApp(t, "ok")
+	a.color = true
+	m := newExplorer(a, a.homePage(&homeState{}), true)
+	settle(m, m.Init())
+	for _, c := range []struct {
+		w, h int
+		logo bool
+	}{{100, 40, true}, {100, 18, false}, {40, 40, false}} {
+		m.w, m.h = c.w, c.h
+		lines := strings.Split(m.render(), "\n")
+		if got := strings.Contains(m.render(), `|_|\_\\__,_|`); got != c.logo {
+			t.Errorf("%dx%d: logo %v, want %v", c.w, c.h, got, c.logo)
+		}
+		if len(lines) != c.h {
+			t.Errorf("%dx%d: %d lines", c.w, c.h, len(lines))
+		}
+	}
+	a.color = false
+	if a.logo() != nil {
+		t.Error("a logo without colors")
+	}
+}
+
+// TestExploreRun: an item's work runs with the screen gone and the screen
+// comes back; quit items and work that asks to quit end it.
+func TestExploreRun(t *testing.T) {
+	a := &app{lang: "ko", ctx: context.Background(), getenv: func(string) string { return "" }, stderr: &bytes.Buffer{}}
+	ran, got := 0, ""
+	root := &xPage{title: "t", items: []xItem{
+		{label: "run", direct: true, run: func() bool { ran++; return false }},
+		{label: "ask", open: func() (*xPage, error) {
+			return &xPage{title: "q", input: &xInput{prompt: "v", value: "x", run: func(v string) bool { got = v; return true }}}, nil
+		}},
+		{label: "end", quit: true},
+	}}
+	m := newExplorer(a, root, false)
+	if !press(m, "enter") || m.run == nil {
+		t.Fatal("a run item: the screen did not give way")
+	}
+	if a.runHere(m.run, m.direct) || ran != 1 {
+		t.Errorf("run: ran %d times, or quit", ran)
+	}
+	m.run = nil
+	press(m, "down", "enter")
+	if !press(m, "y", "enter") || m.run == nil {
+		t.Fatal("an input that runs: the screen did not give way")
+	}
+	if !a.runHere(m.run, true) || got != "xy" {
+		t.Errorf("input run: got %q, want a quit with xy", got)
+	}
+	m.run = nil
+	press(m, "esc", "down", "down")
+	if !press(m, "enter") || m.run != nil {
+		t.Error("the quit item did not quit")
+	}
+
+	// a work stopped with Ctrl+C says so, and the screen comes back
+	var errb bytes.Buffer
+	a.stderr = &errb
+	if a.runHere(func() { a.interrupt(); <-a.ctx.Done() }, true) || !strings.Contains(errb.String(), "멈췄습니다") {
+		t.Errorf("stopped work: %q", errb.String())
+	}
+	if a.ctx.Err() != nil {
+		t.Error("the stop reached the screen's context")
+	}
+}
+
+// TestScanTarget: a scan that collects keeps the context and API server it
+// collected from, for the first screen.
+func TestScanTarget(t *testing.T) {
+	t.Chdir(t.TempDir())
+	r := runAppWith(t, "", "", func(a *app) { a.tty = true }, "scan", "--scenario", recScenario)
+	if r.code != exitOK {
+		t.Fatalf("scan: exit %d\n%s", r.code, r.stderr)
+	}
+	res := savedResults()
+	if len(res) != 1 {
+		t.Fatalf("%d results", len(res))
+	}
+	if got := readTarget(res[0].dir); got != (targetDoc{"test", "https://127.0.0.1:6443"}) {
+		t.Errorf("target.json: %+v", got)
+	}
+}
+
+// TestPreviousResult: the result before one, of its cluster.
+func TestPreviousResult(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, n := range []string{"a-20261206-101500", "a-20261207-090000", "a-20261207-090000-2", "b-20261207-000000"} {
+		os.MkdirAll(filepath.Join(resultsBase, n), 0o700)
+		os.WriteFile(filepath.Join(resultsBase, n, reportFile), []byte("{}"), 0o600)
+	}
+	for dir, want := range map[string]string{
+		"a-20261207-090000-2": "a-20261207-090000",
+		"a-20261207-090000":   "a-20261206-101500",
+		"a-20261206-101500":   "",
+		"b-20261207-000000":   "",
+		"elsewhere":           "",
+	} {
+		got := previousResult(filepath.Join(resultsBase, dir))
+		if want != "" {
+			want = filepath.Join(resultsBase, want)
+		}
+		if got != want {
+			t.Errorf("%s: %q, want %q", dir, got, want)
+		}
+	}
+}

@@ -1,0 +1,708 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/charmbracelet/x/ansi"
+)
+
+// The first screen (ux-design 4.1): kubeseek alone at a terminal that
+// takes cursor movement. It says which cluster the kubeconfig points at,
+// its last scan here and whether KubeSeek is installed in it, and lists
+// what to do: scan now, the saved results, a comparison, another context
+// for this run, the dashboard, install, an AI client, the command shell.
+// Each item runs the same command a script would (a scan, a server) in the
+// terminal and comes back; the results and the comparison are pages of the
+// result screen. Without cursor movement kubeseek alone is the shell, as
+// before.
+
+func init() {
+	for k, v := range homeMessages {
+		messages[k] = v
+	}
+}
+
+var homeMessages = map[string][2]string{
+	"home_cluster":       {"Cluster  %s  (%s)", "클러스터  %s  (%s)"},
+	"home_chosen":        {"chosen for this run", "이번 실행에서 고름"},
+	"home_no_kubectl":    {"Cluster  kubectl not found, so the contexts cannot be listed. A scan uses the kubeconfig's current context.", "클러스터  kubectl을 찾지 못해 context를 읽지 못했습니다. 검사는 kubeconfig의 현재 context로 합니다."},
+	"home_no_kubeconfig": {"Cluster  could not read the kubeconfig: %s", "클러스터  kubeconfig를 읽지 못했습니다: %s"},
+	"home_no_context":    {"Cluster  the kubeconfig has no context: a kubeconfig that reaches a cluster is needed. A saved collection opens from Saved results.", "클러스터  kubeconfig에 context가 없습니다. 클러스터에 접속할 kubeconfig가 필요합니다. 저장한 수집본은 '결과 보기'에서 엽니다."},
+	"home_last":          {"Last scan  %s · %s", "마지막 검사  %s · %s"},
+	"home_last_any":      {"Newest result  %s · %s (cluster not known)", "가장 최근 결과  %s · %s (어느 클러스터인지 모름)"},
+	"home_last_none":     {"Last scan  none here yet", "마지막 검사  아직 없음"},
+	"home_inst":          {"In the cluster  %s", "클러스터 설치  %s"},
+	"home_inst_checking": {"checking...", "확인 중..."},
+	"home_inst_none":     {"not installed", "없음"},
+	"home_inst_scan":     {"scheduled scan", "정기 검사"},
+	"home_inst_dash":     {"dashboard", "대시보드"},
+	"home_inst_failed":   {"could not check: %s", "확인하지 못함: %s"},
+
+	"home_scan":      {"Scan now", "지금 검사"},
+	"home_results":   {"Saved results", "결과 보기"},
+	"home_compare":   {"Compare with an earlier result", "지난 결과와 비교"},
+	"home_contexts":  {"Another cluster", "클러스터 바꾸기"},
+	"home_dashboard": {"Open the dashboard", "대시보드 열기"},
+	"home_install":   {"Install in the cluster · settings", "클러스터에 설치·설정"},
+	"home_mcp":       {"Connect an AI client", "AI 클라이언트 연결"},
+	"home_shell":     {"Type commands", "명령 직접 입력"},
+	"home_quit":      {"Quit", "끝내기"},
+
+	"home_res_head":     {"%d results in %s, newest first", "%[2]s 폴더의 결과 %[1]d개 · 최근 것부터"},
+	"home_res_none":     {"No saved results in %s yet.", "%s 폴더에 저장된 결과가 아직 없습니다."},
+	"home_res_pull":     {"Copy new results from the cluster (starts a temporary Pod)", "클러스터에서 새 결과 가져오기 (임시 Pod를 띄움)"},
+	"home_res_pulled":   {"Copied %d results (kubeseek results pull --all).", "%d개를 가져왔습니다 (kubeseek results pull --all과 같음)."},
+	"home_res_this":     {"this cluster", "이 클러스터"},
+	"home_res_other":    {"Open another folder (results or a collection)", "다른 폴더 열기 (결과 또는 수집본)"},
+	"home_res_other_q":  {"Path of a results folder or a collection folder", "결과 폴더나 수집본 폴더의 경로"},
+	"home_res_no_rep":   {"%s has a collection but no results yet.", "%s에는 수집본만 있고 평가 결과가 아직 없습니다."},
+	"home_res_eval":     {"Evaluate it (kubeseek scan %s)", "평가하기 (kubeseek scan %s)"},
+	"home_bad_path":     {"Give a path.", "경로를 주세요."},
+	"e_home_dir":        {"%s is neither a results folder nor a collection", "%s는 결과 폴더도 수집본 폴더도 아닙니다"},
+	"home_cmp_latest":   {"The newest two: %s → %s", "최근 두 결과: %s → %s"},
+	"home_cmp_pick":     {"Choose the two", "직접 고르기"},
+	"home_cmp_old":      {"The earlier result", "이전 결과 고르기"},
+	"home_cmp_new":      {"The later result, of the same cluster", "같은 클러스터의 나중 결과 고르기"},
+	"home_cmp_none_new": {"No later result of this cluster.", "이 클러스터의 나중 결과가 없습니다."},
+	"home_cmp_none":     {"Two results of one cluster are needed.", "같은 클러스터의 결과가 둘 있어야 비교할 수 있습니다."},
+	"home_ctx_head":     {"The context chosen is used in this run only: the kubeconfig's current context stays.", "고른 context는 이번 실행에서만 씁니다. kubeconfig의 현재 context는 바꾸지 않습니다."},
+	"home_ctx_now":      {"in use", "지금"},
+	"home_ctx_set":      {"Using %s in this run.", "이번 실행에서 %s를 씁니다."},
+	"home_dash_cluster": {"The dashboard in the cluster (kubeseek dashboard)", "클러스터의 대시보드 (kubeseek dashboard)"},
+	"home_dash_local":   {"Run it on this computer (kubeseek serve)", "내 컴퓨터에서 띄우기 (kubeseek serve)"},
+	"home_inst_new":     {"Install (kubeseek install)", "설치하기 (kubeseek install)"},
+	"home_inst_set":     {"See or change the settings (kubeseek settings)", "설정 보기·바꾸기 (kubeseek settings)"},
+	"home_inst_remove":  {"Remove (kubeseek uninstall)", "지우기 (kubeseek uninstall)"},
+	"home_mcp_code":     {"Add to Claude Code", "Claude Code에 등록"},
+	"home_mcp_desktop":  {"Add to Claude Desktop", "Claude Desktop에 등록"},
+	"home_mcp_print":    {"Only show the settings to add", "등록할 설정만 보기"},
+
+	"ago_now":   {"just now", "방금"},
+	"ago_min":   {"%d min ago", "%d분 전"},
+	"ago_hours": {"%d h ago", "%d시간 전"},
+	"ago_days":  {"%d days ago", "%d일 전"},
+}
+
+// what the first screen knows of the cluster's install
+const (
+	instUnknown = iota // not asked yet
+	instChecking
+	instKnown
+	instFailed
+)
+
+// homeState is what the first screen knows: the context chosen for this
+// run, the kubeconfig's contexts and whether KubeSeek is in the cluster.
+// The install check runs apart from the keys: mu guards it.
+type homeState struct {
+	mu        sync.Mutex
+	ctx       string // chosen for this run ("": the kubeconfig's current)
+	kc        *kubeConf
+	kcErr     string // why there is no kc
+	inst      int
+	scan      bool // the scheduled scan is installed
+	dash      bool // the dashboard is installed
+	instErr   string
+	checkedOf string // the context inst is of
+}
+
+// kubeConf is what kubectl config view says of the kubeconfig (its
+// credentials are not asked for: view leaves them out).
+type kubeConf struct {
+	Current  string `json:"current-context"`
+	Contexts []struct {
+		Name    string `json:"name"`
+		Context struct {
+			Cluster string `json:"cluster"`
+		} `json:"context"`
+	} `json:"contexts"`
+	Clusters []struct {
+		Name    string `json:"name"`
+		Cluster struct {
+			Server string `json:"server"`
+		} `json:"cluster"`
+	} `json:"clusters"`
+}
+
+// server is the API server of context name ("" unknown).
+func (k *kubeConf) server(name string) string {
+	if k == nil {
+		return ""
+	}
+	for _, c := range k.Contexts {
+		if c.Name != name {
+			continue
+		}
+		for _, cl := range k.Clusters {
+			if cl.Name == c.Context.Cluster {
+				return cl.Cluster.Server
+			}
+		}
+	}
+	return ""
+}
+
+// current is the context in use: chosen, else the kubeconfig's.
+func (s *homeState) current() string {
+	if s.ctx != "" || s.kc == nil {
+		return s.ctx
+	}
+	return s.kc.Current
+}
+
+// ctxArgs are the flags that give the chosen context to a command.
+func (s *homeState) ctxArgs() []string {
+	if s.ctx == "" {
+		return nil
+	}
+	return []string{"--context", s.ctx}
+}
+
+// home shows the first screen until it quits.
+func (a *app) home() error {
+	lang, getenv := a.lang, a.getenv
+	// the commands it runs keep the language kubeseek started in
+	a.getenv = func(k string) string {
+		if k == "KUBESEEK_LANG" {
+			return lang
+		}
+		return getenv(k)
+	}
+	a.inHome = true
+	defer func() { a.getenv, a.lang, a.inHome = getenv, lang, false }()
+	return runtimeErr(a.explore(a.homePage(&homeState{})))
+}
+
+// readKubeConf lists the kubeconfig's contexts through kubectl.
+func (a *app) readKubeConf() (*kubeConf, string) {
+	k, err := a.newKube("", "")
+	if err != nil {
+		return nil, a.t("home_no_kubectl")
+	}
+	out, err := k.out("config", "view", "-o", "json")
+	if err != nil {
+		return nil, a.tf("home_no_kubeconfig", firstLine(err.Error()))
+	}
+	var kc kubeConf
+	if err := json.Unmarshal([]byte(out), &kc); err != nil {
+		return nil, a.tf("home_no_kubeconfig", err)
+	}
+	return &kc, ""
+}
+
+// homePage is the first screen.
+//
+//	KubeSeek
+//
+//	클러스터  prod  (https://10.0.0.1:6443)
+//	마지막 검사  3일 전 · prod-20261211-091200
+//	클러스터 설치  정기 검사 · 대시보드
+//
+//	> 지금 검사
+//	  결과 보기
+//	  ...
+func (a *app) homePage(st *homeState) *xPage {
+	c := a.c
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.kc == nil && st.kcErr == "" {
+		st.kc, st.kcErr = a.readKubeConf()
+	}
+	p := &xPage{title: "KubeSeek", logo: a.logo()}
+	p.refresh = func() *xPage { return a.homePage(st) }
+	cur := st.current()
+	cluster := st.kcErr != "" || (st.kc != nil && len(st.kc.Contexts) > 0)
+	server := st.kc.server(cur)
+	switch {
+	case st.kcErr != "":
+		p.head = append(p.head, c(cYellow, st.kcErr))
+	case !cluster:
+		p.head = append(p.head, c(cYellow, a.t("home_no_context")))
+	default:
+		l := a.tf("home_cluster", c(cBold, cur), server)
+		if st.ctx != "" {
+			l += "  " + c(cDim, a.t("home_chosen"))
+		}
+		p.head = append(p.head, l)
+	}
+	res := savedResults()
+	mine := resultsAt(res, server)
+	switch {
+	case len(mine) > 0:
+		p.head = append(p.head, a.tf("home_last", a.ago(mine[0]), filepath.Base(mine[0].dir)))
+	case len(res) > 0:
+		p.head = append(p.head, a.tf("home_last_any", a.ago(res[0]), filepath.Base(res[0].dir)))
+	default:
+		p.head = append(p.head, c(cDim, a.t("home_last_none")))
+	}
+	if st.kc != nil && cur != "" {
+		if st.checkedOf != cur {
+			st.inst, st.checkedOf = instUnknown, cur
+		}
+		var state string
+		switch st.inst {
+		case instUnknown:
+			st.inst = instChecking
+			p.load = func() { a.checkInstall(st, cur) }
+			fallthrough
+		case instChecking:
+			state = c(cDim, a.t("home_inst_checking"))
+		case instFailed:
+			state = c(cYellow, a.tf("home_inst_failed", st.instErr))
+		default:
+			var parts []string
+			if st.scan {
+				parts = append(parts, a.t("home_inst_scan"))
+			}
+			if st.dash {
+				parts = append(parts, a.t("home_inst_dash"))
+			}
+			state = strings.Join(parts, " · ")
+			if state == "" {
+				state = c(cDim, a.t("home_inst_none"))
+			}
+		}
+		p.head = append(p.head, a.tf("home_inst", state))
+	}
+
+	if cluster {
+		p.items = append(p.items, xItem{label: a.t("home_scan"), run: func() bool {
+			a.run(append([]string{"scan"}, st.ctxArgs()...))
+			return false
+		}})
+	}
+	p.items = append(p.items, xItem{label: a.t("home_results"), open: func() (*xPage, error) { return a.resultsPage(st), nil }})
+	if len(res) >= 2 {
+		p.items = append(p.items, xItem{label: a.t("home_compare"), open: func() (*xPage, error) { return a.comparePage(st), nil }})
+	}
+	if st.kc != nil && len(st.kc.Contexts) > 1 {
+		p.items = append(p.items, xItem{label: a.t("home_contexts"), open: func() (*xPage, error) { return a.contextsPage(st), nil }})
+	}
+	if it, ok := a.dashboardItem(st); ok {
+		p.items = append(p.items, it)
+	}
+	if cluster {
+		p.items = append(p.items, xItem{label: a.t("home_install"), open: func() (*xPage, error) { return a.installPage(st), nil }})
+	}
+	p.items = append(p.items,
+		xItem{label: a.t("home_mcp"), open: func() (*xPage, error) { return a.mcpPage(st), nil }},
+		xItem{label: a.t("home_shell"), direct: true, run: func() bool { return a.shell() }},
+		xItem{label: a.t("home_quit"), quit: true})
+	return p
+}
+
+// logo is the banner as the first screen draws it (none without colors).
+func (a *app) logo() []string {
+	if !a.color {
+		return nil
+	}
+	var b bytes.Buffer
+	a.banner(&b, a.c)
+	return strings.Split(strings.Trim(b.String(), "\n"), "\n")
+}
+
+// checkInstall asks the cluster of context ctx what of KubeSeek is in it:
+// the scheduled scan's CronJob and the dashboard's Deployment. It runs
+// apart from the keys, so with a context of its own and a time limit.
+func (a *app) checkInstall(st *homeState, ctx string) {
+	scan, dash, msg := false, false, ""
+	k, err := a.newKube("", ctx)
+	if err == nil {
+		cctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(cctx, k.path, append(append([]string{}, k.global...), "-n", installNamespace, "get",
+			"cronjob/"+scanCronJob, "deployment/"+dashboardDeployment, "--ignore-not-found", "-o", "name", "--request-timeout=10s")...)
+		cmd.Env = append(os.Environ(), a.toolEnv...)
+		var out, errb bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &out, &errb
+		if err = cmd.Run(); err != nil {
+			if msg = firstLine(errb.String()); msg == "" {
+				msg = err.Error()
+			}
+		}
+		for _, l := range strings.Fields(out.String()) {
+			switch {
+			case strings.HasPrefix(l, "cronjob"):
+				scan = true
+			case strings.HasPrefix(l, "deployment"):
+				dash = true
+			}
+		}
+	} else {
+		msg = firstLine(err.Error())
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.checkedOf != ctx { // another context was chosen meanwhile
+		return
+	}
+	st.scan, st.dash, st.instErr, st.inst = scan, dash, msg, instKnown
+	if msg != "" {
+		st.inst = instFailed
+	}
+}
+
+// resultsAt are the results whose target.json names server, newest first.
+func resultsAt(res []savedResult, server string) []savedResult {
+	if server == "" {
+		return nil
+	}
+	var out []savedResult
+	for _, r := range res {
+		if readTarget(r.dir).Server == server {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// ago is how long ago a result was made, from its folder name.
+func (a *app) ago(r savedResult) string {
+	t, err := time.ParseInLocation("20060102-150405", r.at, time.Local)
+	if err != nil {
+		return r.at
+	}
+	d := a.now().Sub(t)
+	switch {
+	case d < time.Minute:
+		return a.t("ago_now")
+	case d < time.Hour:
+		return a.tf("ago_min", int(d.Minutes()))
+	case d < 48*time.Hour:
+		return a.tf("ago_hours", int(d.Hours()))
+	}
+	return a.tf("ago_days", int(d.Hours()/24))
+}
+
+// ---- results ----
+
+// resultsPage lists the saved results; one opens as its result screen.
+func (a *app) resultsPage(st *homeState) *xPage {
+	c := a.c
+	st.mu.Lock()
+	server, ctx, pull := st.kc.server(st.current()), st.ctx, st.inst == instKnown && st.scan
+	st.mu.Unlock()
+	res := savedResults()
+	p := &xPage{title: a.t("home_results")}
+	p.refresh = func() *xPage { return a.resultsPage(st) }
+	if len(res) > 0 {
+		p.head = []string{a.tf("home_res_head", len(res), resultsBase)}
+	} else {
+		p.head = []string{c(cDim, a.tf("home_res_none", resultsBase))}
+	}
+	if pull {
+		p.items = append(p.items, xItem{label: c(cCyan, a.t("home_res_pull")), act: func() (string, error) { return a.pullNew(ctx) }}, noteItem(""))
+	}
+	t := &table{}
+	for _, r := range res {
+		mark := ""
+		if server != "" && readTarget(r.dir).Server == server {
+			mark = c(cCyan, a.t("home_res_this"))
+		}
+		t.add(filepath.Base(r.dir), c(cDim, a.ago(r)), mark)
+	}
+	for i, l := range t.lines() {
+		dir := res[i].dir
+		p.items = append(p.items, xItem{label: l, find: filepath.Base(dir), open: func() (*xPage, error) { return a.resultScreen(dir) }})
+	}
+	if len(res) > 0 {
+		p.items = append(p.items, noteItem(""))
+	}
+	p.items = append(p.items, xItem{label: a.t("home_res_other"), open: func() (*xPage, error) { return a.otherFolderPage(), nil }})
+	return p
+}
+
+// resultScreen is the result screen of a results directory.
+func (a *app) resultScreen(dir string) (*xPage, error) {
+	x, err := a.loadExplore(dir, nil, false, nil)
+	if err != nil {
+		return nil, err
+	}
+	return a.rootPage(x), nil
+}
+
+// otherFolderPage asks for a folder elsewhere: results open, a collection
+// can be evaluated.
+func (a *app) otherFolderPage() *xPage {
+	return &xPage{title: a.t("home_res_other"), input: &xInput{
+		prompt: a.t("home_res_other_q"),
+		check: func(v string) string {
+			if v == "" {
+				return a.t("home_bad_path")
+			}
+			return ""
+		},
+		done: func(v string) (*xPage, error) {
+			v = strings.Trim(v, `"'`)
+			fi, err := os.Stat(v)
+			if err != nil {
+				return nil, errors.New(a.tf("e_no_path", v))
+			}
+			dir := v
+			if !fi.IsDir() {
+				dir = filepath.Dir(v)
+			}
+			switch {
+			case exists(filepath.Join(dir, reportFile)):
+				return a.resultScreen(dir)
+			case exists(filepath.Join(dir, snapshotFile)):
+				return &xPage{title: a.t("home_res_other"), head: []string{a.tf("home_res_no_rep", dir)},
+					items: []xItem{{label: a.tf("home_res_eval", dir), run: func() bool {
+						a.run([]string{"scan", dir})
+						return false
+					}}}}, nil
+			}
+			return nil, errors.New(a.tf("e_home_dir", dir))
+		}}}
+}
+
+// pullNew copies the finished results on the cluster's results volume
+// that are not here yet (kubeseek results pull --all).
+func (a *app) pullNew(ctx string) (string, error) {
+	r, err := a.openResults(resultsFlags{context: ctx, image: readerImage, wait: "2m"})
+	if err != nil {
+		return "", err
+	}
+	defer r.stop()
+	res, err := r.list()
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(resultsBase, 0o700); err != nil {
+		return "", err
+	}
+	n := 0
+	for _, x := range res {
+		if !x.done || exists(filepath.Join(resultsBase, x.name)) {
+			continue
+		}
+		if _, err := r.pull(x.name, resultsBase); err != nil {
+			return "", errors.New(a.tf("e_res_copy", x.name, err))
+		}
+		n++
+	}
+	if n == 0 {
+		return a.t("res_nothing"), nil
+	}
+	return a.tf("home_res_pulled", n), nil
+}
+
+// ---- comparing ----
+
+// comparePage offers the newest two results of the cluster, or two to
+// choose.
+func (a *app) comparePage(st *homeState) *xPage {
+	st.mu.Lock()
+	server := st.kc.server(st.current())
+	st.mu.Unlock()
+	res := savedResults()
+	p := &xPage{title: a.t("home_compare")}
+	var old, cur string
+	if mine := resultsAt(res, server); len(mine) >= 2 {
+		old, cur = mine[1].dir, mine[0].dir
+	} else if o, n, ok := latestPair(); ok {
+		old, cur = o, n
+	}
+	if cur != "" {
+		p.items = append(p.items, xItem{label: a.tf("home_cmp_latest", filepath.Base(old), filepath.Base(cur)),
+			open: func() (*xPage, error) { return a.diffPage(old, cur) }})
+	} else {
+		p.head = []string{a.c(cDim, a.t("home_cmp_none"))}
+	}
+	p.items = append(p.items, xItem{label: a.t("home_cmp_pick"), open: func() (*xPage, error) { return a.pickOldPage(res), nil }})
+	return p
+}
+
+// pickOldPage lists the results to compare from.
+func (a *app) pickOldPage(res []savedResult) *xPage {
+	p := &xPage{title: a.t("home_cmp_old")}
+	t := &table{}
+	for _, r := range res {
+		t.add(filepath.Base(r.dir), a.c(cDim, a.ago(r)))
+	}
+	for i, l := range t.lines() {
+		old := res[i]
+		p.items = append(p.items, xItem{label: l, find: filepath.Base(old.dir), open: func() (*xPage, error) { return a.pickNewPage(res, old), nil }})
+	}
+	return p
+}
+
+// pickNewPage lists the later results of old's cluster.
+func (a *app) pickNewPage(res []savedResult, old savedResult) *xPage {
+	p := &xPage{title: a.t("home_cmp_new"), head: []string{filepath.Base(old.dir) + " →"}}
+	t := &table{}
+	var later []savedResult
+	for _, r := range res {
+		if r.cluster == old.cluster && (r.at > old.at || (r.at == old.at && r.n > old.n)) {
+			later = append(later, r)
+			t.add(filepath.Base(r.dir), a.c(cDim, a.ago(r)))
+		}
+	}
+	for i, l := range t.lines() {
+		cur := later[i].dir
+		p.items = append(p.items, xItem{label: l, find: filepath.Base(cur), open: func() (*xPage, error) { return a.diffPage(old.dir, cur) }})
+	}
+	if len(later) == 0 {
+		p.items = append(p.items, noteItem(a.c(cDim, a.t("home_cmp_none_new"))))
+	}
+	return p
+}
+
+// diffPage is diff's text of two results, with the command that prints it.
+func (a *app) diffPage(old, cur string) (*xPage, error) {
+	doc, err := a.compareDirs([2]string{old, cur}, nil)
+	if err != nil {
+		return nil, err
+	}
+	var b bytes.Buffer
+	a.writeDiff(&b, doc, a.color)
+	title, text, _ := strings.Cut(b.String(), "\n")
+	p := textPage(ansi.Strip(title), text)
+	p.head = []string{a.c(cDim, a.t("x_exp_script")) + " " + a.c(cCyan, commandLine([]string{"kubeseek", "diff", old, cur}))}
+	return p, nil
+}
+
+// previousResult is the newest saved result of dir's cluster made before
+// dir ("" none), by the names scan gives results folders.
+func previousResult(dir string) string {
+	m := resultsName.FindStringSubmatch(filepath.Base(dir))
+	if m == nil {
+		return ""
+	}
+	n := 1
+	if m[3] != "" {
+		fmt.Sscan(m[3], &n)
+	}
+	for _, r := range savedResults() {
+		if r.cluster == m[1] && (r.at < m[2] || (r.at == m[2] && r.n < n)) {
+			return r.dir
+		}
+	}
+	return ""
+}
+
+// ---- the cluster ----
+
+// contextsPage lists the kubeconfig's contexts; one chosen is used by
+// this run's commands.
+func (a *app) contextsPage(st *homeState) *xPage {
+	st.mu.Lock()
+	kc, cur := st.kc, st.current()
+	st.mu.Unlock()
+	res := savedResults()
+	p := &xPage{title: a.t("home_contexts"), head: []string{a.c(cDim, a.t("home_ctx_head"))}}
+	t := &table{}
+	for _, k := range kc.Contexts {
+		server := kc.server(k.Name)
+		last := ""
+		if mine := resultsAt(res, server); len(mine) > 0 {
+			last = a.tf("home_last", a.ago(mine[0]), filepath.Base(mine[0].dir))
+		}
+		mark := ""
+		if k.Name == cur {
+			mark = a.c(cCyan, a.t("home_ctx_now"))
+		}
+		t.add(k.Name, a.c(cDim, server), mark, a.c(cDim, last))
+	}
+	for i, l := range t.lines() {
+		name := kc.Contexts[i].Name
+		p.items = append(p.items, xItem{label: l, find: name, back: true, act: func() (string, error) {
+			st.mu.Lock()
+			st.ctx = name
+			if name == kc.Current {
+				st.ctx = ""
+			}
+			st.mu.Unlock()
+			return a.tf("home_ctx_set", name), nil
+		}})
+	}
+	return p
+}
+
+// dashboardItem opens the dashboard: the cluster's, else one on this
+// computer; with both, it asks which.
+func (a *app) dashboardItem(st *homeState) (xItem, bool) {
+	inCluster := st.inst == instKnown && st.dash
+	_, err := a.toolPath(serverTool)
+	local := err == nil
+	ctxArgs := st.ctxArgs()
+	cluster := xItem{label: a.t("home_dash_cluster"), run: func() bool {
+		a.run(append([]string{"dashboard"}, ctxArgs...))
+		return false
+	}}
+	here := xItem{label: a.t("home_dash_local"), run: func() bool {
+		a.run(append([]string{"serve"}, ctxArgs...))
+		return false
+	}}
+	switch {
+	case inCluster && local:
+		return xItem{label: a.t("home_dashboard"), open: func() (*xPage, error) {
+			return &xPage{title: a.t("home_dashboard"), items: []xItem{cluster, here}}, nil
+		}}, true
+	case inCluster:
+		cluster.label = a.t("home_dashboard")
+		return cluster, true
+	case local:
+		here.label = a.t("home_dashboard")
+		return here, true
+	}
+	return xItem{}, false
+}
+
+// installPage installs KubeSeek in the cluster, or changes or removes it.
+func (a *app) installPage(st *homeState) *xPage {
+	st.mu.Lock()
+	// known not to be there: nothing to change; not known (no kubectl, the
+	// check failed): the commands themselves say
+	absent := st.inst == instKnown && !st.scan && !st.dash
+	kcErr := st.kcErr
+	ctxArgs := st.ctxArgs()
+	st.mu.Unlock()
+	p := &xPage{title: a.t("home_install")}
+	if kcErr != "" {
+		p.head = []string{a.c(cYellow, kcErr)}
+	}
+	// install asks how to install and the image itself
+	p.items = append(p.items, xItem{label: a.t("home_inst_new"), run: func() bool {
+		a.run(append([]string{"install"}, ctxArgs...))
+		return false
+	}})
+	if !absent {
+		p.items = append(p.items,
+			xItem{label: a.t("home_inst_set"), run: func() bool {
+				a.run(append([]string{"settings"}, ctxArgs...))
+				return false
+			}},
+			xItem{label: a.t("home_inst_remove"), run: func() bool {
+				a.run(append([]string{"uninstall"}, ctxArgs...))
+				return false
+			}})
+	}
+	return p
+}
+
+// mcpPage adds kubeseek to an AI client (kubeseek mcp install).
+func (a *app) mcpPage(st *homeState) *xPage {
+	st.mu.Lock()
+	ctxArgs := st.ctxArgs()
+	st.mu.Unlock()
+	p := &xPage{title: a.t("home_mcp")}
+	for _, c := range []struct{ key, client string }{{"home_mcp_code", "claude-code"}, {"home_mcp_desktop", "claude-desktop"}, {"home_mcp_print", "print"}} {
+		args := append([]string{"mcp", "install", "--client", c.client}, ctxArgs...)
+		p.items = append(p.items, xItem{label: a.t(c.key), run: func() bool {
+			a.run(args)
+			return false
+		}})
+	}
+	return p
+}

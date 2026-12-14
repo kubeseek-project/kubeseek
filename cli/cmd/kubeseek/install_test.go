@@ -56,9 +56,13 @@ func fakeKubectl(mode string, args []string, log string) int {
 			fmt.Fprintln(os.Stderr, "error: current-context is not set")
 			return 1
 		}
-		if slices.Contains(args, "current-context") {
+		switch {
+		case slices.Contains(args, "current-context"):
 			fmt.Println("test-ctx")
-		} else {
+		case slices.Contains(args, "view") && slices.Contains(args, "json"): // the first screen's contexts
+			fmt.Print(`{"current-context":"test-ctx","contexts":[{"name":"test-ctx","context":{"cluster":"c1"}},{"name":"other-ctx","context":{"cluster":"c2"}}],` +
+				`"clusters":[{"name":"c1","cluster":{"server":"https://127.0.0.1:6443"}},{"name":"c2","cluster":{"server":"https://10.9.9.9:6443"}}]}`)
+		default:
 			fmt.Print("https://127.0.0.1:6443")
 		}
 	case "auth":
@@ -73,6 +77,15 @@ func fakeKubectl(mode string, args []string, log string) int {
 		fmt.Println("yes")
 	case "get":
 		switch {
+		case slices.Contains(args, "cronjob/"+scanCronJob) && slices.Contains(args, "name"): // the first screen's install check
+			switch mode {
+			case "existing":
+				fmt.Println("cronjob.batch/kubeseek-scan")
+				fmt.Println("deployment.apps/kubeseek-dashboard")
+			case "down":
+				fmt.Fprintln(os.Stderr, "Unable to connect to the server: dial tcp 127.0.0.1:6443: connect: connection refused")
+				return 1
+			}
 		case slices.Contains(args, "json"):
 			fmt.Print(fakeInstallJSON(mode))
 		case slices.Contains(args, "cronjob"):

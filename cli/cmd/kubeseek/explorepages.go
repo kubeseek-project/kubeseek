@@ -34,6 +34,7 @@ var explorePageMessages = map[string][2]string{
 	"x_assets":        {"Assets", "자산 목록"},
 	"x_html":          {"Open the HTML report", "HTML 보고서 열기"},
 	"x_export":        {"Export (CSV · OCSF · ASFF)", "내보내기 (CSV · OCSF · ASFF)"},
+	"x_compare":       {"Compare with the result before (%s)", "지난 결과와 비교 (%s)"},
 	"x_fix_cuts":      {"cuts %d paths that hold on its own · estimated from the observed cases", "혼자 끊는 성립 경로 %d개 · 관측 사례 기준 추정"},
 	"x_fix_how":       {"What to change: kubectl commands and the official basis", "바꿀 것: kubectl 명령과 공식 근거"},
 	"x_fix_paths":     {"Paths it cuts", "끊는 경로"},
@@ -232,6 +233,9 @@ func (a *app) rootPage(x *xData) *xPage {
 	p.items = append(p.items,
 		xItem{label: a.t("x_html"), act: func() (string, error) { return a.openHTML(x) }},
 		xItem{label: a.t("x_export"), open: func() (*xPage, error) { return a.exportPage(x), nil }})
+	if prev := previousResult(x.dir); prev != "" {
+		p.items = append(p.items, xItem{label: a.tf("x_compare", filepath.Base(prev)), open: func() (*xPage, error) { return a.diffPage(prev, x.dir) }})
+	}
 	return p
 }
 

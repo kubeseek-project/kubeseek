@@ -658,63 +658,9 @@ func (a *app) diffCmd() *cobra.Command {
 				}
 				args = []string{old, cur}
 			}
-			var shown, reports [2]string
-			for i, arg := range args {
-				dir, rep, err := a.resultsOf(arg)
-				if err != nil {
-					return err
-				}
-				shown[i], reports[i] = dir, rep
-			}
-			if same(reports[0], reports[1]) {
-				return usageErr(errors.New(a.t("e_diff_same")))
-			}
-			// assets are compared only when both sides have their snapshot
-			// (scan DIR -o writes a report alone)
-			noSnap := ""
-			for _, dir := range shown {
-				if noSnap == "" && !exists(filepath.Join(dir, snapshotFile)) {
-					noSnap = dir
-				}
-			}
-			var digests [2]*digestDoc
-			for i := range reports {
-				d, err := a.digest(reports[i], filepath.Join(shown[i], snapshotFile), dirs)
-				if err != nil {
-					return err
-				}
-				digests[i] = d
-			}
-			if x, y := digests[0].ClusterID, digests[1].ClusterID; x != "" && y != "" && x != y {
-				return usageErr(errors.New(a.tf("e_diff_cluster", x, y)))
-			}
-			var snaps [2]*snapDoc
-			if noSnap == "" {
-				for i, dir := range shown {
-					sp := filepath.Join(dir, snapshotFile)
-					s, err := readSnapshot(sp)
-					if err != nil {
-						return runtimeErr(errors.New(a.tf("e_snapshot", sp, err)))
-					}
-					snaps[i] = s
-				}
-			}
-			doc := compareResults(digests[0], digests[1], snaps)
-			doc.noSnapshot = noSnap
-			if noSnap != "" {
-				doc.Warnings = append(doc.Warnings, "assets not compared: "+noSnap+" has no "+snapshotFile)
-			}
-			a.compareChecks(doc, shown)
-			for i, d := range digests {
-				s := diffSide{Dir: shown[i], ClusterID: d.ClusterID, CollectedAt: d.CollectedAt}
-				if i == 0 {
-					doc.Base = s
-				} else {
-					doc.Head = s
-				}
-			}
-			if later(doc.Base.CollectedAt, doc.Head.CollectedAt) {
-				fmt.Fprintln(a.stderr, a.e(cYellow, a.t("warning")+":")+" "+a.tf("w_diff_order", localTime(doc.Base.CollectedAt), localTime(doc.Head.CollectedAt)))
+			doc, err := a.compareDirs([2]string{args[0], args[1]}, dirs)
+			if err != nil {
+				return err
 			}
 
 			toFile := output != "" && output != "-"
@@ -728,7 +674,6 @@ func (a *app) diffCmd() *cobra.Command {
 			} else {
 				a.writeDiff(&buf, doc, a.color && !toFile)
 			}
-			var err error
 			if toFile {
 				err = writeAtomic(output, buf.Bytes())
 			} else {
@@ -749,6 +694,70 @@ func (a *app) diffCmd() *cobra.Command {
 	a.own(fs, basic, "fail-on-new", "", "f_fail_on_new", &failOnNew)
 	a.own(fs, advanced, "scenarios-dir", "", "f_scenarios_dir", dirsVar{&dirs})
 	return c
+}
+
+// compareDirs compares two results (directories or their report.json), the
+// older first, as diff does.
+func (a *app) compareDirs(args [2]string, dirs []string) (*diffDoc, error) {
+	var shown, reports [2]string
+	for i, arg := range args {
+		dir, rep, err := a.resultsOf(arg)
+		if err != nil {
+			return nil, err
+		}
+		shown[i], reports[i] = dir, rep
+	}
+	if same(reports[0], reports[1]) {
+		return nil, usageErr(errors.New(a.t("e_diff_same")))
+	}
+	// assets are compared only when both sides have their snapshot
+	// (scan DIR -o writes a report alone)
+	noSnap := ""
+	for _, dir := range shown {
+		if noSnap == "" && !exists(filepath.Join(dir, snapshotFile)) {
+			noSnap = dir
+		}
+	}
+	var digests [2]*digestDoc
+	for i := range reports {
+		d, err := a.digest(reports[i], filepath.Join(shown[i], snapshotFile), dirs)
+		if err != nil {
+			return nil, err
+		}
+		digests[i] = d
+	}
+	if x, y := digests[0].ClusterID, digests[1].ClusterID; x != "" && y != "" && x != y {
+		return nil, usageErr(errors.New(a.tf("e_diff_cluster", x, y)))
+	}
+	var snaps [2]*snapDoc
+	if noSnap == "" {
+		for i, dir := range shown {
+			sp := filepath.Join(dir, snapshotFile)
+			s, err := readSnapshot(sp)
+			if err != nil {
+				return nil, runtimeErr(errors.New(a.tf("e_snapshot", sp, err)))
+			}
+			snaps[i] = s
+		}
+	}
+	doc := compareResults(digests[0], digests[1], snaps)
+	doc.noSnapshot = noSnap
+	if noSnap != "" {
+		doc.Warnings = append(doc.Warnings, "assets not compared: "+noSnap+" has no "+snapshotFile)
+	}
+	a.compareChecks(doc, shown)
+	for i, d := range digests {
+		s := diffSide{Dir: shown[i], ClusterID: d.ClusterID, CollectedAt: d.CollectedAt}
+		if i == 0 {
+			doc.Base = s
+		} else {
+			doc.Head = s
+		}
+	}
+	if later(doc.Base.CollectedAt, doc.Head.CollectedAt) {
+		fmt.Fprintln(a.stderr, a.e(cYellow, a.t("warning")+":")+" "+a.tf("w_diff_order", localTime(doc.Base.CollectedAt), localTime(doc.Head.CollectedAt)))
+	}
+	return doc, nil
 }
 
 // later reports whether RFC 3339 time x is after y (false when either is
