@@ -463,8 +463,8 @@ scenarios:
     review: R7
   - id: KubeSeek-072
     definition_ref: "builtin:KubeSeek-072"
-    scenario_sha256: d1acf516d9bb3bf04a93f400909335ab927a3290143db9e51b01a0ff7543746d
-    scenario_file_sha256: 5a283da037d951cb3d9f2d65fc3228fd0433d9baa8655573bbee5b0cd34e2c2f
+    scenario_sha256: b1749ec8c8010db300337e723a48f4bf0e4f3553cd1a00b4294031ff1c935fd5
+    scenario_file_sha256: 18e29a02a051093c1b99bdeae9a203c1f19faf10c2614e64516cee796b25a180
     class: credential_access
     score: 7
     basis: "클라우드 신원(EKS IRSA 등)이 연결된 ServiceAccount의 웹 신원 토큰을 획득하고 IAM 신뢰 정책이 허용하면 그 역할을 가정한다(final_effect CLOUD_WEB_IDENTITY_TOKEN_OBTAINED). 역할 권한 정책 자체는 평가 범위 밖이다."

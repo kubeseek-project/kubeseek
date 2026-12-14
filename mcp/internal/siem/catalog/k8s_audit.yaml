@@ -185,6 +185,47 @@ actions:
         text: The rule does not read the pod template's ServiceAccount (a template running as the default one does not name it); scope it to the namespaces of the Pod Identity ServiceAccounts from the report.
         suggested_op: apply_scope
         field: objectRef.namespace
+  # KubeSeek-072 p006, p007: an IAM role's trust policy allows a ServiceAccount
+  # name (exact, or a name pattern) that does not exist; the attacker creates
+  # it, then a pod or controller running as it with a projected token. Trust
+  # policies live in AWS, so the audit log cannot tell an allowed name from
+  # another; the report lists the names.
+  create_serviceaccount_for_irsa_trust:
+    title: Kubernetes ServiceAccount Created Under A Name An IAM Trust Policy Allows
+    level: medium
+    attack_tags: [attack.persistence, attack.t1136, attack.t1528]
+    scope_fields: [objectRef.namespace, objectRef.name, user.username]
+    falsepositives:
+      - Deployments that create the ServiceAccount an IAM role was set up for in advance
+    tuning_hints:
+      - id: scope-by-namespace
+        text: Every ServiceAccount create matches; scope it to the namespaces whose ServiceAccount names an IAM trust policy allows without such a ServiceAccount (from the report).
+        suggested_op: apply_scope
+        field: objectRef.namespace
+  create_pod_with_new_cloud_sa:
+    title: Kubernetes Pod Created With Cloud-Bound ServiceAccount
+    level: high
+    attack_tags: [attack.execution, attack.t1610, attack.t1528]
+    scope_fields: [objectRef.namespace, user.username]
+    falsepositives:
+      - Controllers creating pods for workloads that use IRSA
+    tuning_hints:
+      - id: scope-by-namespace
+        text: The rule does not read the pod's ServiceAccount (a pod running as the default one does not name it); scope it to the namespaces of the cloud-bound ServiceAccounts from the report.
+        suggested_op: apply_scope
+        field: objectRef.namespace
+  create_controller_with_new_cloud_sa:
+    title: Kubernetes Workload Controller Created With Cloud-Bound ServiceAccount
+    level: high
+    defaults:
+      resource: [deployments, daemonsets, statefulsets, replicasets, jobs, cronjobs, replicationcontrollers]
+    attack_tags: [attack.execution, attack.t1610, attack.t1528]
+    scope_fields: [objectRef.namespace, user.username]
+    tuning_hints:
+      - id: scope-by-namespace
+        text: The rule does not read the pod template's ServiceAccount (a template running as the default one does not name it); scope it to the namespaces of the cloud-bound ServiceAccounts from the report.
+        suggested_op: apply_scope
+        field: objectRef.namespace
   create_pod_for_imds:
     title: Kubernetes Pod Created On A Node With Instance Metadata Access
     level: medium

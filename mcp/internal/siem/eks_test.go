@@ -59,6 +59,7 @@ func TestEKSCloudIdentityRules(t *testing.T) {
 		"create_pod_with_pod_identity_sa": true, "create_controller_with_pod_identity_sa": true,
 		"create_pod_with_new_pod_identity_sa": true, "create_controller_with_new_pod_identity_sa": true, "create_serviceaccount_for_pod_identity": true,
 		"create_pod_for_imds": true, "create_controller_for_imds": true,
+		"create_serviceaccount_for_irsa_trust": true, "create_pod_with_new_cloud_sa": true, "create_controller_with_new_cloud_sa": true,
 	}
 	seen := map[string]bool{}
 	for _, id := range []string{"KubeSeek-072", "KubeSeek-073", "KubeSeek-074", "KubeSeek-075"} {

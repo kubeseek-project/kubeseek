@@ -39,6 +39,20 @@
       ]
     },
     {
+      "id": "KubeSeek-072",
+      "path_id": "p006",
+      "providers": [
+        "aws"
+      ]
+    },
+    {
+      "id": "KubeSeek-072",
+      "path_id": "p007",
+      "providers": [
+        "aws"
+      ]
+    },
+    {
       "id": "KubeSeek-073",
       "path_id": "p001",
       "providers": [

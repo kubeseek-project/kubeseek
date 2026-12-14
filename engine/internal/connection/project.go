@@ -254,6 +254,7 @@ func (b *builder) step(id, action string, final bool) {
 		"create_pod_with_cloud_sa", "create_controller_with_cloud_sa",
 		"create_pod_with_pod_identity_sa", "create_controller_with_pod_identity_sa",
 		"create_pod_with_new_pod_identity_sa", "create_controller_with_new_pod_identity_sa",
+		"create_pod_with_new_cloud_sa", "create_controller_with_new_cloud_sa",
 		"create_pod_for_imds", "create_controller_for_imds":
 		b.createExecution(tgt, prop, final)
 	case "use_anonymous_api_create_workload", "use_anonymous_api_create_cronjob", "use_anonymous_api_deploy_daemonset":
@@ -415,11 +416,11 @@ func (b *builder) step(id, action string, final bool) {
 		b.settlePending(RoleHostControl)
 		b.asset(observed(tgt["resource_ref"]), final)
 	case "use_privileged_scc", "verify_scc_host_control", "create_admission_webhook", "write_static_manifest",
-		"create_serviceaccount_for_pod_identity":
+		"create_serviceaccount_for_pod_identity", "create_serviceaccount_for_irsa_trust":
 		// no meaning of its own: a later step names what is reached
 		// (webhook and manifest names are attacker chosen; the
-		// ServiceAccount is the one a Pod Identity association names, and
-		// the role step names it)
+		// ServiceAccount is the one a Pod Identity association or an IAM
+		// trust policy names, and the role step names it)
 	case "write_host_file":
 		t := map[string]any{"kind": "HostFile", "node_uid": uidOf(tgt["node_ref"])}
 		if p := str(tgt["host_path"]); p != "" && tgt["path_collected"] != false {

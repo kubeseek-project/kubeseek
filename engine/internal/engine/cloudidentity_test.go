@@ -702,8 +702,8 @@ func TestManagedEKSAuthorizationEndToEnd(t *testing.T) {
 			}
 		}
 	}
-	if checked != 399 {
-		t.Fatalf("expected 399 evaluated paths (382 default + 17 cloud), got %d", checked)
+	if checked != 401 {
+		t.Fatalf("expected 401 evaluated paths (382 default + 19 cloud), got %d", checked)
 	}
 	if flippedUtoF == 0 {
 		t.Fatalf("expected managed EKS AUTO to resolve some NONE=U paths to F via EKS_AUTHORIZER_CHAIN_DEFAULT, got 0")
