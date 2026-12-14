@@ -303,4 +303,3 @@ func (d *Digest) resolve(o map[string]any) *Name {
 	}
 	return nil
 }
-
