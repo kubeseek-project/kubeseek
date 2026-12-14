@@ -67,7 +67,8 @@
       "CloudIdentity"
     ],
     "project": [
-      "ExternalNetworkStart"
+      "ExternalNetworkStart",
+      "User"
     ]
   }
 }

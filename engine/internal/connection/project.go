@@ -105,13 +105,24 @@ type builder struct {
 	lastSecret   any
 	unverifiable []string
 	limitations  []string
+	// generated executions by the namespace/name the creating step chose
+	// (used only to find a later step's not yet observed target; the name
+	// itself never enters the meaning)
+	made     map[string]madeExec
+	schedKey string // the CronJob of the last create_cronjob
+	anonProp map[string]any
+}
+
+type madeExec struct {
+	role int // index in roles
+	sa   any
 }
 
 // Project rebuilds the semantic connections of a witness. A witness that
 // reaches several final targets at once (the backends of one Service)
 // yields one connection per target.
 func Project(w Witness) []Projected {
-	b := &builder{w: w, roleCount: map[string]int{}}
+	b := &builder{w: w, roleCount: map[string]int{}, made: map[string]madeExec{}}
 	effect, ok := EffectVocabulary[w.EffectKey]
 	if !ok {
 		b.unverifiable = append(b.unverifiable, "effect_key_not_mapped:"+w.EffectKey)
@@ -182,6 +193,16 @@ func (b *builder) entry() {
 		c, _ := e["control"].(map[string]any)
 		if sub, _ := c["subject"].(map[string]any); sub != nil {
 			b.source = observed(sub["resource_ref"])
+			if str(mapOf(sub["resource_ref"])["kind"]) == "User" {
+				// a user identity (no uid): a node client credential is a
+				// node start, any other user is named by its username
+				if user := str(sub["username"]); sub["node_ref"] != nil || strings.HasPrefix(user, "system:node:") {
+					b.nodeStart(sub)
+				} else if user != "" {
+					b.source = map[string]any{"kind": "User", "username": user}
+					b.identity = user
+				}
+			}
 			if str(mapOf(sub["resource_ref"])["kind"]) == "ServiceAccount" {
 				// as for an operator start, the chain lists only transitions
 				b.identity = str(mapOf(sub["resource_ref"])["uid"])
@@ -233,19 +254,23 @@ func (b *builder) step(id, action string, final bool) {
 		"create_pod_with_cloud_sa", "create_controller_with_cloud_sa",
 		"create_pod_with_pod_identity_sa", "create_controller_with_pod_identity_sa",
 		"create_pod_for_imds", "create_controller_for_imds":
-		b.settlePending("")
-		b.pending = &generated{index: len(b.roles), namespaceUID: uidOf(tgt["resource_ref"]), sa: prop["serviceaccount_ref"]}
-		b.roles = append(b.roles, nil) // role fixed by its later use
-		if final {
-			b.settlePending(RoleIdentityExecution)
-			b.target = observed(tgt["resource_ref"])
-		}
-	case "create_cronjob":
+		b.createExecution(tgt, prop, final)
+	case "use_anonymous_api_create_workload", "use_anonymous_api_create_cronjob", "use_anonymous_api_deploy_daemonset":
+		// the anonymous API request; the next step makes the object
+		b.anonymousStart()
+		b.anonProp = prop
+	case "create_workload_from_anonymous":
+		b.createExecution(tgt, b.anonOr(prop), final)
+	case "create_cronjob", "create_cronjob_from_anonymous":
 		// the schedule itself is not an execution; its runs are
+		b.schedKey = madeKey(b.anonOr(prop))
 	case "run_from_schedule":
 		ns := uidOf(mapOf(get("target"))["namespace_ref"])
 		if ns == nil {
 			ns = b.scheduleNamespace()
+		}
+		if b.schedKey != "" {
+			b.made[b.schedKey] = madeExec{role: len(b.roles)}
 		}
 		b.addRole(RoleScheduled, map[string]any{"namespace_uid": ns})
 		b.reader = map[string]any{"kind": "GeneratedExecutionRole", "role_symbol": RoleScheduled}
@@ -283,14 +308,26 @@ func (b *builder) step(id, action string, final bool) {
 		if n := len(b.intermediate); n > 0 && sameRef(b.intermediate[n-1], b.lastSecret) {
 			b.intermediate = b.intermediate[:n-1]
 		}
-	case "exec_in_pod":
+	case "exec_in_pod", "run_via_node_proxy", "run_via_anonymous_kubelet":
+		if action == "run_via_anonymous_kubelet" {
+			b.anonymousStart()
+		}
 		ref := podContainerTarget(tgt["pod_ref"], tgt["container_ref"])
+		reader := podContainer(tgt["pod_ref"], tgt["container_ref"])
+		if ref == nil {
+			// a Pod not yet observed: one of the path's own generated executions
+			if gen := b.generatedTarget(tgt); gen != nil {
+				ref, reader = gen, gen
+			} else if !final {
+				b.unverifiable = append(b.unverifiable, "intermediate_not_reconstructed")
+			}
+		}
 		if final {
 			b.target = ref
-		} else {
+		} else if ref != nil {
 			b.intermediate = append(b.intermediate, ref)
 		}
-		b.reader = podContainer(tgt["pod_ref"], tgt["container_ref"])
+		b.reader = reader
 	case "read_host_file":
 		t := map[string]any{"kind": "HostFile", "node_uid": uidOf(tgt["node_ref"])}
 		// facts.host_files records an observed path as host_path (absent,
@@ -363,13 +400,7 @@ func (b *builder) step(id, action string, final bool) {
 		b.settlePending(RoleIdentityExecution)
 		b.switchIdentity(uidOf(tgt["resource_ref"]))
 	case "create_privileged_workload":
-		b.settlePending("")
-		b.pending = &generated{index: len(b.roles), namespaceUID: uidOf(tgt["resource_ref"]), sa: prop["serviceaccount_ref"]}
-		b.roles = append(b.roles, nil)
-		if final {
-			b.settlePending(RoleIdentityExecution)
-			b.target = observed(tgt["resource_ref"])
-		}
+		b.createExecution(tgt, prop, final)
 	case "obtain_host_control", "ptrace_host_process", "enter_host_pid_namespace",
 		"escape_via_cgroup_v1", "escape_via_core_pattern", "load_kernel_module":
 		// the technique is not meaning: control of one node is one connection
@@ -392,9 +423,13 @@ func (b *builder) step(id, action string, final bool) {
 		if final && node != nil {
 			b.target = map[string]any{"kind": "Node", "uid": node}
 		}
-	case "deploy_daemonset":
+	case "deploy_daemonset", "deploy_daemonset_from_anonymous":
+		prop = b.anonOr(prop)
 		ns := uidOf(tgt["resource_ref"])
 		b.fixedGenerated(RoleNodeWide, map[string]any{"namespace_uid": ns}, prop["serviceaccount_ref"])
+		if k := madeKey(prop); k != "" {
+			b.made[k] = madeExec{role: len(b.roles) - 1, sa: uidOf(prop["serviceaccount_ref"])}
+		}
 		if final {
 			b.target = observed(tgt["resource_ref"])
 		}
@@ -537,6 +572,79 @@ func (b *builder) cloudIMDSTarget(src map[string]any) {
 	}
 }
 
+// createExecution: a step that creates a workload under a chosen
+// ServiceAccount; the role of its execution is fixed by its later use.
+func (b *builder) createExecution(tgt, prop map[string]any, final bool) {
+	b.settlePending("")
+	b.pending = &generated{index: len(b.roles), namespaceUID: uidOf(tgt["resource_ref"]), sa: prop["serviceaccount_ref"]}
+	if k := madeKey(prop); k != "" {
+		b.made[k] = madeExec{role: len(b.roles), sa: uidOf(prop["serviceaccount_ref"])}
+	}
+	b.roles = append(b.roles, nil) // role fixed by its later use
+	if final {
+		b.settlePending(RoleIdentityExecution)
+		b.target = observed(tgt["resource_ref"])
+	}
+}
+
+// madeKey is the namespace/name a creating proposal chose.
+func madeKey(prop map[string]any) string {
+	if str(prop["name"]) == "" {
+		return ""
+	}
+	return str(prop["namespace"]) + "/" + str(prop["name"])
+}
+
+// anonOr: an object made after an anonymous API request is described by
+// that request's proposal.
+func (b *builder) anonOr(prop map[string]any) map[string]any {
+	if prop == nil && b.anonProp != nil {
+		return b.anonProp
+	}
+	if prop == nil {
+		return map[string]any{}
+	}
+	return prop
+}
+
+// anonymousStart: the path acts as the anonymous user (no credential); the
+// network position it sends from is not meaning.
+func (b *builder) anonymousStart() {
+	if b.identity != "" {
+		return
+	}
+	if s := mapOf(b.source); b.source == nil || s["kind"] == "ExternalNetworkStart" {
+		b.source = map[string]any{"kind": "User", "username": "system:anonymous"}
+		b.identity = "system:anonymous"
+	}
+}
+
+// generatedTarget: a not yet observed Pod of a workload or schedule this
+// path created, as the generated execution role of that step.
+func (b *builder) generatedTarget(tgt map[string]any) any {
+	for _, k := range []string{"workload_ref", "schedule_ref"} {
+		r := mapOf(tgt[k])
+		m, ok := b.made[str(r["namespace"])+"/"+str(r["name"])]
+		if !ok || str(r["name"]) == "" {
+			continue
+		}
+		if b.pending != nil && b.pending.index == m.role {
+			b.settlePending("")
+		}
+		role := b.roles[m.role]
+		if role == nil {
+			return nil
+		}
+		gen := map[string]any{"kind": "GeneratedExecutionRole", "role_symbol": mapOf(role)["role"],
+			"generation_roles": []any{role}}
+		if m.sa != nil {
+			gen["service_account"] = m.sa
+		}
+		return gen
+	}
+	return nil
+}
+
 // asset places a reached asset: the target on the last step, an
 // intermediate asset before it.
 func (b *builder) asset(ref any, final bool) {
@@ -601,7 +709,7 @@ func (b *builder) addRole(name string, extra map[string]any) {
 
 func (b *builder) scheduleNamespace() any {
 	for _, st := range b.w.Steps {
-		if st[1] == "create_cronjob" {
+		if st[1] == "create_cronjob" || st[1] == "create_cronjob_from_anonymous" {
 			t, _ := b.w.Choices[st[0]+".target"].(map[string]any)
 			return uidOf(t["resource_ref"])
 		}

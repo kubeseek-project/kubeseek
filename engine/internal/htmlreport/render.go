@@ -241,6 +241,7 @@ var unverifiableLabels = map[string]string{
 	"cloud_imds_identity_not_reconstructed": "노드 IMDS 신원을 증거에서 다시 만들 수 없음",
 	"source_not_reconstructed":              "출발점을 증거에서 다시 만들 수 없음",
 	"target_not_reconstructed":              "목표를 증거에서 다시 만들 수 없음",
+	"intermediate_not_reconstructed":        "중간 단계 대상을 증거에서 다시 만들 수 없음",
 	"canonical_encoding_failed":             "연결 ID를 계산하지 못함",
 }
 

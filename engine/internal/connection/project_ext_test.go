@@ -222,6 +222,61 @@ func TestExtIssuedTokenSwitchesIdentity(t *testing.T) {
 	}
 }
 
+func TestExtExecIntoOwnGeneratedPod(t *testing.T) {
+	hyp := func(name string) map[string]any {
+		return map[string]any{"pod_ref": map[string]any{"kind": "Pod", "name": name + "-x1", "namespace": "ns", "uid": ""},
+			"container_ref": map[string]any{"name": "attacker"},
+			"workload_ref":  map[string]any{"kind": "CronJob", "name": name, "namespace": "ns", "uid": ""}}
+	}
+	w := Witness{EffectKey: "TARGET_POD_EXEC", Steps: [][2]string{{"s01", "create_controller_with_sa"}, {"s02", "read_provided_token"},
+		{"s03", "use_token_for_api"}, {"s04", "deploy_daemonset"}, {"s05", "exec_in_pod"}}, Choices: map[string]any{
+		"entry":        execEntry(),
+		"s01.target":   map[string]any{"resource_ref": ref("Namespace", "ns-1")},
+		"s01.proposal": map[string]any{"name": "cj", "namespace": "ns", "serviceaccount_ref": ref("ServiceAccount", "sa-1")},
+		"s02.target":   map[string]any{"subject_ref": ref("ServiceAccount", "sa-1")},
+		"s04.target":   map[string]any{"resource_ref": ref("Namespace", "ns-1")},
+		"s04.proposal": map[string]any{"name": "ds", "namespace": "ns", "serviceaccount_ref": ref("ServiceAccount", "sa-1")},
+		"s05.target":   hyp("cj"),
+	}}
+	o := one(t, w)
+	tg := mapOf(o["target"])
+	if tg["kind"] != "GeneratedExecutionRole" || tg["role_symbol"] != RoleIdentityExecution || tg["service_account"] != "sa-1" {
+		t.Fatalf("exec into the Pod of the first created workload, not the DaemonSet: %v", tg)
+	}
+	// a Pod of no step of this path stays unverifiable
+	w.Choices["s05.target"] = hyp("other")
+	if p := Project(w); p[0].Status != Unverifiable || p[0].Reason != "target_not_reconstructed" {
+		t.Fatalf("unknown generated pod: %+v", p)
+	}
+	// an unknown Pod before the last step is never a null intermediate asset
+	w.Steps = append(w.Steps, [2]string{"s06", "read_secret"})
+	w.Choices["s06.target"] = map[string]any{"resource_ref": ref("Secret", "sec")}
+	w.EffectKey = "SECRET_READ"
+	if p := Project(w); p[0].Status != Unverifiable || p[0].Reason != "intermediate_not_reconstructed" {
+		t.Fatalf("unknown intermediate pod: %+v", p)
+	}
+}
+
+func TestExtUserStarts(t *testing.T) {
+	node := one(t, Witness{EffectKey: "SERVICE_REACHABLE", Steps: [][2]string{{"s01", "connect_internal_service"}}, Choices: map[string]any{
+		"entry": map[string]any{"control": map[string]any{"subject": map[string]any{"kind": "User", "username": "system:node:w1",
+			"groups": []any{"system:nodes"}, "node_ref": ref("Node", "w1"), "resource_ref": map[string]any{"kind": "User", "name": "system:node:w1"}}}},
+		"s01.target": map[string]any{"service_ref": ref("Service", "svc"), "backend_pods": []any{ref("Pod", "b1")}},
+	}})
+	if mapOf(node["source"])["kind"] != "NodeClientStart" {
+		t.Fatalf("node credential start: %v", node["source"])
+	}
+	anon := one(t, Witness{EffectKey: "POD_EXEC", Steps: [][2]string{{"s01", "use_anonymous_api_create_workload"}, {"s02", "create_workload_from_anonymous"}}, Choices: map[string]any{
+		"entry":        map[string]any{"source": map[string]any{"kind": "EXTERNAL"}},
+		"s01.proposal": map[string]any{"name": "p", "namespace": "ns", "serviceaccount_ref": ref("ServiceAccount", "sa-d")},
+		"s01.target":   map[string]any{"resource_ref": ref("Namespace", "ns-1")},
+		"s02.target":   map[string]any{"resource_ref": ref("Namespace", "ns-1")},
+	}})
+	if s := mapOf(anon["source"]); s["kind"] != "User" || s["username"] != "system:anonymous" || !sameRef(anon["target"], ref("Namespace", "ns-1")) {
+		t.Fatalf("anonymous start: %v", anon)
+	}
+}
+
 // TestProjectVocabulary: every effect and generation role a projection can
 // emit is listed in testdata/project-vocabulary.json.
 func TestProjectVocabulary(t *testing.T) {
