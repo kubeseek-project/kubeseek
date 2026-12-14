@@ -137,7 +137,7 @@ Amazon EKS에서는 클러스터 안에 Pod나 이미지를 두지 않고, 클�
      kubeseek scan snap/ --aws-input-dir aws-raw/
      ```
    - 목록 파일은 `--max-items` 없이 전체를 저장하세요. 출력에 `nextToken`이나 `NextToken`이 남아 있으면 그 섹션은 일부만 있는 것(`PARTIAL`)으로 기록합니다.
-   - AWS CLI에는 AWS 이름·ARN에 쓰는 문자(영문·숫자와 `_ + = , . @ : / * -`)만 인자로 넘깁니다. 클러스터에서 읽은 역할 이름 등에 다른 문자가 있으면 호출하지 않고 해당 섹션을 `PARTIAL`로 남깁니다. 리전·프로필은 인자 대신 `AWS_REGION`·`AWS_DEFAULT_REGION`·`AWS_PROFILE` 환경 변수로 넘깁니다.
+   - AWS CLI에는 AWS 이름·ARN에 쓰는 문자(영문·숫자와 `_ + = , . @ : / * -`)만 인자로 넘깁니다. 클러스터에서 읽은 역할 이름, 경로에 `#`·`!` 같은 문자가 든 IAM 주체 ARN 등은 호출하지 않고 해당 섹션을 `PARTIAL`로 남깁니다(클러스터 이름·프로필이면 수집 전체가 `ERROR`). 리전은 `AWS_REGION`·`AWS_DEFAULT_REGION` 환경 변수로, 프로필은 `--profile` 인자로 넘깁니다(환경에 다른 계정 키가 있어도 지정한 프로필이 우선).
 
 5. **네트워크 접근 안내:**
    - 수집 단계만 클러스터 API 엔드포인트에 닿으면 되고, 평가와 보고서 생성은 오프라인입니다.

@@ -59,17 +59,22 @@ func (r *CLIRunner) Run(ctx context.Context, args []string) ([]byte, error) {
 	cctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	full := make([]string, 0, len(args)+2)
+	full := make([]string, 0, len(args)+4)
 	full = append(full, args...)
 	full = append(full, "--output", "json")
+	// --profile, not AWS_PROFILE: the flag outranks credentials already in the
+	// environment (AWS_ACCESS_KEY_ID, AWS_DEFAULT_PROFILE), the variable does not.
+	if r.Profile != "" {
+		if !safeCLIArg(r.Profile) {
+			return nil, ErrUnsafeArgument
+		}
+		full = append(full, "--profile", r.Profile)
+	}
 
 	cmd := exec.CommandContext(cctx, bin, full...)
 	cmd.Env = append(os.Environ(), "AWS_PAGER=")
 	if r.Region != "" {
 		cmd.Env = append(cmd.Env, "AWS_REGION="+r.Region, "AWS_DEFAULT_REGION="+r.Region)
-	}
-	if r.Profile != "" {
-		cmd.Env = append(cmd.Env, "AWS_PROFILE="+r.Profile)
 	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
