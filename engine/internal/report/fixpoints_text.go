@@ -16,6 +16,7 @@ var fixKindText = map[string]string{
 	"NODE_SETTING":      "노드 설정",
 	"TOKEN_EXPOSURE":    "토큰 노출",
 	"NETWORK_GAP":       "네트워크 격리 부재",
+	"CLOUD_IAM_TRUST":   "IAM 역할 신뢰 정책",
 }
 
 // fixPointsText renders witness_coverage.fix_points (none: empty, so a
@@ -74,6 +75,13 @@ func fixPointsText(cov any) string {
 			}
 			if n := strOr(detail["static_pod_of_node"]); n != "" {
 				fmt.Fprintf(&b, "     static Pod: 노드 %s의 manifest 파일에서 고침 (API로 바꿀 수 없음)\n", n)
+			}
+			if strOr(am["kind"]) == "CLOUD_IAM_TRUST" {
+				if subs, _ := detail["intended_subjects"].([]any); len(subs) > 0 {
+					fmt.Fprintf(&b, "     남길 주체: %s (sub를 이 목록으로 좁힘)\n", listText(subs, 3))
+				} else {
+					b.WriteString("     남길 주체: 없음 (이 클러스터 OIDC 제공자를 믿는 문장을 뺌)\n")
+				}
 			}
 			if a := strOr(detail["assumed"]); a != "" {
 				fmt.Fprintf(&b, "     가정: %s (설정이 수집되지 않아 경로의 승인된 가정으로 본 값)\n", a)

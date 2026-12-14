@@ -41,8 +41,14 @@ func contractPlan() *engine.FixPlan {
 		Objects: []map[string]any{{"kind": "Deployment", "namespace": "app", "name": "web", "uid": "u-d"}}, Detail: tokenDetail, Fix: "disable_automount"}
 	tokSA := &evaluate.Enabler{Kind: "TOKEN_EXPOSURE", Key: "TOKEN_EXPOSURE|ServiceAccount/app/web",
 		Objects: []map[string]any{sa}, Detail: tokenDetail, Fix: "disable_automount"}
+	const wideRole = "arn:aws:iam::123456789012:role/eks-wide-role"
+	iamTrust := &evaluate.Enabler{Kind: "CLOUD_IAM_TRUST", Key: "CLOUD_IAM_TRUST|" + wideRole,
+		Objects: []map[string]any{{"kind": "IAMRole", "name": wideRole}},
+		Detail: map[string]any{"oidc_provider_arn": "arn:aws:iam::123456789012:oidc-provider/oidc.eks.us-east-1.amazonaws.com/id/EXAMPLED123",
+			"audience": "sts.amazonaws.com", "intended_subjects": []any{"system:serviceaccount:app:irsa-sa"}},
+		Fix: "narrow_iam_trust_policy"}
 	return &engine.FixPlan{Witnesses: 9, Untraced: 1, Points: []*engine.FixPoint{
-		pt(1, 5, 5, rbac, tokOwner), pt(2, 3, 4, wl, node), pt(0, 0, 2, node), pt(0, 0, 6, tokSA),
+		pt(1, 5, 5, rbac, tokOwner), pt(2, 3, 4, wl, node), pt(0, 0, 2, node), pt(0, 0, 6, tokSA), pt(0, 0, 2, iamTrust),
 	}, Unexplained: &engine.FixPoint{Covers: 1, Choices: map[string]*engine.DimSet{}, Example: engine.FixExample{Model: -1}}}
 }
 
@@ -57,6 +63,18 @@ func TestFixPointsWithinContract(t *testing.T) {
 	if err := schema.Validate(schema.SchemaFixPoints, w); err != nil {
 		t.Fatalf("untraced only: %v", err)
 	}
+}
+
+// iamAlt is the CLOUD_IAM_TRUST alternative of a contract plan's wire.
+func iamAlt(w map[string]any) map[string]any {
+	for _, p := range w["points"].([]any) {
+		for _, a := range p.(map[string]any)["alternatives"].([]any) {
+			if am := a.(map[string]any); am["kind"] == "CLOUD_IAM_TRUST" {
+				return am
+			}
+		}
+	}
+	return map[string]any{}
 }
 
 // The kinds and fix verbs are closed lists: a new kind or verb, a verb on
@@ -88,6 +106,17 @@ func TestFixPointsContractIsClosed(t *testing.T) {
 		"token fix of another kind": func(w map[string]any) { alt(w, 3, 0)["fix"] = "remove_or_narrow_bindings" },
 		"no cut_order":              func(w map[string]any) { delete(w["points"].([]any)[0].(map[string]any), "cut_order") },
 		"extra field":               func(w map[string]any) { w["verified"] = true },
+		"iam trust on another object": func(w map[string]any) {
+			iamAlt(w)["objects"] = []any{map[string]any{"kind": "Node", "name": "n1"}}
+		},
+		"iam trust subject not a ServiceAccount": func(w map[string]any) {
+			d := map[string]any{}
+			for k, v := range iamAlt(w)["detail"].(map[string]any) {
+				d[k] = v
+			}
+			d["intended_subjects"] = []any{"system:node:n1"}
+			iamAlt(w)["detail"] = d
+		},
 	}
 	for name, mutate := range cases {
 		w := fixPlanWire(contractPlan(), &engine.PathRun{})

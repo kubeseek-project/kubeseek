@@ -158,6 +158,60 @@ func TestKubeSeek072TrustOnlyServiceAccounts(t *testing.T) {
 	}
 }
 
+// TestKubeSeek072TrustOnlyFixPoint: a witness that reaches a role only
+// through its trust policy rests on that policy (narrowing it to the
+// ServiceAccounts that name the role cuts the witness); a witness through
+// a ServiceAccount that names the role does not.
+func TestKubeSeek072TrustOnlyFixPoint(t *testing.T) {
+	bSA := synObj("v1", "ServiceAccount", "app", "b-sa", map[string]any{
+		"metadata": map[string]any{"annotations": map[string]any{"eks.amazonaws.com/role-arn": trustOnlyWideARN}},
+	}, nil)
+	extra := append([]any{bSA}, roleGrant("create-pods", "", "pods", "create")...)
+	oc := attachIRSARoles(eksIRSACluster(t, extra...),
+		irsaTrustRole(testIRSARoleARN, "StringEquals", "system:serviceaccount:app:irsa-sa"),
+		irsaTrustRole(trustOnlyWideARN, "StringLike", "system:serviceaccount:app:*"))
+	pr := runBuiltin(t, oc, "KubeSeek-072", "p003")
+	if pr.Result.Value != evaluate.True {
+		t.Fatalf("p003: got %s", pr.Result.Value.Letter())
+	}
+	if pr.Fixes == nil {
+		t.Fatal("no fix plan")
+	}
+	var trust *evaluate.Enabler
+	var reqs []string
+	for _, p := range pr.Fixes.Points {
+		for _, a := range p.Alternatives {
+			if a.Kind != "CLOUD_IAM_TRUST" {
+				continue
+			}
+			if a.Key != "CLOUD_IAM_TRUST|"+trustOnlyWideARN {
+				t.Fatalf("trust point for a role a ServiceAccount names only: %s", a.Key)
+			}
+			trust, reqs = a, p.Requests[a.Key]
+			if p.CoversTotal != 2 {
+				t.Fatalf("trust point covers %d witnesses, want 2 (irsa-sa and attacker-sa through the wide role)", p.CoversTotal)
+			}
+		}
+	}
+	if trust == nil {
+		t.Fatalf("no CLOUD_IAM_TRUST point: %+v", pr.Fixes.Points)
+	}
+	if trust.Fix != "narrow_iam_trust_policy" || len(trust.Objects) != 1 || trust.Objects[0]["kind"] != "IAMRole" ||
+		trust.Detail["oidc_provider_arn"] != trustOnlyFedARN || trust.Detail["audience"] != "sts.amazonaws.com" {
+		t.Fatalf("trust point: %+v", trust)
+	}
+	if subs, _ := trust.Detail["intended_subjects"].([]any); len(subs) != 1 || subs[0] != "system:serviceaccount:app:b-sa" {
+		t.Fatalf("intended subjects = %v", trust.Detail["intended_subjects"])
+	}
+	want := []string{
+		"sts:AssumeRoleWithWebIdentity system:serviceaccount:app:attacker-sa -> " + trustOnlyWideARN,
+		"sts:AssumeRoleWithWebIdentity system:serviceaccount:app:irsa-sa -> " + trustOnlyWideARN,
+	}
+	if strings.Join(reqs, "|") != strings.Join(want, "|") {
+		t.Fatalf("requests = %v, want %v", reqs, want)
+	}
+}
+
 // TestKubeSeek072TrustOnlyTokenRequestPairs: one TokenRequest serves every
 // role of its ServiceAccount, and each witness pairs a ServiceAccount with
 // one of its own roles.

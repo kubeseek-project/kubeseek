@@ -80,12 +80,12 @@
       "required": ["kind", "key", "objects", "detail", "requests", "fix"],
       "additionalProperties": false,
       "properties": {
-        "kind": {"enum": ["RBAC_GRANT", "WORKLOAD_SECURITY", "NODE_SETTING", "TOKEN_EXPOSURE"]},
+        "kind": {"enum": ["RBAC_GRANT", "WORKLOAD_SECURITY", "NODE_SETTING", "TOKEN_EXPOSURE", "CLOUD_IAM_TRUST"]},
         "key": {"type": "string", "minLength": 1},
         "objects": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/ref"}},
         "detail": {"type": "object"},
         "requests": {"description": "the requests (RBAC_GRANT) or decisions the setting granted for the counted witnesses", "type": "array", "items": {"type": "string"}},
-        "fix": {"enum": ["remove_or_narrow_bindings", "remove_host_access_settings", "disable_static_pod_path", "disable_automount"]}
+        "fix": {"enum": ["remove_or_narrow_bindings", "remove_host_access_settings", "disable_static_pod_path", "disable_automount", "narrow_iam_trust_policy"]}
       },
       "allOf": [
         {
@@ -103,8 +103,23 @@
         {
           "if": {"properties": {"kind": {"const": "TOKEN_EXPOSURE"}}},
           "then": {"properties": {"key": {"pattern": "^TOKEN_EXPOSURE\\|[^/|]+/[^/|]*/[^/|]+$"}, "fix": {"const": "disable_automount"}, "objects": {"maxItems": 1}, "detail": {"$ref": "#/$defs/tokenDetail"}}}
+        },
+        {
+          "if": {"properties": {"kind": {"const": "CLOUD_IAM_TRUST"}}},
+          "then": {"properties": {"key": {"pattern": "^CLOUD_IAM_TRUST\\|arn:"}, "fix": {"const": "narrow_iam_trust_policy"}, "objects": {"maxItems": 1, "items": {"properties": {"kind": {"const": "IAMRole"}}}}, "detail": {"$ref": "#/$defs/iamTrustDetail"}}}
         }
       ]
+    },
+    "iamTrustDetail": {
+      "description": "an IAM role whose trust policy lets the web identity token of ServiceAccounts that do not name the role assume it. The object is the role (name: its ARN). The fix keeps, in the statement trusting oidc_provider_arn, only intended_subjects (the observed ServiceAccounts that name the role, as system:serviceaccount:<namespace>:<name>) with StringEquals and the audience fixed; with no intended subject the statement goes. requests lists the subjects the policy allows now.",
+      "type": "object",
+      "required": ["oidc_provider_arn", "audience", "intended_subjects"],
+      "additionalProperties": false,
+      "properties": {
+        "oidc_provider_arn": {"type": "string", "minLength": 1},
+        "audience": {"type": "string", "minLength": 1},
+        "intended_subjects": {"type": "array", "items": {"type": "string", "pattern": "^system:serviceaccount:[^:]+:[^:]+$"}}
+      }
     },
     "tokenDetail": {
       "description": "an identity that starts from the ServiceAccount token the admission plugin mounted into a Pod. The object is the Pod template owner (spec.template.spec.automountServiceAccountToken: false; the Pod itself when it has no owner) or the ServiceAccount (automountServiceAccountToken: false; offered only while the Pod spec leaves the field unset). Pods made before the change keep their token until they are made again. pod and volume are those of the first counted witness; requests lists the token of every counted Pod.",

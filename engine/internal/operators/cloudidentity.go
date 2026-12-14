@@ -1,6 +1,7 @@
 package operators
 
 import (
+	"github.com/kubeseek-project/kubeseek/contracts/observation"
 	"github.com/kubeseek-project/kubeseek/engine/internal/evaluate"
 	"github.com/kubeseek-project/kubeseek/engine/internal/facts"
 )
@@ -149,9 +150,12 @@ func cloudWebIdentityTokenValid(env Env, args map[string]any) *evaluate.Result {
 				return evaluate.Decided(true, "cloud_web_identity_token_and_trust_policy_valid", details)
 			}
 			// the ServiceAccount does not name the role: only the trust
-			// policy binds it
+			// policy binds it, and narrowing the policy to the subjects
+			// that name the role refutes this step
 			details["binding"] = "trust_policy_only"
-			return evaluate.Decided(true, "cloud_iam_trust_policy_allows_unnamed_serviceaccount", details)
+			r := evaluate.Decided(true, "cloud_iam_trust_policy_allows_unnamed_serviceaccount", details)
+			r.Enablers = &evaluate.Enablers{List: []*evaluate.Enabler{iamTrustEnabler(oc, binding, tDetails)}}
+			return r
 		case TrustDenied:
 			details["trust_policy_details"] = tDetails
 			return evaluate.Decided(false, "cloud_iam_trust_policy_denied", details)
@@ -163,4 +167,30 @@ func cloudWebIdentityTokenValid(env Env, args map[string]any) *evaluate.Result {
 		}
 	}
 	return evaluate.Decided(true, "cloud_web_identity_token_valid", details)
+}
+
+// iamTrustEnabler is the fix point of a role reached only through its
+// trust policy: the policy narrowed to the subjects of the ServiceAccounts
+// that name the role (with the audience fixed) no longer allows the token.
+// One key per role: the same narrowing cuts every ServiceAccount the
+// policy binds without naming the role.
+func iamTrustEnabler(oc *observation.Context, b facts.CloudIdentityBinding, trust map[string]any) *evaluate.Enabler {
+	sub := str(trust["subject"])
+	intended := facts.IRSARoleSubjects(oc, b.Identity)
+	subjects := make([]any, len(intended))
+	for i, s := range intended {
+		subjects[i] = s
+	}
+	return &evaluate.Enabler{
+		Kind:    "CLOUD_IAM_TRUST",
+		Key:     "CLOUD_IAM_TRUST|" + b.Identity,
+		Objects: []map[string]any{{"kind": "IAMRole", "name": b.Identity}},
+		Detail: map[string]any{
+			"oidc_provider_arn": str(trust["oidc_provider_arn"]),
+			"audience":          b.Audience,
+			"intended_subjects": subjects,
+		},
+		Request: "sts:AssumeRoleWithWebIdentity " + sub + " -> " + b.Identity,
+		Fix:     "narrow_iam_trust_policy",
+	}
 }

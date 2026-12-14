@@ -125,10 +125,12 @@ var codeLabels = map[string][2]string{
 	"fix_remove_host_access_settings": {"remove the workload's host access settings", "워크로드의 호스트 접근 설정 제거"},
 	"fix_disable_static_pod_path":     {"turn off the kubelet's static Pod path", "kubelet 정적 Pod 경로 끄기"},
 	"fix_enforce_imdsv2_hop_limit_1":  {"require IMDSv2 with hop limit 1 on the node", "노드에 IMDSv2 강제·홉 제한 1"},
+	"fix_narrow_iam_trust_policy":     {"narrow the IAM role trust policy to the ServiceAccounts that name the role", "IAM 역할 신뢰 정책을 역할을 가리키는 ServiceAccount로 좁히기"},
 	"fixkind_RBAC_GRANT":              {"RBAC permission", "RBAC 권한"},
 	"fixkind_TOKEN_EXPOSURE":          {"token exposure", "토큰 노출"},
 	"fixkind_WORKLOAD_SECURITY":       {"workload security setting", "워크로드 보안 설정"},
 	"fixkind_NODE_SETTING":            {"node setting", "노드 설정"},
+	"fixkind_CLOUD_IAM_TRUST":         {"IAM role trust policy", "IAM 역할 신뢰 정책"},
 	// witness_coverage.relations incomplete_reasons
 	"relwhy_untraced_lineages": {"lineages merged without their start and target", "시작·목표 기록 없이 합쳐진 계보"},
 	"relwhy_target_unresolved": {"witnesses without a target", "목표를 정하지 못한 증인"},
