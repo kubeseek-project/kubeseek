@@ -535,7 +535,7 @@ func eksHasMatchingTemplateUsername(oc *observation.Context, user string) bool {
 // (or denied by an observed AlwaysDeny before RBAC); non-empty unknownReason
 // when an unmapped policy covers req's scope.
 func eksDirectAuthorize(env Env, oc *observation.Context, v *RBACView, subj Subject, req Request, label string, details map[string]any) (*evaluate.Result, string) {
-	if oc == nil || subj.User == "" || subj.Anonymous || subj.User == "system:anonymous" || strings.HasPrefix(subj.User, "system:serviceaccount:") {
+	if oc == nil || subj.User == "" || subj.Anonymous || subj.NotIAM || subj.User == "system:anonymous" || strings.HasPrefix(subj.User, "system:serviceaccount:") {
 		return nil, ""
 	}
 	principals := EKSIAMPrincipalsOf(oc)

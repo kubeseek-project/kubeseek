@@ -449,6 +449,10 @@ type Subject struct {
 	SANS      string // ServiceAccount namespace, when the subject is a SA
 	SAName    string
 	Anonymous bool
+	// NotIAM: authenticated by a client certificate or taken on by
+	// impersonation, so the EKS IAM authenticator never maps it: an aws-auth
+	// row or access entry naming the same user adds nothing to it
+	NotIAM bool
 }
 
 // SubjectOf decodes an identity row, an RBAC subject object or a user name.
@@ -486,6 +490,7 @@ func SubjectOf(v any) (Subject, bool) {
 			if x509 && s.SAName != "" {
 				s.Groups = []string{"system:authenticated"}
 			}
+			s.NotIAM = x509
 			if gs, ok := x["groups"].([]any); ok {
 				defaults := s.Groups
 				s.Groups = nil
@@ -1297,7 +1302,7 @@ func rbacRulesHeld(env Env, args map[string]any) *evaluate.Result {
 	oc := ctxOf(env)
 	eksUndecided := ""
 	var eksAssumed []string
-	if oc != nil && subj.User != "" && !strings.HasPrefix(subj.User, "system:serviceaccount:") {
+	if oc != nil && subj.User != "" && !subj.NotIAM && !strings.HasPrefix(subj.User, "system:serviceaccount:") {
 		for _, p := range EKSIAMPrincipalsOf(oc) {
 			if !eksPrincipalMatchesUser(p, subj.User) {
 				continue
@@ -1620,6 +1625,7 @@ func ImpersonatedSubject(req map[string]any) (Subject, bool) {
 	} else {
 		s.Groups = nil
 	}
+	s.NotIAM = true
 	if h.user == "system:anonymous" {
 		s.Anonymous = true
 		if !has(s.Groups, "system:unauthenticated") {

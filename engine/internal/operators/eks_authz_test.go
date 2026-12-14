@@ -173,6 +173,23 @@ func TestEKSAuthorizeModelAndK11Assumptions(t *testing.T) {
 		t.Fatalf("aws-auth system:masters: got %s (%s), want T", r2.Value.Letter(), r2.Reason)
 	}
 
+	// 2b. the same user name from a client certificate or impersonation: the
+	// IAM authenticator never maps it, so the aws-auth groups do not apply
+	certUser, _ := SubjectOf(map[string]any{"kind": "X509_CLIENT_CERTIFICATE", "username": "legacy-master", "groups": []any{}})
+	impUser, _ := ImpersonatedSubject(map[string]any{"impersonated_subject": map[string]any{"username": "legacy-master"}})
+	for name, s := range map[string]Subject{"certificate": certUser, "impersonation": impUser} {
+		if !s.NotIAM {
+			t.Fatalf("%s subject not marked NotIAM: %+v", name, s)
+		}
+		if r := authorize(eksModelEnv{testEnv{oc}, "NONE"}, st, s, secretGet, "rbac"); r.Value == evaluate.True {
+			t.Fatalf("%s user named like an aws-auth row: got T (%s)", name, r.Reason)
+		}
+		if r := rbacRulesHeld(eksModelEnv{testEnv{oc}, "NONE"}, map[string]any{"state": st, "actor": map[string]any{"kind": "X509_CLIENT_CERTIFICATE", "username": "legacy-master"},
+			"namespace": "shop", "proposal": []any{map[string]any{"apiGroups": []any{"*"}, "resources": []any{"*"}, "verbs": []any{"*"}}}}); name == "certificate" && r.Value == evaluate.True {
+			t.Fatalf("rules_held for a certificate user named like an aws-auth row: got T (%s)", r.Reason)
+		}
+	}
+
 	// 3. Deterministic (NONE) model must NOT confirm F on managed EKS
 	saSubj := Subject{User: "system:serviceaccount:shop:app", Groups: []string{"system:serviceaccounts", "system:serviceaccounts:shop", "system:authenticated"}}
 	rNone := authorize(eksModelEnv{testEnv{oc}, "NONE"}, st, saSubj, secretGet, "rbac")
