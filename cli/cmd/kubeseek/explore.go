@@ -350,7 +350,7 @@ func clamp(v, lo, hi int) int { return max(lo, min(v, hi)) }
 
 // room is how many item or text lines the page has on the screen.
 func (m *explorer) room(p *xPage) int {
-	used := 1 + len(p.head) + 1 + 2 // title, head, gap, status and keys
+	used := 1 + len(p.head) + 1 + 3 // title, head, gap; gap, status and keys
 	if len(p.head) > 0 {
 		used++
 	}

@@ -117,6 +117,32 @@ func TestExploreScreen(t *testing.T) {
 	}
 }
 
+// TestExploreFitsScreen: every page is exactly the screen's height, the
+// key line last, so nothing scrolls off.
+func TestExploreFitsScreen(t *testing.T) {
+	a, x := exploreFixture(t)
+	long := strings.Repeat("긴 줄 ", 40)
+	text := strings.TrimSuffix(strings.Repeat(long+"\n", 60), "\n")
+	for _, h := range []int{12, 24, 40} {
+		for name, p := range map[string]*xPage{
+			"root":  a.rootPage(x),
+			"fix":   a.fixPage(x, func() *shortFix { f, _ := a.fixGroups(x.d, x.rd, nil, false); return f[0] }()),
+			"text":  textPage("t", text),
+			"input": a.exportAccount(x, "report"),
+		} {
+			m := newExplorer(a, p, false)
+			m.w, m.h = 60, h
+			lines := strings.Split(m.render(), "\n")
+			if len(lines) != h {
+				t.Errorf("%s at height %d: %d lines", name, h, len(lines))
+			}
+			if last := lines[len(lines)-1]; !strings.Contains(last, "Esc") {
+				t.Errorf("%s at height %d: last line %q, not the keys", name, h, last)
+			}
+		}
+	}
+}
+
 // TestExploreMoveSkipsNotes: the cursor never rests on a note line, at
 // either end.
 func TestExploreMoveSkipsNotes(t *testing.T) {
