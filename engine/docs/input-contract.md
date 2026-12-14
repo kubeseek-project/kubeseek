@@ -277,6 +277,8 @@ inventory 행 `properties`(API 객체 필드)다. 엔진은 kind를 가리지 �
 | `properties:spec.volumes.persistentVolumeClaim.claimName` | `facts/method.go:nodeCredentialRequests`, `operators/credential.go:hostFileProvided`, `operators/node.go:nodePodReferenceScope`, `operators/nodeaudience.go:podDeclaresAudience` 외 1곳 | API 원본 (PVC 볼륨) |
 | `properties:spec.volumes.projected.sources.{secret,configMap}.name` | `facts/credentials.go:secretTokenRows`, `facts/entry.go:secretTokenFootholds`, `facts/method.go:nodeCredentialRequests`, `operators/node.go:nodePodReferenceScope` 외 1곳 | API 원본 (projected 볼륨) |
 | `properties:spec.volumes.projected.sources.serviceAccountToken.{audience,path}` | `facts/cloudidentity.go:cloudWebIdentityTokens`, `operators/credential.go:credentialValidFor`, `operators/nodeaudience.go:podDeclaresAudience` | API 원본 (projected SA 토큰) |
+| `properties:spec.volumes.projected.defaultMode` | `operators/cloudidentity.go:cloudTokenReadBlocked` (via PodSpec) | API 원본 (projected 볼륨 파일 권한. 다른 사용자 읽기가 빠지면 IRSA·Pod Identity 토큰 읽기를 따진다) |
+| `properties:spec.os.name` | `operators/cloudidentity.go:cloudTokenReadBlocked` (via PodSpec) | API 원본 (Pod OS. `windows`면 투영 토큰 파일 권한을 보지 않는다) |
 | `properties:spec.volumes.csi.{driver}` | `operators/nodeaudience.go:podDeclaresAudience` | API 원본 (CSI 인라인 볼륨) |
 | `properties:spec.volumes.csi.nodePublishSecretRef.name` | `facts/method.go:nodeCredentialRequests`, `operators/node.go:nodePodReferenceScope`, `operators/rbac.go:nodeGraphReachesObjects` | API 원본 (CSI 인라인 볼륨) |
 | `properties:spec.volumes.azureFile.secretName` | `facts/method.go:nodeCredentialRequests`, `operators/node.go:nodePodReferenceScope`, `operators/rbac.go:nodeGraphReachesObjects` | API 원본 (in-tree 볼륨 Secret 참조) |
@@ -475,6 +477,7 @@ inventory 행 `properties`(API 객체 필드)다. 엔진은 kind를 가리지 �
 | `field:{scenarioCELInput,scenarioPolicyWriteSource}.value.object.spec.{variables,validations,matchConditions}.**` | VAP 식 일부를 비공개로 두는 입력이 있다 | 그 VAP가 걸리는 경로 U |
 | `supplement:product_policy_sets.**` | `product_policy_sets`가 없는 입력이 있다 | Calico 정책을 볼 수 없다 |
 | `snapshot:datasets["host.files"].items.**` | 노드 접근 없이는 경로가 `<not-collected>`다 | 호스트 파일 판정 U |
+| `properties:spec.volumes.projected.defaultMode` | 2026-12-15 전 수집기 입력에는 없다 | 없으면 기본 권한(0644)으로 보아 토큰 읽기는 전처럼 T |
 | `properties:status.addresses.{type,address}` (Node) | Node 행의 `status`에 `conditions`·`nodeInfo`만 있는 입력이 있다 | 노드 주소를 쓰는 판정 U. EXTERNAL_REACH에 필요 (`required-data.md` 3.8) |
 | Service `status.loadBalancer` | Service 행에 `status`가 없는 입력이 있다. 엔진도 아직 읽지 않는다 | EXTERNAL_REACH에 필요 (`required-data.md` 3.8) |
 | `properties:status.*` (Pod) | Pod 행에 `status`가 없는 입력이 있다 | `facts.PodStatus` 등은 `field:scenarioCELInput.value.object.status`로 보충한다. 네트워크 흐름 끝점(`network.go`)·축출(`relocate.go`)·집계 API 백엔드(`aggregation.go`)·웹훅 백엔드(`webhook.go`)도 `facts.PodStatus`로 읽는다. 수집기는 Pod status를 `properties`에 그대로 넣는 것이 맞다 |

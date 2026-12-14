@@ -260,6 +260,10 @@ func cloudPodIdentityAvailable(env Env, args map[string]any) *evaluate.Result {
 	if r := undecidedState(cred, "cloud_pod_identity_available"); r != nil {
 		return r
 	}
+	// the SDK reads the token file the Pod mounts and sends it to the agent
+	if r := cloudTokenReadBlocked(env, cred, map[string]any{"cloud_identity": cred["cloud_identity"]}); r != nil {
+		return r
+	}
 	sref, _ := cred["subject_ref"].(map[string]any)
 	if sref == nil || str(sref["kind"]) != "ServiceAccount" {
 		return evaluate.Decided(false, "cloud_pod_identity_subject_not_serviceaccount", nil)

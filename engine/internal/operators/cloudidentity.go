@@ -43,6 +43,7 @@ func cloudWebIdentityTokenProvided(env Env, args map[string]any) *evaluate.Resul
 
 // cloudWebIdentityTokenReadable verifies that code in the execution can read
 // the projected web identity token file (projected volume default mode 0644).
+// An observed Pod may restrict the mode: see cloudTokenReadBlocked.
 func cloudWebIdentityTokenReadable(env Env, args map[string]any) *evaluate.Result {
 	cred, _ := args["credential"].(map[string]any)
 	exec, _ := args["execution"].(map[string]any)
@@ -52,11 +53,45 @@ func cloudWebIdentityTokenReadable(env Env, args map[string]any) *evaluate.Resul
 	if r := undecidedState(cred, "cloud_token_readable"); r != nil {
 		return r
 	}
-	return evaluate.Decided(true, "cloud_web_identity_token_readable_default_mode", map[string]any{
+	d := map[string]any{
 		"audience":       cred["audience"],
 		"cloud_identity": cred["cloud_identity"],
-	})
+	}
+	if r := cloudTokenReadBlocked(env, cred, d); r != nil {
+		return r
+	}
+	return evaluate.Decided(true, "cloud_web_identity_token_readable_default_mode", d)
 }
+
+// cloudTokenReadBlocked: for a token an observed Pod mounts, the file mode
+// the Pod sets may keep the container's process from reading it
+// (facts.ProjectedTokenReadable): undecided, never refuted. A Pod the path
+// creates uses the default mode. nil when readable; the basis goes to d.
+func cloudTokenReadBlocked(env Env, cred, d map[string]any) *evaluate.Result {
+	auth, _ := cred["authentication"].(map[string]any)
+	loc, _ := cred["location"].(map[string]any)
+	pref := refOf(auth["source_pod_ref"])
+	if pref == nil {
+		pref = refOf(loc["execution_ref"])
+	}
+	if pref == nil || cred["hypothetical"] == true {
+		return nil
+	}
+	pod := facts.IndexOf(ctxOf(env)).Find("Pod", str(pref["namespace"]), str(pref["name"]))
+	if pod == nil {
+		return nil
+	}
+	ok, why, md := facts.ProjectedTokenReadable(facts.PodSpec(pod), str(loc["container_name"]), str(cred["audience"]))
+	for k, v := range md {
+		d[k] = v
+	}
+	if !ok {
+		return evaluate.Unresolved(evaluate.StatusInputMissing, why, d)
+	}
+	d["token_file_mode_basis"] = why
+	return nil
+}
+
 // cloudWebIdentityTokenValid verifies that the obtained or issued web identity
 // token belongs to an existing ServiceAccount carrying a cloud identity
 // binding and matches the adapter's required audience. For EKS IRSA it
