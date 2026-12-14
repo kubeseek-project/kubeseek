@@ -17,7 +17,8 @@ func init() {
 // against official AWS EKS Pod Identity requirements:
 //   - Principal must trust service "pods.eks.amazonaws.com" (or "*")
 //   - BOTH "sts:AssumeRole" AND "sts:TagSession" must be allowed with no explicit Deny
-//   - The documented session tags (aws:RequestTag/eks-cluster-name, aws:RequestTag/kubernetes-namespace,
+//   - The documented session tags (aws:RequestTag/eks-cluster-arn,
+//     aws:RequestTag/eks-cluster-name, aws:RequestTag/kubernetes-namespace,
 //     aws:RequestTag/kubernetes-service-account) are evaluated; any other
 //     condition key or unsupported operator returns TrustUnknown (never false DENIED).
 func EvaluatePodIdentityTrustPolicy(oc *observation.Context, saNamespace, saName, roleARN string) (TrustVerdict, map[string]any) {
@@ -58,6 +59,9 @@ func EvaluatePodIdentityTrustPolicy(oc *observation.Context, saNamespace, saName
 	if oc.AWSSupplement.Cluster != nil {
 		if oc.AWSSupplement.Cluster.Name != "" {
 			ctxVals["aws:requesttag/eks-cluster-name"] = oc.AWSSupplement.Cluster.Name
+		}
+		if oc.AWSSupplement.Cluster.ARN != "" {
+			ctxVals["aws:requesttag/eks-cluster-arn"] = oc.AWSSupplement.Cluster.ARN
 		}
 	}
 
@@ -141,6 +145,11 @@ func evalPodIdentityAction(rawStmts []any, wantAction string, ctxVals map[string
 				}
 			}
 		}
+	}
+	// with no Allow that matches or may match, the implicit deny decides
+	// whatever an undecided Deny would do
+	if !allowMatched && allowUnknown == "" {
+		return TrustDenied, "no_matching_allow_statement"
 	}
 	if denyUnknown != "" {
 		return TrustUnknown, "deny_unresolved:" + denyUnknown

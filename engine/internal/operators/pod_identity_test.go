@@ -252,3 +252,31 @@ func TestEvaluatePodIdentityTrustPolicy(t *testing.T) {
 		t.Fatalf("missing role: got %s, want NOT_EVALUATED", v)
 	}
 }
+
+// An undecided Deny with no Allow statement is still denied (implicit deny);
+// the documented eks-cluster-arn session tag is evaluated.
+func TestPodIdentityTrustEdgeCases(t *testing.T) {
+	roleARN := "arn:aws:iam::123456789012:role/pi-role"
+	v, _ := EvaluatePodIdentityTrustPolicy(podIdentityCtx(map[string]any{
+		"Statement": []any{map[string]any{
+			"Effect":    "Deny",
+			"Principal": map[string]any{"Service": "pods.eks.amazonaws.com"},
+			"Action":    []any{"sts:AssumeRole", "sts:TagSession"},
+			"Condition": map[string]any{"StringEquals": map[string]any{"aws:PrincipalOrgID": "o-x"}},
+		}},
+	}), "shop", "checkout", roleARN)
+	if v != TrustDenied {
+		t.Fatalf("undecided Deny without Allow: got %s, want DENIED", v)
+	}
+	ctx := podIdentityCtx(map[string]any{
+		"Statement": []any{map[string]any{
+			"Effect":    "Allow",
+			"Principal": map[string]any{"Service": "pods.eks.amazonaws.com"},
+			"Action":    []any{"sts:AssumeRole", "sts:TagSession"},
+			"Condition": map[string]any{"StringEquals": map[string]any{"aws:RequestTag/eks-cluster-arn": "arn:aws:eks:us-east-1:123456789012:cluster/other"}},
+		}},
+	})
+	if v, _ := EvaluatePodIdentityTrustPolicy(ctx, "shop", "checkout", roleARN); v != TrustDenied {
+		t.Fatalf("eks-cluster-arn mismatch: got %s, want DENIED", v)
+	}
+}

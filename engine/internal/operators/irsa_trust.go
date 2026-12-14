@@ -115,6 +115,12 @@ func EvaluateIRSATrustPolicy(oc *observation.Context, saNamespace, saName, roleA
 		}
 	}
 
+	// with no Allow that matches or may match, the implicit deny decides
+	// whatever an undecided Deny would do
+	if !allowMatched && allowUnknown == "" {
+		details["reason"] = "no_matching_allow_statement"
+		return TrustDenied, details
+	}
 	if denyUnknown != "" {
 		details["reason"] = "deny_unresolved:" + denyUnknown
 		return TrustUnknown, details
