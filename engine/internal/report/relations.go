@@ -8,19 +8,62 @@ import (
 
 // maxRelationItems bounds the relations a path lists; the rest are counted
 // in total.
-const maxRelationItems = 1024
+const maxRelationItems = 2048
 
-// maxRelationBytes bounds the listed relations of a report (their JSON);
-// past it, later paths list none and keep only their counts.
+// maxRelationBytes bounds the listed relations of a report (their JSON).
 const maxRelationBytes = 8 << 20
 
-// relBudget is what a report has left for listed relations (paths in report
-// order, so the cut is deterministic).
+// relBudget shares the report's listed relations among its paths: every path
+// lists at most the same number of relations (limit), the largest number
+// whose lists fit in the byte bound together. A path with fewer relations
+// lists them all, so only the paths with the most relations are cut.
 type relBudget struct {
-	left int
+	limit int
+	wires map[*engine.RelationPlan][]map[string]any
 }
 
-func newRelBudget() *relBudget { return &relBudget{left: maxRelationBytes} }
+// newRelBudget renders the relations of every path of the run and picks the
+// shared limit.
+func newRelBudget(run *engine.Run, maxBytes int) *relBudget {
+	b := &relBudget{wires: map[*engine.RelationPlan][]map[string]any{}}
+	var sizes [][]int
+	for _, dr := range run.Definitions {
+		for _, pr := range dr.Paths {
+			p := pr.Relations
+			if p == nil {
+				continue
+			}
+			n := min(len(p.Items), maxRelationItems)
+			ws, sz := make([]map[string]any, n), make([]int, n)
+			for i := 0; i < n; i++ {
+				ws[i] = relationWire(p.Items[i], pr)
+				sz[i] = wireSize(ws[i])
+			}
+			b.wires[p] = ws
+			sizes = append(sizes, sz)
+		}
+	}
+	fits := func(limit int) bool {
+		total := 0
+		for _, sz := range sizes {
+			for i := 0; i < len(sz) && i < limit; i++ {
+				total += sz[i]
+			}
+		}
+		return total <= maxBytes
+	}
+	lo, hi := 0, maxRelationItems // the largest limit that fits
+	for lo < hi {
+		mid := (lo + hi + 1) / 2
+		if fits(mid) {
+			lo = mid
+		} else {
+			hi = mid - 1
+		}
+	}
+	b.limit = lo
+	return b
+}
 
 // relationsWire renders a path's relations for witness_coverage.relations:
 // every distinct (start, target) pair with a true witness or an untraced
@@ -40,18 +83,15 @@ func relationsWire(p *engine.RelationPlan, pr *engine.PathRun, b *relBudget) map
 		reasons = append(reasons, "search_limited")
 	}
 	items := []any{}
-	for i, r := range p.Items {
-		if i >= maxRelationItems || b == nil {
-			break
+	if b != nil {
+		ws, ok := b.wires[p]
+		for i := 0; i < len(p.Items) && i < b.limit; i++ {
+			if ok {
+				items = append(items, ws[i])
+			} else {
+				items = append(items, relationWire(p.Items[i], pr))
+			}
 		}
-		w := relationWire(r, pr)
-		n := wireSize(w)
-		if n > b.left {
-			b.left = 0 // later paths list none either
-			break
-		}
-		b.left -= n
-		items = append(items, w)
 	}
 	return map[string]any{
 		"complete": p.Complete(), "incomplete_reasons": reasons, "total": len(p.Items), "listed": len(items),

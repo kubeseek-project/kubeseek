@@ -14,12 +14,12 @@
       "items": {"enum": ["untraced_lineages", "target_unresolved", "relation_bound", "search_limited"]}
     },
     "total": {"description": "distinct relations, listed or not", "$ref": "#/$defs/count"},
-    "listed": {"description": "items listed: at most 1,024 per path, and none once the report's listed relations reach 8 MB", "$ref": "#/$defs/count"},
+    "listed": {"description": "items listed: at most 2,048 per path; when the report's listed relations would pass 8 MB, every path lists at most the same smaller number", "$ref": "#/$defs/count"},
     "untraced_lineages": {"description": "true lineages counted without a trace (fix_points.untraced_witnesses); their start and target are kept when recorded", "$ref": "#/$defs/count"},
     "unseeded_lineages": {"description": "of those, the lineages whose start and target are not recorded", "$ref": "#/$defs/count"},
     "target_unresolved": {"description": "witnesses and lineages whose target was not determined", "$ref": "#/$defs/count"},
     "relation_bound": {"description": "witnesses and lineages with a relation past the engine's bound per model run", "$ref": "#/$defs/count"},
-    "items": {"type": "array", "maxItems": 1024, "items": {"$ref": "#/$defs/relation"}}
+    "items": {"type": "array", "maxItems": 2048, "items": {"$ref": "#/$defs/relation"}}
   },
   "allOf": [
     {"if": {"properties": {"complete": {"const": true}}}, "then": {"properties": {"incomplete_reasons": {"maxItems": 0}}}},

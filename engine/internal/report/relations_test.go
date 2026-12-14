@@ -22,10 +22,22 @@ func relPlan(n int) *engine.RelationPlan {
 	return p
 }
 
+func relRun(plans ...*engine.RelationPlan) *engine.Run {
+	dr := &engine.DefinitionRun{}
+	for _, p := range plans {
+		dr.Paths = append(dr.Paths, &engine.PathRun{Relations: p})
+	}
+	return &engine.Run{Definitions: []*engine.DefinitionRun{dr}}
+}
+
+func wideBudget() *relBudget { return &relBudget{limit: maxRelationItems} }
+
 // A path lists at most maxRelationItems relations and counts the rest; a
 // point past the listed fix points is counted as omitted.
 func TestRelationsWireBounds(t *testing.T) {
-	w := relationsWire(relPlan(maxRelationItems+5), &engine.PathRun{}, newRelBudget())
+	p := relPlan(maxRelationItems + 5)
+	run := relRun(p)
+	w := relationsWire(p, run.Definitions[0].Paths[0], newRelBudget(run, maxRelationBytes))
 	if err := schema.Validate(schema.SchemaRelations, w); err != nil {
 		t.Fatal(err)
 	}
@@ -39,18 +51,26 @@ func TestRelationsWireBounds(t *testing.T) {
 	}
 }
 
-// Past the report's byte budget later paths list no relations and keep
-// their counts.
+// Past the report's byte bound every path lists at most the same number of
+// relations: a large path early in the report does not empty the later
+// small ones.
 func TestRelationsWireReportBudget(t *testing.T) {
-	b := &relBudget{left: 1000}
-	first := relationsWire(relPlan(10), &engine.PathRun{}, b)
-	n := first["listed"].(int)
-	if n == 0 || n == 10 || b.left != 0 {
-		t.Fatalf("first path listed %d, left %d", n, b.left)
+	big, small, tiny := relPlan(40), relPlan(6), relPlan(2)
+	run := relRun(big, small, tiny)
+	one := wireSize(relationWire(big.Items[0], run.Definitions[0].Paths[0]))
+	b := newRelBudget(run, one*14) // room for 6+6+2 relations, not 7+6+2
+	if b.limit != 6 {
+		t.Fatalf("limit %d", b.limit)
 	}
-	second := relationsWire(relPlan(3), &engine.PathRun{}, b)
-	if second["listed"] != 0 || second["total"] != 3 {
-		t.Fatalf("second path listed %v of %v", second["listed"], second["total"])
+	for i, want := range []int{6, 6, 2} {
+		pr := run.Definitions[0].Paths[i]
+		w := relationsWire(pr.Relations, pr, b)
+		if w["listed"] != want || w["total"] != len(pr.Relations.Items) {
+			t.Fatalf("path %d listed %v of %v", i, w["listed"], w["total"])
+		}
+	}
+	if got := newRelBudget(run, maxRelationBytes).limit; got != maxRelationItems {
+		t.Fatalf("roomy report limit %d", got)
 	}
 }
 
@@ -63,7 +83,7 @@ func TestRelationsWireIncomplete(t *testing.T) {
 		{Basis: engine.BasisLastStep, Target: &engine.RelEnd{Label: "Node n1", Kind: "Node"}, Models: []string{"general-v1"},
 			Untraced: 3, Example: engine.FixExample{Model: -1}},
 	}}
-	w := relationsWire(p, &engine.PathRun{}, newRelBudget())
+	w := relationsWire(p, &engine.PathRun{}, wideBudget())
 	if err := schema.Validate(schema.SchemaRelations, w); err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +113,7 @@ func TestRelationsContractIsClosed(t *testing.T) {
 		"extra field":         func(w map[string]any) { w["verified"] = true },
 	}
 	for name, mutate := range cases {
-		w := relationsWire(relPlan(2), &engine.PathRun{}, newRelBudget())
+		w := relationsWire(relPlan(2), &engine.PathRun{}, wideBudget())
 		mutate(w)
 		err := schema.Validate(schema.SchemaRelations, w)
 		if err == nil || !strings.Contains(err.Error(), "schema_validation_failed") {

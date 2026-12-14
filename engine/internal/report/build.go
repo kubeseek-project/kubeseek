@@ -52,7 +52,7 @@ func Build(run *engine.Run, m Meta) (map[string]any, error) {
 	var results []any
 	pathT, pathF, pathU := 0, 0, 0
 	defT, defF, defU := 0, 0, 0
-	rb := newRelBudget()
+	rb := newRelBudget(run, maxRelationBytes)
 	for _, dr := range run.Definitions {
 		d := dr.Selected.Definition
 		var paths []any
