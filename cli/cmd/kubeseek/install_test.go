@@ -1289,3 +1289,24 @@ func TestInstallNodeSelectorAndEKSWarnings(t *testing.T) {
 		t.Errorf("rolloutfail on Fargate lacks Fargate hint (exit %d):\n%s", r.code, r.stderr)
 	}
 }
+
+// TestKubectlHints: no kubectl, the command of this computer's OS comes
+// first, then the version note and the other ways.
+func TestKubectlHints(t *testing.T) {
+	a := &app{lang: "en"}
+	for _, tc := range []struct {
+		goos, goarch, first, skew string
+	}{
+		{"windows", "amd64", "winget install -e --id Kubernetes.kubectl", "this command installs the latest"},
+		{"darwin", "arm64", "brew install kubectl", "this command installs the latest"},
+		{"linux", "arm64", "/bin/linux/arm64/kubectl", "in place of $(curl ...)"},
+	} {
+		h := a.kubectlHints(tc.goos, tc.goarch)
+		if len(h) != 3 || !strings.Contains(h[0][1], tc.first) || !strings.Contains(h[1][1], tc.skew) || !strings.Contains(h[2][1], "KUBESEEK_KUBECTL") {
+			t.Errorf("%s: %q", tc.goos, h)
+		}
+	}
+	if h := a.kubectlHints("freebsd", "amd64"); len(h) != 1 || !strings.Contains(h[0][1], "kubernetes.io/docs/tasks/tools") {
+		t.Errorf("freebsd: %q", h)
+	}
+}

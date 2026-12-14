@@ -146,6 +146,7 @@ go build -o bin/ ./engine/cmd/scenario-engine ./collector/cmd/kubeseek-collector
 | --- | --- |
 | `scan`, `collect`, `report`, `checks`, `diff`, `serve` | `install`, `access`, `settings`, `uninstall`, `dashboard`, `results`, `results pull` |
 
+- kubectl이 없는데 kubectl이 필요한 명령을 실행하면, 이 PC의 OS에 맞는 설치 명령을 보여 줍니다(Windows는 `winget`, macOS는 `brew`, Linux는 `dl.k8s.io`에서 받는 `curl`). 보여 주기만 하고 대신 설치하지는 않습니다. kubectl은 클러스터와 마이너 버전 차이가 1 이하인 것을 씁니다.
 - kubeconfig가 로그인 플러그인을 쓰면 그 프로그램은 있어야 합니다. EKS는 `aws` CLI, GKE는 `gke-gcloud-auth-plugin`, AKS는 `kubelogin`입니다.
 - `kubeseek`만 실행하면 뜨는 첫 화면은 지금 kubectl로 context 목록과 설치 여부를 읽습니다. kubectl이 없으면 이 부분만 비고, 검사는 현재 context로 그대로 됩니다.
 

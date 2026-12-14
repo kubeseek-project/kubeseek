@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -116,7 +117,23 @@ func (a *app) haveKubectl(hints ...[2]string) error {
 	if path, err := a.toolPath(kubectlTool); err == nil && exists(path) {
 		return nil
 	}
-	return withHints(runtimeErr(errors.New(a.tf("e_tool_missing", kubectlTool))), append([][2]string{a.hint("h_kubectl")}, hints...)...)
+	return withHints(runtimeErr(errors.New(a.tf("e_tool_missing", kubectlTool))), append(a.kubectlHints(runtime.GOOS, runtime.GOARCH), hints...)...)
+}
+
+// kubectlHints are how to get kubectl on this computer: the command of
+// its OS (shown, never run), the version note, then the other ways. The
+// cluster version is not looked up: that would take a connection of its
+// own, and kubectl is what connects.
+func (a *app) kubectlHints(goos, goarch string) [][2]string {
+	switch goos {
+	case "windows":
+		return [][2]string{a.hint("h_kubectl_windows"), a.hint("h_kubectl_skew_pkg"), a.hint("h_kubectl_more")}
+	case "darwin":
+		return [][2]string{a.hint("h_kubectl_darwin"), a.hint("h_kubectl_skew_pkg"), a.hint("h_kubectl_more")}
+	case "linux":
+		return [][2]string{a.hint("h_kubectl_linux", goarch), a.hint("h_kubectl_skew_linux"), a.hint("h_kubectl_more")}
+	}
+	return [][2]string{a.hint("h_kubectl")}
 }
 
 func (k *kube) cmd(stdin io.Reader, args ...string) *exec.Cmd {
