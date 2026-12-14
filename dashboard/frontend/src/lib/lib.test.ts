@@ -16,7 +16,9 @@ import {comparisonRule, pathReason, reasonsLine, reasonText, selectionReasons} f
 import {acceptanceNote, acceptanceOf, connectionRefs, countAcceptance, endRef, matchLines} from "./exceptions.ts";
 import {checksToFix, coverage as checkCoverage, filterChecks, infraChecks, infraOnly, linked, passRate, percent, pick, severityCounts, sortChecks, sortChecksBy, tally} from "./checks.ts";
 import type {CheckRow} from "../api/client.ts";
-import {CLUSTER_SCOPE, composition, concentration, coverage, gains, pathTrend, reasonLabel, remediationProgress, starts, unserved} from "./posture.ts";
+import {DEFAULT_PREFS, parsePrefs} from "./prefs.ts";
+import {periodStart, withinPeriod} from "./period.ts";
+import {CLUSTER_SCOPE, composition, concentration, coverage, gains, pathTrend, reasonLabel, remediationProgress, starts, thinTrend, unserved} from "./posture.ts";
 
 test("routes round-trip", () => {
   const routes: Route[] = [
@@ -812,6 +814,26 @@ test("checks: the engine's words, rates and order, no judging", () => {
   assert.deepEqual(filterChecks(infra, {}).map(r => r.id), ["i2", "i3"]);
   assert.deepEqual(filterChecks(infra, {infra: "show"}).map(r => r.id), ["i1", "i2", "i3"]);
   assert.deepEqual(checksToFix(infra).map(r => r.id), ["i2"]);
+  assert.deepEqual(checksToFix(infra, true).map(r => r.id).sort(), ["i1", "i2"], "the settings default to show them");
+  // display defaults: unknown or broken values fall back to the defaults
+  assert.deepEqual(parsePrefs(null), DEFAULT_PREFS);
+  assert.deepEqual(parsePrefs("not json"), DEFAULT_PREFS);
+  assert.deepEqual(parsePrefs(JSON.stringify({infra: "show", checksUnit: "object", exportInfra: false, period: "7d"})), {infra: "show", checksUnit: "object", exportInfra: false, period: "7d"});
+  assert.deepEqual(parsePrefs(JSON.stringify({infra: "all", checksUnit: 3, period: "1y"})), DEFAULT_PREFS);
+  // the period: counted back from now by when an evaluation finished (else collected, else asked for)
+  const now = Date.parse("2026-12-14T00:00:00Z");
+  const at = (id: string, days: number, finishedToo = true) => ({id, created_at: new Date(now - days * 86400000 - 60000).toISOString(), finished_at: finishedToo ? new Date(now - days * 86400000).toISOString() : null});
+  const runs = [at("h", 0.5), at("a", 1.5), at("b", 6.9), at("c", 8), at("d", 29, false), at("f", 400)];
+  assert.deepEqual(withinPeriod(runs, "1d", now).map(e => e.id), ["h"]);
+  assert.deepEqual(withinPeriod(runs, "7d", now).map(e => e.id), ["h", "a", "b"]);
+  assert.deepEqual(withinPeriod(runs, "30d", now).map(e => e.id), ["h", "a", "b", "c", "d"]);
+  assert.equal(withinPeriod(runs, "all", now).length, 6);
+  assert.equal(periodStart("all", now), null);
+  // a long trend keeps the last evaluation of each day; a short one stays as it is
+  const pt = (day: number, hour: number) => ({id: `${day}-${hour}`, label: "", title: `2026-12-${String(day).padStart(2, "0")} ${String(hour).padStart(2, "0")}:00`, TRUE: 1, UNKNOWN: 0});
+  const many = [1, 2, 3].flatMap(d => Array.from({length: 24}, (_, h) => pt(d, h)));
+  assert.deepEqual(thinTrend(many).map(p => p.id), ["1-23", "2-23", "3-23"]);
+  assert.equal(thinTrend(many.slice(0, 60)).length, 60);
   assert.deepEqual(infraChecks(infra).map(r => r.id), ["i1"], "a wholly accepted one is off both lists");
   assert.deepEqual(parseRoute("#/evaluations/e1/checks?infra=show"), {name: "checks", id: "e1", filter: {result: undefined, group: undefined, level: undefined, severity: undefined, q: undefined, linked: undefined, accepted: undefined, infra: "show", fw: undefined}});
   // a column sort keeps the default order among ties; rows without a value go last both ways

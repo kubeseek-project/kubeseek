@@ -10,7 +10,8 @@ import {latestSucceeded} from "@/lib/latest";
 import {KindStatus} from "@/screens/assets";
 import {unserved} from "@/lib/posture";
 import {AUDIT_LABEL, dateTime} from "@/lib/format";
-import {ErrorNote, Loading, PageIntro, Panel} from "@/components/common";
+import {ErrorNote, FieldSelect, Loading, PageIntro, Panel} from "@/components/common";
+import {usePrefs} from "@/lib/prefs";
 
 type FieldErrors = {quiet?: string; interval?: string};
 
@@ -75,6 +76,36 @@ function SettingsForm({onSaved}: {onSaved: () => void}) {
           <div><Button type="submit" className="primary-button" disabled={saving}><Save /> 저장</Button></div>
         </form>
       )}
+    </Panel>
+  );
+}
+
+/** What the screens show and count first, kept in this browser; applied at once. */
+function DisplayDefaults() {
+  const [prefs, set] = usePrefs();
+  return (
+    <Panel title="표시 기본값">
+      <div className="ks-form settings-prefs">
+        <label>
+          <span>노드 인프라 점검 항목</span>
+          <FieldSelect label="노드 인프라 점검 항목" value={prefs.infra} onChange={v => set({infra: v === "show" ? "show" : "hide"})}
+            options={[{value: "hide", label: "숨기기"}, {value: "show", label: "보기"}]} />
+          <small>취약 객체가 모두 노드 인프라(CNI·kube-proxy DaemonSet, 컨트롤 플레인 Pod)인 점검 항목을 설정 점검 목록·요약, 홈 대시보드, 사이드바 개수에 넣을지 정합니다. 설정 점검 화면의 보기·숨기기는 그 화면에서만 바꿉니다.</small>
+        </label>
+        <label>
+          <span>설정 점검 요약 단위</span>
+          <FieldSelect label="설정 점검 요약 단위" value={prefs.checksUnit} onChange={v => set({checksUnit: v === "object" ? "object" : "check"})}
+            options={[{value: "check", label: "점검 단위"}, {value: "object", label: "객체 단위"}]} />
+          <small>설정 점검 화면의 요약이 처음 세는 단위입니다.</small>
+        </label>
+        <label>
+          <span>점검 내보내기의 노드 인프라 객체</span>
+          <FieldSelect label="점검 내보내기의 노드 인프라 객체" value={prefs.exportInfra ? "include" : "exclude"} onChange={v => set({exportInfra: v !== "exclude"})}
+            options={[{value: "include", label: "포함"}, {value: "exclude", label: "제외"}]} />
+          <small>보고서 화면에서 설정 점검 CSV·OCSF·ASFF를 내보낼 때 처음 고른 값입니다.</small>
+        </label>
+        <p className="settings-prefs-note">이 브라우저에만 저장되며, 바꾸면 바로 적용됩니다.</p>
+      </div>
     </Panel>
   );
 }
@@ -148,9 +179,10 @@ function Connection() {
       <ErrorNote error={status.error}>서버에 연결하지 못했습니다.</ErrorNote>
       <div className="settings-grid">
         <div><span>연결 상태</span><strong>{s ? "연결됨" : status.error ? "연결 오류" : "연결 중"}</strong></div>
-        <div><span>클러스터 ID</span><strong className="mono" title="kube-system 네임스페이스의 UID로 정한 식별자입니다">{s?.cluster_id ?? "—"}</strong></div>
-        <div><span>입력 방식</span><strong>{s ? SOURCE_LABEL[s.source] ?? s.source : "—"}</strong></div>
         <div><span>서버 버전</span><strong>{s?.version ?? "—"}</strong></div>
+        <div><span>입력 방식</span><strong>{s ? SOURCE_LABEL[s.source] ?? s.source : "—"}</strong></div>
+        {/* the id is long: a line of its own, so the narrower panel does not break it */}
+        <div className="settings-wide"><span>클러스터 ID</span><strong className="mono" title="kube-system 네임스페이스의 UID로 정한 식별자입니다">{s?.cluster_id ?? "—"}</strong></div>
       </div>
       <div className="settings-actions"><Button variant="outline" onClick={() => { refreshAll(); toast.success("화면을 새로고침했습니다."); }}>새로고침</Button></div>
     </Panel>
@@ -200,11 +232,12 @@ export function SettingsView() {
   const [version, setVersion] = useState(0);
   return (
     <>
-      <PageIntro title="설정">서버 연결, 자동 평가, 수집 상태와 감사 기록입니다.</PageIntro>
-      {/* two short panels side by side rather than two full-width bands */}
+      <PageIntro title="설정">서버 연결, 자동 평가, 표시 기본값, 수집 상태와 감사 기록입니다.</PageIntro>
+      {/* three short panels side by side rather than full-width bands */}
       <div className="settings-two">
         <Connection />
         <SettingsForm onSaved={() => setVersion(v => v + 1)} />
+        <DisplayDefaults />
       </div>
       <DataFlow />
       <Collection />

@@ -12,6 +12,7 @@ import {ErrorNotice, Notice, Notices} from "@/components/notices";
 import {useDismissed} from "@/lib/dismissed";
 import {latestSucceeded} from "@/lib/latest";
 import {checksToFix} from "@/lib/checks";
+import {usePrefs} from "@/lib/prefs";
 import {acceptanceOf, countAcceptance, EXCEPTIONS_CHANGED} from "@/lib/exceptions";
 import {MobileBar, useEvaluationRun} from "@/components/top-navigation";
 import {useWebMCP} from "@/lib/webmcp";
@@ -155,18 +156,20 @@ function useExceptionsChanged() {
 /**
  * Failing posture checks of an evaluation still to fix (checksToFix): not fully
  * accepted by approved exceptions (a partly accepted check stays failing) and not
- * of node infrastructure only. engineFail is the engine's count of failing checks,
+ * of node infrastructure only, unless the settings default shows those. engineFail is the engine's count of failing checks,
  * undefined when the evaluation has no checks; the checks are read again when an
  * exception is approved or revoked.
  */
 function useOpenChecks(id: string | undefined, engineFail: number | undefined) {
   const changed = useExceptionsChanged();
+  const [prefs] = usePrefs();
+  const withInfra = prefs.infra === "show";
   return useLoad(async signal => {
     if (!id || engineFail === undefined) return null;
     if (engineFail === 0) return 0;
-    // the checks to fix: not wholly accepted, not node infrastructure only
-    return checksToFix((await api.checks(id, signal)).checks).length;
-  }, [id ?? "", engineFail ?? -1, changed]);
+    // the checks to fix: not wholly accepted, and not node infrastructure only unless the settings show those
+    return checksToFix((await api.checks(id, signal)).checks, withInfra).length;
+  }, [id ?? "", engineFail ?? -1, changed, withInfra]);
 }
 
 const SPLASH_MIN_MS = 1000;

@@ -1,10 +1,11 @@
 import {createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject} from "react";
-import {Database, type LucideIcon} from "lucide-react";
+import {Clock3, Database, type LucideIcon} from "lucide-react";
 import {ErrorNotice} from "@/components/notices";
 import {Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle} from "@/components/ui/empty";
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from "@/components/ui/select";
 import type {Evaluation, Summary, Value} from "@/api/client";
 import {finished, PHASE_LABEL, phaseText, SHOWN_VALUES, STATE_LABEL, VALUE_LABEL} from "@/lib/format";
+import {isPeriod, PERIODS, type Period} from "@/lib/period";
 
 export function PageIntro({title, children, actions}: {title: string; children?: ReactNode; actions?: ReactNode}) {
   return (
@@ -212,4 +213,11 @@ export function Splash({leaving = false}: {leaving?: boolean}) {
   // the turn goes on from where index.html's splash, started with the page, had it
   const [delay] = useState(() => `-${Math.round(performance.now())}ms`);
   return <div className={leaving ? "ks-splash leaving" : "ks-splash"} role="status" aria-label="불러오는 중" aria-hidden={leaving || undefined}><img src={LOGO} alt="" draggable={false} style={{animationDelay: delay}} /><span>KubeSeek</span></div>;
+}
+
+/** 최근 24시간 · 7일 · 30일 · 전체 기간: how far back the evaluations are shown. */
+export function PeriodPicker({value, onChange, label = "조회 기간"}: {value: Period; onChange: (p: Period) => void; label?: string}) {
+  return (
+    <span className="scope-controls ks-period"><Clock3 size={16} aria-hidden="true" /><Picker value={value} onChange={v => { if (isPeriod(v)) onChange(v); }} label={label} items={PERIODS} /></span>
+  );
 }

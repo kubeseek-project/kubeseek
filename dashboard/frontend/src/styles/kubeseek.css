@@ -111,6 +111,12 @@ code { overflow-wrap: anywhere; }
 .ks-form label span { font-size: 13px; font-weight: 500; }
 .ks-form label small { font-size: 12px; color: var(--ks-muted); }
 .ks-form .ks-check { display: flex; align-items: center; gap: 8px; }
+/* the server panel's cluster id: a row of its own */
+.settings-grid > .settings-wide { grid-column: 1 / -1; }
+/* display defaults: the fields one under another */
+.settings-prefs { display: grid; gap: 16px; max-width: 440px; padding: 16px 20px 20px; }
+.settings-prefs-note { margin: 0; font-size: 12px; color: var(--k-ink-3); }
+.settings-prefs label > button { justify-self: start; min-width: 140px; }
 
 .ks-risk-count { display: inline-flex; align-items: center; gap: 8px; }
 

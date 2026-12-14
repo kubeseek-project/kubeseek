@@ -63,6 +63,8 @@
 .db-legend a, .db-legend div { display: flex; align-items: center; gap: 9px; padding: 5px 8px; margin: 0 -8px; border-radius: var(--k-radius-sm); font-size: 13px; color: var(--k-ink-2); text-decoration: none; }
 .db-legend a:hover { background: var(--k-hover); color: var(--k-ink); }
 .db-legend i { flex: none; width: 9px; height: 9px; border-radius: 50%; }
+/* node infrastructure, last, takes the whole line so its name is not cut */
+.db-legend .db-legend-wide { grid-column: 1 / -1; }
 .db-legend span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .db-legend b { font-weight: 600; color: var(--k-ink); font-variant-numeric: tabular-nums; }
 

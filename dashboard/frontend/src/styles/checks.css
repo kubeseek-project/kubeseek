@@ -144,7 +144,7 @@ small.ck-infra-n { font-weight: 500; }
 :root[data-theme] .ck-table { min-width: 820px; }
 
 /* the summary and the group rings side by side */
-.ck-top { display: grid; grid-template-columns: minmax(320px, 1.4fr) minmax(0, 3.6fr); gap: 12px; align-items: stretch; margin-bottom: 12px; }
+.ck-top { display: grid; grid-template-columns: minmax(360px, 1.75fr) minmax(0, 3.6fr); gap: 12px; align-items: stretch; margin-bottom: 12px; }
 .ck-top > .ck-summary, .ck-top > .ck-groups { margin-bottom: 0; }
 .ck-top .ck-summary { display: flex; flex-direction: column; padding: 10px 12px 12px; }
 .ck-top .ck-summary-head { margin-bottom: 8px; gap: 6px; }
@@ -161,7 +161,9 @@ small.ck-infra-n { font-weight: 500; }
 .ck-top .ck-groups .panel-heading { padding-top: 10px; padding-bottom: 6px; }
 
 /* group rings, four to a row */
-.ck-ring-grid { list-style: none; margin: 0; padding: 4px 10px 6px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; flex: 1; align-content: start; }
+/* the rings fill the panel's height; the legend stands in a column at the right */
+.ck-groups-body { display: flex; flex: 1; min-height: 0; }
+.ck-ring-grid { list-style: none; margin: 0; padding: 4px 10px 12px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(min-content, 1fr); gap: 8px; flex: 1; min-width: 0; align-content: stretch; }
 .ck-ring { display: flex; align-items: center; gap: 8px; width: 100%; height: 100%; padding: 8px 8px; border: 1px solid var(--k-line); border-radius: var(--k-radius-sm); background: var(--k-surface-2); color: var(--k-ink); font: inherit; text-align: left; cursor: pointer; }
 .ck-ring:hover { border-color: var(--k-line-strong); background: var(--k-hover); }
 .ck-ring.active { border-color: var(--k-accent); background: var(--k-accent-soft); }
@@ -181,11 +183,14 @@ small.ck-infra-n { font-weight: 500; }
 .ck-ring-n.fail { color: var(--k-crit); }
 .ck-ring-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .ck-ring-name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ck-ring-counts { display: flex; flex-wrap: nowrap; white-space: nowrap; gap: 2px 6px; font-size: 12px; color: var(--k-ink-2); font-variant-numeric: tabular-nums; }
+/* the counts wrap between items when the card is narrow, never inside one */
+.ck-ring-counts { display: flex; flex-wrap: wrap; gap: 2px 6px; font-size: 12px; color: var(--k-ink-2); font-variant-numeric: tabular-nums; }
+.ck-ring-counts > span { white-space: nowrap; }
 .ck-ring-counts .infra { color: var(--k-infra); }
 .ck-ring-counts .unknown { color: var(--k-unk); }
-.ck-ring-counts .total { color: var(--k-ink-3); }
-.ck-ring-legend { display: flex; gap: 14px; justify-content: flex-end; margin: 0; padding: 2px 14px 10px; font-size: 11px; color: var(--k-ink-3); }
+/* the group's total always on a line of its own */
+.ck-ring-counts .total { flex-basis: 100%; color: var(--k-ink-3); }
+.ck-ring-legend { display: flex; flex-direction: column; justify-content: center; gap: 10px; flex: none; margin: 0; padding: 4px 18px 12px 8px; font-size: 12px; color: var(--k-ink-3); white-space: nowrap; }
 .ck-ring-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .ck-ring-legend i { width: 8px; height: 8px; border-radius: 50%; }
 .ck-ring-legend i.fail { background: var(--k-crit); }
@@ -198,6 +203,8 @@ small.ck-infra-n { font-weight: 500; }
   .ck-top { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 700px) {
+  .ck-groups-body { flex-direction: column; }
+  .ck-ring-legend { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; padding: 2px 14px 10px; }
   .ck-ring-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ck-ring { gap: 8px; padding: 6px 8px; }
   .ck-ring-chart { width: 52px; height: 52px; }

@@ -133,9 +133,12 @@ export function judgedControls(t: FrameworkTally): number {
   return t.pass + t.fail + t.unknown + t.not_applicable;
 }
 
-/** Failing checks no exception wholly accepts and not node infrastructure only, in the default order: what to fix first. */
-export function checksToFix(rows: CheckRow[]): CheckRow[] {
-  return sortChecks(rows).filter(r => r.result === "FAIL" && r.acceptance?.state !== "accepted" && !infraOnly(r));
+/**
+ * Failing checks no exception wholly accepts, in the default order: what to fix first. Node infrastructure
+ * only ones are left out unless withInfra (the settings default to show them).
+ */
+export function checksToFix(rows: CheckRow[], withInfra = false): CheckRow[] {
+  return sortChecks(rows).filter(r => r.result === "FAIL" && r.acceptance?.state !== "accepted" && (withInfra || !infraOnly(r)));
 }
 
 /** The open (not wholly accepted) failing checks that are node infrastructure only. */

@@ -1,5 +1,5 @@
 import {useEffect, useState} from "react";
-import {Clock3, Play, Trash2, X} from "lucide-react";
+import {Play, Trash2, X} from "lucide-react";
 import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
@@ -8,7 +8,9 @@ import {api, type Evaluation} from "@/api";
 import {useLoad} from "@/lib/use-load";
 import {dateTime, duration, finished, TRIGGER_LABEL} from "@/lib/format";
 import {href} from "@/lib/route";
-import {Counts, ErrorNote, Loading, NoData, PageIntro, Panel, Picker, RunProgress, StateBadge, useRunning} from "@/components/common";
+import {Counts, ErrorNote, Loading, NoData, PageIntro, Panel, PeriodPicker, RunProgress, StateBadge, useRunning} from "@/components/common";
+import {usePrefs} from "@/lib/prefs";
+import {withinPeriod} from "@/lib/period";
 import {startEvaluation} from "@/screens/overview";
 import {ReportMenu} from "@/components/report-menu";
 
@@ -119,11 +121,10 @@ export function Evaluations() {
   // The first page polls; older pages are fetched once and kept.
   const head = first.data?.evaluations ?? [];
   const seen = new Set(head.map(e => e.id));
-  const [days, setDays] = useState("all");
+  const [prefs, setPrefs] = usePrefs();
   const all = [...head, ...older.filter(e => !seen.has(e.id))].filter(e => !removed.has(e.id));
-  // The period counts back from now; older pages load on "더 보기" as before.
-  const cutoff = days === "all" ? 0 : Date.now() - Number(days) * 86400000;
-  const rows = all.filter(e => Date.parse(e.created_at) >= cutoff);
+  // The period counts back from now, the one the home trend uses; older pages load on "더 보기" as before.
+  const rows = withinPeriod(all, prefs.period);
   useEffect(() => { if (first.data && first.data.evaluations.length < PAGE) setEnd(true); }, [first.data]);
 
   async function loadMore() {
@@ -152,7 +153,7 @@ export function Evaluations() {
       <PageIntro title="평가 기록" actions={<button className="ex-button" onClick={start} disabled={head.some(e => !finished(e.state))}><Play size={15} />지금 평가</button>}>
         지금까지 실행한 평가 이력과 결과입니다.
       </PageIntro>
-      <Panel title="평가" extra={<div className="scope-controls"><Clock3 size={16} /><Picker value={days} onChange={setDays} label="조회 기간" items={[{value: "1", label: "최근 24시간"}, {value: "7", label: "최근 7일"}, {value: "30", label: "최근 30일"}, {value: "all", label: "전체 기간"}]} /><span className="subtle">{rows.length}개 표시</span></div>}>
+      <Panel title="평가" extra={<div className="scope-controls"><PeriodPicker value={prefs.period} onChange={p => setPrefs({period: p})} /><span className="subtle">{rows.length}개 표시</span></div>}>
         <ErrorNote error={first.error}>평가 목록을 읽지 못했습니다.</ErrorNote>
         {first.loading && !first.data ? <Loading /> : all.length === 0 ? <NoData title="평가가 없습니다">“지금 평가”로 첫 평가를 시작하세요.</NoData> : (
           <>

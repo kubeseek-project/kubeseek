@@ -208,3 +208,17 @@ export function pathTrend(evaluations: {id: string; state: string; collected_at?
       return {id: e.id, label: at.slice(5, 16), title: `${at} · ${e.id}`, TRUE: e.summary!.paths!.TRUE, UNKNOWN: e.summary!.paths!.UNKNOWN, FAIL: e.summary!.checks?.checks.fail, RISKY: e.summary!.checks?.fail_objects};
     });
 }
+
+/** More points than this and the trend keeps one a day. */
+export const TREND_MOST = 60;
+
+/**
+ * The trend as it fits a chart: up to TREND_MOST points as they are; past that, the last evaluation of
+ * each day (its title starts with the date), so a long period reads by day.
+ */
+export function thinTrend(points: PathTrendPoint[], most = TREND_MOST): PathTrendPoint[] {
+  if (points.length <= most) return points;
+  const byDay = new Map<string, PathTrendPoint>();
+  for (const p of points) byDay.set(p.title.slice(0, 10), p);
+  return [...byDay.values()];
+}

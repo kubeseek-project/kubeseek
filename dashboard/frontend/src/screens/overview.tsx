@@ -15,12 +15,14 @@ import {LineTrend} from "@/components/charts";
 import {pathGraph} from "@/lib/graph";
 import {byRisk, candidateIndex, familyLabel, infraPaths, targetLabel, topCounts, type PathResult, type Recommendations} from "@/lib/recommend";
 import {checksToFix, infraChecks, linked, passRate, percent, pick, SEVERITY_LABEL, severityCounts} from "@/lib/checks";
+import {usePrefs} from "@/lib/prefs";
 import {href, type CheckFilter} from "@/lib/route";
-import {ErrorNote, Loading, NoData} from "@/components/common";
+import {ErrorNote, Loading, NoData, PeriodPicker} from "@/components/common";
+import {evaluationsIn} from "@/lib/latest";
 import {loadRecommendations} from "@/components/path-evidence";
 import {AcceptanceBadge, useRemediations} from "@/components/manage";
 import {acceptanceOf, countAcceptance} from "@/lib/exceptions";
-import {CLUSTER_SCOPE, composition, concentration, coverage, pathTrend, remediationProgress} from "@/lib/posture";
+import {CLUSTER_SCOPE, composition, concentration, coverage, pathTrend, remediationProgress, thinTrend} from "@/lib/posture";
 import {incompleteText} from "@/screens/assets";
 
 export async function startEvaluation(): Promise<string | undefined> {
@@ -78,7 +80,7 @@ function Legend({parts}: {parts: Part[]}) {
     <ul className="db-legend">
       {parts.map(p => {
         const body = <><i className={p.key} /><span>{p.label}</span><b>{p.n.toLocaleString()}</b></>;
-        return <li key={p.key}>{p.link ? <a href={p.link}>{body}</a> : <div>{body}</div>}</li>;
+        return <li key={p.key} className={p.key === "infra" ? "db-legend-wide" : undefined}>{p.link ? <a href={p.link}>{body}</a> : <div>{body}</div>}</li>;
       })}
     </ul>
   );
@@ -115,17 +117,21 @@ function Cluster({done, assets, before}: {done: Evaluation; assets?: AssetList; 
 /** The posture checks: results by check, the failing ones by severity, and the first to fix. */
 function Posture({id, data}: {id: string; data: ChecksList}) {
   const t = data.tallies.checks;
-  const fix = useMemo(() => checksToFix(data.checks), [data]);
-  // failing checks of node infrastructure only: a slice of their own, not in 취약 or the list
-  const infra = useMemo(() => infraChecks(data.checks).length, [data]);
+  // the settings default: shown, node infrastructure checks are 취약 like the rest; hidden (the default), the
+  // checks failing on it only are a slice of their own, out of 취약, the pass rate and the list
+  const [prefs] = usePrefs();
+  const withInfra = prefs.infra === "show";
+  const fix = useMemo(() => checksToFix(data.checks, withInfra), [data, withInfra]);
+  const infra = useMemo(() => (withInfra ? 0 : infraChecks(data.checks).length), [data, withInfra]);
   const link = (filter: CheckFilter) => href({name: "checks", id, filter});
   const parts: Part[] = [
     {key: "fail", label: "취약", n: t.fail - infra, link: link({result: "FAIL"})},
-    ...(infra ? [{key: "infra", label: "노드 인프라", n: infra, link: link({result: "FAIL", infra: "show"})}] : []),
     {key: "unknown", label: "판단 불가", n: t.unknown, link: link({result: "UNKNOWN"})},
     {key: "pass", label: "양호", n: t.pass, link: link({result: "PASS"})},
     ...(t.accepted ? [{key: "accepted", label: "예외 수용", n: t.accepted, link: link({accepted: "show"})}] : []),
     {key: "na", label: "해당 없음", n: data.summary.checks.not_applicable, link: link({result: "NOT_APPLICABLE"})},
+    // last, so it stands on a line of its own under the others
+    ...(infra ? [{key: "infra", label: "노드 인프라", n: infra, link: link({result: "FAIL", infra: "show"})}] : []),
   ];
   const onPath = fix.filter(linked).length;
   return (
@@ -136,7 +142,7 @@ function Posture({id, data}: {id: string; data: ChecksList}) {
       </div>
       <div className="db-body">
       <div className="db-chart">
-        <Ring parts={parts} label="설정 점검 결과"><b>{percent(passRate(t))}</b><small title={`양호 ÷ (양호 + 취약). 예외로 수용한 취약은 뺍니다.${infra ? ` 노드 인프라 점검을 빼면 ${percent(passRate({pass: t.pass, fail: t.fail - infra}))}.` : ""}`}>양호율</small></Ring>
+        <Ring parts={parts} label="설정 점검 결과"><b>{percent(passRate({pass: t.pass, fail: t.fail - infra}))}</b><small title={`양호 ÷ (양호 + 취약). 예외로 수용한 취약${infra ? "과 노드 인프라 점검" : ""}은 뺍니다.`}>양호율</small></Ring>
         <Legend parts={parts} />
           {fix.length > 0 && (
             <p className="db-facts">
@@ -157,7 +163,7 @@ function Posture({id, data}: {id: string; data: ChecksList}) {
                 <span className={`ck-sev ${r.severity.toLowerCase()}`}>{SEVERITY_LABEL[r.severity] ?? r.severity}</span>
                 <b title={pick(r.title)}>{pick(r.title)}</b>
                 {linked(r) ? <GitBranch size={13} className="db-on-path" aria-label="성립 경로에 걸림" /> : <span />}
-                <span className="db-n" title={r.infrastructure ? `노드 인프라 객체 ${r.infrastructure}개는 뺐습니다` : undefined}>객체 {(r.counts.fail - r.infrastructure).toLocaleString()}</span>
+                <span className="db-n" title={!withInfra && r.infrastructure ? `노드 인프라 객체 ${r.infrastructure}개는 뺐습니다` : undefined}>객체 {(r.counts.fail - (withInfra ? 0 : r.infrastructure)).toLocaleString()}</span>
               </a>
             </li>
           ))}
@@ -321,9 +327,26 @@ function Namespaces({done, doc, paths, names}: {done: Evaluation; doc: Recommend
  * succeeded evaluations; a point opens that evaluation. A count an evaluation
  * lacks (no checks, or a server that did not count it) leaves a gap in its line.
  */
-function Trend({evaluations}: {evaluations: Evaluation[]}) {
-  const points = pathTrend(evaluations);
-  if (points.length < 2) return null;
+function Trend({refreshKey}: {refreshKey: string}) {
+  const [prefs, setPrefs] = usePrefs();
+  const period = prefs.period;
+  const list = useLoad(signal => evaluationsIn(period, signal), [period, refreshKey]);
+  const points = thinTrend(pathTrend(list.data ?? []));
+  const heading = (delta?: string) => (
+    <div className="panel-heading">
+      <h2 id="db-trend-title">추이</h2>
+      {delta && <span className="db-delta" title="직전 평가 대비">{delta}</span>}
+      <PeriodPicker value={period} onChange={p => setPrefs({period: p})} label="추이 기간" />
+    </div>
+  );
+  if (points.length < 2) {
+    return (
+      <section className="panel db-panel" aria-labelledby="db-trend-title">
+        {heading()}
+        {list.loading && !list.data ? <Loading /> : <p className="db-empty">이 기간에 완료된 평가가 2개보다 적습니다.</p>}
+      </section>
+    );
+  }
   const [before, now] = points.slice(-2);
   const has = (k: "RISKY" | "FAIL") => points.some(p => p[k] !== undefined);
   const change = (k: "RISKY" | "FAIL") => (now[k] !== undefined && before[k] !== undefined ? signed(now[k] - before[k]) : undefined);
@@ -335,10 +358,7 @@ function Trend({evaluations}: {evaluations: Evaluation[]}) {
   ].filter(Boolean).join(" · ");
   return (
     <section className="panel db-panel" aria-labelledby="db-trend-title">
-      <div className="panel-heading">
-        <h2 id="db-trend-title">추이</h2>
-        <span className="db-delta" title="직전 평가 대비">{delta}</span>
-      </div>
+      {heading(delta)}
       <div className="db-trend">
         <LineTrend
           height={170}
@@ -427,7 +447,7 @@ export function Overview() {
             <div className={`db-row${doc && trend ? " three" : ""}`}>
               {doc && <Fixes done={done} doc={doc} />}
               {doc && <Namespaces done={done} doc={doc} paths={pathList} names={names} />}
-              {evaluations && <Trend evaluations={evaluations} />}
+              {trend && <Trend refreshKey={last?.id ?? ""} />}
             </div>
           )}
         </>

@@ -443,7 +443,7 @@ a.ov-verdict:focus-visible { outline: 2px solid var(--k-accent); outline-offset:
 .ov-section-head .text-button { margin-left: auto; }
 .ov-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; margin-top: 20px; }
 .ov-two .panel { margin: 0 !important; }
-.settings-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 20px; margin-bottom: 20px; }
+.settings-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; margin-bottom: 20px; }
 .settings-two > .panel { display: flex; flex-direction: column; margin: 0 !important; }
 .settings-two > .panel > .settings-actions { margin-top: auto; }
 

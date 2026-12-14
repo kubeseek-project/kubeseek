@@ -12,6 +12,7 @@ import {
 } from "@/lib/checks";
 import {dateTime, finished} from "@/lib/format";
 import {href, type CheckFilter} from "@/lib/route";
+import {usePrefs} from "@/lib/prefs";
 import {refreshAll, useLoad} from "@/lib/use-load";
 
 const go = (id: string, filter: CheckFilter, check?: string) => { window.location.hash = href({name: "checks", id, filter, check}); };
@@ -68,17 +69,23 @@ function CheckEvaluationPicker({id}: {id: string}) {
 /**
  * 취약 · 판단 불가 · 양호율과 판정 범위 side by side, by check or by object. The counts and rates are the
  * server's tallies (the CLI's): failing ones approved exceptions accept are taken out of 취약 and counted apart.
+ * While the node infrastructure checks are hidden (the list's toggle), they are left out of the counts too:
+ * by check the checks failing on infrastructure only, by object the failing objects marked as infrastructure.
  */
-function SummaryLine({data}: {data: ChecksList}) {
-  const [byObject, setByObject] = useState(false);
+function SummaryLine({data, showInfra}: {data: ChecksList; showInfra: boolean}) {
+  const [prefs] = usePrefs();
+  const [byObject, setByObject] = useState(prefs.checksUnit === "object");
   const s = data.summary;
   const a = byObject ? data.tallies.objects : data.tallies.checks;
-  const t = {...a, not_applicable: s.checks.not_applicable};
+  const infraRows = showInfra ? [] : infraChecks(data.checks);
+  const left = byObject
+    ? data.checks.reduce((n, c) => n + (c.result === "FAIL" && !showInfra ? c.infrastructure : 0), 0)
+    : infraRows.length;
+  const t = {...a, fail: Math.max(a.fail - left, 0), not_applicable: s.checks.not_applicable};
+  const linkedCount = s.linked - infraRows.filter(linked).length;
+  const severity = (k: "HIGH" | "MEDIUM" | "LOW") => (s.fail_by_severity[k] ?? 0) - infraRows.filter(r => r.severity === k).length;
   const unit = byObject ? "객체" : "점검";
   const acc = data.acceptance;
-  // node infrastructure: the open failing checks that are infrastructure only, the failing objects marked so
-  const infra = infraChecks(data.checks).length;
-  const infraObjects = data.checks.reduce((n, c) => n + (c.result === "FAIL" ? c.infrastructure : 0), 0);
   return (
     <section className="panel ck-summary" aria-label="설정 점검 요약">
       <div className="ck-summary-head">
@@ -94,9 +101,7 @@ function SummaryLine({data}: {data: ChecksList}) {
           <strong>{t.fail.toLocaleString()}</strong>
           {t.accepted > 0
             ? <small title="승인된 예외가 받아들인 취약은 판정을 바꾸지 않고 따로 셉니다">예외로 수용 <b>{t.accepted}</b> 제외{!byObject && acc.partially_accepted > 0 ? ` · 일부 수용 ${acc.partially_accepted}` : ""}</small>
-            : !byObject && <small>{s.linked > 0 ? <>경로 있음 <b>{s.linked}</b></> : "경로에 걸린 취약 점검 없음"}</small>}
-          {!byObject && infra > 0 && <small className="ck-infra-note" title="취약 객체가 모두 노드 인프라(호스트 접근 DaemonSet, 컨트롤 플레인 Pod)인 점검입니다. 판정은 그대로 취약이며, 목록에서는 기본으로 뺍니다.">노드 인프라만 {infra} 포함 · 빼면 양호율 {percent(passRate({pass: t.pass, fail: t.fail - infra}))}</small>}
-          {byObject && infraObjects > 0 && <small className="ck-infra-note">노드 인프라 객체 {infraObjects.toLocaleString()} 포함</small>}
+            : !byObject && <small>{linkedCount > 0 ? <>경로 있음 <b>{linkedCount}</b></> : "경로에 걸린 취약 점검 없음"}</small>}
         </div>
         <div className="ck-stat unknown">
           <span>판단 불가</span>
@@ -111,16 +116,16 @@ function SummaryLine({data}: {data: ChecksList}) {
         <div className="ck-stat minor">
           <span>양호 · 해당 없음</span>
           <strong>{t.pass.toLocaleString()}{!byObject && <em> · {t.not_applicable}</em>}</strong>
-          {!byObject && <small>취약 심각도: 높음 {s.fail_by_severity.HIGH ?? 0} · 중간 {s.fail_by_severity.MEDIUM ?? 0} · 낮음 {s.fail_by_severity.LOW ?? 0}</small>}
+          {!byObject && <small>취약 심각도: 높음 {severity("HIGH")} · 중간 {severity("MEDIUM")} · 낮음 {severity("LOW")}</small>}
         </div>
       </div>
     </section>
   );
 }
 
-const DONUT_PARTS = ["fail", "infra", "unknown", "pass", "not_applicable"] as const;
+const DONUT_PARTS = ["fail", "unknown", "pass", "not_applicable"] as const;
 
-/** A ring of one group's results: failed, node infrastructure only, unknown, passed, not applicable, clockwise from the top. */
+/** A ring of one group's results: failed, unknown, passed, not applicable, clockwise from the top. */
 function Donut({tally}: {tally: Record<(typeof DONUT_PARTS)[number], number>}) {
   const total = DONUT_PARTS.reduce((n, k) => n + tally[k], 0);
   const gap = DONUT_PARTS.filter(k => tally[k] > 0).length > 1 ? 1.2 : 0;
@@ -153,32 +158,33 @@ function GroupBars({id, data, filter}: {id: string; data: ChecksList; filter: Ch
         <h2 id="ck-groups-title">묶음별 결과</h2>
         {filter.group && <button className="text-button" onClick={() => go(id, {...filter, group: undefined})}>전체 묶음 보기</button>}
       </div>
+      <div className="ck-groups-body">
       <ul className="ck-ring-grid">
         {groups.map(g => {
-          const total = g.pass + g.fail + g.unknown + g.not_applicable;
-          // the failing checks of node infrastructure only, apart from the ones to fix
-          const infra = data.checks.filter(c => c.group === g.id && infraOnly(c)).length;
+          // hidden, the checks failing on node infrastructure only are left out of the group as from the list;
+          // shown, they count as 취약
+          const infra = filter.infra === "show" ? 0 : data.checks.filter(c => c.group === g.id && infraOnly(c) && c.acceptance?.state !== "accepted").length;
           const fail = g.fail - infra;
+          const total = g.pass + g.fail + g.unknown + g.not_applicable - infra;
           const reason = total > 0 && g.unknown * 2 > total ? reasonOf(g.id) : "";
           const name = pick(data.labels.groups[g.id]) || g.id;
           return (
             <li key={g.id}>
               <button className={filter.group === g.id ? "ck-ring active" : "ck-ring"} aria-pressed={filter.group === g.id}
-                aria-label={`${name}: 점검 ${total}개 중 취약 ${fail}${infra ? `, 노드 인프라 ${infra}` : ""}, 판단 불가 ${g.unknown}, 양호 ${g.pass}, 해당 없음 ${g.not_applicable}`}
+                aria-label={`${name}: 점검 항목 ${total}개 중 취약 ${fail}, 판단 불가 ${g.unknown}, 양호 ${g.pass}, 해당 없음 ${g.not_applicable}`}
                 title={reason || undefined}
                 onClick={() => go(id, {...filter, group: filter.group === g.id ? undefined : g.id})}>
                 <span className="ck-ring-chart">
-                  <Donut tally={{...g, fail, infra}} />
+                  <Donut tally={{...g, fail}} />
                   <span className={fail ? "ck-ring-n fail" : "ck-ring-n"}><b>{fail}</b><small>취약</small></span>
                 </span>
                 <span className="ck-ring-text">
                   <span className="ck-ring-name">{name}</span>
                   <span className="ck-ring-counts">
-                    {infra > 0 && <span className="infra">노드 인프라 {infra}</span>}
                     {g.unknown > 0 && <span className="unknown">판단 불가 {g.unknown}</span>}
                     <span>양호 {g.pass}</span>
                     {g.not_applicable > 0 && <span>해당 없음 {g.not_applicable}</span>}
-                    <span className="total">점검 {total}개</span>
+                    <span className="total">점검 항목 {total}개</span>
                   </span>
                 </span>
               </button>
@@ -187,8 +193,9 @@ function GroupBars({id, data, filter}: {id: string; data: ChecksList; filter: Ch
         })}
       </ul>
       <p className="ck-ring-legend" aria-hidden="true">
-        <span><i className="fail" />취약</span>{infraChecks(data.checks).length > 0 && <span><i className="infra" />노드 인프라</span>}<span><i className="unknown" />판단 불가</span><span><i className="pass" />양호</span><span><i className="not_applicable" />해당 없음</span>
+        <span><i className="fail" />취약</span><span><i className="unknown" />판단 불가</span><span><i className="pass" />양호</span><span><i className="not_applicable" />해당 없음</span>
       </p>
+      </div>
     </section>
   );
 }
@@ -258,8 +265,8 @@ function CheckTable({id, data, filter, open}: {id: string; data: ChecksList; fil
         )}
         {infraRows > 0 && (
           <span className="attack-accepted-note ck-infra-toggle" title="취약 객체가 모두 노드 인프라(호스트 접근 DaemonSet, 컨트롤 플레인 Pod)인 점검입니다. 판정은 그대로 취약입니다.">
-            노드 인프라 점검 {infraRows}개 {showInfra ? "포함" : "제외"}
-            <button className="text-button" aria-pressed={showInfra} onClick={() => go(id, {...filter, infra: showInfra ? undefined : "show"}, open)}>{showInfra ? "숨기기" : "보기"}</button>
+            노드 인프라 점검 항목 {infraRows}개 {showInfra ? "포함" : "제외"}
+            <button className="text-button" aria-pressed={showInfra} onClick={() => go(id, {...filter, infra: showInfra ? "hide" : "show"}, open)}>{showInfra ? "숨기기" : "보기"}</button>
           </span>
         )}
         {sort && <button className="text-button ck-sort-reset" onClick={() => setSort(null)} title="경로 있음 → 심각도 → 취약 객체 수 순서">기본 순서로</button>}
@@ -597,7 +604,10 @@ export function LatestChecks() {
 }
 
 /** Posture checks of one evaluation: the summary, the groups, the checks or one framework's controls. */
-export function ChecksView({id, filter, check}: {id: string; filter: CheckFilter; check?: string}) {
+export function ChecksView({id, filter: asked, check}: {id: string; filter: CheckFilter; check?: string}) {
+  // the node infrastructure checks: as the link says, else as the settings default
+  const [prefs] = usePrefs();
+  const filter: CheckFilter = {...asked, infra: asked.infra ?? prefs.infra};
   const ev = useLoad(signal => api.evaluation(id, signal), [id]);
   const e: Evaluation | undefined = ev.data;
   const ready = e?.state === "SUCCEEDED";
@@ -646,7 +656,7 @@ export function ChecksView({id, filter, check}: {id: string; filter: CheckFilter
           {fid ? <FrameworkView id={id} data={data} fid={fid} /> : (
             <>
               <div className="ck-top">
-                <SummaryLine data={data} />
+                <SummaryLine data={data} showInfra={filter.infra === "show"} />
                 <GroupBars id={id} data={data} filter={filter} />
               </div>
               <CheckTable id={id} data={data} filter={filter} open={check} />

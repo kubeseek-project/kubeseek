@@ -11,6 +11,7 @@ import {objectLabel, sortPaths} from "@/lib/paths";
 import {href} from "@/lib/route";
 import {useLoad} from "@/lib/use-load";
 import {latestSucceeded} from "@/lib/latest";
+import {usePrefs} from "@/lib/prefs";
 import {Counts, ErrorNote, Loading, NoData, Panel, StateBadge} from "@/components/common";
 import {loadRecommendations} from "@/components/path-evidence";
 import {recordExport, statusLookup, useExportLog} from "@/screens/assets";
@@ -64,7 +65,8 @@ export function ReportsView() {
   const [asff, setAsff] = useState<AsffTarget>({aws_account_id: "", region: "", product_arn: ""});
   const [busy, setBusy] = useState("");
   // the posture checks exports: with the node infrastructure objects (the default, the whole record) or without
-  const [withInfra, setWithInfra] = useState(true);
+  const [prefs] = usePrefs();
+  const [withInfra, setWithInfra] = useState(prefs.exportInfra);
   // the evaluation and export (paths or checks) whose JSON_ASFF was asked for before the three values were filled in
   const [asffFor, setAsffFor] = useState<{e: Evaluation; format: ExportFormat} | null>(null);
   // the dialog's title keeps its export while it closes
