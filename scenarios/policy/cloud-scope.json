@@ -107,6 +107,20 @@
       "providers": [
         "aws"
       ]
+    },
+    {
+      "id": "KubeSeek-075",
+      "path_id": "p001",
+      "providers": [
+        "aws"
+      ]
+    },
+    {
+      "id": "KubeSeek-075",
+      "path_id": "p002",
+      "providers": [
+        "aws"
+      ]
     }
   ]
 }

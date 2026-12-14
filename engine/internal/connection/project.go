@@ -397,6 +397,13 @@ func (b *builder) step(id, action string, final bool) {
 	case "change_role_binding":
 		// the granted Role or ClusterRole; the binding name is attacker chosen
 		b.asset(observed(tgt["resource_ref"]), final)
+	case "edit_aws_auth_configmap":
+		// the edited kube-system/aws-auth; the mapped IAM role and user
+		// name are attacker chosen
+		b.asset(observed(prop["configmap_ref"]), final)
+	case "create_aws_auth_configmap":
+		// the ConfigMap does not exist yet: its namespace (kube-system)
+		b.asset(observed(tgt["resource_ref"]), final)
 	case "issue_sa_token", "read_issued_token_secret", "mount_issued_token_secret":
 		b.settlePending(RoleIdentityExecution)
 		b.switchIdentity(uidOf(tgt["resource_ref"]))

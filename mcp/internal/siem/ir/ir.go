@@ -338,6 +338,9 @@ func mapStep(cat *catalog.Catalog, act *definition.Action, st definition.Step, b
 		if entry.Anonymous {
 			base.Match = append(base.Match, sigma.FieldMatch{Field: "user.username", Values: strValues([]string{"system:anonymous"})})
 		}
+		// a catalog match narrows an API action to the one object the
+		// action always targets (kube-system/aws-auth), from the URL
+		base.Match = append(base.Match, entry.Match...)
 		if entry.Title != "" {
 			base.Title = entry.Title
 		}

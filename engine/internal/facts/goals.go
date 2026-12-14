@@ -13,9 +13,10 @@ func init() { Register("context.goal_requests", goalRequests) }
 // to the final effect (the definition's goal.effect_key): KubeSeek-001 asks for
 // ADMIN_API_OPERATION, KubeSeek-004·005·011·012 for a Secret read,
 // KubeSeek-006 for exec into a target Pod, KubeSeek-007 for an Event delete,
-// KubeSeek-033 for a workload's service denial.
+// KubeSeek-033 for a workload's service denial, KubeSeek-075 (aws-auth
+// mapped to system:masters) for ADMIN_API_OPERATION.
 var goalEffects = map[string]string{
-	"KubeSeek-001": "ADMIN_API_OPERATION",
+	"KubeSeek-001": "ADMIN_API_OPERATION", "KubeSeek-075": "ADMIN_API_OPERATION",
 	"KubeSeek-004": "SECRET_READ", "KubeSeek-005": "SECRET_READ", "KubeSeek-011": "SECRET_READ", "KubeSeek-012": "SECRET_READ",
 	"KubeSeek-006": "TARGET_POD_EXEC",
 	"KubeSeek-007": "EVENT_DELETE",

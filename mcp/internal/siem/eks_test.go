@@ -61,7 +61,7 @@ func TestEKSCloudIdentityRules(t *testing.T) {
 		"create_pod_for_imds": true, "create_controller_for_imds": true,
 	}
 	seen := map[string]bool{}
-	for _, id := range []string{"KubeSeek-072", "KubeSeek-073", "KubeSeek-074"} {
+	for _, id := range []string{"KubeSeek-072", "KubeSeek-073", "KubeSeek-074", "KubeSeek-075"} {
 		d, err := src.Get(id)
 		if err != nil {
 			t.Fatal(err)
@@ -130,6 +130,52 @@ func TestEKSCloudIdentityRules(t *testing.T) {
 	for a := range creates {
 		if !seen[a] {
 			t.Errorf("no path of 072-074 uses %s", a)
+		}
+	}
+}
+
+// The aws-auth edit rule selects the one object by name and namespace (both
+// in the audit URL); the create rule is scoped to kube-system only.
+func TestEKSAwsAuthEditRules(t *testing.T) {
+	d, err := definition.Builtin().Get("KubeSeek-075")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]map[string]string{
+		"edit_aws_auth_configmap":   {"objectRef.namespace": "kube-system", "objectRef.name": "aws-auth", "objectRef.resource": "configmaps"},
+		"create_aws_auth_configmap": {"objectRef.namespace": "kube-system", "objectRef.resource": "configmaps"},
+	}
+	seen := map[string]bool{}
+	for _, p := range d.Paths {
+		x, err := ir.Extract(catalog.Builtin(), d, p.ID, ir.Options{})
+		if err != nil {
+			t.Fatalf("%s: %v", p.ID, err)
+		}
+		for _, s := range x.Signals {
+			w, ok := want[s.Action]
+			if !ok {
+				continue
+			}
+			seen[s.Action] = true
+			got := map[string]string{}
+			for _, m := range s.Match {
+				if len(m.Values) == 1 && len(m.Modifiers) == 0 {
+					got[m.Field] = m.Values[0].Str()
+				}
+			}
+			for f, v := range w {
+				if got[f] != v {
+					t.Errorf("%s: %s = %q, want %q (%v)", s.Action, f, got[f], v, got)
+				}
+			}
+			if s.Action == "create_aws_auth_configmap" && got["objectRef.name"] != "" {
+				t.Errorf("create rule names the object: %v", got)
+			}
+		}
+	}
+	for a := range want {
+		if !seen[a] {
+			t.Errorf("no signal for %s", a)
 		}
 	}
 }

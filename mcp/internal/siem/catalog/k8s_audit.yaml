@@ -237,6 +237,41 @@ actions:
         suggested_op: add_filter
         field: user.username
         values: ['system:serviceaccount:argocd:argocd-application-controller']
+  # KubeSeek-075: an IAM role written into kube-system/aws-auth as
+  # system:masters makes its owner cluster administrator on EKS (modes
+  # CONFIG_MAP and API_AND_CONFIG_MAP). The name is fixed, so update and patch
+  # match it from the URL; a create has no name in the URL, so it is scoped
+  # to kube-system only.
+  edit_aws_auth_configmap:
+    title: EKS aws-auth ConfigMap Modified
+    level: high
+    defaults:
+      verb: [update, patch]
+    match:
+      objectRef.namespace: kube-system
+      objectRef.name: aws-auth
+    attack_tags: [attack.privilege-escalation, attack.persistence, attack.t1098]
+    scope_fields: [user.username]
+    falsepositives:
+      - eksctl and Terraform or GitOps pipelines that manage aws-auth, and EKS adding node group roles
+    tuning_hints:
+      - id: exclude-aws-auth-managers
+        text: Exclude only the identity that manages aws-auth (pipeline role mapped in aws-auth or an access entry); keep every other user.
+        suggested_op: add_filter
+        field: user.username
+  create_aws_auth_configmap:
+    title: ConfigMap Created in kube-system (EKS aws-auth)
+    level: medium
+    match:
+      objectRef.namespace: kube-system
+    attack_tags: [attack.privilege-escalation, attack.persistence, attack.t1098]
+    scope_fields: [objectRef.name, user.username]
+    falsepositives:
+      - Add-ons and installers that create their ConfigMaps in kube-system
+    tuning_hints:
+      - id: scope-aws-auth
+        text: The audit log may not name a created object in objectRef; at Request level add requestObject.metadata.name = aws-auth.
+        suggested_op: none
   modify_bound_role:
     title: Kubernetes Role or ClusterRole Modified
     level: high

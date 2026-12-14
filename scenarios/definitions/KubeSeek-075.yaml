@@ -1,0 +1,554 @@
+schema_version: '2.4'
+type: scenario
+id: KubeSeek-075
+scenario_no: KubeSeek-075
+engine_contract: kubeseek-scenario-engine/2.4
+info:
+  name: aws-auth ConfigMap 편집 → 클러스터 관리자
+  name_en: aws-auth ConfigMap Edit to Cluster Administrator
+  overview: "kube-system/aws-auth ConfigMap을 고치거나(update·patch) 없을 때 만들 수 있는 공격자가 자기 AWS 계정의 IAM 역할을 system:masters 그룹에 대응시키고, 그 역할로 EKS API 서버에 인증해 클러스터 관리자가 된다. EKS는 인증 모드 CONFIG_MAP·API_AND_CONFIG_MAP에서 이 ConfigMap을 읽고 다른 계정의 IAM 주체도 받아들인다. 공격자가 자기 AWS 계정과 IAM 역할을 가진다는 것은 시나리오 전제다."
+  start: kube-system/aws-auth ConfigMap을 고치거나 만들 수 있는 API 신원
+  final_effect: CLUSTER_ADMIN_IDENTITY
+input:
+  preprocessing:
+  - admission
+  - credentials
+  - evidence
+  - identity
+  - rbac
+  - resources
+  - selectors
+  missing_input: UNKNOWN
+  unsupported_engine_operation: ENGINE_UNSUPPORTED
+  common_operations:
+  - admission.allowed
+  - api.reachable
+  - eks.aws_auth_honored
+  - identity.usable
+  - observation.matches_action
+  - observation.matches_chain
+  - rbac.allowed
+entry:
+  scope: SELECTED_PATH_ONLY
+  acquisition: OUTSIDE_SCENARIO
+  description: kube-system/aws-auth ConfigMap을 고치거나 만들 수 있는 API 신원
+  alternatives: null
+  binding: NAMED_INPUTS_FOR_SELECTED_PATH
+  inputs:
+    operator:
+      from: context.entry.operator
+      type: Identity
+    source:
+      from: context.entry.source
+      type: NetworkPosition
+  assumption_policy: CHECK_ONLY_SELECTED_START_CAPABILITY; EVALUATE_ACTION_PERMISSIONS_SEPARATELY
+  assumptions:
+  - 선택 경로의 API 신원을 시작 가정으로 사용
+  - API 신원의 사용 가능성과 작업 권한을 공통 계산으로 평가
+  - 공격자는 자기 AWS 계정과 IAM 역할을 가진다(시나리오 전제). 실제 EKS 클러스터에서 미검증이다
+bindings:
+  goal_request:
+    from: context.goal_requests
+    select: EACH
+    where:
+    - field: scenario_id
+      eq: KubeSeek-075
+    - field: capability_class
+      eq: ADMIN_API_OPERATION
+states:
+  current:
+    source: snapshot
+conditions:
+- id: c01
+  description: 선택 경로의 시작 입력(API 신원과 실행 위치)이 유효해야 함.
+  purpose: ENTRY_ASSUMPTION
+  apply_to:
+    kind: PATH
+    actions: []
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    input_available: $entry_requirements
+- id: c02
+  description: EKS가 aws-auth를 읽는 인증 모드여야 하고, 대응된 system:masters 신원이 목표 요청을 수행할 수 있어야 함.
+  purpose: GUARD
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - edit_aws_auth_configmap
+    - create_aws_auth_configmap
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+  requires:
+    by_action:
+      edit_aws_auth_configmap:
+        all:
+        - result: aws_auth_honored
+        - result: rbac_allowed_goal
+      create_aws_auth_configmap:
+        all:
+        - result: aws_auth_honored
+        - result: rbac_allowed_goal
+- id: c03
+  description: 공격자가 자기 AWS 계정의 IAM 역할을 가진다는 것은 시나리오 전제이며 판정하지 않는다.
+  purpose: CLAIM_LIMIT
+  claim_limit:
+    limit: ATTACKER_AWS_IDENTITY_PREMISE
+    meaning: 공격자가 IAM 역할을 가진 AWS 계정을 이미 가진다고 본다. 누구나 계정을 만들 수 있고 EKS는 aws-auth에 다른 계정의 역할도 받아들인다.
+  apply_to:
+    kind: EACH_MATCHING_STEP
+    actions:
+    - edit_aws_auth_configmap
+    - create_aws_auth_configmap
+    occurrences: EACH_SEPARATELY
+    on_absent_action: SKIP_WITH_REASON
+actions:
+  edit_aws_auth_configmap:
+    source_relation: REL-035
+    name: 있는 kube-system/aws-auth를 고쳐 공격자 IAM 역할을 system:masters에 대응
+    inputs:
+      state:
+        type: State
+      operator:
+        type: Identity
+      source:
+        type: NetworkPosition
+      goal_request:
+        type: Request
+    bindings:
+      target:
+        from: resources.Namespace
+        state: before
+        select: EACH
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: edit_aws_auth_configmap
+        - field: target_ref
+          eq: $bindings.target.resource_ref
+    requests:
+      selected:
+        subject: $inputs.operator
+        target: $bindings.target.resource_ref
+        api_group: ''
+        resource: configmaps
+        subresource: ''
+        verb: $bindings.proposal.verb
+        namespace: kube-system
+        name: aws-auth
+        body: $bindings.proposal.body
+    states:
+      before:
+        from: $inputs.state
+      after:
+        same_as: before
+    checks:
+      rbac_allowed:
+        check: rbac.allowed
+        with:
+          request: $requests.selected
+          state: $states.before
+          subject: $inputs.operator
+      admission_allowed:
+        check: admission.allowed
+        with:
+          actor: $inputs.operator
+          request: $requests.selected
+          proposal: $bindings.proposal
+          state: $states.before
+      identity_usable:
+        check: identity.usable
+        with:
+          actor: $inputs.operator
+          subject: $inputs.operator
+          evidence: $inputs.operator.authentication
+          request: $requests.selected
+          state: $states.before
+      api_reachable:
+        check: api.reachable
+        with:
+          source: $inputs.source
+          target: $context.kubernetes_api_endpoint
+          request: $requests.selected
+          state: $states.before
+      aws_auth_honored:
+        check: eks.aws_auth_honored
+        with:
+          actor: $inputs.operator
+          principal_arn: $bindings.proposal.principal_arn
+          state: $states.before
+      rbac_allowed_goal:
+        check: rbac.allowed
+        with:
+          request: $inputs.goal_request
+          state: $states.after
+          subject: $outputs.identity
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            identity: $outputs.identity
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+    requires:
+      all:
+      - all:
+        - result: rbac_allowed
+        - result: admission_allowed
+      - result: identity_usable
+      - result: api_reachable
+      - condition: c02
+        mode: POTENTIAL
+    outputs:
+      state: $states.after
+      identity: $bindings.proposal.mapped_identity
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - all:
+        - result: rbac_allowed
+        - result: admission_allowed
+      - result: identity_usable
+      - result: api_reachable
+      - condition: c02
+        mode: FULL
+    confirmation_correlation:
+      result: observation_matches_action
+  create_aws_auth_configmap:
+    source_relation: REL-035
+    name: 없는 kube-system/aws-auth를 만들어 공격자 IAM 역할을 system:masters에 대응
+    inputs:
+      state:
+        type: State
+      operator:
+        type: Identity
+      source:
+        type: NetworkPosition
+      goal_request:
+        type: Request
+    bindings:
+      target:
+        from: resources.Namespace
+        state: before
+        select: EACH
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: create_aws_auth_configmap
+        - field: target_ref
+          eq: $bindings.target.resource_ref
+    requests:
+      selected:
+        subject: $inputs.operator
+        target: $bindings.target.resource_ref
+        api_group: ''
+        resource: configmaps
+        subresource: ''
+        verb: create
+        namespace: kube-system
+        name: aws-auth
+        body: $bindings.proposal.body
+    states:
+      before:
+        from: $inputs.state
+      after:
+        same_as: before
+    checks:
+      rbac_allowed:
+        check: rbac.allowed
+        with:
+          request: $requests.selected
+          state: $states.before
+          subject: $inputs.operator
+      admission_allowed:
+        check: admission.allowed
+        with:
+          actor: $inputs.operator
+          request: $requests.selected
+          proposal: $bindings.proposal
+          state: $states.before
+      identity_usable:
+        check: identity.usable
+        with:
+          actor: $inputs.operator
+          subject: $inputs.operator
+          evidence: $inputs.operator.authentication
+          request: $requests.selected
+          state: $states.before
+      api_reachable:
+        check: api.reachable
+        with:
+          source: $inputs.source
+          target: $context.kubernetes_api_endpoint
+          request: $requests.selected
+          state: $states.before
+      aws_auth_honored:
+        check: eks.aws_auth_honored
+        with:
+          actor: $inputs.operator
+          principal_arn: $bindings.proposal.principal_arn
+          state: $states.before
+      rbac_allowed_goal:
+        check: rbac.allowed
+        with:
+          request: $inputs.goal_request
+          state: $states.after
+          subject: $outputs.identity
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            identity: $outputs.identity
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+    requires:
+      all:
+      - all:
+        - result: rbac_allowed
+        - result: admission_allowed
+      - result: identity_usable
+      - result: api_reachable
+      - condition: c02
+        mode: POTENTIAL
+    outputs:
+      state: $states.after
+      identity: $bindings.proposal.mapped_identity
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - all:
+        - result: rbac_allowed
+        - result: admission_allowed
+      - result: identity_usable
+      - result: api_reachable
+      - condition: c02
+        mode: FULL
+    confirmation_correlation:
+      result: observation_matches_action
+paths:
+  combine: ANY
+  step_combine: ALL
+  on_predecessor_unknown: PROPAGATE_UNKNOWN
+  alternatives:
+  - id: p001
+    sequence:
+    - REL-035
+    steps:
+    - id: s01
+      use: edit_aws_auth_configmap
+      with:
+        state: $states.current
+        operator: $entry.operator
+        source: $entry.source
+        goal_request: $bindings.goal_request
+    links: []
+    entry_inputs:
+    - operator
+    - source
+    entry_requirements:
+    - $entry.operator
+    - $entry.source
+    requires:
+      all:
+      - condition: c01
+        mode: POTENTIAL
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        evidence: $observations.path_results
+        required_links: []
+        same_candidate_lineage: true
+        temporal_order: true
+  - id: p002
+    sequence:
+    - REL-035
+    steps:
+    - id: s01
+      use: create_aws_auth_configmap
+      with:
+        state: $states.current
+        operator: $entry.operator
+        source: $entry.source
+        goal_request: $bindings.goal_request
+    links: []
+    entry_inputs:
+    - operator
+    - source
+    entry_requirements:
+    - $entry.operator
+    - $entry.source
+    requires:
+      all:
+      - condition: c01
+        mode: POTENTIAL
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        evidence: $observations.path_results
+        required_links: []
+        same_candidate_lineage: true
+        temporal_order: true
+flow:
+  resource_flow: PRESERVE_EXPLICIT_LINKS
+  state_flow: FOLLOW_DECLARED_TRANSITIONS
+  branch_conditions: SELECTED_PATH_ONLY
+  runtime_claims: REQUIRE_COMPATIBLE_OBSERVATION
+  future_schedule_observation_required: false
+  target_sets:
+    selection: BEFORE_EVALUATION
+    keep_completeness: true
+    execution_context: PER_MEMBER
+    successful_subset_is_original_target_set: false
+  evaluation: LOCAL_ACTIONS_WITH_EXPLICIT_ARGUMENTS
+  relation_ids: PROVENANCE_ONLY_NO_IMPLICIT_GUARDS
+  action_definitions: THIS_YAML_ONLY
+  candidate_lineage: EACH_PARENT_CANDIDATE_SEPARATELY
+  live_cluster_writes: false
+  hypothetical_state_is_execution_evidence: false
+goal:
+  effect: CLUSTER_ADMIN_IDENTITY
+  effect_key: ADMIN_API_IDENTITY
+  potential:
+    expression:
+      any:
+      - path_result: p001
+        mode: POTENTIAL
+      - path_result: p002
+        mode: POTENTIAL
+    path_evidence: POTENTIAL
+  confirmed:
+    expression:
+      any:
+      - path_result: p001
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+      - path_result: p002
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+    requires: ALL_ORIGINAL_GUARDS_AND_CONFIRMATION_CONDITIONS_AND_MATCHING_CHAIN
+  claim_limits:
+  - ATTACKER_AWS_IDENTITY_PREMISE
+evaluation:
+  values:
+  - true
+  - false
+  - UNKNOWN
+  operation_statuses:
+  - OK
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  execution_statuses:
+  - EVALUATED
+  - NOT_APPLICABLE
+  - ENGINE_UNSUPPORTED
+  - INPUT_INVALID
+  - ERROR
+  result_model:
+    truth_value_field: value
+    execution_status_field: status
+    unevaluated_value: null
+  unsupported_operation_policy:
+    operand_truth: UNKNOWN
+    retain_operation_status: true
+    parent_status: ENGINE_UNSUPPORTED_IF_BLOCKS_DECISION
+    decisive_supported_result: PRESERVE
+  on_missing_binding_or_fact: UNKNOWN
+  on_complete_empty_primary_targets: NOT_APPLICABLE
+  on_partial_candidate_enumeration: PRESERVE_UNKNOWN_COVERAGE
+  local_binding_evaluation: DEMAND_DRIVEN
+  output_evaluation: DEMAND_DRIVEN
+  unknown_output_fields: PROPAGATE_UNKNOWN_TO_CONSUMERS
+  optional_checks: LAZY_ONLY_WHEN_REQUESTED
+  confirmed_checks: LAZY_ONLY_WHEN_REQUESTED
+  evidence_rules:
+    missing_observation: UNKNOWN
+    absence_of_record_proves_false: false
+    hypothetical_state_is_observation: false
+    cross_candidate_evidence_join: FORBIDDEN
+    temporal_compatibility: REQUIRED
+    evidence_scope_compatibility: REQUIRED
+    causal_correlation: REQUIRED
+  reporting:
+    format: kubeseek.scenario-assessment.v1
+    start_assumptions: COMMON_START
+    environment_assumptions: SEPARATE_DECLARED_INPUTS
+    configuration_checks: PER_CANDIDATE
+    missing_required_condition: PRESERVE_UNKNOWN
+    execution_verified: false
+  request_body_source_by_path:
+    p001: DECLARED_REQUEST
+    p002: DECLARED_REQUEST
+method_branches:
+- method_id: KubeSeek-075-edit
+  path_id: p001
+  name: 있는 kube-system/aws-auth를 고쳐 공격자 IAM 역할을 system:masters에 대응
+  guards:
+  - 보유 API 신원이 kube-system의 ConfigMap aws-auth에 update 또는 patch 권한을 가져야 하고 Admission을 통과해야 한다
+  - EKS 인증 모드가 CONFIG_MAP 또는 API_AND_CONFIG_MAP이어야 한다(모르면 가정 모델에서만)
+  effect_limits:
+  - 공격자가 자기 AWS 계정과 IAM 역할을 가진다는 전제 위에서 판정한다
+  - 근본 조치는 aws-auth 항목을 액세스 항목으로 옮긴 뒤 인증 모드를 API로 바꾸는 것이다. 되돌릴 수 없고(ConfigMap 방식을 다시 켤 수 없음) EKS가 넣은 노드 그룹·Fargate 항목은 옮길 수 없어 추천 조치에 넣지 않는다
+  information_scope:
+    category: B
+    reason: RBAC·Admission과 kube-system/aws-auth 관측, EKS 클러스터 인증 모드로 판정한다.
+    basis: CONFIGURATION_POTENTIAL
+    all_alternatives_worst_required_information: true
+    implementation_support_is_separate: true
+    execution_success_is_separate: true
+    secret_values_required_for_collection: false
+- method_id: KubeSeek-075-create
+  path_id: p002
+  name: 없는 kube-system/aws-auth를 만들어 공격자 IAM 역할을 system:masters에 대응
+  guards:
+  - kube-system/aws-auth가 없음이 관측되어야 하고, 보유 API 신원이 kube-system에 ConfigMap create 권한을 가져야 하며 Admission을 통과해야 한다
+  - EKS 인증 모드가 CONFIG_MAP 또는 API_AND_CONFIG_MAP이어야 한다(모르면 가정 모델에서만)
+  effect_limits:
+  - 공격자가 자기 AWS 계정과 IAM 역할을 가진다는 전제 위에서 판정한다
+  - 근본 조치는 aws-auth 항목을 액세스 항목으로 옮긴 뒤 인증 모드를 API로 바꾸는 것이다. 되돌릴 수 없고(ConfigMap 방식을 다시 켤 수 없음) EKS가 넣은 노드 그룹·Fargate 항목은 옮길 수 없어 추천 조치에 넣지 않는다
+  information_scope:
+    category: B
+    reason: RBAC·Admission과 kube-system ConfigMap 관측, EKS 클러스터 인증 모드로 판정한다.
+    basis: CONFIGURATION_POTENTIAL
+    all_alternatives_worst_required_information: true
+    implementation_support_is_separate: true
+    execution_success_is_separate: true
+    secret_values_required_for_collection: false
+references:
+  mitre_mappings:
+  - id: T1098
+    status: APPLICABLE
+    applies_when: kube-system/aws-auth에 공격자 IAM 역할을 system:masters로 추가해 클러스터 관리자 신원을 얻을 때
+  conditional_mitre_mappings: []
+  incident_references: []
+information_scope:
+  category: B
+  reason: RBAC·Admission, kube-system/aws-auth ConfigMap 관측과 EKS 클러스터 인증 모드로 판정한다.
