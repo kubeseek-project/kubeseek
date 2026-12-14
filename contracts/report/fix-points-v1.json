@@ -85,7 +85,7 @@
         "objects": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/ref"}},
         "detail": {"type": "object"},
         "requests": {"description": "the requests (RBAC_GRANT) or decisions the setting granted for the counted witnesses", "type": "array", "items": {"type": "string"}},
-        "fix": {"enum": ["remove_or_narrow_bindings", "remove_host_access_settings", "disable_static_pod_path", "disable_automount", "narrow_iam_trust_policy"]}
+        "fix": {"enum": ["remove_or_narrow_bindings", "remove_host_access_settings", "disable_static_pod_path", "enforce_imdsv2_hop_limit_1", "disable_automount", "narrow_iam_trust_policy"]}
       },
       "allOf": [
         {
@@ -98,7 +98,12 @@
         },
         {
           "if": {"properties": {"kind": {"const": "NODE_SETTING"}}},
-          "then": {"properties": {"key": {"pattern": "^NODE_SETTING\\|"}, "fix": {"const": "disable_static_pod_path"}, "objects": {"maxItems": 1, "items": {"properties": {"kind": {"const": "Node"}}}}, "detail": {"$ref": "#/$defs/nodeDetail"}}}
+          "then": {
+            "properties": {"key": {"pattern": "^NODE_SETTING\\|"}, "objects": {"maxItems": 1, "items": {"properties": {"kind": {"const": "Node"}}}}},
+            "if": {"properties": {"key": {"pattern": "^NODE_SETTING\\|imds\\|"}}, "required": ["key"]},
+            "then": {"properties": {"fix": {"const": "enforce_imdsv2_hop_limit_1"}, "detail": {"$ref": "#/$defs/imdsDetail"}}},
+            "else": {"properties": {"fix": {"const": "disable_static_pod_path"}, "detail": {"$ref": "#/$defs/nodeDetail"}}}
+          }
         },
         {
           "if": {"properties": {"kind": {"const": "TOKEN_EXPOSURE"}}},
@@ -167,6 +172,22 @@
         "container": {"type": "string", "minLength": 1},
         "settings": {"description": "human-readable settings (for example privileged, hostPath /etc (volume etc))", "type": "array", "minItems": 1, "items": {"type": "string"}},
         "static_pod_of_node": {"type": "string", "minLength": 1}
+      }
+    },
+    "imdsDetail": {
+      "description": "the EC2 instance metadata options of the node a non-hostNetwork Pod reaches the node IAM role from (key NODE_SETTING|imds|<node>). The fix requires IMDSv2 (http_tokens required) with hop limit 1 on the instance and in its launch template. http_put_response_hop_limit is absent when it was not collected (IMDSv1 allowed does not need it).",
+      "type": "object",
+      "required": ["settings", "node_name", "instance_id", "http_endpoint", "http_tokens", "host_network", "role_arn"],
+      "additionalProperties": false,
+      "properties": {
+        "settings": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^ec2_imds_metadata_options="}},
+        "node_name": {"type": "string", "minLength": 1},
+        "instance_id": {"type": "string", "minLength": 1},
+        "http_endpoint": {"const": "enabled"},
+        "http_tokens": {"enum": ["required", "optional"]},
+        "http_put_response_hop_limit": {"type": "integer", "minimum": 1},
+        "host_network": {"const": false},
+        "role_arn": {"type": "string", "pattern": "^arn:"}
       }
     },
     "nodeDetail": {

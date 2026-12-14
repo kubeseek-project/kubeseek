@@ -306,13 +306,18 @@ func imdsSnapshot(podStatus string) *observation.Snapshot {
 
 func TestEC2IMDSHardeningRecommendation(t *testing.T) {
 	imdsAlt := settingAlt("NODE_SETTING", "enforce_imdsv2_hop_limit_1", ref("Node", "", "w1", "node-w1"),
-		map[string]any{"settings": settingsOf("ec2_imds_metadata_options=http_tokens:optional,hop_limit:2")},
+		// the detail the engine writes (contracts/report/fix-points-v1.json imdsDetail)
+		map[string]any{"settings": settingsOf("ec2_imds_metadata_options=http_tokens:optional,hop_limit:2"), "node_name": "w1",
+			"instance_id": "i-0abc1234567890def", "http_endpoint": "enabled", "http_tokens": "optional", "host_network": false,
+			"role_arn": "arn:aws:iam::123456789012:role/eks-node-role", "http_put_response_hop_limit": int64(2)},
 		"IMDS w1 -> arn:aws:iam::123456789012:role/eks-node-role")
+	imdsAlt["key"] = "NODE_SETTING|imds|w1"
 	doc := map[string]any{
 		"format": "kubeseek.scenario-report.v1", "snapshot_sha256": snapSHA, "supplement_sha256": nil,
 		"results": []any{
 			map[string]any{"id": "KubeSeek-074", "definition_ref": "builtin:KubeSeek-074", "scenario_sha256": "h-imds",
-				"paths": []any{tpath("p001", 3, point(3, imdsAlt))}},
+				// current fix points shape: the adapter validates it against the contract
+				"paths": []any{v1Path("p001", 3, 1, v1Point(3, 3, 1, imdsAlt))}},
 		},
 	}
 	raw, err := wire.Canonical(doc)

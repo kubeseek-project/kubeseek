@@ -28,11 +28,13 @@ func TestIAMTrustNarrowingRecommendation(t *testing.T) {
 		trustAlt := settingAlt("CLOUD_IAM_TRUST", "narrow_iam_trust_policy", map[string]any{"kind": "IAMRole", "name": roleARN},
 			map[string]any{"oidc_provider_arn": provider, "audience": "sts.amazonaws.com", "intended_subjects": subs},
 			"sts:AssumeRoleWithWebIdentity system:serviceaccount:app:attacker-sa -> "+roleARN)
+		trustAlt["key"] = "CLOUD_IAM_TRUST|" + roleARN
 		doc := map[string]any{
 			"format": "kubeseek.scenario-report.v1", "snapshot_sha256": snapSHA, "supplement_sha256": nil,
 			"results": []any{
 				map[string]any{"id": "KubeSeek-072", "definition_ref": "builtin:KubeSeek-072", "scenario_sha256": "h-irsa",
-					"paths": []any{tpath("p003", 2, point(2, trustAlt))}},
+					// current fix points shape: the adapter validates it against the contract
+					"paths": []any{v1Path("p003", 2, 1, v1Point(2, 2, 1, trustAlt))}},
 			},
 		}
 		raw, err := wire.Canonical(doc)

@@ -4,8 +4,43 @@ import (
 	"testing"
 
 	"github.com/kubeseek-project/kubeseek/contracts/observation"
+	"github.com/kubeseek-project/kubeseek/contracts/schema"
 	"github.com/kubeseek-project/kubeseek/engine/internal/evaluate"
 )
+
+// checkEnablerContract puts the enablers of a result, as the report writes
+// them (report.fixPointWire), into a fix_points document and validates it
+// against contracts/report/fix-points-v1.json, so the shape the operator
+// really builds is checked, not a hand-made copy.
+func checkEnablerContract(t *testing.T, r *evaluate.Result) {
+	t.Helper()
+	if r.Enablers == nil || len(r.Enablers.List) == 0 {
+		t.Fatal("no enablers")
+	}
+	alts := []any{}
+	for _, en := range r.Enablers.List {
+		objs := []any{}
+		for _, o := range en.Objects {
+			objs = append(objs, o)
+		}
+		detail := map[string]any{}
+		for k, v := range en.Detail {
+			detail[k] = v
+		}
+		alts = append(alts, map[string]any{"kind": en.Kind, "key": en.Key, "objects": objs, "detail": detail,
+			"requests": []any{en.Request}, "fix": en.Fix})
+	}
+	dim := map[string]any{"count": int64(1), "examples": []any{"x"}, "more": false}
+	fp := map[string]any{
+		"basis": "OBSERVED_WITNESSES", "witnesses": int64(1), "untraced_witnesses": int64(0), "cut_points": int64(1),
+		"omitted_points": int64(0), "without_enabler": nil,
+		"points": []any{map[string]any{"covers": int64(1), "covers_total": int64(1), "cut_order": int64(1), "alternatives": alts,
+			"starts": dim, "attacker_choices": map[string]any{}, "example_lineage": nil}},
+	}
+	if err := schema.Validate(schema.SchemaFixPoints, fp); err != nil {
+		t.Fatalf("enablers %+v outside the fix points contract: %v", r.Enablers.List, err)
+	}
+}
 
 func imdsTestContext(pod *observation.Resource, node *observation.Resource, extra ...*observation.Resource) *observation.Context {
 	all := []*observation.Resource{
@@ -92,6 +127,15 @@ func TestCloudIMDSReachableCases(t *testing.T) {
 	if r.Enablers == nil || len(r.Enablers.List) != 1 || r.Enablers.List[0].Kind != "NODE_SETTING" || r.Enablers.List[0].Fix != "enforce_imdsv2_hop_limit_1" {
 		t.Fatalf("expected NODE_SETTING enforce_imdsv2_hop_limit_1 enabler, got %+v", r.Enablers)
 	}
+	checkEnablerContract(t, r)
+	// without a collected hop limit (IMDSv1 does not need it)
+	r = cloudIMDSReachable(testEnv{imdsTestContext(p, node)}, map[string]any{
+		"execution": execOf(p), "target": mkTarget("enabled", "optional", nil),
+	})
+	if r.Value != evaluate.True {
+		t.Fatalf("IMDSv1 without hop limit: got %s (%s), want T", r.Value.Letter(), r.Reason)
+	}
+	checkEnablerContract(t, r)
 
 	// 2. IMDSv2 hop=2 -> TRUE with NODE_SETTING enabler
 	r = cloudIMDSReachable(testEnv{imdsTestContext(p, node)}, map[string]any{
@@ -100,6 +144,7 @@ func TestCloudIMDSReachableCases(t *testing.T) {
 	if r.Value != evaluate.True {
 		t.Fatalf("IMDSv2 hop=2 regular pod: got %s (%s), want T", r.Value.Letter(), r.Reason)
 	}
+	checkEnablerContract(t, r)
 
 	// 3. IMDSv2 hop=1 regular Pod -> FALSE
 	r = cloudIMDSReachable(testEnv{imdsTestContext(p, node)}, map[string]any{
