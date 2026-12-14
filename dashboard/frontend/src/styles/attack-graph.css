@@ -207,6 +207,10 @@ body:has(.attack-detail-sheet[data-state=open]) [data-slot=sheet-overlay]{z-inde
 .attack-evidence-tab .ks-in-column{margin-top:14px;border-top:1px solid var(--k-line)}
 .attack-detail-sheet .attack-evidence-tab .ks-in-column>.attack-path-detail{background:none;border:0;padding:12px 0 0;margin:0}
 .attack-detail-sheet .attack-evidence-tab .ks-in-column>.attack-path-detail>h3{position:static;margin:0 0 8px;padding:0;background:none}
+/* the starts and targets under the fix points: a section of that column */
+.attack-evidence-tab .ks-relations{margin-top:14px;padding-top:10px;border-top:1px solid var(--k-line)}
+.attack-evidence-tab .ks-relations>h4{margin:0 0 4px;font-size:13px}
+.attack-evidence-tab .ks-relations>p{margin:0 0 6px;color:var(--k-ink-3)}
 /* inside a card the label sits above its value, so a value gets the card's width and names break at spaces */
 .attack-evidence-tab .ks-card-grid .ks-kv{display:block}
 .attack-evidence-tab .ks-card-grid .ks-kv dt{margin-top:5px;font-size:11px}

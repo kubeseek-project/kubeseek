@@ -128,3 +128,47 @@ export function fixPoints(path: DigestPath, names: Names = {}): {basis?: string;
   }
   return {basis: str(fp.basis), witnesses: typeof fp.witnesses === "number" ? fp.witnesses : undefined, points};
 }
+
+/** Why a relations list may miss some (incomplete_reasons), in words. */
+export const RELATION_REASONS: Record<string, string> = {
+  untraced_lineages: "시작·목표 기록 없이 합쳐진 계보",
+  target_unresolved: "목표를 정하지 못한 증인",
+  relation_bound: "관계 수집 한도",
+  search_limited: "탐색 한도",
+};
+
+/** start and target as the engine labels them; undefined: no start choice / no target */
+export type Relation = {source?: string; target?: string; models: string[]; witnesses?: number; points: number[]};
+export type Relations = {complete: boolean; reasons: string[]; total: number; listed: number; items: Relation[]};
+
+/**
+ * Every start and target a TRUE path holds from (the digest's relations);
+ * points are positions in fixPoints. undefined when the evaluation has no
+ * list (a report written before it).
+ */
+export function relations(path: DigestPath): Relations | undefined {
+  const rel = path.relations as Record<string, unknown> | undefined;
+  if (!rel || typeof rel !== "object") return undefined;
+  const total = rel.total;
+  if (typeof total !== "number") return undefined;
+  const label = (v: unknown) => (v && typeof v === "object" ? str((v as Record<string, unknown>).label) : undefined);
+  const items: Relation[] = [];
+  for (const raw of Array.isArray(rel.items) ? rel.items : []) {
+    if (!raw || typeof raw !== "object") continue;
+    const r = raw as Record<string, unknown>;
+    items.push({
+      source: label(r.source),
+      target: label(r.target),
+      models: (Array.isArray(r.models) ? r.models : []).filter((m): m is string => typeof m === "string"),
+      witnesses: typeof r.witnesses === "number" ? r.witnesses : undefined,
+      points: (Array.isArray(r.points) ? r.points : []).filter((n): n is number => typeof n === "number"),
+    });
+  }
+  return {
+    complete: rel.complete === true,
+    reasons: (Array.isArray(rel.incomplete_reasons) ? rel.incomplete_reasons : []).filter((s): s is string => typeof s === "string"),
+    total,
+    listed: typeof rel.listed === "number" ? rel.listed : items.length,
+    items,
+  };
+}

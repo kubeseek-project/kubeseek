@@ -1,7 +1,7 @@
 import type {ReactNode} from "react";
 import {Info, ShieldOff} from "lucide-react";
 import {api, ApiError, type DigestPath, type Names} from "@/api";
-import {fixPoints, objectLabel, uniqueConnections} from "@/lib/paths";
+import {fixPoints, objectLabel, RELATION_REASONS, relations, type Relations, uniqueConnections} from "@/lib/paths";
 import {candidateIndex, criterionResult, parseRecommendations, pathResult, type Recommendations} from "@/lib/recommend";
 import {pathReason, reasonText} from "@/lib/selection";
 import {CandidateCard, CriterionSummary, WholeNames} from "@/components/recommendation-parts";
@@ -63,6 +63,52 @@ function Lines({items}: {items: string[]}) {
       {items.length > SHOWN + 1 && <details className="ks-more"><summary>외 {items.length - SHOWN}개</summary><ul className="ks-lines">{items.slice(SHOWN).map(line)}</ul></details>}
       {items.length === SHOWN + 1 && <ul className="ks-lines">{items.slice(SHOWN).map(line)}</ul>}
     </>
+  );
+}
+
+/** Relations shown before the rest fold. */
+const RELATIONS_SHOWN = 10;
+
+/**
+ * Every start and target the path holds from, under the fix points (its
+ * points are their numbers): one line each, the rest folded.
+ */
+function PathRelations({rel}: {rel: Relations | undefined}) {
+  if (!rel) {
+    return (
+      <div className="ks-relations">
+        <h4>성립 관계 (시작 → 목표)</h4>
+        <p>이 평가에는 시작·목표 목록이 없습니다. 목록을 만들기 전 엔진으로 평가한 결과입니다.</p>
+      </div>
+    );
+  }
+  const head = rel.complete ? `${rel.total}쌍, 빠짐없음`
+    : `${rel.total}쌍 이상, 빠졌을 수 있음: ${rel.reasons.map(r => RELATION_REASONS[r] ?? r).join(", ")}`;
+  const line = (r: Relations["items"][number], i: number) => {
+    const tail = [
+      typeof r.witnesses === "number" ? `증인 ${r.witnesses}개` : "",
+      r.models.length ? `모델 ${r.models.join(", ")}` : "",
+      r.points.length ? `지점 ${r.points.map(n => n + 1).join(", ")}에서 끊김` : "",
+    ].filter(Boolean).join(" · ");
+    return (
+      <li key={i}>
+        {r.source ?? <span className="ks-muted">시작 선택 없음</span>} → <b>{r.target ?? <span className="ks-muted">목표를 정하지 못함</span>}</b>
+        {tail && <span className="ks-detail">{tail}</span>}
+      </li>
+    );
+  };
+  return (
+    <div className="ks-relations">
+      <h4>성립 관계 (시작 → 목표)</h4>
+      <p>{head}{rel.listed < rel.total ? ` (보고서에는 ${rel.listed}쌍만 나열)` : ""}.</p>
+      <ul className="ks-lines">{rel.items.slice(0, RELATIONS_SHOWN).map(line)}</ul>
+      {rel.items.length > RELATIONS_SHOWN && (
+        <details className="ks-more">
+          <summary>외 {rel.items.length - RELATIONS_SHOWN}쌍</summary>
+          <ul className="ks-lines">{rel.items.slice(RELATIONS_SHOWN).map((r, i) => line(r, RELATIONS_SHOWN + i))}</ul>
+        </details>
+      )}
+    </div>
   );
 }
 
@@ -158,6 +204,7 @@ export function PathEvidence({path: p, names, recs, recsError, onException, chil
               </div>
             </div>
           ))}
+          <PathRelations rel={relations(p)} />
         </div>
         <div className="attack-path-detail">
           <h3>조치 추천</h3>

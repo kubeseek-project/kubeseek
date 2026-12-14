@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {href, parseRoute, type Route} from "./route.ts";
 import {ago, dateTime, duration, phaseText} from "./format.ts";
 import {addDismissed} from "./dismissed.ts";
-import {countValues, fixPoints, groupByScenario, objectLabel, searchPaths, sortPaths, uniqueConnections} from "./paths.ts";
+import {countValues, fixPoints, groupByScenario, objectLabel, RELATION_REASONS, relations, searchPaths, sortPaths, uniqueConnections} from "./paths.ts";
 import {containView, groupGraph, groupMarks, pathBounds, pathGraph, pathLayout, pathLayoutFor, recommendationMarks, routeOf, traceThrough} from "./graph.ts";
 import {byRisk, infraPaths, parseRecommendations, pathResult, riskBasis, riskReasons, severityLine, topCounts, unrankedCandidates, type Recommendations} from "./recommend.ts";
 import {ApiError, createClient} from "../api/client.ts";
@@ -146,6 +146,24 @@ test("paths: fix points", () => {
     assumed: "STATIC_POD_CONFIG", requests: ["kubelet runs static Pod manifests"],
   }]}]});
   assert.deepEqual(fixPoints(p("a", "b", "FALSE")), {points: []});
+});
+
+test("paths: starts and targets", () => {
+  const path = p("KubeSeek-015", "p001", "TRUE", {
+    relations: {
+      complete: false, incomplete_reasons: ["search_limited"], total: 3, listed: 2, items: [
+        {source: {label: "Deployment big-monolith/hunger-check", kind: "Deployment", uid: "d"}, target: {label: "Secret big-monolith/vaultapikey", kind: "Secret", uid: "s"},
+          target_basis: "CONNECTION", models: ["general-v1", "vulnerable-v1"], witnesses: 2, points: [0], points_omitted: 0},
+        {source: null, target: null, target_basis: "NONE", models: ["general-v1"], witnesses: 1, points: [], points_omitted: 0},
+      ],
+    },
+  });
+  assert.deepEqual(relations(path), {complete: false, reasons: ["search_limited"], total: 3, listed: 2, items: [
+    {source: "Deployment big-monolith/hunger-check", target: "Secret big-monolith/vaultapikey", models: ["general-v1", "vulnerable-v1"], witnesses: 2, points: [0]},
+    {source: undefined, target: undefined, models: ["general-v1"], witnesses: 1, points: []},
+  ]});
+  assert.equal(relations(p("a", "b", "TRUE")), undefined);
+  assert.equal(RELATION_REASONS.search_limited, "탐색 한도");
 });
 
 test("assumptions: path list, sentences, supplied ends in the graph", () => {
