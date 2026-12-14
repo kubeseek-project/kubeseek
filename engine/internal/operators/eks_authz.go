@@ -21,6 +21,34 @@ const EKSAuthorizerChainDefault = "EKS_AUTHORIZER_CHAIN_DEFAULT"
 // It is never applied in the deterministic (NONE) model.
 const EKSAwsAuthHonored = "EKS_AWS_AUTH_HONORED"
 
+// EKSAnonymousHealthOnly is the named assumption that an EKS API server of
+// Kubernetes 1.32 or later authenticates anonymous requests only on the
+// health endpoints (/healthz, /livez, /readyz), as AWS documents; its
+// authentication configuration is not collectable. Never applied in the
+// deterministic (NONE) model.
+const EKSAnonymousHealthOnly = "EKS_ANONYMOUS_HEALTH_ONLY"
+
+// eksAnonymousDefault decides anonymous authentication on an EKS API server
+// whose configuration was not observed: from 1.32 the provider documents
+// anonymous access to the health endpoints only, so the API resource
+// requests the scenarios send are not authenticated. Only in approved
+// assumption models; nil otherwise (older or unobserved versions included).
+func eksAnonymousDefault(env Env, oc *observation.Context) *evaluate.Result {
+	if !modelActive(env) || !isEKSCluster(oc) {
+		return nil
+	}
+	cv := facts.VersionOf(oc, facts.APIServer, "")
+	if !cv.Observed || cv.Binary.Major != 1 || cv.Binary.Minor < 32 {
+		return nil
+	}
+	r := evaluate.Decided(false, "eks_anonymous_health_endpoints_only", map[string]any{
+		"assumption_basis":  "provider_documented_default",
+		"apiserver_version": cv.Binary.String(),
+	})
+	r.Assumptions = []string{EKSAnonymousHealthOnly}
+	return r
+}
+
 // EKSAccessPolicyDocDate records the review date of the AWS official
 // "Access policy permissions" documentation used for eksAccessPolicyRules.
 const EKSAccessPolicyDocDate = "2026-12-14"

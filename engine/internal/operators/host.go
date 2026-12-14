@@ -36,6 +36,9 @@ func authnAnonymous(env Env, args map[string]any) *evaluate.Result {
 		case "DISABLED":
 			return evaluate.Decided(false, "apiserver_anonymous_disabled", nil)
 		}
+		if r := eksAnonymousDefault(env, oc); r != nil {
+			return r
+		}
 		if r := assumed(env, "API_ANONYMOUS_AUTH", "anonymous_auth_assumed", nil); r != nil {
 			return r
 		}

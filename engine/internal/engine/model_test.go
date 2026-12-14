@@ -85,7 +85,7 @@ func TestAssumptionCategory(t *testing.T) {
 		"HOST_FILE_EXISTS": "VULNERABLE", "TOKEN_MODEL_GATE": "GUARD", "webhook_control_alternatives": "ENTRY",
 		"PSA_EXEMPTION": "GENERAL", "ATTACKER_CONTROLLED_EXTERNAL_RECEIVER": "ATTACKER",
 		"PSA_CONFIGURATION_DEFAULT": "GENERAL", "EKS_AUTHORIZER_CHAIN_DEFAULT": "GENERAL", "NOT_DECLARED": CategoryUnclassified,
-		"EKS_AWS_AUTH_HONORED": "GENERAL",
+		"EKS_AWS_AUTH_HONORED": "GENERAL", "EKS_ANONYMOUS_HEALTH_ONLY": "GENERAL",
 	} {
 		if got := plan.AssumptionCategory(name); got != want {
 			t.Errorf("%s: %s, want %s", name, got, want)

@@ -491,3 +491,35 @@ func TestEKSAwsAuthUnknownMode(t *testing.T) {
 		t.Fatalf("kops NONE: got %s (%s, %v), want T without assumptions", r.Value.Letter(), r.Reason, r.Assumptions)
 	}
 }
+
+// EKS 1.32+ authenticates anonymous requests only on the health endpoints
+// (AWS documented); the API server configuration is not collectable, so the
+// default holds only under EKS_ANONYMOUS_HEALTH_ONLY in assumption models.
+func TestEKSAnonymousHealthOnly(t *testing.T) {
+	apiServer := map[string]any{"kind": "APIServer"}
+	cases := []struct {
+		name, git, minor, model string
+		want                    evaluate.Value
+		assumption              bool
+	}{
+		{"1.32 NONE", "v1.32.3-eks-4096722", "32", "NONE", evaluate.Unknown, false},
+		{"1.32 GENERAL", "v1.32.3-eks-4096722", "32", "GENERAL", evaluate.False, true},
+		{"1.32 VULNERABLE", "v1.32.3-eks-4096722", "32", "VULNERABLE", evaluate.False, true},
+		{"1.31 GENERAL", "v1.31.6-eks-1234567", "31", "GENERAL", evaluate.Unknown, false},
+	}
+	for _, c := range cases {
+		oc := eksAuthzContext(t, "", nil, nil, true)
+		withAPIServerVersion(oc, c.git, c.minor)
+		r := authnAnonymous(eksModelEnv{testEnv{oc}, c.model}, map[string]any{"target": apiServer})
+		if c.want == evaluate.Unknown {
+			// older clusters fall through to the model plan's own assumption
+			if r.Value == evaluate.False {
+				t.Errorf("%s: got F (%s), want not F", c.name, r.Reason)
+			}
+			continue
+		}
+		if r.Value != c.want || (c.assumption && (len(r.Assumptions) != 1 || r.Assumptions[0] != EKSAnonymousHealthOnly)) {
+			t.Errorf("%s: got %s (%s, %v)", c.name, r.Value.Letter(), r.Reason, r.Assumptions)
+		}
+	}
+}
