@@ -102,6 +102,11 @@ func cloudIMDSReachable(env Env, args map[string]any) *evaluate.Result {
 				return evaluate.Unresolved(evaluate.StatusInputMissing, "ec2_imds_hop_limit_not_observed", details)
 			}
 			if hop <= 1 {
+				// a privileged container sharing the host PID namespace can enter
+				// the host network namespace (nsenter -t 1 -n), one hop from IMDS
+				if hostNamespaceEntry(ix, exec) {
+					return evaluate.Unresolved(evaluate.StatusInputMissing, "ec2_imds_host_network_entry_possible", details)
+				}
 				return evaluate.Decided(false, "ec2_imdsv2_hop_limit_1_blocks_pod", details)
 			}
 		case "optional":
@@ -203,4 +208,27 @@ func executionPlacement(ix *facts.Index, exec map[string]any) (nodeName string, 
 		}
 	}
 	return "", false, facts.RunUnresolved, false
+}
+
+// hostNamespaceEntry: the execution's container is privileged and its pod
+// shares the host PID namespace, so it can join the host network namespace.
+func hostNamespaceEntry(ix *facts.Index, exec map[string]any) bool {
+	var spec map[string]any
+	if exec["hypothetical"] == true || exec["attacker_defined"] == true {
+		spec, _ = exec["pod_spec"].(map[string]any)
+	} else if podRef, _ := exec["pod_ref"].(map[string]any); podRef != nil {
+		if pod := ix.Find("Pod", str(podRef["namespace"]), str(podRef["name"])); pod != nil {
+			spec = facts.PodSpec(pod)
+		}
+	}
+	if spec == nil || isUnknownMarker(spec) || spec["hostPID"] != true {
+		return false
+	}
+	cname := str(get(exec, "container_ref", "name"))
+	for _, c := range containersOf(spec) {
+		if (cname == "" || str(c["name"]) == cname) && get(c, "securityContext", "privileged") == true {
+			return true
+		}
+	}
+	return false
 }

@@ -109,6 +109,25 @@ func TestCloudIMDSReachableCases(t *testing.T) {
 		t.Fatalf("IMDSv2 hop=1 regular pod: got %s (%s), want F", r.Value.Letter(), r.Reason)
 	}
 
+	// 3b. IMDSv2 hop=1, privileged container with hostPID -> UNKNOWN: it can
+	// join the host network namespace. hostPID alone stays FALSE.
+	pPID := mkPod("pid", "node-1", false)
+	spec := pPID.Properties["spec"].(map[string]any)
+	spec["hostPID"] = true
+	r = cloudIMDSReachable(testEnv{imdsTestContext(pPID, node)}, map[string]any{
+		"execution": execOf(pPID), "target": mkTarget("enabled", "required", int64(1)),
+	})
+	if r.Value != evaluate.False {
+		t.Fatalf("hostPID without privileged: got %s (%s), want F", r.Value.Letter(), r.Reason)
+	}
+	spec["containers"] = []any{map[string]any{"name": "app", "securityContext": map[string]any{"privileged": true}}}
+	r = cloudIMDSReachable(testEnv{imdsTestContext(pPID, node)}, map[string]any{
+		"execution": execOf(pPID), "target": mkTarget("enabled", "required", int64(1)),
+	})
+	if r.Value != evaluate.Unknown || r.Reason != "ec2_imds_host_network_entry_possible" {
+		t.Fatalf("privileged hostPID pod: got %s (%s), want U", r.Value.Letter(), r.Reason)
+	}
+
 	// 4. IMDSv2 hop=1 hostNetwork Pod -> TRUE (1 hop!) with WORKLOAD_SECURITY hostNetwork enabler (NOT enforce_imdsv2_hop_limit_1)
 	pHost := mkPod("hostnet", "node-1", true)
 	r = cloudIMDSReachable(testEnv{imdsTestContext(pHost, node)}, map[string]any{
