@@ -108,7 +108,7 @@ func TestNodeCloudRoleUsable(t *testing.T) {
 		{"Node addresses not observed", ncrCase{tokens: "optional", hop: 2, authMode: "API", entries: ec2Entry},
 			evaluate.Unknown, "eks_node_private_dns_not_observed"},
 		{"no AWS supplement", ncrCase{internalDNS: ncrNode, noAWS: true},
-			evaluate.Unknown, "aws_supplement_not_collected"},
+			evaluate.Unknown, "eks_aws_supplement_not_collected"},
 		{"role with a path, access entry without it", ncrCase{internalDNS: ncrNode, tokens: "optional", hop: 2, authMode: "API",
 			roleARN: "arn:aws:iam::123456789012:role/nodes/eks-node-role", entries: ec2Entry}, evaluate.Unknown, "eks_access_entry_role_path_match_unverified"},
 	}

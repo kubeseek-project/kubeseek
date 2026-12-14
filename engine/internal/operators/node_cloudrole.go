@@ -46,7 +46,7 @@ func nodeCloudRoleUsable(env Env, node string, auth map[string]any) *evaluate.Re
 		}
 		why := res.Reason
 		if why == "aws_supplement_not_attached" {
-			why = "aws_supplement_not_collected"
+			why = "eks_aws_supplement_not_collected"
 		}
 		return evaluate.Unresolved(evaluate.StatusInputMissing, why, details)
 	}
