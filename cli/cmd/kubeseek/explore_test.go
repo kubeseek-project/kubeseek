@@ -79,6 +79,16 @@ func TestExploreScreen(t *testing.T) {
 	if v := m.render(); strings.Contains(v, "자산 목록") || strings.Contains(v, "설정 점검 실패") {
 		t.Errorf("root: assets or checks without their files:\n%s", v)
 	}
+	// the starts and targets, as the summary counts them; none in a
+	// report without the lists
+	want("root", "성립 관계(시작 → 목표) 5쌍 (성립 경로 2개) · 그중 1개 경로는 목록이 빠졌을 수 있음")
+	for i := range x.d.Paths {
+		x.d.Paths[i].Relations = nil
+	}
+	if v := newExplorer(a, a.rootPage(x), false).render(); strings.Contains(v, "성립 관계") {
+		t.Errorf("root: the relations line without lists:\n%s", v)
+	}
+	_, x = exploreFixture(t)
 
 	// the fix: what it changes, the paths it cuts
 	press(m, "enter")

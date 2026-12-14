@@ -146,10 +146,12 @@ func (a *app) rootPage(x *xData) *xPage {
 	infra := x.rd.infraPaths()
 	var hold, infraHold, unknown []digestPath
 	nTrue, nUnknown, nFalse := 0, 0, 0
+	var rels relTally // as the summary counts them
 	for _, p := range d.Paths {
 		switch p.Value {
 		case "TRUE":
 			nTrue++
+			rels.add(p)
 			if infra[p.Scenario+"/"+p.Path] && !x.infra {
 				infraHold = append(infraHold, p)
 			} else {
@@ -186,6 +188,9 @@ func (a *app) rootPage(x *xData) *xPage {
 			}
 		}
 		p.head = append(p.head, a.tf("sum_exc", nAcc, nPart, nTrue-nAcc-nPart, filepath.Base(x.exc.file)))
+	}
+	if l := a.relLine(rels); l != "" {
+		p.head = append(p.head, c(cDim, l))
 	}
 
 	fixes, uncut := a.fixGroups(d, x.rd, x.er, x.infra)

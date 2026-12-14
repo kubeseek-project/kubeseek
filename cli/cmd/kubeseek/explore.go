@@ -421,11 +421,22 @@ func clamp(v, lo, hi int) int { return max(lo, min(v, hi)) }
 
 // room is how many item or text lines the page has on the screen.
 func (m *explorer) room(p *xPage) int {
-	used := len(m.top(p)) + len(p.head) + 1 + 3 // title, head, gap; gap, status and keys
-	if len(p.head) > 0 {
+	head := m.head(p)
+	used := len(m.top(p)) + len(head) + 1 + 3 // title, head, gap; gap, status and keys
+	if len(head) > 0 {
 		used++
 	}
 	return max(3, m.h-used)
+}
+
+// head is the page's head lines that fit over a list of three: on a low
+// screen its last lines are left out.
+func (m *explorer) head(p *xPage) []string {
+	n := max(0, m.h-len(m.top(p))-1-1-3-3) // the gaps, the status and keys, three rows
+	if len(p.head) > n {
+		return p.head[:n]
+	}
+	return p.head
 }
 
 // top is the page's first lines: its logo, when the screen is wide and
@@ -461,9 +472,9 @@ func (m *explorer) render() string {
 	for _, l := range m.top(p) {
 		add(l)
 	}
-	if len(p.head) > 0 {
+	if head := m.head(p); len(head) > 0 {
 		lines = append(lines, "")
-		for _, h := range p.head {
+		for _, h := range head {
 			add(h)
 		}
 	}
