@@ -60,6 +60,7 @@ type Client struct {
 	maxBytes int64
 	cluster  clusterInfo
 	caPEM    []byte
+	cred     Credential // what the credential says of itself
 
 	mu         sync.Mutex
 	token      string
@@ -89,7 +90,7 @@ func New(o Options) (*Client, error) {
 	}
 	c := &Client{
 		context: r.context, server: strings.TrimRight(r.cluster.Server, "/"), timeout: o.Timeout, maxBytes: o.MaxResponseBytes,
-		cluster: r.cluster, caPEM: r.caPEM, token: r.token, tokenFile: r.tokenFile, execCfg: r.user.Exec,
+		cluster: r.cluster, caPEM: r.caPEM, cred: describeCredential(r), token: r.token, tokenFile: r.tokenFile, execCfg: r.user.Exec,
 	}
 	if c.timeout <= 0 {
 		c.timeout = 60 * time.Second

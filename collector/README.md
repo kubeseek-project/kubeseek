@@ -17,6 +17,7 @@ go -C collector build ./cmd/kubeseek-collector
 ~~~
 
 - **API 접근:** GET만 보내며, 노드 접속이나 에이전트 설치는 하지 않습니다.
+- **점검:** `target`은 요청 없이 대상과 자격 증명 요약(종류, 계정, 만료일; 값은 제외)을, `check`는 거기에 API 서버 응답과 종류별 읽기 권한(종류마다 1개 GET)을 JSON으로 씁니다. `kubeseek doctor`가 씁니다.
 - **보안상 수집하지 않는 값:** Secret 값·type, ConfigMap 데이터, Pod 로그, env 값처럼 민감한 값은 엔진이 읽더라도 수집하지 않습니다.
 - **자기 객체:** KubeSeek Pod 안에서는 `KUBESEEK_SELF_NAMESPACE`, `KUBESEEK_SELF_SERVICE_ACCOUNT`로 자기 신원을 알고, `--exclude-self`면 그 SA와 그 SA로 도는 워크로드를 수집에서 뺍니다.
 

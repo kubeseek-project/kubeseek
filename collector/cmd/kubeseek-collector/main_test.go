@@ -114,12 +114,38 @@ func TestTarget(t *testing.T) {
 	if code := run(context.Background(), []string{"target", "--kubeconfig", kc}, &out, &errb, nil); code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
-	var got map[string]string
-	if err := json.Unmarshal(out.Bytes(), &got); err != nil || got["context"] != "prod" || got["server"] != "https://10.0.0.1:6443" {
+	var got struct {
+		Context, Server string
+		Credential      map[string]string
+	}
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil || got.Context != "prod" || got.Server != "https://10.0.0.1:6443" ||
+		got.Credential["kind"] != "token" || strings.Contains(out.String(), `"t"`) {
 		t.Fatalf("target %q: %v", out.String(), err)
 	}
 	if code := run(context.Background(), []string{"target", "--kubeconfig", kc, "--context", "none"}, &out, &errb, nil); code != 1 {
 		t.Errorf("unknown context: exit %d, want 1", code)
+	}
+}
+
+// TestCheckCommand: check prints the version and the kinds; a kubeconfig
+// that cannot be read fails.
+func TestCheckCommand(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := run(context.Background(), []string{"check"}, &out, &errb, fakeapi.Cluster()); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	var got struct {
+		Version string
+		Kinds   []struct{ Kind, State string }
+	}
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil || got.Version == "" || len(got.Kinds) == 0 {
+		t.Fatalf("check %q: %v", out.String(), err)
+	}
+	if code := run(context.Background(), []string{"check", "--kubeconfig", filepath.Join(t.TempDir(), "none")}, &out, &errb, nil); code != 1 {
+		t.Errorf("no kubeconfig: exit %d, want 1", code)
+	}
+	if code := run(context.Background(), []string{"check", "--timeout", "1ms"}, &out, &errb, fakeapi.Cluster()); code != 2 {
+		t.Errorf("short timeout: exit %d, want 2", code)
 	}
 }
 

@@ -5,9 +5,13 @@
 //	    [--kubeconfig FILE] [--context NAME] [--timeout 60s] [--page-size 500]
 //	    [--allow-insecure-tls]
 //	kubeseek-collector target [--kubeconfig FILE] [--context NAME]
+//	kubeseek-collector check [--kubeconfig FILE] [--context NAME] [--timeout 10s]
 //
 // collect prints a one-line JSON summary on stdout; target prints the
-// context and API server it would read, without sending a request. In a
+// context and API server it would read and what its credential says of
+// itself (kind, identity, expiry; never its value), without sending a
+// request; check adds whether the API server answers and which kinds a
+// collection reads may be listed (GET only, one object each). In a
 // KubeSeek Pod, KUBESEEK_SELF_NAMESPACE and KUBESEEK_SELF_SERVICE_ACCOUNT
 // name the identity it runs as (snapshot collector.self). The
 // kubeseek CLI runs this command as a process.
@@ -38,7 +42,8 @@ const usage = `usage:
       [--aws-cluster NAME] [--aws-region REGION] [--aws-profile PROFILE]
       [--aws-input-dir DIR] [--expected-endpoint URL]
       [--kubeconfig FILE] [--context NAME] [--timeout DURATION]
-  kubeseek-collector target [--kubeconfig FILE] [--context NAME] [--allow-insecure-tls]`
+  kubeseek-collector target [--kubeconfig FILE] [--context NAME] [--allow-insecure-tls]
+  kubeseek-collector check [--kubeconfig FILE] [--context NAME] [--allow-insecure-tls] [--timeout DURATION]`
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -92,7 +97,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, getter co
 	if len(args) > 0 && args[0] == "collect-aws" {
 		return runCollectAWS(ctx, args[1:], stdout, stderr, nil)
 	}
-	if len(args) == 0 || (args[0] != "collect" && args[0] != "target") {
+	if len(args) == 0 || (args[0] != "collect" && args[0] != "target" && args[0] != "check") {
 		fmt.Fprintln(stderr, usage)
 		return 2
 	}
@@ -100,6 +105,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, getter co
 	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	o.register(fs, args[0] == "collect")
+	if args[0] == "check" {
+		fs.DurationVar(&o.timeout, "timeout", 10*time.Second, "timeout of one API request")
+	}
 	if err := fs.Parse(args[1:]); err != nil {
 		return 2
 	}
@@ -107,8 +115,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, getter co
 		fmt.Fprintln(stderr, usage)
 		return 2
 	}
-	if args[0] == "target" {
+	switch args[0] {
+	case "target":
 		return target(o, stdout, stderr)
+	case "check":
+		return check(ctx, o, stdout, stderr, getter)
 	}
 	if o.out == "" || o.supplementOut == "" {
 		fmt.Fprintln(stderr, usage)
@@ -208,8 +219,48 @@ func target(o *options, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "kubeseek-collector: %v\n", err)
 		return 1
 	}
-	h := c.EKSHint()
-	out, err := json.Marshal(h)
+	out, err := json.Marshal(targetOf(c))
+	if err != nil {
+		fmt.Fprintf(stderr, "kubeseek-collector: %v\n", err)
+		return 1
+	}
+	fmt.Fprintln(stdout, string(out))
+	return 0
+}
+
+// targetDoc is what target prints: the context, the server, the EKS hints
+// and the credential.
+type targetDoc struct {
+	kubeapi.EKSHint
+	Credential kubeapi.Credential `json:"credential"`
+}
+
+func targetOf(c *kubeapi.Client) targetDoc {
+	return targetDoc{EKSHint: c.EKSHint(), Credential: c.Credential()}
+}
+
+// check prints the target and what collect.Check found. It fails (1) only
+// when the kubeconfig cannot be read: a server that does not answer or a
+// missing right is the report.
+func check(ctx context.Context, o *options, stdout, stderr io.Writer, getter collect.Getter) int {
+	if o.timeout < time.Second {
+		fmt.Fprintln(stderr, "kubeseek-collector: --timeout must be at least 1s")
+		return 2
+	}
+	var doc struct {
+		targetDoc
+		collect.CheckResult
+	}
+	if getter == nil {
+		c, err := o.client()
+		if err != nil {
+			fmt.Fprintf(stderr, "kubeseek-collector: %v\n", err)
+			return 1
+		}
+		doc.targetDoc, getter = targetOf(c), c
+	}
+	doc.CheckResult = collect.Check(ctx, getter)
+	out, err := json.Marshal(doc)
 	if err != nil {
 		fmt.Fprintf(stderr, "kubeseek-collector: %v\n", err)
 		return 1
