@@ -964,6 +964,8 @@ func TestSummaryParts(t *testing.T) {
 		{map[string]any{"kind": "HostFile", "node_uid": "n1", "path": "/etc/x"}, "노드 cp의 /etc/x"},
 		{map[string]any{"kind": "Secret", "uid": "0123456789"}, "Secret uid:01234567"},
 		{map[string]any{"kind": "Receiver", "name": "r", "port": map[string]any{}}, "외부 수신기 r"},
+		{map[string]any{"kind": "Node", "uid": "n1"}, "노드 cp"},
+		{map[string]any{"kind": "ExternalNetworkStart"}, "클러스터 외부"},
 	} {
 		if got := a.objText(d, c.ref); got != c.want {
 			t.Errorf("objText(%v) = %q, want %q", c.ref, got, c.want)

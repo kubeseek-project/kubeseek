@@ -422,6 +422,8 @@ var messages = map[string][2]string{
 	"obj_receiver":       {"external receiver %s", "외부 수신기 %s"},
 	"obj_node":           {"node %s credentials", "노드 %s 자격"},
 	"obj_cloud_identity": {"cloud identity %s", "클라우드 신원 %s"},
+	"obj_k8s_node":       {"node %s", "노드 %s"},
+	"obj_external":       {"outside the cluster", "클러스터 외부"},
 	"obj_backend":        {"%s, backend %s", "%s, 백엔드 %s"},
 
 	"sum_notes":                          {"Notes", "참고"},

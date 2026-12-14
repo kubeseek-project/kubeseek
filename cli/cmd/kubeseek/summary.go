@@ -649,6 +649,13 @@ func (a *app) objText(d *digestDoc, ref map[string]any) string {
 		return a.tf("obj_cloud_identity", refStr(ref, "id"))
 	case "NodeClientStart":
 		return a.tf("obj_node", a.objName(d, refStr(refSub(ref, "node_ref"), "uid")))
+	case "Node":
+		// a node reached by host takeover or a static Pod
+		if uid != "" {
+			return a.tf("obj_k8s_node", a.objName(d, uid))
+		}
+	case "ExternalNetworkStart":
+		return a.t("obj_external")
 	}
 	// a reference that names itself (fix point objects: kind, namespace,
 	// name, uid) when the snapshot names do not have its uid
