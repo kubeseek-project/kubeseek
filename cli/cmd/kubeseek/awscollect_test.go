@@ -272,7 +272,7 @@ func TestScanWithAWSSupplementEndToEnd(t *testing.T) {
 	}
 	outDir := filepath.Join(t.TempDir(), "out")
 	r := runApp(t, "",
-		"scan", inDir, "--scenario", scenario, "--no-checks", "--no-recommend", "-o", outDir)
+		"scan", inDir, "--scenario", scenario, "--no-checks", "--no-recommend", "-o", outDir, "--full")
 	if r.code != 0 {
 		t.Fatalf("scan with aws-supplement failed (exit %d): %s", r.code, r.stderr)
 	}

@@ -408,7 +408,7 @@ func TestChecksBinding(t *testing.T) {
 // them later.
 func TestChecksScan(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "out")
-	r := runApp(t, "", "scan", "-o", out, "--scenario", scenario, "--html")
+	r := runApp(t, "", "scan", "-o", out, "--scenario", scenario, "--html", "--full")
 	if r.code != exitOK && r.code != exitPaths {
 		t.Fatalf("scan: exit %d\n%s", r.code, r.stderr)
 	}
@@ -430,7 +430,9 @@ func TestChecksScan(t *testing.T) {
 		t.Errorf("report.html has no posture check chapter")
 	}
 	// report DIR shows the block too, not for one scenario
-	wantIn(t, "report", runApp(t, "", "report", out).stdout, "Posture checks\n")
+	wantIn(t, "report", runApp(t, "", "report", out, "--full").stdout, "Posture checks\n")
+	// the short summary counts the failing checks in its one line
+	wantIn(t, "report (short)", runApp(t, "", "report", out).stdout, "failing posture checks: "+strconv.Itoa(s.Fail), "kubeseek checks "+out)
 	wantNot(t, "report --scenario", runApp(t, "", "report", out, "--scenario", scenario).stdout, "Posture checks\n")
 
 	// the gate counts every failing object of that severity or higher

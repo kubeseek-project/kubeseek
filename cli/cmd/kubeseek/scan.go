@@ -60,6 +60,7 @@ type evalFlags struct {
 	failOnChecks             string   // --fail-on-checks LEVEL
 	customChecks             []string // --custom-checks PATH
 	awsSupplement            string   // --aws-supplement FILE
+	full                     bool     // --full: the whole summary
 	aws                      awsFlags
 }
 
@@ -72,6 +73,7 @@ func (a *app) addEvalFlags(c *cobra.Command, o *evalFlags) {
 	a.own(fs, basic, "fail-on-checks", "", "f_fail_on_checks", &o.failOnChecks)
 	a.own(fs, basic, "criterion", "", "f_criterion", &o.criterion)
 	a.own(fs, basic, "exceptions", "", "f_exceptions", &o.exceptions)
+	a.own(fs, basic, "full", "", "f_full_summary", &o.full)
 	a.own(fs, advanced, "criteria", "", "f_criteria", &o.criteria)
 	a.own(fs, advanced, "no-recommend", "", "f_no_recommend", &o.noRecommend)
 	a.own(fs, advanced, "include-infra", "", "f_include_infra", &o.includeInfra)
@@ -794,7 +796,8 @@ func (a *app) evaluate(fs *pflag.FlagSet, pl *plan, in, out string, o *evalFlags
 		chk = a.summaryChecks(out, o.includeInfra)
 	}
 	holding, err := a.summary(a.stdout, summaryIn{report: reportPath, snapshot: snapshot, dirs: dirs, shown: out, html: html, color: a.color,
-		rec: recIn{file: rec, criterion: o.criterion, limit: 10, shown: out, infra: o.includeInfra}, exc: o.exc, chk: chk})
+		rec: recIn{file: rec, criterion: o.criterion, limit: 10, shown: out, infra: o.includeInfra}, exc: o.exc, chk: chk,
+		short: !o.full && o.criterion == ""})
 	if err != nil {
 		return err
 	}

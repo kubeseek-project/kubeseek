@@ -19,7 +19,7 @@ func (a *app) reportCmd() *cobra.Command {
 	var only, dirs []string
 	var pf pathFilter
 	var aws asffTarget
-	var includeInfra bool
+	var includeInfra, full bool
 	c := &cobra.Command{
 		Use:     "report [DIR|report.json]",
 		Short:   a.t("report_short"),
@@ -190,7 +190,7 @@ func (a *app) reportCmd() *cobra.Command {
 				if err := a.pathDetail(&buf, in); err != nil {
 					return err
 				}
-			} else if err := a.reportOutput(&buf, format, path, dirs, pf, rec, exc, a.color && (output == "" || output == "-")); err != nil {
+			} else if err := a.reportOutput(&buf, format, path, dirs, pf, rec, exc, a.color && (output == "" || output == "-"), full); err != nil {
 				return runtimeErr(err)
 			}
 			if output == "" || output == "-" {
@@ -212,6 +212,7 @@ func (a *app) reportCmd() *cobra.Command {
 	a.own(fs, basic, "criterion", "", "f_criterion", &criterion)
 	a.own(fs, basic, "exceptions", "", "f_exceptions_rep", &excFile)
 	a.own(fs, basic, "include-infra", "", "f_include_infra", &includeInfra)
+	a.own(fs, basic, "full", "", "f_full_summary", &full)
 	a.own(fs, advanced, "aws-account-id", "", "f_aws_account", &aws.account)
 	a.own(fs, advanced, "aws-region", "", "f_aws_region", &aws.region)
 	a.own(fs, advanced, "aws-product-arn", "", "f_aws_product", &aws.product)
@@ -227,7 +228,7 @@ func scenarioArgs(dirs []string) []string {
 	return out
 }
 
-func (a *app) reportOutput(w io.Writer, format, path string, dirs []string, pf pathFilter, rec recIn, exc *excIn, color bool) error {
+func (a *app) reportOutput(w io.Writer, format, path string, dirs []string, pf pathFilter, rec recIn, exc *excIn, color, full bool) error {
 	shown := rec.shown
 	only := pf.scenarios
 	switch format {
@@ -236,7 +237,8 @@ func (a *app) reportOutput(w io.Writer, format, path string, dirs []string, pf p
 		if !pf.active() { // filtered: no posture check block
 			chk = a.summaryChecks(filepath.Dir(path), rec.infra)
 		}
-		_, err := a.summary(w, summaryIn{report: path, snapshot: filepath.Join(filepath.Dir(path), snapshotFile), dirs: dirs, only: only, filter: pf, shown: shown, color: color, rec: rec, exc: exc, chk: chk})
+		_, err := a.summary(w, summaryIn{report: path, snapshot: filepath.Join(filepath.Dir(path), snapshotFile), dirs: dirs, only: only, filter: pf, shown: shown, color: color, rec: rec, exc: exc, chk: chk,
+			short: !full && !pf.active() && rec.criterion == ""})
 		return err
 	default: // json
 		if len(only) == 0 {

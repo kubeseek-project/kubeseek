@@ -179,7 +179,7 @@ func TestScanExceptions(t *testing.T) {
 		t.Errorf("copy not kept in %s:\n%s", out, r.stderr)
 	}
 	// report DIR applies the copy; --exceptions overrides it
-	if r := runApp(t, "", "report", out); !strings.Contains(r.stdout, "(exceptions.yaml)") || !strings.Contains(r.stdout, "accepted 1") {
+	if r := runApp(t, "", "report", out, "--full"); !strings.Contains(r.stdout, "(exceptions.yaml)") || !strings.Contains(r.stdout, "accepted 1") {
 		t.Errorf("report DIR without --exceptions:\n%s", r.stdout)
 	}
 	if r := runApp(t, "", "report", out, "--format", "ocsf"); !strings.Contains(r.stdout, `"status": "Suppressed"`) {

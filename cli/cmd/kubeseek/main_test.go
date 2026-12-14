@@ -454,7 +454,7 @@ func TestRecommend(t *testing.T) {
 		}
 	}
 
-	r, out := scan("ok")
+	r, out := scan("ok", "--full")
 	if r.code != exitOK || !exists(filepath.Join(out, recommendFile)) {
 		t.Fatalf("scan: exit %d, %s written: %v\n%s", r.code, recommendFile, exists(filepath.Join(out, recommendFile)), r.stderr)
 	}
@@ -481,6 +481,12 @@ func TestRecommend(t *testing.T) {
 	if i, j, k := strings.Index(r.stdout, "KubeSeek-043/p001"), strings.Index(r.stdout, "KubeSeek-014/p001"), strings.Index(r.stdout, "KubeSeek-015/p001"); !(i < j && j < k) {
 		t.Errorf("paths not by scenario risk:\n%s", r.stdout)
 	}
+	// without --full: the short summary, its fixes from the same file
+	r, short := scan("ok")
+	contains("scan stdout (short)", r.stdout, "paths that hold: 1 · ", "Fix first", "kubeseek report "+short+" --full")
+	if strings.Contains(r.stdout, "Action recommendations") || strings.Count(r.stdout, "\n") > 22 {
+		t.Errorf("the short summary has the whole recommendation or is long:\n%s", r.stdout)
+	}
 
 	// one criterion: its ranks, tied candidates each on a line, and the
 	// metric that decided them; it goes to the tool as --select, and
@@ -494,7 +500,7 @@ func TestRecommend(t *testing.T) {
 	if strings.Contains(r.stdout, "Highest risk first") {
 		t.Errorf("--criterion ease shows other criteria:\n%s", r.stdout)
 	}
-	contains("report of scan --criterion ease", runApp(t, "", "report", chosen).stdout, "by Easiest first")
+	contains("report of scan --criterion ease", runApp(t, "", "report", chosen, "--full").stdout, "by Easiest first")
 	contains("report --criterion risk of scan --criterion ease", runApp(t, "", "report", chosen, "--criterion", "risk").stdout, "by Highest risk first")
 	// a path's own metric, not in metric_catalog
 	contains("report --criterion blocking-effect", runApp(t, "", "report", chosen, "--criterion", "blocking-effect").stdout, "ranks decided by: cuts this path alone")

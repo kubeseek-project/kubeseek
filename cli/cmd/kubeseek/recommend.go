@@ -239,6 +239,11 @@ type recDoc struct {
 		// infrastructure component (not used in the ranks)
 		Infrastructure string   `json:"infrastructure"`
 		Limitations    []string `json:"limitations"`
+		// the paths it touches; cut: it alone cuts every observed case
+		Paths []struct {
+			PathID string `json:"path_id"`
+			Cut    bool   `json:"cut"`
+		} `json:"paths"`
 	} `json:"candidates"`
 	Summary struct {
 		// paths that hold and start from node infrastructure only,

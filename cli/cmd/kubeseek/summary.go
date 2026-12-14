@@ -119,6 +119,8 @@ type summaryIn struct {
 	rec              recIn  // the action recommendation, if any
 	exc              *excIn // the risk acceptance file, if any
 	chk              chkIn  // the posture checks (empty: no block, no note)
+	// short: the short summary (writeShort) instead of the whole one
+	short bool
 }
 
 // summary prints the terminal summary of a stored report and returns the
@@ -306,6 +308,10 @@ func (a *app) writeSummary(w io.Writer, d *digestDoc, in summaryIn) (int, error)
 		}
 	}
 	total := nTrue + nUnknown + nFalse
+	if in.short {
+		return a.writeShort(w, d, in, shortIn{nTrue: nTrue, nUnknown: nUnknown, nFalse: nFalse, nAcc: nAcc, nPart: nPart,
+			nInfra: len(infraHidden), firstTrue: firstTrue, exc: exc, rd: rd}, c), nil
+	}
 
 	// header
 	fmt.Fprintln(w, c(cBold, a.t("sum_title")))
