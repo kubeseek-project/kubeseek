@@ -32,6 +32,7 @@ func init() {
 	ownArgs["f_serve_data"] = "DIR"
 	ownArgs["f_serve_snapshot"] = "PATH"
 	ownArgs["f_serve_dashboard"] = "DIR"
+	ownArgs["f_serve_kubeconfig"] = "FILE"
 }
 
 var serveMessages = map[string][2]string{
@@ -40,19 +41,20 @@ var serveMessages = map[string][2]string{
 		"이 컴퓨터에서 kubeseek-server와 대시보드를 띄웁니다. 평가는 지금 kubeconfig와 context로 kubeseek를 불러 수행합니다(--snapshot을 주면 저장된 수집 결과를 평가합니다). Ctrl+C로 서버를 끕니다.\n\n서버에는 아직 로그인이 없습니다. 별도로 접근을 제한하지 않는다면 --listen을 127.0.0.1로 두세요."},
 	"ex_serve": {"  # Start on 127.0.0.1:8080 with ./kubeseek-server-data\n  kubeseek serve\n\n  # Another port, data directory and context\n  kubeseek serve --listen 127.0.0.1:18080 --data ./my-data --context prod\n\n  # Browse a saved collection offline\n  kubeseek serve --snapshot ./kubeseek-results/prod-20261212",
 		"  # 127.0.0.1:8080과 ./kubeseek-server-data로 띄우기\n  kubeseek serve\n\n  # 포트·데이터 폴더·context 바꾸기\n  kubeseek serve --listen 127.0.0.1:18080 --data ./my-data --context prod\n\n  # 저장한 수집 결과로 오프라인 실행\n  kubeseek serve --snapshot ./kubeseek-results/prod-20261212"},
-	"f_serve_listen":    {"address to listen on (127.0.0.1 keeps it on this computer)", "서버가 들을 주소 (127.0.0.1은 이 컴퓨터에서만 접속)"},
-	"f_serve_data":      {"directory for the server database and evaluation files", "서버 DB와 평가 파일을 둘 디렉터리"},
-	"f_serve_snapshot":  {"evaluate a saved collection directory or snapshot.json instead of collecting live", "실시간 수집 대신 저장된 수집 폴더나 snapshot.json을 평가"},
-	"f_serve_dashboard": {"directory of the dashboard static files (default: $KUBESEEK_DASHBOARD or next to kubeseek-server)", "대시보드 정적 파일 디렉터리 (기본: $KUBESEEK_DASHBOARD 또는 kubeseek-server 옆)"},
-	"serve_open":        {"Dashboard: %s", "대시보드: %s"},
-	"serve_data":        {"Data: %s", "데이터: %s"},
-	"serve_stop":        {"Open it in a browser. Ctrl+C stops the server.", "브라우저에서 여세요. Ctrl+C로 서버를 끕니다."},
-	"e_serve_listen":    {"--listen %q must be HOST:PORT (port 1-65535)", "--listen %q은(는) HOST:PORT 형식이어야 합니다(포트 1-65535)"},
-	"e_serve_data":      {"--data must not be empty", "--data는 비울 수 없습니다"},
-	"e_serve_snap_flag": {"--snapshot cannot be used with %s", "--snapshot은 %s와 함께 쓸 수 없습니다"},
-	"e_serve_dash_dir":  {"--dashboard %s is not a directory", "--dashboard %s은(는) 디렉터리가 아닙니다"},
-	"e_serve_exit":      {"kubeseek-server stopped (exit %d); its message is above", "kubeseek-server가 끝났습니다(종료 코드 %d). 위의 메시지를 보세요"},
-	"h_serve_listen":    {"Port in use? Another one:\tkubeseek serve --listen 127.0.0.1:18080", "포트가 쓰이고 있으면:\tkubeseek serve --listen 127.0.0.1:18080"},
+	"f_serve_listen":     {"address to listen on (127.0.0.1 keeps it on this computer)", "서버가 들을 주소 (127.0.0.1은 이 컴퓨터에서만 접속)"},
+	"f_serve_data":       {"directory for the server database and evaluation files", "서버 DB와 평가 파일을 둘 디렉터리"},
+	"f_serve_kubeconfig": {"kubeconfig file the evaluations collect with (default: KUBECONFIG, else ~/.kube/config)", "평가할 때 수집에 쓸 kubeconfig 파일(기본: KUBECONFIG, 아니면 ~/.kube/config)"},
+	"f_serve_snapshot":   {"evaluate a saved collection directory or snapshot.json instead of collecting live", "실시간 수집 대신 저장된 수집 폴더나 snapshot.json을 평가"},
+	"f_serve_dashboard":  {"directory of the dashboard static files (default: $KUBESEEK_DASHBOARD or next to kubeseek-server)", "대시보드 정적 파일 디렉터리 (기본: $KUBESEEK_DASHBOARD 또는 kubeseek-server 옆)"},
+	"serve_open":         {"Dashboard: %s", "대시보드: %s"},
+	"serve_data":         {"Data: %s", "데이터: %s"},
+	"serve_stop":         {"Open it in a browser. Ctrl+C stops the server.", "브라우저에서 여세요. Ctrl+C로 서버를 끕니다."},
+	"e_serve_listen":     {"--listen %q must be HOST:PORT (port 1-65535)", "--listen %q은(는) HOST:PORT 형식이어야 합니다(포트 1-65535)"},
+	"e_serve_data":       {"--data must not be empty", "--data는 비울 수 없습니다"},
+	"e_serve_snap_flag":  {"--snapshot cannot be used with %s", "--snapshot은 %s와 함께 쓸 수 없습니다"},
+	"e_serve_dash_dir":   {"--dashboard %s is not a directory", "--dashboard %s은(는) 디렉터리가 아닙니다"},
+	"e_serve_exit":       {"kubeseek-server stopped (exit %d); its message is above", "kubeseek-server가 끝났습니다(종료 코드 %d). 위의 메시지를 보세요"},
+	"h_serve_listen":     {"Port in use? Another one:\tkubeseek serve --listen 127.0.0.1:18080", "포트가 쓰이고 있으면:\tkubeseek serve --listen 127.0.0.1:18080"},
 }
 
 type serveOpts struct {
@@ -77,7 +79,7 @@ func (a *app) serveCmd() *cobra.Command {
 	fs := c.Flags()
 	a.own(fs, basic, "listen", "", "f_serve_listen", &o.listen)
 	a.own(fs, basic, "data", "", "f_serve_data", &o.data)
-	a.own(fs, basic, "kubeconfig", "", "f_kubectl_config", &o.kubeconfig)
+	a.own(fs, basic, "kubeconfig", "", "f_serve_kubeconfig", &o.kubeconfig)
 	a.own(fs, basic, "context", "", "f_kubectl_context", &o.context)
 	a.own(fs, advanced, "snapshot", "", "f_serve_snapshot", &o.snapshot)
 	a.own(fs, advanced, "dashboard", "", "f_serve_dashboard", &o.dashboard)

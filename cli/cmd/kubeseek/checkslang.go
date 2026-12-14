@@ -49,7 +49,7 @@ var checkMessages = map[string][2]string{
 	"step_check":        {"Check", "점검"},
 	"step_check_done":   {"%d checks · %d fail (%s)", "점검 %d개 · 실패 %d개 (%s)"},
 	"step_check_failed": {"not written (see the warning)", "만들지 못함 (아래 경고)"},
-	"w_chk_missing":     {"%s not found: no posture checks (put it next to kubeseek or set %s; --no-checks turns them off)", "%s을(를) 찾지 못해 설정 점검을 하지 않았습니다 (kubeseek와 같은 곳에 두거나 %s에 경로 지정, 끄려면 --no-checks)"},
+	"w_chk_missing":     {"%s not found: no posture checks (put it next to kubeseek or set %s; --no-checks turns them off)", "%s 프로그램을 찾지 못해 설정 점검을 하지 않았습니다 (kubeseek와 같은 곳에 두거나 %s에 경로 지정, 끄려면 --no-checks)"},
 	"w_chk_input":       {"no posture checks: input error (exit 2): %s", "설정 점검을 하지 못했습니다. 입력 오류(종료 2): %s"},
 	"w_chk_defect":      {"no posture checks: engine fault (exit %d): %s", "설정 점검을 하지 못했습니다. 엔진 결함(종료 %d): %s"},
 	"w_chk_failed":      {"no posture checks: %v", "설정 점검을 하지 못했습니다: %v"},

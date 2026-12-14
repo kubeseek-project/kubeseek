@@ -98,7 +98,7 @@ func TestInfraSummary(t *testing.T) {
 	}
 	for _, want := range []string{"노드 인프라 구성 요소에서 시작하는 경로 (CRITICAL 1)  시나리오 2개 · 경로 2개",
 		"시작: DaemonSet kube-system/calico-node, DaemonSet kubescape/node-agent, 컨트롤 플레인 Pod",
-		"관찰한 증인이 모두", "관찰한 증인 기준입니다", "조치 추천 · 노드 인프라 구성 요소에서 시작하는 경로  성립 경로 1개",
+		"관측 사례가 모두", "관측 사례 기준입니다", "조치 추천 · 노드 인프라 구성 요소에서 시작하는 경로  성립 경로 1개",
 		"KubeSeek-064/p001  escape  위험도 72"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("--include-infra: lacks %q:\n%s", want, out)

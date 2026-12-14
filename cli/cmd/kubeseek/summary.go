@@ -137,7 +137,7 @@ type summaryIn struct {
 //
 //	조치 추천  성립 경로 44개 · 기준별 1순위       (recSection)
 //
-//	미확정 경로  경로 19개 · 판정에 모자랐던 것
+//	판단 불가 경로  경로 19개 · 판정에 모자랐던 것
 //	  네트워크 정책 확장을 수집하지 못함 (ClusterNetworkPolicy)   경로 12개
 //	    KubeSeek-016 KubeSeek-023 … 외 3개
 //
@@ -274,10 +274,7 @@ func (a *app) writeSummary(w io.Writer, d *digestDoc, in summaryIn) (int, error)
 					continue
 				}
 				s.seen[line] = true
-				eff := a.t("eff_" + cn.Effect)
-				if strings.HasPrefix(eff, "eff_") {
-					eff = cn.Effect
-				}
+				eff := a.effectLabel(cn.Effect)
 				if cn.Self {
 					selfLines[line] = true
 					s.selfConns = append(s.selfConns, line+"   "+c(cDim, eff+"  "+a.t("sum_self_tag")))
@@ -663,20 +660,38 @@ func (a *app) objText(d *digestDoc, ref map[string]any) string {
 }
 
 // whyLabel is the text of an undetermined reason code ("code" or
-// "code:detail").
+// "code:detail"). A code the table does not have reads as a general
+// sentence: the codes themselves are shown only at the end of a path's
+// detail.
 func (a *app) whyLabel(reason string) string {
 	code, detail, _ := strings.Cut(reason, ":")
 	label := a.t("why_" + code)
-	if strings.HasPrefix(label, "why_") {
-		return a.tf("why_other", reason)
+	if label == "why_"+code {
+		return a.t("why_other")
 	}
-	if detail != "" {
-		if i := strings.LastIndex(detail, "/"); i >= 0 {
-			detail = detail[i+1:]
-		}
-		label += " (" + detail + ")"
+	if d := a.whyDetail(detail); d != "" {
+		label += " (" + d + ")"
 	}
 	return label
+}
+
+// whyDetail is the shown part of a reason's detail: its own text when the
+// table has one, an object kind ("group/Kind") as its kind, and nothing
+// for an internal name (a step reference or another code).
+func (a *app) whyDetail(detail string) string {
+	if detail == "" {
+		return ""
+	}
+	if l := a.t("whyd_" + detail); l != "whyd_"+detail {
+		return l
+	}
+	if i := strings.LastIndex(detail, "/"); i >= 0 {
+		detail = detail[i+1:]
+	}
+	if detail == "" || detail[0] < 'A' || detail[0] > 'Z' {
+		return ""
+	}
+	return detail
 }
 
 // localTime shows an RFC 3339 time as local minutes.

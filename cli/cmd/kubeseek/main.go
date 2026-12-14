@@ -256,6 +256,8 @@ var ownArgs = map[string]string{
 	"f_criterion": "NAME", "f_criteria": "FILE",
 	"f_image": "IMAGE", "f_kubectl_config": "FILE", "f_kubectl_context": "NAME", "f_schedule": "CRON",
 	"f_group": "NAME", "f_node_selector": "KEY=VALUE",
+	"f_output_plain": "FILE", "f_output_diff": "FILE", "f_checks_exceptions": "FILE", "f_aws_supplement": "FILE",
+	"f_aws_cluster": "NAME", "f_aws_collect_region": "REGION", "f_aws_profile": "PROFILE", "f_aws_input_dir": "DIR",
 }
 
 func contains(s []string, x string) bool {

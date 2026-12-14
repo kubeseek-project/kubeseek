@@ -939,7 +939,9 @@ func TestSummaryParts(t *testing.T) {
 	for in, want := range map[string]string{
 		"network_policy_extension_not_collected:policy.networking.k8s.io/ClusterNetworkPolicy": "네트워크 정책 확장을 수집하지 못함 (ClusterNetworkPolicy)",
 		"container_user_not_observed": "컨테이너 실행 사용자가 안 보임",
-		"some_new_code:x":             "입력 없음: some_new_code:x",
+		"some_new_code:x":             "판정에 필요한 정보가 모자람",
+		"authentication_unresolved:serviceaccount_carrier_not_observed": "인증 방식을 확정하지 못함 (ServiceAccount 토큰을 가진 Pod가 안 보임)",
+		"declared_link_source_unresolved:$s02.outputs.execution":        "앞 단계 결과를 확정하지 못함",
 	} {
 		if got := a.whyLabel(in); got != want {
 			t.Errorf("whyLabel(%s) = %q, want %q", in, got, want)
@@ -1241,7 +1243,7 @@ func TestProgress(t *testing.T) {
 	ev.readLog()
 	rows := ev.render(10 * time.Second)
 	got := strings.Join(rows, "\n")
-	for _, want := range []string{"░  완료 경로 20 · 남은 경로 20 · 10s", "지금까지 성립 2 · 미확정 1", "가장 오래 도는 경로 KubeSeek-016 p038"} {
+	for _, want := range []string{"░  완료 경로 20 · 남은 경로 20 · 10s", "지금까지 성립 2 · 판단 불가 1", "가장 오래 도는 경로 KubeSeek-016 p038"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("render lacks %q:\n%s", want, got)
 		}

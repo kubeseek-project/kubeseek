@@ -86,7 +86,7 @@ func (a *app) assetsCmd() *cobra.Command {
 	a.own(fs, basic, "namespace", "n", "f_assets_namespace", &o.namespace)
 	a.own(fs, basic, "search", "", "f_assets_search", &o.search)
 	a.own(fs, basic, "format", "", "f_format_assets", &o.format)
-	a.own(fs, basic, "output", "o", "f_output_file", &o.output)
+	a.own(fs, basic, "output", "o", "f_output_plain", &o.output)
 	return c
 }
 

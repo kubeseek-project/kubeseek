@@ -66,7 +66,7 @@ func (a *app) checksCmd() *cobra.Command {
 	a.own(fs, basic, "severity", "", "f_checks_severity", &o.severity)
 	a.own(fs, basic, "framework", "", "f_checks_framework", &o.framework)
 	a.own(fs, basic, "format", "", "f_format_checks", &o.format)
-	a.own(fs, basic, "output", "o", "f_output_file", &o.output)
+	a.own(fs, basic, "output", "o", "f_output_plain", &o.output)
 	a.own(fs, basic, "exceptions", "", "f_checks_exceptions", &o.exceptions)
 	a.own(fs, advanced, "aws-account-id", "", "f_aws_account", &o.aws.account)
 	a.own(fs, advanced, "aws-region", "", "f_aws_region", &o.aws.region)

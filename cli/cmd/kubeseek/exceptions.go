@@ -46,7 +46,7 @@ var exceptionMessages = map[string][2]string{
 	"sum_exc_acc":     {"accepted %d", "수용 %d"},
 	"sum_exc_part":    {"partially accepted %d", "일부 수용 %d"},
 	"sum_exc_conns":   {"Partially accepted: exceptions cover only some connections of %d paths. These count as open.", "일부 수용: 경로 %d개는 예외가 일부 연결만 덮음. 열린 경로로 셈."},
-	"sum_exc_witness": {"Partially accepted: every connection shown of %d paths is covered, but some ways they hold were not determined or not kept, so they count as open.", "일부 수용: 경로 %d개는 보이는 연결이 모두 예외에 걸리지만, 판정하지 못했거나 보존하지 않은 증인이 있어 열린 경로로 셈."},
+	"sum_exc_witness": {"Partially accepted: every connection shown of %d paths is covered, but some ways they hold were not determined or not kept, so they count as open.", "일부 수용: 경로 %d개는 보이는 연결이 모두 예외에 걸리지만, 판정하지 못했거나 보존하지 않은 관측 사례가 있어 열린 경로로 셈."},
 	"sum_exc_unused":  {"Exceptions that cover nothing (to clean up): %s", "아무 경로에도 걸리지 않은 예외(정리 대상): %s"},
 	"sum_exc_other":   {"Exceptions for another cluster, not applied: %s", "다른 클러스터용이라 적용하지 않은 예외: %s"},
 }

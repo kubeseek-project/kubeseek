@@ -47,7 +47,7 @@ var pathMessages = map[string][2]string{
 	"sum_next_path": {"one path in detail (the first one above)", "경로 하나 자세히 (위 목록의 첫 경로)"},
 
 	"pd_true":               {"holds", "성립"},
-	"pd_unknown":            {"undetermined", "미확정"},
+	"pd_unknown":            {"undetermined", "판단 불가"},
 	"pd_false":              {"does not hold", "불성립"},
 	"pd_this_effect":        {"this effect", "이 효과"},
 	"pd_how":                {" through “%s”", "「%s」 단계를 거쳐 "},
@@ -63,18 +63,18 @@ var pathMessages = map[string][2]string{
 	"pd_end":                {"reaches", "도달"},
 	"pd_more_places":        {"and %d more", "외 %d곳"},
 	"pd_effect_node":        {"effect %s", "효과 %s"},
-	"pd_reach_effect":       {"from %d starts to the effect in up to %d steps · %d observed connections (witnesses)", "시작 %d곳에서 효과까지 최대 %d단계 · 관측된 연결(증인) %d개"},
-	"pd_reach":              {"from %d starts to %d targets in up to %d steps · %d observed connections (witnesses)", "시작 %d곳에서 대상 %d곳까지 최대 %d단계 · 관측된 연결(증인) %d개"},
+	"pd_reach_effect":       {"from %d starts to the effect in up to %d steps · %d observed cases", "시작 %d곳에서 효과까지 최대 %d단계 · 관측 사례 %d개"},
+	"pd_reach":              {"from %d starts to %d targets in up to %d steps · %d observed cases", "시작 %d곳에서 대상 %d곳까지 최대 %d단계 · 관측 사례 %d개"},
 	"pd_evidence":           {"Why it holds", "성립 근거"},
 	"pd_evidence_head":      {"effect %s · %d distinct connections", "경로 효과 %s · 서로 다른 연결 %d개"},
-	"pd_witnesses":          {"%d witnesses", "증인 %d개"},
+	"pd_witnesses":          {"%d observed cases", "관측 사례 %d개"},
 	"pd_more_conns":         {"... and %d more connections: kubeseek report %s --path %s --format json", "... 외 연결 %d개: kubeseek report %s --path %s --format json"},
 	"pd_fixes":              {"Where it can be cut", "끊을 수 있는 지점"},
-	"pd_fixes_note":         {"From the observed witnesses%s. Any one alternative of a point cuts the witnesses through it.", "관측된 증인 기준입니다%s. 각 지점의 대안 중 하나를 적용하면 그 지점을 지나는 증인이 차단됩니다."},
-	"pd_fixes_basis":        {" (%s, %d witnesses)", " (%s, 증인 %d개)"},
+	"pd_fixes_note":         {"From the observed cases%s. Any one alternative of a point cuts the cases through it.", "관측 사례 기준입니다%s. 각 지점의 대안 중 하나를 적용하면 그 지점을 지나는 사례가 끊깁니다."},
+	"pd_fixes_basis":        {" (%d observed cases)", " (관측 사례 %d개)"},
 	"pd_no_fix":             {"No fix point was found.", "찾은 지점이 없습니다."},
 	"pd_point":              {"Point %d", "지점 %d"},
-	"pd_point_covers":       {"cuts %d witnesses", "증인 %d개 차단"},
+	"pd_point_covers":       {"cuts %d observed cases", "관측 사례 %d개 차단"},
 	"pd_point_alts":         {"one of %d alternatives", "대안 %d개 중 하나"},
 	"pd_assumed":            {"assumes: %s", "가정: %s"},
 	"pd_objects":            {"objects", "대상"},
@@ -97,6 +97,7 @@ var pathMessages = map[string][2]string{
 	"pd_why_unknown":        {"Why it is undetermined", "판단하지 못한 이유"},
 	"pd_no_reason":          {"The engine gave no reason.", "사유가 없습니다."},
 	"pd_definition":         {"definition %s", "정의 %s"},
+	"pd_codes":              {"engine codes: %s", "엔진 코드: %s"},
 }
 
 // pathDetailIn is what the detail of one path is made from.
@@ -306,9 +307,13 @@ func (a *app) writePathDetail(w io.Writer, d *digestDoc, p *digestPath, rd *recD
 			fmt.Fprintln(w, "  "+a.t("pd_no_reason"))
 		}
 		for _, r := range p.Reasons {
-			fmt.Fprintln(w, "  "+a.whyLabel(r)+"  "+c(cDim, r))
+			fmt.Fprintln(w, "  "+a.whyLabel(r))
 		}
 		fmt.Fprintln(w, "  "+c(cDim, a.tf("pd_definition", p.Ref)))
+		// the engine's own codes, last, for a bug report or a search
+		if len(p.Reasons) > 0 {
+			fmt.Fprintln(w, "  "+c(cDim, a.tf("pd_codes", strings.Join(p.Reasons, ", "))))
+		}
 		return
 	}
 
@@ -349,7 +354,7 @@ func (a *app) writePathDetail(w io.Writer, d *digestDoc, p *digestPath, rd *recD
 	// the connections it holds on, each once
 	conns := uniqueConns(p.Connections)
 	fmt.Fprintln(w)
-	fmt.Fprintln(w, c(cBold, a.t("pd_evidence"))+"  "+c(cDim, a.tf("pd_evidence_head", p.Effect, len(conns))))
+	fmt.Fprintln(w, c(cBold, a.t("pd_evidence"))+"  "+c(cDim, a.tf("pd_evidence_head", a.effectLabel(p.Effect), len(conns))))
 	const mostConns = 10
 	for i, u := range conns {
 		if i == mostConns {
@@ -389,13 +394,19 @@ func (a *app) pathRiskText(p recPath) string {
 
 // effectLabel is the shown name of an effect code, else the code.
 func (a *app) effectLabel(effect string) string {
-	if effect == "" {
+	return a.codeLabel("eff_", effect)
+}
+
+// codeLabel is the shown name of an engine code under a message key
+// prefix, else the code itself.
+func (a *app) codeLabel(prefix, code string) string {
+	if code == "" {
 		return ""
 	}
-	if l := a.t("eff_" + effect); !strings.HasPrefix(l, "eff_") {
+	if l := a.t(prefix + code); l != prefix+code {
 		return l
 	}
-	return effect
+	return code
 }
 
 // scenarioParts is "method → outcome" as the scenario names it; a name
@@ -637,8 +648,8 @@ func (a *app) writeFixPoints(w io.Writer, d *digestDoc, p *digestPath, c func(st
 		fp = fixPointsDoc{}
 	}
 	basis := ""
-	if fp.Basis != "" && fp.Witnesses.ok {
-		basis = a.tf("pd_fixes_basis", fp.Basis, fp.Witnesses.n)
+	if fp.Witnesses.ok {
+		basis = a.tf("pd_fixes_basis", fp.Witnesses.n)
 	}
 	fmt.Fprintln(w, "  "+c(cDim, a.tf("pd_fixes_note", basis)))
 	if len(fp.Points) == 0 {
@@ -659,7 +670,7 @@ func (a *app) writeFixPoints(w io.Writer, d *digestDoc, p *digestPath, c func(st
 		}
 		fmt.Fprintln(w, "  "+c(cBold, head))
 		for _, alt := range pt.Alternatives {
-			line := "    " + c(cBold, alt.Fix) + "  " + c(cDim, alt.Kind)
+			line := "    " + c(cBold, a.codeLabel("fix_", alt.Fix)) + "  " + c(cDim, a.codeLabel("fixkind_", alt.Kind))
 			if s, ok := alt.Detail.Assumed.(string); ok && s != "" {
 				line += "  " + c(cYellow, a.tf("pd_assumed", s))
 			}

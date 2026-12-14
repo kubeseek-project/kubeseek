@@ -92,11 +92,12 @@ func TestPathDetailText(t *testing.T) {
 		"「역할 연결 변경」 단계를 거쳐 「Secret 접근」에 이르는 경로가",
 		"시작  Pod ns/web",
 		"외 1곳",
-		"시작 2곳에서 대상 2곳까지 최대 2단계 · 관측된 연결(증인) 4개",
+		"시작 2곳에서 대상 2곳까지 최대 2단계 · 관측 사례 4개",
 		"서로 다른 연결 3개",
-		"증인 2개",
-		"(OBSERVED_WITNESSES, 증인 4개)",
-		"지점 1  증인 3개 차단 · 대안 2개 중 하나",
+		"관측 사례 2개",
+		"관측 사례 기준입니다 (관측 사례 4개).",
+		"지점 1  관측 사례 3개 차단 · 대안 2개 중 하나",
+		"RBAC 바인딩 제거 또는 규칙 축소  RBAC 권한",
 		"RoleBinding ns/deployer-bind",
 		"가정: node setting",
 		"외 2개", // settings past four (7 is not a setting)
@@ -119,7 +120,7 @@ func TestPathDetailText(t *testing.T) {
 		t.Errorf("without a recommendation:\n%s", out)
 	}
 	unknown := show("ko", 1, &rd)
-	if !strings.Contains(unknown, "미확정") || !strings.Contains(unknown, "판단하지 못한 이유") || !strings.Contains(unknown, "incomplete_any") || strings.Contains(unknown, "성립 근거") {
+	if !strings.Contains(unknown, "판단 불가") || !strings.Contains(unknown, "판단하지 못한 이유") || !strings.Contains(unknown, "경로에 필요한 입력이 없음\n") || !strings.Contains(unknown, "엔진 코드: incomplete_any") || strings.Contains(unknown, "성립 근거") {
 		t.Errorf("undetermined:\n%s", unknown)
 	}
 }
