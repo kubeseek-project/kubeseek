@@ -203,14 +203,33 @@ var effectLabels = map[string]string{
 	"CLOUD_WEB_IDENTITY_TOKEN_OBTAINED": "클라우드 웹 신원 토큰 획득",
 	"CLOUD_POD_IDENTITY_OBTAINED":       "클라우드 Pod Identity 역할 획득",
 	"CLOUD_NODE_IAM_ROLE_OBTAINED":      "노드 IMDS로 노드 IAM 역할 획득",
+	// same words as the CLI (cli/cmd/kubeseek/codelabels.go)
+	"ADMIN_API_IDENTITY":                  "클러스터 관리자 신원 확보",
+	"EVENT_EVIDENCE_REDUCTION":            "이벤트 기록 지우기",
+	"SAME_POD_IMAGE_CODE_EXECUTION":       "Pod 이미지로 코드 실행",
+	"NATIVE_ADMISSION_MUTATION":           "어드미션에서 요청 변조",
+	"HOST_ROOT":                           "노드 root 확보",
+	"MULTI_NODE_EXEC":                     "여러 노드에서 코드 실행",
+	"TRAFFIC_REDIRECTION":                 "트래픽 우회",
+	"TRAFFIC_SNIFFING":                    "트래픽 엿보기",
+	"HOST_FILE_ACCESS":                    "호스트 파일 접근",
+	"RELOCATED_POD_CREDENTIAL_ACCESS":     "옮겨진 Pod의 자격 증명 획득",
+	"AGGREGATED_REQUEST_RESPONSE_CONTROL": "집계 API 요청·응답 조작",
+	"MULTI_NODE_RESOURCE_IMPACT":          "여러 노드 자원 고갈",
+	"EXTERNAL_REACH":                      "외부에서 도달",
 }
 
 var roleLabels = map[string]string{
-	"identity-execution":          "선택한 ServiceAccount로 새 실행을 만듦",
-	"scheduled-execution":         "예약 실행(CronJob 등)을 만듦",
-	"node-requested-bound-token":  "노드 자격으로 Pod에 묶인 토큰을 요청",
-	"internal-service-client":     "내부 서비스에 연결하는 실행을 만듦",
-	"template-consumed-execution": "변조한 템플릿으로 재생성된 실행",
+	"identity-execution":           "선택한 ServiceAccount로 새 실행을 만듦",
+	"scheduled-execution":          "예약 실행(CronJob 등)을 만듦",
+	"node-requested-bound-token":   "노드 자격으로 Pod에 묶인 토큰을 요청",
+	"internal-service-client":      "내부 서비스에 연결하는 실행을 만듦",
+	"template-consumed-execution":  "변조한 템플릿으로 재생성된 실행",
+	"host-control-execution":       "호스트 장악용 실행을 만듦",
+	"static-pod-execution":         "노드에 정적 Pod를 띄움",
+	"node-wide-execution":          "모든 노드에 실행을 배포(DaemonSet)",
+	"admission-mutated-execution":  "승인 정책이 변조한 실행",
+	"admission-injected-execution": "웹훅이 주입한 실행",
 }
 
 var unverifiableLabels = map[string]string{
@@ -330,7 +349,23 @@ func (b *builder) nodeFor(ref map[string]any) *node {
 			}
 			return n
 		})
-	case "Deployment", "DaemonSet", "StatefulSet", "CronJob", "Job":
+	case "Node":
+		return b.get("node|"+uid, func() *node {
+			return &node{Kind: kind, KindLabel: "노드", Label: b.res.name(uid), Group: "workload"}
+		})
+	case "ClusterRole", "Role":
+		return b.get("role|"+uid, func() *node {
+			return &node{Kind: kind, KindLabel: kind, Label: b.res.name(uid), Group: "identity"}
+		})
+	case "Endpoints":
+		return b.get("ep|"+uid, func() *node {
+			return &node{Kind: kind, KindLabel: "Endpoints", Label: b.res.name(uid), Group: "network"}
+		})
+	case "ExternalNetworkStart":
+		return b.get("ext", func() *node {
+			return &node{Kind: kind, KindLabel: "클러스터 외부", Label: "외부 네트워크", Group: "external"}
+		})
+	case "Deployment", "DaemonSet", "StatefulSet", "CronJob", "Job", "ReplicaSet":
 		return b.get("wl|"+uid, func() *node {
 			return &node{Kind: kind, KindLabel: kind, Label: b.res.name(uid), Group: "workload"}
 		})
@@ -618,6 +653,21 @@ func Render(w io.Writer, in Input) (Stats, error) {
 					}
 					if ro := b.originText(sub(d, "read_origin")); ro != "" {
 						c.Notes = append(c.Notes, "데이터를 읽은 위치: "+ro)
+					}
+					if cs := str(d, "capture_scope"); cs != "" {
+						c.Notes = append(c.Notes, "캡처 범위 "+cs)
+					}
+					if eps, _ := d["entry_points"].([]any); len(eps) > 0 {
+						var ps []string
+						for _, e := range eps {
+							em, _ := e.(map[string]any)
+							p := str(em, "node_port")
+							if p == "" {
+								p = str(em, "port")
+							}
+							ps = append(ps, strings.TrimSpace(str(em, "kind")+" "+p))
+						}
+						c.Notes = append(c.Notes, "외부 진입점 "+strings.Join(ps, ", "))
 					}
 				}
 				var st []string

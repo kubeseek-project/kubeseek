@@ -89,6 +89,37 @@ func TestRenderNoGraphPath(t *testing.T) {
 	}
 }
 
+// TestRenderProjectVocabulary: effects, roles and ends of the project
+// vocabulary are named in Korean, not by their codes.
+func TestRenderProjectVocabulary(t *testing.T) {
+	proj := map[string]any{"snapshot_sha256": "aa", "report_sha256": "bb", "paths": map[string]any{
+		"KubeSeek-019/p001": map[string]any{"effect_key": "HOST_ROOT", "models": map[string]any{"general-v1": map[string]any{
+			"witnesses": 1, "objects": map[string]any{"c1": map[string]any{"effect": "HOST_ROOT",
+				"source":           map[string]any{"kind": "ServiceAccount", "uid": "sa-op"},
+				"generation_roles": []any{map[string]any{"role": "host-control-execution", "namespace_uid": "ns"}},
+				"target":           map[string]any{"kind": "Node", "uid": "node-a"}}}}}},
+		"KubeSeek-065/p001": map[string]any{"effect_key": "EXTERNAL_REACH", "models": map[string]any{"general-v1": map[string]any{
+			"witnesses": 1, "objects": map[string]any{"c2": map[string]any{"effect": "EXTERNAL_REACH",
+				"source":         map[string]any{"kind": "ExternalNetworkStart"},
+				"effect_details": map[string]any{"entry_points": []any{map[string]any{"kind": "NODE_PORT", "node_port": float64(30003)}}},
+				"target": map[string]any{"kind": "ServiceEndpoint", "service_ref": map[string]any{"kind": "Service", "uid": "svc"},
+					"backend_ref": map[string]any{"kind": "Pod", "uid": "pod"}}}}}}}}}
+	var buf bytes.Buffer
+	st, err := Render(&buf, Input{Projection: proj})
+	if err != nil || st.Connections != 2 {
+		t.Fatalf("%v %+v", err, st)
+	}
+	page := buf.String()
+	for _, want := range []string{"노드 root 확보", "호스트 장악용 실행을 만듦", "외부에서 도달", "클러스터 외부", "외부 진입점 NODE_PORT 30003"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	if strings.Contains(page, "그래프 표시 미지원") {
+		t.Error("projected paths are not no-graph paths")
+	}
+}
+
 func TestRenderEmptyAndMismatch(t *testing.T) {
 	proj := map[string]any{"paths": map[string]any{}, "snapshot_sha256": "aa", "report_sha256": "bb"}
 	var buf bytes.Buffer
