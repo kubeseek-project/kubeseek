@@ -15,13 +15,14 @@ const AttackerReceiver = "ATTACKER_CONTROLLED_EXTERNAL_RECEIVER"
 // default; only the VULNERABLE model assumes an exemption) and the
 // attacker's own capabilities.
 var engineAssumptions = map[string]string{
-	PSAConfigurationDefault:   "GENERAL",
-	PSAExemption:              "VULNERABLE",
-	EKSAuthorizerChainDefault: "GENERAL",
-	EKSAwsAuthHonored:         "GENERAL",
-	EKSAnonymousHealthOnly:    "GENERAL",
-	AttackerReceiver:          CategoryAttacker,
-	AttackerSpecAdmissible:    CategoryAttacker,
+	PSAConfigurationDefault:    "GENERAL",
+	PSAExemption:               "VULNERABLE",
+	EKSAuthorizerChainDefault:  "GENERAL",
+	EKSAwsAuthHonored:          "GENERAL",
+	EKSAnonymousHealthOnly:     "GENERAL",
+	EKSAdmissionPluginsDefault: "GENERAL",
+	AttackerReceiver:           CategoryAttacker,
+	AttackerSpecAdmissible:     CategoryAttacker,
 }
 
 // EngineAssumptionCategory is the category of an assumption the engine

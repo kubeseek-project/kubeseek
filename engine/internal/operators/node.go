@@ -62,8 +62,10 @@ func nodeSubjectUsable(env Env, args map[string]any) *evaluate.Result {
 }
 
 // nodeAuthorizerMode: the API server runs the Node authorizer. The
-// observed --authorization-mode decides; otherwise only the approved
-// NODE_AUTHORIZER model bridges it.
+// observed --authorization-mode decides; otherwise an EKS cluster in an
+// approved assumption model runs it under EKS_AUTHORIZER_CHAIN_DEFAULT (AWS
+// documents Node authorization for all worker nodes), and elsewhere only
+// the approved NODE_AUTHORIZER model bridges it.
 func nodeAuthorizerMode(env Env, args map[string]any) *evaluate.Result {
 	if modes, ok := apiserverAuthorizationModes(env); ok {
 		for _, m := range modes {
@@ -72,6 +74,11 @@ func nodeAuthorizerMode(env Env, args map[string]any) *evaluate.Result {
 			}
 		}
 		return evaluate.Decided(false, "node_authorizer_not_enabled", nil)
+	}
+	if oc := ctxOf(env); modelActive(env) && isEKSCluster(oc) {
+		r := evaluate.Decided(true, "eks_node_authorizer_default", map[string]any{"assumption_basis": "provider_documented_default"})
+		r.Assumptions = []string{EKSAuthorizerChainDefault}
+		return r
 	}
 	if r := assumed(env, "NODE_AUTHORIZER", "node_authorizer_assumed", nil); r != nil {
 		return r

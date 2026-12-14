@@ -86,6 +86,7 @@ func TestAssumptionCategory(t *testing.T) {
 		"PSA_EXEMPTION": "GENERAL", "ATTACKER_CONTROLLED_EXTERNAL_RECEIVER": "ATTACKER",
 		"PSA_CONFIGURATION_DEFAULT": "GENERAL", "EKS_AUTHORIZER_CHAIN_DEFAULT": "GENERAL", "NOT_DECLARED": CategoryUnclassified,
 		"EKS_AWS_AUTH_HONORED": "GENERAL", "EKS_ANONYMOUS_HEALTH_ONLY": "GENERAL",
+		"EKS_ADMISSION_PLUGINS_DEFAULT": "GENERAL",
 	} {
 		if got := plan.AssumptionCategory(name); got != want {
 			t.Errorf("%s: %s, want %s", name, got, want)

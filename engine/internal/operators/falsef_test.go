@@ -206,7 +206,7 @@ func TestNodeRestriction(t *testing.T) {
 			"F:node_restriction_label_forbidden"},
 	}
 	for _, c := range cases {
-		r := nodeRestriction(oc, ix, "n1", c.req)
+		r := nodeRestriction(testEnv{oc}, oc, ix, "n1", c.req)
 		if got := r.Value.Letter() + ":" + r.Reason; got != c.want {
 			t.Errorf("%s: got %s, want %s", c.name, got, c.want)
 		}

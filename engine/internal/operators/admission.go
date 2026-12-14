@@ -164,7 +164,7 @@ func admissionAllowed(env Env, args map[string]any) *evaluate.Result {
 				return nodeRestrictionServiceAccountToken(env, oc, ix, node, req, args)
 			}})
 		} else {
-			ops = append(ops, evaluate.Lazy{Eval: func() *evaluate.Result { return nodeRestriction(oc, ix, node, req) }})
+			ops = append(ops, evaluate.Lazy{Eval: func() *evaluate.Result { return nodeRestriction(env, oc, ix, node, req) }})
 		}
 	}
 
@@ -343,12 +343,18 @@ func nodeNameOfSubject(s Subject) (string, bool) {
 // any other Pod write is forbidden, CONNECT is not handled. Other resources
 // are not modelled here (T for this check). Undecided when the plugin's
 // state is not observed; NodeRestriction is off by default.
-func nodeRestriction(oc *observation.Context, ix *facts.Index, node string, req map[string]any) *evaluate.Result {
+func nodeRestriction(env Env, oc *observation.Context, ix *facts.Index, node string, req map[string]any) *evaluate.Result {
+	return withAdmissionPlugin(env, oc, "NodeRestriction", false, func(ps pluginState) *evaluate.Result {
+		return nodeRestrictionWith(oc, ix, node, req, ps)
+	})
+}
+
+func nodeRestrictionWith(oc *observation.Context, ix *facts.Index, node string, req map[string]any, ps pluginState) *evaluate.Result {
 	res := str(req["resource"])
 	if (res != "pods" && res != "nodes") || str(req["api_group"]) != "" {
 		return evaluate.Decided(true, "node_restriction_not_modelled_for_resource", nil)
 	}
-	on, known, why := facts.AdmissionPluginEnabled(oc, "NodeRestriction", false)
+	on, known, why := ps.on, ps.known, ps.why
 	if !known {
 		return evaluate.Unresolved(evaluate.StatusInputMissing, "node_restriction_not_observed:"+why, nil)
 	}

@@ -79,12 +79,17 @@ func csrIssuanceAllowed(env Env, args map[string]any) *evaluate.Result {
 				if g != "system:masters" {
 					continue
 				}
-				on, known, why := facts.AdmissionPluginEnabled(oc, "CertificateSubjectRestriction", true)
-				switch {
-				case !known:
-					return evaluate.Unresolved(evaluate.StatusInputMissing, "certificate_subject_restriction_not_observed:"+why, nil)
-				case on:
-					return evaluate.Decided(false, "system_masters_subject_restricted", nil)
+				r := withAdmissionPlugin(env, oc, "CertificateSubjectRestriction", true, func(ps pluginState) *evaluate.Result {
+					switch {
+					case !ps.known:
+						return evaluate.Unresolved(evaluate.StatusInputMissing, "certificate_subject_restriction_not_observed:"+ps.why, nil)
+					case ps.on:
+						return evaluate.Decided(false, "system_masters_subject_restricted", nil)
+					}
+					return evaluate.Decided(true, "subject_not_restricted", nil)
+				})
+				if r.Value != evaluate.True {
+					return r
 				}
 			}
 			return evaluate.Decided(true, "subject_not_restricted", nil)

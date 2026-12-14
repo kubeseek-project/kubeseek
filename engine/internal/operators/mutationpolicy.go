@@ -52,14 +52,15 @@ func nativeMutationSupported(env Env, args map[string]any) *evaluate.Result {
 			return evaluate.Unresolved(evaluate.StatusInputMissing, "runtime_config_not_observed", nil)
 		}
 	}
-	on, known, why := facts.AdmissionPluginEnabled(oc, "MutatingAdmissionPolicy", true)
-	if !known {
-		return evaluate.Unresolved(evaluate.StatusInputMissing, "mutating_admission_plugin_state_not_observed:"+why, nil)
-	}
-	if !on {
-		return clusterWide(evaluate.Decided(false, "mutating_admission_plugin_disabled", nil))
-	}
-	return evaluate.Decided(true, "native_mutation_supported", g.Detail())
+	return withAdmissionPlugin(env, oc, "MutatingAdmissionPolicy", true, func(ps pluginState) *evaluate.Result {
+		if !ps.known {
+			return evaluate.Unresolved(evaluate.StatusInputMissing, "mutating_admission_plugin_state_not_observed:"+ps.why, nil)
+		}
+		if !ps.on {
+			return clusterWide(evaluate.Decided(false, "mutating_admission_plugin_disabled", nil))
+		}
+		return evaluate.Decided(true, "native_mutation_supported", g.Detail())
+	})
 }
 
 func listOf(v any) []string {

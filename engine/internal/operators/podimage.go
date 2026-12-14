@@ -82,14 +82,15 @@ func imageRequestAllowed(env Env, args map[string]any) *evaluate.Result {
 		{Eval: func() *evaluate.Result { return vapCheck(env, ix, req) }},
 		{Eval: func() *evaluate.Result { return webhookCheck(ix, st, req) }},
 		{Eval: func() *evaluate.Result {
-			on, known, why := facts.AdmissionPluginEnabled(oc, "ImagePolicyWebhook", false)
-			switch {
-			case !known:
-				return evaluate.Unresolved(evaluate.StatusInputMissing, "image_policy_plugin_state_not_observed:"+why, nil)
-			case on:
-				return evaluate.Unresolved(evaluate.StatusInputMissing, "opaque_image_policy_webhook", nil)
-			}
-			return evaluate.Decided(true, "no_image_policy_webhook", nil)
+			return withAdmissionPlugin(env, oc, "ImagePolicyWebhook", false, func(ps pluginState) *evaluate.Result {
+				switch {
+				case !ps.known:
+					return evaluate.Unresolved(evaluate.StatusInputMissing, "image_policy_plugin_state_not_observed:"+ps.why, nil)
+				case ps.on:
+					return evaluate.Unresolved(evaluate.StatusInputMissing, "opaque_image_policy_webhook", nil)
+				}
+				return evaluate.Decided(true, "no_image_policy_webhook", nil)
+			})
 		}},
 		{Eval: func() *evaluate.Result {
 			if gate(env, "STANDARD_IMAGE_DELIVERY") {

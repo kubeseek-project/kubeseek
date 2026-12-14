@@ -20,13 +20,19 @@ const audienceGate = "ServiceAccountNodeAudienceRestriction"
 // driver — or the node must be RBAC-authorized for the verb
 // request-serviceaccounts-token-audience on that audience.
 func nodeTokenAudience(env Env, args map[string]any, req map[string]any) *evaluate.Result {
+	return withAdmissionPlugin(env, ctxOf(env), "NodeRestriction", false, func(ps pluginState) *evaluate.Result {
+		return nodeTokenAudienceWith(env, args, req, ps)
+	})
+}
+
+func nodeTokenAudienceWith(env Env, args map[string]any, req map[string]any, ps pluginState) *evaluate.Result {
 	oc := ctxOf(env)
 	aud, n := requestedAudience(req)
 	pod := boundPod(oc, args)
 	if pod == nil {
 		return evaluate.Unresolved(evaluate.StatusInputMissing, "token_request_pod_not_observed", nil)
 	}
-	active, inactiveReason, unknown := audienceRestrictionActive(oc)
+	active, inactiveReason, unknown := audienceRestrictionActive(oc, ps)
 	if !active && unknown == nil {
 		return evaluate.Decided(true, "node_authorizer_allows_pod_serviceaccount_token",
 			map[string]any{"audience_restriction": inactiveReason})
@@ -95,8 +101,8 @@ func boundPod(oc *observation.Context, args map[string]any) *observation.Resourc
 // audienceRestrictionActive: the restriction applies when NodeRestriction
 // runs (not a default-on plugin) and the gate is enabled. A non-nil unknown
 // result means it cannot be told; inactive carries why it does not apply.
-func audienceRestrictionActive(oc *observation.Context) (active bool, inactive map[string]any, unknown *evaluate.Result) {
-	on, known, why := facts.AdmissionPluginEnabled(oc, "NodeRestriction", false)
+func audienceRestrictionActive(oc *observation.Context, ps pluginState) (active bool, inactive map[string]any, unknown *evaluate.Result) {
+	on, known, why := ps.on, ps.known, ps.why
 	if known && !on {
 		return false, map[string]any{"node_restriction_admission": false}, nil
 	}
@@ -241,8 +247,14 @@ func claimDriver(ix *facts.Index, ns, claim string) (string, string) {
 // nodeTokenAudience, denied if Pods are completely observed and none passes,
 // and unresolved otherwise.
 func nodeRestrictionServiceAccountToken(env Env, oc *observation.Context, ix *facts.Index, node string, req, args map[string]any) *evaluate.Result {
+	return withAdmissionPlugin(env, oc, "NodeRestriction", false, func(ps pluginState) *evaluate.Result {
+		return nodeRestrictionServiceAccountTokenWith(env, oc, ix, node, req, args, ps)
+	})
+}
+
+func nodeRestrictionServiceAccountTokenWith(env Env, oc *observation.Context, ix *facts.Index, node string, req, args map[string]any, ps pluginState) *evaluate.Result {
 	d := map[string]any{"node": node}
-	on, known, why := facts.AdmissionPluginEnabled(oc, "NodeRestriction", false)
+	on, known, why := ps.on, ps.known, ps.why
 	if known && !on {
 		return evaluate.Decided(true, "node_restriction_disabled", d)
 	}
@@ -288,7 +300,7 @@ func nodeRestrictionServiceAccountToken(env Env, oc *observation.Context, ix *fa
 			}
 			return evaluate.Decided(false, "node_restriction_bound_pod_serviceaccount_mismatch", d)
 		}
-		return nodeTokenAudience(env, map[string]any{"before_state": st, "actor": args["actor"], "target": pod.Ref.Wire()}, req)
+		return nodeTokenAudienceWith(env, map[string]any{"before_state": st, "actor": args["actor"], "target": pod.Ref.Wire()}, req, ps)
 	}
 
 	// Attacker-choosable boundObjectRef: any Pod on node using ns/saName.
@@ -322,7 +334,7 @@ func nodeRestrictionServiceAccountToken(env Env, oc *observation.Context, ix *fa
 	}
 	var firstUnknown, firstFalse *evaluate.Result
 	for _, p := range candidates {
-		r := nodeTokenAudience(env, map[string]any{"before_state": st, "actor": args["actor"], "target": p.Ref.Wire()}, req)
+		r := nodeTokenAudienceWith(env, map[string]any{"before_state": st, "actor": args["actor"], "target": p.Ref.Wire()}, req, ps)
 		switch r.Value {
 		case evaluate.True:
 			return r
