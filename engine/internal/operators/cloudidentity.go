@@ -59,9 +59,10 @@ func cloudWebIdentityTokenReadable(env Env, args map[string]any) *evaluate.Resul
 
 // cloudWebIdentityTokenValid verifies that the obtained or issued web identity
 // token belongs to an existing ServiceAccount carrying a cloud identity
-// binding and matches the adapter's required audience. Because IAM trust
-// policies are not evaluated here, the verdict covers web identity token
-// acquisition only (claim limit IAM_TRUST_POLICY_NOT_EVALUATED).
+// binding and matches the adapter's required audience. For EKS IRSA it
+// also decides the role's IAM trust policy, so a TRUE verdict claims the
+// role (claim limit IAM_PERMISSIONS_NOT_EVALUATED); a mechanism without a
+// trust evaluation claims the token only (IAM_TRUST_POLICY_NOT_EVALUATED).
 func cloudWebIdentityTokenValid(env Env, args map[string]any) *evaluate.Result {
 	cred, _ := args["credential"].(map[string]any)
 	if cred == nil {

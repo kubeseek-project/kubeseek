@@ -6,7 +6,7 @@ engine_contract: kubeseek-scenario-engine/2.4
 info:
   name: ServiceAccount 연결 클라우드 신원 웹 토큰 획득
   name_en: Cloud Web Identity Token Acquisition via ServiceAccount
-  overview: "클라우드 신원(예: EKS IRSA)이 연결된 ServiceAccount의 웹 신원 토큰을 기존 실행 Pod, TokenRequest API, 새 Pod·컨트롤러 생성 또는 기존 Pod exec 경로로 획득한다. IAM 신뢰 정책은 평가하지 않으므로 최종 효과는 역할의 웹 신원 토큰 획득까지다."
+  overview: "클라우드 신원(예: EKS IRSA)이 연결된 ServiceAccount의 웹 신원 토큰을 기존 실행 Pod, TokenRequest API, 새 Pod·컨트롤러 생성 또는 기존 Pod exec 경로로 획득하고, 역할의 IAM 신뢰 정책(EKS IRSA: OIDC 발급자와 sub·aud 조건)이 그 토큰으로 역할 가정을 허용하는지까지 판정한다. 신뢰 정책을 읽지 못하면 UNKNOWN이다. 역할의 AWS 권한 정책은 평가하지 않는다."
   start: 이미 확보한 워크로드 실행 위치 / 대상 SA token create / 지정한 서비스 계정으로 Pod를 만들 수 있는 권한 / 지정한 서비스 계정이 들어간 컨트롤러를 만들 수 있는 권한 / 기존 Pod exec 권한
   final_effect: CLOUD_WEB_IDENTITY_TOKEN_OBTAINED
 input:
@@ -69,7 +69,7 @@ entry:
   assumptions:
   - 선택 경로의 실행 위치·API 신원을 시작 가정으로 사용
   - API 신원의 사용 가능성과 작업 권한을 공통 계산으로 평가
-  - IAM 신뢰 정책은 확인하지 않으며 최종 효과는 웹 신원 토큰 획득까지다
+  - IAM 신뢰 정책은 수집한 역할 정보로 평가하고, 역할의 AWS 권한 정책은 평가하지 않으며 실제 EKS 클러스터에서 미검증이다
 bindings: {}
 states:
   current:
@@ -134,11 +134,11 @@ conditions:
       exec_in_pod:
         result: rbac_allowed
 - id: c05
-  description: 웹 신원 토큰 획득과 실제 클라우드 역할 가정(IAM 신뢰 정책 통과)을 구분해야 함.
+  description: 웹 신원 토큰으로 가정할 수 있는 클라우드 역할과 그 역할의 AWS 권한 범위를 구분해야 함.
   purpose: CLAIM_LIMIT
   claim_limit:
-    limit: IAM_TRUST_POLICY_NOT_EVALUATED
-    meaning: ServiceAccount에 연결된 클라우드 신원 대상 웹 신원 토큰 획득까지만 판정한다. IAM 신뢰 정책과 실제 STS 역할 가정은 별도 확인이 필요하다.
+    limit: IAM_PERMISSIONS_NOT_EVALUATED
+    meaning: 웹 신원 토큰 획득과 IAM 신뢰 정책 통과(역할 가정 가능)까지 판정한다. 역할의 AWS 권한 정책은 범위 밖이다.
   apply_to:
     kind: EACH_MATCHING_STEP
     actions:
@@ -1022,7 +1022,7 @@ goal:
         mode: FULL_WITH_CORRELATED_EVIDENCE
     requires: ALL_ORIGINAL_GUARDS_AND_CONFIRMATION_CONDITIONS_AND_MATCHING_CHAIN
   claim_limits:
-  - IAM_TRUST_POLICY_NOT_EVALUATED
+  - IAM_PERMISSIONS_NOT_EVALUATED
 evaluation:
   values:
   - true
@@ -1085,7 +1085,7 @@ method_branches:
   - ServiceAccount에 클라우드 신원 주석(EKS IRSA eks.amazonaws.com/role-arn)이 있어야 한다
   - 실행 컨테이너가 해당 audience(예 sts.amazonaws.com)의 projected serviceAccountToken 볼륨을 실제로 마운트해야 한다
   effect_limits:
-  - 웹 신원 토큰 획득까지만 판정한다. IAM 신뢰 정책과 실제 클라우드 역할 가정은 범위 밖이다
+  - 역할 가정(IAM 신뢰 정책 통과)까지만 판정한다. 역할의 AWS 권한 정책은 범위 밖이다
   information_scope:
     category: B
     reason: ServiceAccount 주석과 Pod projected volume 마운트 구성으로 판정한다.
@@ -1101,7 +1101,7 @@ method_branches:
   - 보유 API 신원이 클라우드 신원 연결 ServiceAccount의 serviceaccounts/token create 권한을 가져야 한다
   - 요청의 spec.audiences에 해당 클라우드 audience(sts.amazonaws.com)가 포함되어야 한다
   effect_limits:
-  - 웹 신원 토큰 발급까지만 판정한다. IAM 신뢰 정책 확인은 범위 밖이다
+  - 역할 가정(IAM 신뢰 정책 통과)까지만 판정한다. 역할의 AWS 권한 정책은 범위 밖이다
   information_scope:
     category: B
     reason: RBAC·Admission·ServiceAccount 주석으로 판정한다.
@@ -1117,7 +1117,7 @@ method_branches:
   - 보유 API 신원이 대상 네임스페이스에 pods create 권한을 가져야 하고 Admission·스케줄링을 통과해야 한다
   - 생성 Pod가 해당 audience의 projected serviceAccountToken 볼륨을 마운트한다
   effect_limits:
-  - 웹 신원 토큰 획득까지만 판정한다. IAM 신뢰 정책 확인은 범위 밖이다
+  - 역할 가정(IAM 신뢰 정책 통과)까지만 판정한다. 역할의 AWS 권한 정책은 범위 밖이다
   information_scope:
     category: B
     reason: RBAC·Admission·스케줄링·ServiceAccount 주석으로 판정한다.
@@ -1132,7 +1132,7 @@ method_branches:
   guards:
   - 보유 API 신원이 대상 네임스페이스에 워크로드 컨트롤러 create 권한을 가져야 하고 Admission·스케줄링을 통과해야 한다
   effect_limits:
-  - 웹 신원 토큰 획득까지만 판정한다. IAM 신뢰 정책 확인은 범위 밖이다
+  - 역할 가정(IAM 신뢰 정책 통과)까지만 판정한다. 역할의 AWS 권한 정책은 범위 밖이다
   information_scope:
     category: B
     reason: RBAC·Admission·스케줄링·ServiceAccount 주석으로 판정한다.
@@ -1147,7 +1147,7 @@ method_branches:
   guards:
   - 보유 API 신원이 클라우드 웹 신원 토큰 볼륨을 마운트한 실행 Pod에 pods/exec create 권한을 가져야 한다
   effect_limits:
-  - 웹 신원 토큰 획득까지만 판정한다. IAM 신뢰 정책 확인은 범위 밖이다
+  - 역할 가정(IAM 신뢰 정책 통과)까지만 판정한다. 역할의 AWS 권한 정책은 범위 밖이다
   information_scope:
     category: B
     reason: RBAC·Admission·Pod 실행 상태·projected volume 마운트·ServiceAccount 주석으로 판정한다.

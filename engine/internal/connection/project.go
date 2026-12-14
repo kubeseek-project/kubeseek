@@ -400,8 +400,9 @@ func (b *builder) cloudIdentityTarget(src map[string]any, saRef any) {
 	}
 	b.target = t
 	b.details = map[string]any{
-		"audience":    str(src["audience"]),
-		"claim_limit": "IAM_TRUST_POLICY_NOT_EVALUATED",
+		"audience": str(src["audience"]),
+		// a TRUE path has the trust policy evaluated (IRSA and Pod Identity)
+		"claim_limit": "IAM_PERMISSIONS_NOT_EVALUATED",
 	}
 }
 
