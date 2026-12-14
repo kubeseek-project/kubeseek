@@ -16,9 +16,12 @@ import (
 const EKSAuthorizerChainDefault = "EKS_AUTHORIZER_CHAIN_DEFAULT"
 
 // EKSAwsAuthHonored is the named assumption that an EKS cluster whose
-// authentication mode was not observed reads kube-system/aws-auth (mode
-// CONFIG_MAP or API_AND_CONFIG_MAP; in mode API the ConfigMap is ignored).
-// It is never applied in the deterministic (NONE) model.
+// authentication mode was not observed reads kube-system/aws-auth and has no
+// access entry for the IAM principals in question: the mode the EKS API
+// documents as its default (CONFIG_MAP), or API_AND_CONFIG_MAP without such
+// an entry. An access entry would shadow an aws-auth row of the same ARN and
+// could give a node role more than system:nodes. It is never applied in the
+// deterministic (NONE) model.
 const EKSAwsAuthHonored = "EKS_AWS_AUTH_HONORED"
 
 // EKSAnonymousHealthOnly is the named assumption that an EKS API server of
@@ -689,6 +692,16 @@ func eksNodeHasUnresolvedIAMGrants(oc *observation.Context, user string) (bool, 
 	return false, ""
 }
 
+// eksNodeDenialAssumptions: a node denial relies on the default authorizer
+// chain and, when the authentication mode was not observed, on the node
+// role having no access entry with more than system:nodes (EKSAwsAuthHonored).
+func eksNodeDenialAssumptions(oc *observation.Context) []string {
+	if oc.AWSSupplement == nil || oc.AWSSupplement.Cluster == nil || oc.AWSSupplement.Cluster.AuthenticationMode == "" {
+		return []string{EKSAuthorizerChainDefault, EKSAwsAuthHonored}
+	}
+	return []string{EKSAuthorizerChainDefault}
+}
+
 // eksDefaultChainAuthorize applies the named assumption
 // EKS_AUTHORIZER_CHAIN_DEFAULT (basis: provider_documented_default) in approved
 // assumption models (never in NONE) when RBAC did not grant req on an EKS
@@ -714,7 +727,7 @@ func eksDefaultChainAuthorize(env Env, oc *observation.Context, subj Subject, re
 				}
 				d["authorizer_basis"] = "EKS_NODE_GRAPH_OBSERVED"
 				r := evaluate.Decided(false, label+"_eks_node_graph_denied", d)
-				r.Assumptions = []string{EKSAuthorizerChainDefault}
+				r.Assumptions = eksNodeDenialAssumptions(oc)
 				return r
 			case evaluate.True:
 				d["authorizer_basis"] = "EKS_NODE_GRAPH"
@@ -738,7 +751,7 @@ func eksDefaultChainAuthorize(env Env, oc *observation.Context, subj Subject, re
 		}
 		d["authorizer_basis"] = "EKS_RBAC_AND_NODE_OBSERVED"
 		r := evaluate.Decided(false, label+"_eks_node_rbac_denied", d)
-		r.Assumptions = []string{EKSAuthorizerChainDefault}
+		r.Assumptions = eksNodeDenialAssumptions(oc)
 		return r
 	}
 

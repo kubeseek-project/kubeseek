@@ -1,6 +1,7 @@
 package operators
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/kubeseek-project/kubeseek/contracts/observation"
@@ -346,8 +347,15 @@ func TestEKSAuthorizeModelAndK11Assumptions(t *testing.T) {
 	}
 	ocStdNode := eksAuthzContext(t, "", nil, stdNodeAwsAuth, true)
 	rStdNode := authorize(eksModelEnv{testEnv{ocStdNode}, "GENERAL"}, facts.Observed(ocStdNode), nodeSubj, Request{Verb: "create", APIGroup: "rbac.authorization.k8s.io", Resource: "clusterrolebindings"}, "rbac")
-	if rStdNode.Value != evaluate.False || len(rStdNode.Assumptions) != 1 || rStdNode.Assumptions[0] != EKSAuthorizerChainDefault {
+	// the mode is not observed: the denial also rests on the node role having
+	// no access entry with more than system:nodes (EKS_AWS_AUTH_HONORED)
+	if rStdNode.Value != evaluate.False || strings.Join(rStdNode.Assumptions, ",") != EKSAuthorizerChainDefault+","+EKSAwsAuthHonored {
 		t.Fatalf("EKS node with standard aws-auth groups: got %s (%s, %v), want F", rStdNode.Value.Letter(), rStdNode.Reason, rStdNode.Assumptions)
+	}
+	ocStdNodeCM := eksAuthzContext(t, "CONFIG_MAP", nil, stdNodeAwsAuth, true)
+	rStdNodeCM := authorize(eksModelEnv{testEnv{ocStdNodeCM}, "GENERAL"}, facts.Observed(ocStdNodeCM), nodeSubj, Request{Verb: "create", APIGroup: "rbac.authorization.k8s.io", Resource: "clusterrolebindings"}, "rbac")
+	if rStdNodeCM.Value != evaluate.False || strings.Join(rStdNodeCM.Assumptions, ",") != EKSAuthorizerChainDefault {
+		t.Fatalf("EKS node in mode CONFIG_MAP: got %s (%s, %v), want F with the chain assumption only", rStdNodeCM.Value.Letter(), rStdNodeCM.Reason, rStdNodeCM.Assumptions)
 	}
 
 	extraNodeAwsAuth := map[string]any{
