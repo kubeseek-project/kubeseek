@@ -246,4 +246,18 @@ func TestScanWithAWSSupplementEndToEnd(t *testing.T) {
 	if r4 := runApp(t, "", "scan", inDir, "--scenario", scenario, "--no-checks", "--no-recommend", "-o", outDir4); r4.code == 0 {
 		t.Fatal("scan -o DIR with a stale aws-supplement.json was accepted")
 	}
+	// naming the output directory's own supplement is not a conflict
+	outDir5 := t.TempDir()
+	own := filepath.Join(outDir5, "aws-supplement.json")
+	if err := os.WriteFile(own, makeAWSSup(clusterID), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r5 := runApp(t, "", "scan", inDir, "--scenario", scenario, "--no-checks", "--no-recommend", "--aws-supplement", own, "-o", outDir5); r5.code != 0 {
+		t.Fatalf("scan -o DIR --aws-supplement DIR/aws-supplement.json failed (exit %d): %s", r5.code, r5.stderr)
+	}
+	// --aws-input-dir never overwrites the supplement a collection left
+	rawDir := t.TempDir()
+	if r6 := runApp(t, "", "scan", inDir, "--no-checks", "--no-recommend", "--aws-input-dir", rawDir, "-o", outDir5); r6.code == 0 || !strings.Contains(r6.stderr, "aws-supplement.json") {
+		t.Fatalf("scan --aws-input-dir over an existing aws-supplement.json: code=%d stderr=%q", r6.code, r6.stderr)
+	}
 }

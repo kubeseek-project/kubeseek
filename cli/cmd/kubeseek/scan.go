@@ -156,8 +156,9 @@ func (a *app) scanDir(fs *pflag.FlagSet, in string, o *evalFlags) error {
 	out := in
 	if o.output != "" {
 		out = o.output
-		// an AWS supplement already in -o DIR belongs to another collection
-		if p := filepath.Join(out, awsSupplementFile); !same(in, out) && exists(p) {
+		// an AWS supplement already in -o DIR belongs to another collection,
+		// unless it is the one named by --aws-supplement
+		if p := filepath.Join(out, awsSupplementFile); !same(in, out) && exists(p) && !same(o.awsSupplement, p) {
 			return withHints(usageErr(errors.New(a.tf("e_dir_not_empty", out, awsSupplementFile))), a.hint("h_other_dir"))
 		}
 	} else {
@@ -177,6 +178,11 @@ func (a *app) scanDir(fs *pflag.FlagSet, in string, o *evalFlags) error {
 		return err
 	}
 	defer pl.cleanup()
+	// --aws-input-dir writes aws-supplement.json into the results directory:
+	// never over the one a collection left there
+	if p := filepath.Join(out, awsSupplementFile); o.aws.inputDir != "" && exists(p) {
+		return withHints(usageErr(errors.New(a.tf("e_dir_not_empty", out, awsSupplementFile))), a.hint("h_other_dir"))
+	}
 	if err := os.MkdirAll(out, 0o700); err != nil {
 		return runtimeErr(err)
 	}
