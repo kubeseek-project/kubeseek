@@ -36,9 +36,53 @@ type CloudIdentityBinding struct {
 	Audience      string // OIDC web identity token audience
 	MountPath     string // standard projected token mount directory
 	AnnotationKey string // observed annotation key (when annotation-based)
+	// AttackerAudience: the audience of a token the attacker makes
+	// (TokenRequest, a projected volume in its own Pod), one the trust policy
+	// accepts; empty means Audience. Tokens already mounted keep Audience.
+	AttackerAudience string
 	// TrustOnly: the ServiceAccount does not name the identity; only the
 	// identity's trust policy lets the ServiceAccount's token assume it.
 	TrustOnly bool
+}
+
+// AttackAudience is the audience of a token the attacker makes.
+func (b CloudIdentityBinding) AttackAudience() string {
+	if b.AttackerAudience != "" {
+		return b.AttackerAudience
+	}
+	return b.Audience
+}
+
+// attacking: the binding as an attacker-made token carries it.
+func (b CloudIdentityBinding) attacking() CloudIdentityBinding {
+	b.Audience = b.AttackAudience()
+	return b
+}
+
+// IRSAAudiences lists the audiences an attacker-made web identity token may
+// carry for a role (the operators package sets it from the collected IAM
+// OIDC provider).
+var IRSAAudiences func(oc *observation.Context, roleARN string) []string
+
+func irsaAudiencesOf(oc *observation.Context, roleARN string) []string {
+	if IRSAAudiences == nil {
+		return []string{eksIRSADefaultAudience}
+	}
+	return IRSAAudiences(oc, roleARN)
+}
+
+// IRSATrustAllowsAnyAudience: the first attacker audience with which the
+// trust policy of roleARN lets ServiceAccount ns/name assume it.
+func IRSATrustAllowsAnyAudience(oc *observation.Context, ns, name, roleARN string) (string, bool) {
+	if IRSATrustAllows == nil {
+		return "", false
+	}
+	for _, aud := range irsaAudiencesOf(oc, roleARN) {
+		if IRSATrustAllows(oc, ns, name, roleARN, aud) {
+			return aud, true
+		}
+	}
+	return "", false
 }
 
 // IRSATrustAllows reports whether the decided IAM trust policy of a
@@ -61,6 +105,13 @@ func CloudIdentityBindingsOf(oc *observation.Context, sa *observation.Resource) 
 	var out []CloudIdentityBinding
 	named := ""
 	if b, ok := CloudIdentityBindingOf(sa); ok {
+		if b.Mechanism == "eks_irsa" {
+			// the token the attacker makes may carry another audience the
+			// role's OIDC provider lists and its trust policy accepts
+			if aud, ok := IRSATrustAllowsAnyAudience(oc, sa.Ref.Namespace, sa.Ref.Name, b.Identity); ok {
+				b.AttackerAudience = aud
+			}
+		}
 		out = append(out, b)
 		named = b.Identity
 	}
@@ -90,14 +141,18 @@ func trustOnlyBindings(oc *observation.Context, ns, name string) []CloudIdentity
 	sort.Slice(roles, func(i, j int) bool { return roles[i].ARN < roles[j].ARN })
 	var bs []CloudIdentityBinding
 	for _, r := range roles {
-		if r.ARN == "" || !IRSATrustAllows(oc, ns, name, r.ARN, eksIRSADefaultAudience) {
+		if r.ARN == "" {
+			continue
+		}
+		aud, ok := IRSATrustAllowsAnyAudience(oc, ns, name, r.ARN)
+		if !ok {
 			continue
 		}
 		bs = append(bs, CloudIdentityBinding{
 			Provider:  "aws",
 			Mechanism: "eks_irsa",
 			Identity:  r.ARN,
-			Audience:  eksIRSADefaultAudience,
+			Audience:  aud,
 			MountPath: eksIRSADefaultMountPath,
 			TrustOnly: true,
 		})
@@ -318,6 +373,9 @@ func cloudWebIdentityTokens(env *Env) Result {
 				continue
 			}
 			for _, binding := range CloudIdentityBindingsOf(env.Ctx, sa) {
+				// the execution is the attacker's: its Pod carries the
+				// attacker's audience
+				binding = binding.attacking()
 				for _, c := range RunningContainerSpecs(spec) {
 					if cname != "" && strOf(c["name"]) != cname {
 						continue
@@ -523,7 +581,7 @@ func issueCloudWebIdentityToken(env *Env, target map[string]any) Result {
 		}
 		return Complete()
 	}
-	b := bs[0]
+	b := bs[0].attacking()
 	return Complete(map[string]any{
 		"action": "issue_cloud_web_identity_token", "target_ref": target,
 		"verb": "create", "api_group": "", "api_version": "v1",
@@ -567,6 +625,7 @@ func issuedCloudWebIdentityTokens(env *Env) Result {
 			continue
 		}
 		for _, b := range CloudIdentityBindingsOf(env.Ctx, sa) {
+			b = b.attacking()
 			if !requestHasAudience(req, b.Audience) {
 				continue
 			}
@@ -648,7 +707,7 @@ func createWithCloudSA(action string, kinds []workloadKind) proposalGenerator {
 				if len(bs) == 0 {
 					continue
 				}
-				b := bs[0]
+				b := bs[0].attacking()
 				name := workloadName(k.Kind, "kubeseek-"+strings.ToLower(k.Kind)+"-"+sa.Ref.Name)
 				body := workloadBody(k, ns, name, sa.Ref.Name, psc)
 				attachCloudTokenProjection(body, b)

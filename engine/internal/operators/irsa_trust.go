@@ -1,6 +1,7 @@
 package operators
 
 import (
+	"sort"
 	"strings"
 
 	"github.com/kubeseek-project/kubeseek/contracts/observation"
@@ -24,6 +25,49 @@ func init() {
 		v, _ := EvaluateIRSATrustPolicy(oc, ns, name, roleARN, audience)
 		return v == TrustAllowed
 	}
+	facts.IRSAAudiences = IRSAAudiences
+}
+
+// IRSAAudiences lists the audiences a web identity token the attacker makes
+// (TokenRequest, a projected volume in its own Pod) may carry for roleARN:
+// the client IDs of the role account's IAM OIDC provider for the cluster
+// issuer when it was looked up (sts.amazonaws.com first, the rest sorted),
+// else sts.amazonaws.com only. STS accepts any audience the provider lists
+// and the trust policy allows.
+func IRSAAudiences(oc *observation.Context, roleARN string) []string {
+	const def = "sts.amazonaws.com"
+	if oc == nil || oc.AWSSupplement == nil || oc.AWSSupplement.Cluster == nil ||
+		oc.AWSSupplement.SectionStatus(observation.AWSSectionOIDCProviders).Status != observation.AWSStatusComplete {
+		return []string{def}
+	}
+	issuerPath, ok := normalizeOIDCIssuerPath(oc.AWSSupplement.Cluster.OIDCIssuer)
+	if !ok {
+		return []string{def}
+	}
+	partition, account, ok := parseIAMRolePartitionAccount(roleARN)
+	if !ok {
+		return []string{def}
+	}
+	arn := "arn:" + partition + ":iam::" + account + ":oidc-provider/" + issuerPath
+	for _, p := range oc.AWSSupplement.OIDCProviders {
+		if !strings.EqualFold(p.ARN, arn) || !p.Exists {
+			continue
+		}
+		var out, rest []string
+		for _, id := range p.ClientIDList {
+			switch {
+			case id == def:
+				out = append(out, id)
+			case id != "":
+				rest = append(rest, id)
+			}
+		}
+		sort.Strings(rest)
+		if out = append(out, rest...); len(out) > 0 {
+			return out
+		}
+	}
+	return []string{def}
 }
 
 // EvaluateIRSATrustPolicy checks whether the attached aws-supplement.json proves

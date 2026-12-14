@@ -57,7 +57,6 @@ func cloudWebIdentityTokenReadable(env Env, args map[string]any) *evaluate.Resul
 		"cloud_identity": cred["cloud_identity"],
 	})
 }
-
 // cloudWebIdentityTokenValid verifies that the obtained or issued web identity
 // token belongs to an existing ServiceAccount carrying a cloud identity
 // binding and matches the adapter's required audience. For EKS IRSA it
@@ -125,12 +124,15 @@ func cloudWebIdentityTokenValid(env Env, args map[string]any) *evaluate.Result {
 			aud = str(auth["audience"])
 		}
 	}
-	if aud != binding.Audience {
+	if aud != binding.Audience && aud != binding.AttackAudience() {
 		return evaluate.Decided(false, "cloud_token_audience_mismatch", map[string]any{
 			"expected": binding.Audience,
 			"got":      aud,
 		})
 	}
+	// the token's own audience is what STS checks (an attacker-made token
+	// may carry another the role's OIDC provider lists)
+	binding.Audience = aud
 	details := map[string]any{
 		"cloud_provider": binding.Provider,
 		"mechanism":      binding.Mechanism,
@@ -140,7 +142,7 @@ func cloudWebIdentityTokenValid(env Env, args map[string]any) *evaluate.Result {
 		"verification":   "unverified_on_live_eks",
 	}
 	if binding.Mechanism == "eks_irsa" {
-		verdict, tDetails := EvaluateIRSATrustPolicy(oc, ns, name, binding.Identity, binding.Audience)
+		verdict, tDetails := EvaluateIRSATrustPolicy(oc, ns, name, binding.Identity, aud)
 		details["trust_policy"] = string(verdict)
 		switch verdict {
 		case TrustAllowed:

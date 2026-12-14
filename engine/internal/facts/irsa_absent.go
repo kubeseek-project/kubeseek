@@ -77,7 +77,7 @@ func createServiceAccountForIRSATrust(env *Env, target map[string]any) Result {
 		if satisfiedByObserved(env, existing, s) {
 			continue
 		}
-		if !IRSATrustAllows(env.Ctx, nsName, name, s.RoleARN, eksIRSADefaultAudience) {
+		if _, ok := IRSATrustAllowsAnyAudience(env.Ctx, nsName, name, s.RoleARN); !ok {
 			continue
 		}
 		key := name + "|" + s.RoleARN
@@ -158,7 +158,7 @@ func satisfiedByObserved(env *Env, sas []*observation.Resource, s IRSATrustSubje
 		default:
 			match = s.Name == n
 		}
-		if match && IRSATrustAllows(env.Ctx, sa.Ref.Namespace, sa.Ref.Name, s.RoleARN, eksIRSADefaultAudience) {
+		if _, ok := IRSATrustAllowsAnyAudience(env.Ctx, sa.Ref.Namespace, sa.Ref.Name, s.RoleARN); match && ok {
 			return true
 		}
 		if match && !s.Pattern {
