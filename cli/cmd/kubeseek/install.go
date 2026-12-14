@@ -859,7 +859,7 @@ func (k *kube) clusterRoleBindingExists(name string) (bool, error) {
 
 func (a *app) uninstallCmd() *cobra.Command {
 	var kubeconfig, context string
-	var yes, results, agentless bool
+	var yes, results, agentless, all bool
 	c := &cobra.Command{
 		Use:     "uninstall",
 		Short:   a.t("uninstall_short"),
@@ -870,11 +870,17 @@ func (a *app) uninstallCmd() *cobra.Command {
 			if agentless && results {
 				return usageErr(errors.New(a.tf("e_agentless_flag", "--delete-results")))
 			}
+			if all && (agentless || results) {
+				return usageErr(errors.New(a.t("uninst_all_flag")))
+			}
 			ask := a.interactive() && !yes
 			if !ask && !yes {
 				cmd := "kubeseek uninstall"
-				if agentless {
+				switch {
+				case agentless:
 					cmd = "kubeseek uninstall --agentless"
+				case all:
+					cmd = "kubeseek uninstall --all"
 				}
 				return withHints(usageErr(errors.New(a.t("e_confirm"))), a.hint("h_yes", cmd))
 			}
@@ -886,9 +892,17 @@ func (a *app) uninstallCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// at a terminal with no choice in the flags: ask part by part
+			if ask && !agentless && !results && !all {
+				return a.uninstallAsk(k, target)
+			}
 			var targets []string
 			var keptRoles []string
-			if agentless {
+			var nsKept []string // why the namespace stays (short part names)
+			switch {
+			case all:
+				targets = allTargets()
+			case agentless:
 				targets = []string{
 					"clusterrolebinding/" + secretsGroupBinding,
 					"clusterrolebinding/" + readGroupBinding,
@@ -912,7 +926,21 @@ func (a *app) uninstallCmd() *cobra.Command {
 				} else {
 					targets = append(targets, "clusterrole/kubeseek-read")
 				}
-			} else {
+				// the namespace install --agentless made goes too when
+				// nothing else of KubeSeek is in it
+				have, err := k.inventory()
+				if err != nil {
+					return err
+				}
+				for _, p := range uninstallParts {
+					if p.key != "agentless" && p.namespaced(have) {
+						nsKept = append(nsKept, a.t("part_"+p.key+"_short"))
+					}
+				}
+				if have[namespaceItem] && len(nsKept) == 0 {
+					targets = append(targets, namespaceItem)
+				}
+			default:
 				grpSec, err := k.clusterRoleBindingExists(secretsGroupBinding)
 				if err != nil {
 					return err
@@ -933,7 +961,18 @@ func (a *app) uninstallCmd() *cobra.Command {
 					targets = append(targets, t)
 				}
 				if results {
-					targets = append(targets, "namespace/"+installNamespace)
+					// the read access for other computers lives in the
+					// namespace too: then only the volumes go
+					have, err := k.inventory()
+					if err != nil {
+						return err
+					}
+					if len(partNamed("agentless").present(have)) > 0 {
+						targets = append(targets, "persistentvolumeclaim/"+resultsVolume, "persistentvolumeclaim/"+serverDataVolume)
+						nsKept = append(nsKept, a.t("part_agentless_short"))
+					} else {
+						targets = append(targets, namespaceItem)
+					}
 				}
 			}
 			fmt.Fprintln(a.stdout, a.tf("inst_target", target))
@@ -948,8 +987,15 @@ func (a *app) uninstallCmd() *cobra.Command {
 					fmt.Fprintln(a.stdout, a.tf("uninst_roles_kept_agentless", strings.Join(keptRoles, ", ")))
 				}
 			}
-			if !agentless {
-				if results {
+			if len(nsKept) > 0 {
+				fmt.Fprintln(a.stdout, a.tf("uninst_ns_kept", strings.Join(nsKept, ", ")))
+			}
+			if all {
+				fmt.Fprintln(a.stdout, a.c(cYellow, a.t("uninst_results_gone")))
+			} else if !agentless {
+				if results && len(nsKept) > 0 {
+					fmt.Fprintln(a.stdout, a.c(cYellow, a.t("uninst_volumes_gone")))
+				} else if results {
 					fmt.Fprintln(a.stdout, a.c(cYellow, a.t("uninst_results_gone")))
 				} else {
 					fmt.Fprintln(a.stdout, a.t("uninst_results_kept"))
@@ -972,6 +1018,7 @@ func (a *app) uninstallCmd() *cobra.Command {
 	a.own(fs, basic, "agentless", "", "f_agentless_uninstall", &agentless)
 	a.own(fs, basic, "yes", "y", "f_yes_uninstall", &yes)
 	a.own(fs, basic, "delete-results", "", "f_delete_results", &results)
+	a.own(fs, basic, "all", "", "f_uninstall_all", &all)
 	a.own(fs, basic, "kubeconfig", "", "f_kubectl_config", &kubeconfig)
 	a.own(fs, basic, "context", "", "f_kubectl_context", &context)
 	return c

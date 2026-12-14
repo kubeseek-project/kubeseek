@@ -97,23 +97,30 @@ var messages = map[string][2]string{
 	"ex_install": {"  # Build the image and install\n  docker build -t registry.example.com/kubeseek:1 .\n  docker push registry.example.com/kubeseek:1\n  kubeseek install --image registry.example.com/kubeseek:1\n\n  # Agentless: install read-only RBAC for a group (for remote scan, e.g. EKS)\n  kubeseek install --agentless\n\n  # Only print the YAML (review, GitOps)\n  kubeseek install --image registry.example.com/kubeseek:1 --dry-run > kubeseek.yaml\n\n  # No questions (CI), with the Secret list, first scan right away\n  kubeseek install --image registry.example.com/kubeseek:1 --yes --secrets --scan-now\n\n  # With the dashboard, on a cluster without a default StorageClass\n  kubeseek install --image registry.example.com/kubeseek:1 --dashboard --storage-class local-path",
 		"  # 이미지 빌드 후 설치\n  docker build -t registry.example.com/kubeseek:1 .\n  docker push registry.example.com/kubeseek:1\n  kubeseek install --image registry.example.com/kubeseek:1\n\n  # 에이전트리스: 외부 스캔(EKS 등)을 위한 그룹 읽기 권한만 설치\n  kubeseek install --agentless\n\n  # YAML만 출력(검토, GitOps)\n  kubeseek install --image registry.example.com/kubeseek:1 --dry-run > kubeseek.yaml\n\n  # 묻지 않고 Secret 목록 권한과 함께 설치하고 첫 스캔 바로 실행(CI)\n  kubeseek install --image registry.example.com/kubeseek:1 --yes --secrets --scan-now\n\n  # 대시보드와 함께, 기본 StorageClass가 없는 클러스터\n  kubeseek install --image registry.example.com/kubeseek:1 --dashboard --storage-class local-path"},
 	"uninstall_short": {"Remove what kubeseek install created (with kubectl)", "kubeseek install이 만든 것 삭제(kubectl 사용)"},
-	"uninstall_long": {"Delete the scheduled scan, its jobs, the service account and the cluster roles of kubeseek install.\n" +
-		"The results volume and the kubeseek namespace stay unless --delete-results is given.\n" +
-		"With --agentless, remove only the bindings and the service account kubeseek-reader, which ends every token\n" +
-		"kubeseek access gave (and the ClusterRoles if no in-cluster install remains).",
-		"kubeseek install이 만든 정기 스캔, 그 Job, 서비스 계정, 클러스터 역할을 지웁니다.\n" +
-			"결과 볼륨과 kubeseek 네임스페이스는 --delete-results를 줄 때만 지웁니다.\n" +
-			"--agentless를 주면 바인딩과 서비스 계정 kubeseek-reader만 지웁니다. kubeseek access로 준 토큰도 모두\n" +
-			"끊깁니다. 인클러스터 설치가 없을 때만 ClusterRole도 함께 지웁니다."},
-	"ex_uninstall": {"  kubeseek uninstall\n\n  # Remove the agentless access (bindings, service account)\n  kubeseek uninstall --agentless\n\n  # Also delete the results (the kubeseek namespace)\n  kubeseek uninstall --delete-results",
-		"  kubeseek uninstall\n\n  # 에이전트리스 권한 삭제(바인딩, 서비스 계정)\n  kubeseek uninstall --agentless\n\n  # 결과(kubeseek 네임스페이스)까지 삭제\n  kubeseek uninstall --delete-results"},
+	"uninstall_long": {"Delete what kubeseek install made. At a terminal it shows what of KubeSeek is in the cluster and asks\n" +
+		"first whether to delete all of it, back to before the install (scan results and the kubeseek namespace\n" +
+		"included); else it asks part by part: the scheduled scan, the dashboard, the read access for other\n" +
+		"computers, the scan results volume, the dashboard data volume, then the namespace once nothing stays in it.\n" +
+		"ClusterRoles go when nothing that stays uses them.\n\n" +
+		"With flags (or --yes) nothing is asked part by part: --yes deletes the in-cluster install and keeps the\n" +
+		"volumes and the namespace, --delete-results deletes them too, --agentless deletes only the read access\n" +
+		"(ending every token kubeseek access gave) and --all deletes everything.",
+		"kubeseek install이 만든 것을 지웁니다. 터미널에서는 클러스터에 있는 KubeSeek 리소스를 보여 주고, 먼저 모두 지워\n" +
+			"설치 전 상태로 돌릴지 묻습니다(스캔 결과와 kubeseek 네임스페이스까지). 아니라고 하면 하나씩 묻습니다: 정기\n" +
+			"검사, 대시보드, 다른 컴퓨터용 읽기 권한, 스캔 결과 볼륨, 대시보드 데이터 볼륨, 그리고 안에 남는 것이 없으면\n" +
+			"네임스페이스. ClusterRole은 남는 것이 쓰지 않을 때 지웁니다.\n\n" +
+			"플래그(또는 --yes)를 주면 하나씩 묻지 않습니다. --yes는 클러스터 안 설치를 지우고 볼륨과 네임스페이스는\n" +
+			"남기며, --delete-results는 그것까지, --agentless는 읽기 권한만(kubeseek access로 준 토큰도 모두 끊김),\n" +
+			"--all은 전부 지웁니다."},
+	"ex_uninstall": {"  # Asked part by part (at a terminal)\n  kubeseek uninstall\n\n  # Everything, back to before the install, without questions\n  kubeseek uninstall --all --yes\n\n  # Only the read access for other computers\n  kubeseek uninstall --agentless\n\n  # The in-cluster install and its results\n  kubeseek uninstall --delete-results",
+		"  # 하나씩 물어보며(터미널)\n  kubeseek uninstall\n\n  # 묻지 않고 전부, 설치 전 상태로\n  kubeseek uninstall --all --yes\n\n  # 다른 컴퓨터용 읽기 권한만\n  kubeseek uninstall --agentless\n\n  # 클러스터 안 설치와 그 결과까지\n  kubeseek uninstall --delete-results"},
 	"f_agentless":           {"install only read access for scans from another computer and write a kubeconfig for it (no workloads)", "다른 컴퓨터에서 검사할 읽기 권한만 설치하고 그 kubeconfig를 씀(워크로드 없음)"},
-	"f_agentless_uninstall": {"remove only the agentless bindings and service account, ending its tokens (keeps ClusterRoles if an in-cluster install exists)", "에이전트리스 바인딩과 서비스 계정만 삭제, 그 토큰도 끊김(인클러스터 설치가 남아 있으면 ClusterRole 유지)"},
+	"f_agentless_uninstall": {"remove only the read access for other computers (bindings, service account), ending its tokens; the namespace too when nothing else is in it", "다른 컴퓨터용 읽기 권한(바인딩, 서비스 계정)만 삭제, 그 토큰도 끊김. 안에 다른 것이 없으면 네임스페이스도"},
 	"f_group":               {"Kubernetes group bound by --agentless", "--agentless로 바인딩할 Kubernetes 그룹 이름"},
 	"f_node_selector":       {"schedule scan and dashboard Pods on nodes with this label (KEY=VALUE, repeatable)", "스캔·대시보드 Pod를 이 라벨이 있는 노드에 고정(KEY=VALUE, 반복 가능)"},
 	"f_image":               {"image holding kubeseek, scenario-engine and kubeseek-collector (built from the Dockerfile); required unless --agentless (at a terminal it is asked)", "kubeseek, scenario-engine, kubeseek-collector가 든 이미지(Dockerfile로 빌드); --agentless가 아니면 필수(터미널에서는 없으면 물음)"},
 	"f_yes_install":         {"do not ask: install with the flags' values. The Secret list is still asked unless --secrets or --no-secrets is given", "묻지 않고 플래그 값으로 설치. Secret 목록 권한은 --secrets나 --no-secrets가 없으면 그래도 물음"},
-	"f_yes_uninstall":       {"do not ask before deleting", "묻지 않고 삭제"},
+	"f_yes_uninstall":       {"do not ask: delete the in-cluster install (or what --agentless, --delete-results, --all say)", "묻지 않고 삭제: 클러스터 안 설치(또는 --agentless, --delete-results, --all이 정한 것)"},
 	"f_dry_run":             {"print the YAML instead of applying it (kubectl not needed)", "적용하지 않고 YAML만 출력(kubectl 필요 없음)"},
 	"f_kubectl_config":      {"kubeconfig file kubectl uses (default: KUBECONFIG, else ~/.kube/config)", "kubectl이 쓸 kubeconfig 파일(기본: KUBECONFIG, 아니면 ~/.kube/config)"},
 	"f_kubectl_context":     {"kubeconfig context (default: current context)", "kubeconfig context(기본: 현재 context)"},

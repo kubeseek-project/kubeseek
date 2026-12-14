@@ -49,7 +49,7 @@ Amazon EKS에서는 클러스터 안에 Pod나 이미지를 두지 않고, 클�
    - `ClusterRole`(`kubeseek-read`, `kubeseek-secrets-list`)과 `ClusterRoleBinding`(`kubeseek-read-group`, `kubeseek-secrets-list-group`)을 만듭니다. 바인딩은 그룹과 함께 서비스 계정 `kubeseek/kubeseek-reader`도 연결하므로 그 Namespace와 ServiceAccount도 만듭니다. CronJob, PVC, 이미지는 만들지 않습니다.
    - `aws eks get-token`으로 로그인한 context에서는 서비스 계정 토큰의 kubeconfig를 쓰지 않습니다. 아래 IAM 역할 연결을 씁니다. 토큰 kubeconfig가 따로 필요하면 `--output` 같은 플래그를 주거나 `kubeseek access`를 실행합니다([온프레미스](#온프레미스에서-읽기-전용-kubeconfig-만들기)와 같음).
    - 설치 뒤 그룹과 Secret 목록 권한은 `kubeseek settings --agentless`로 보고 바꿉니다(예: `--group sec-readers`, `--no-secrets`). 권한을 빼면 그 바인딩을 지웁니다.
-   - 인클러스터 설치와 공존할 수 있습니다. `kubeseek uninstall --agentless`는 바인딩과 서비스 계정만 지우고, 인클러스터 SA 바인딩이 남아 있으면 ClusterRole은 유지합니다.
+   - 인클러스터 설치와 공존할 수 있습니다. `kubeseek uninstall --agentless`는 바인딩과 서비스 계정만 지우고, 인클러스터 SA 바인딩이 남아 있으면 ClusterRole은 유지합니다. 네임스페이스 `kubeseek`는 안에 다른 KubeSeek 리소스가 없을 때 함께 지웁니다.
 
 2. **AWS 쪽 IAM 주체 연결 (클러스터 관리자 1회):**
    - 먼저 클러스터 인증 모드를 확인합니다:
@@ -228,7 +228,7 @@ kubeseek scan --kubeconfig scanner.kubeconfig --html
 - **묻지 않고(CI):** `kubeseek install --agentless --yes --secrets --server https://127.0.0.1:16443 --tls-server-name kubernetes --token-duration 30d --output scanner.kubeconfig`. 주지 않은 값은 기본값을 쓰고, `--output` 파일이 이미 있으면 아무것도 바꾸지 않고 멈춥니다(종료 코드 2).
 - **파일 권한:** 쓴 사람만 읽을 수 있게 막아 둡니다(Windows는 상속을 끊고 본인만 남긴 ACL, Linux·macOS는 0600). 막지 못하면 파일은 남기고 직접 막는 명령(`icacls`, `chmod 600`)을 보여 줍니다. 토큰이 든 파일은 그 자체가 접속 권한이니 메신저나 메일로 돌리지 않습니다.
 - **기한과 회수:** 토큰이 끝나면 `kubeseek access`로 새로 받습니다. 다시 설치하지 않고, 지난번 주소와 인증서 이름을 기본값으로 씁니다. 준 토큰은 하나씩 취소할 수 없습니다. 모두 끊으려면 `kubeseek uninstall --agentless`로 서비스 계정을 지웁니다.
-- **정리:** 권한을 지울 때 `kubectl delete -f`로 통째로 지우면, 클러스터 안 설치와 함께 쓰는 ClusterRole `kubeseek-read`까지 지워집니다. `kubeseek uninstall --agentless`를 씁니다. 네임스페이스 `kubeseek`는 클러스터 안 설치의 결과가 남아 있을 수 있어 지우지 않습니다.
+- **정리:** 권한을 지울 때 `kubectl delete -f`로 통째로 지우면, 클러스터 안 설치와 함께 쓰는 ClusterRole `kubeseek-read`까지 지워집니다. `kubeseek uninstall --agentless`를 씁니다. 네임스페이스 `kubeseek`는 안에 클러스터 안 설치나 그 결과 볼륨이 남아 있으면 남기고, 없으면 함께 지웁니다. 전부 지워 설치 전 상태로 돌리려면 `kubeseek uninstall`(터미널에서 물어봄)이나 `kubeseek uninstall --all --yes`를 씁니다.
 
 kubeseek을 쓰지 않는 관리자라면 YAML과 kubectl만으로 같은 파일을 만듭니다.
 
@@ -298,6 +298,8 @@ kubectl -n kubeseek port-forward --address 127.0.0.1 svc/kubeseek-dashboard 8080
 - SA `kubeseek`은 클러스터 전체를 읽을 수 있다. 이 SA를 쓰거나 impersonate할 수 있는 주체를 제한한다.
 
 ## 삭제
+
+kubeseek CLI가 있으면 `kubeseek uninstall`이 클러스터에 있는 것을 보여 주고, 전부(설치 전 상태로) 또는 하나씩 지울지 묻는다. 묻지 않고 전부 지우려면 `kubeseek uninstall --all --yes`. CLI 없이 kubectl만으로:
 
 ```sh
 kubectl -n kubeseek delete deployment/kubeseek-dashboard service/kubeseek-dashboard --ignore-not-found

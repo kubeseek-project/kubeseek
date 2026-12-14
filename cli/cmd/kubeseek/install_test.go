@@ -81,6 +81,8 @@ func fakeKubectl(mode string, args []string, log string) int {
 		fmt.Println("yes")
 	case "get":
 		switch {
+		case slices.Contains(args, "namespace/"+installNamespace): // uninstall: what is there
+			fmt.Print(fakeInventory(mode))
 		case slices.Contains(args, "serviceaccount"):
 			switch mode {
 			case "noreader":
@@ -227,6 +229,34 @@ func fakeKubectl(mode string, args []string, log string) int {
 		return 1
 	}
 	return 0
+}
+
+// fakeInventory is kubectl get -o name of everything KubeSeek makes: the
+// in-cluster install with the dashboard (the default), inv-agentless (the
+// read access only), inv-results (the read access and a results volume an
+// earlier uninstall kept), inv-both (both installs) or inv-none.
+func fakeInventory(mode string) string {
+	incluster := []string{"cronjob.batch/kubeseek-scan", "serviceaccount/kubeseek",
+		"clusterrolebinding.rbac.authorization.k8s.io/kubeseek-secrets-list", "clusterrolebinding.rbac.authorization.k8s.io/kubeseek-read",
+		"deployment.apps/kubeseek-dashboard", "service/kubeseek-dashboard",
+		"persistentvolumeclaim/kubeseek-results", "persistentvolumeclaim/kubeseek-server-data"}
+	agentless := []string{"clusterrolebinding.rbac.authorization.k8s.io/" + secretsGroupBinding,
+		"clusterrolebinding.rbac.authorization.k8s.io/" + readGroupBinding, "serviceaccount/" + readerSA}
+	common := []string{"clusterrole.rbac.authorization.k8s.io/kubeseek-secrets-list", "clusterrole.rbac.authorization.k8s.io/kubeseek-read", "namespace/kubeseek"}
+	var out []string
+	switch mode {
+	case "inv-none":
+		return ""
+	case "inv-agentless":
+		out = agentless
+	case "inv-results":
+		out = append(append([]string{}, agentless...), "persistentvolumeclaim/kubeseek-results")
+	case "inv-both":
+		out = append(append([]string{}, incluster...), agentless...)
+	default:
+		out = incluster
+	}
+	return strings.Join(append(out, common...), "\n") + "\n"
 }
 
 // fakeRawContext is kubectl config view --raw --minify --flatten -o json:

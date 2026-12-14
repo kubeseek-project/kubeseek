@@ -349,7 +349,8 @@ kubeseek install --image registry.example.com/kubeseek:1 --dashboard
 - 대시보드는 `kubeseek dashboard`로 엽니다(127.0.0.1로 port-forward).
 - 쌓인 결과는 `kubeseek results`로 보고, `kubeseek results pull`로 `kubeseek-results/`에 가져옵니다.
 - 설치한 뒤 설정은 `kubeseek settings`로 보고, 같은 이름의 플래그로 바꿉니다. 다시 설치하지 않아도 됩니다(예: `kubeseek settings --no-secrets`, `--schedule`, `--image`, `--no-dashboard`). 끈 설정의 리소스는 지웁니다. 에이전트리스는 `kubeseek settings --agentless`로 합니다.
-- 지울 때는 `kubeseek uninstall`을 실행합니다.
+- 지울 때는 `kubeseek uninstall`을 실행합니다. 터미널에서는 클러스터에 있는 KubeSeek 리소스를 보여 주고, 먼저 모두 지워 설치 전 상태로 돌릴지(스캔 결과와 네임스페이스까지) 묻습니다. 아니라고 하면 정기 검사, 대시보드, 다른 컴퓨터용 읽기 권한, 스캔 결과 볼륨, 대시보드 데이터 볼륨, 네임스페이스를 하나씩 묻습니다.
+- 묻지 않는 곳에서는 `--yes`(클러스터 안 설치만, 볼륨은 남김), `--delete-results`(볼륨까지), `--agentless`(읽기 권한만), `--all`(전부)로 고릅니다.
 - 매니페스트를 직접 쓰려면 [`deploy/README.md`](deploy/README.md)를 봅니다.
 
 대시보드를 내 컴퓨터에서 띄우려면 릴리스 폴더에서 `kubeseek serve`를 실행하고 `http://127.0.0.1:8080`을 엽니다. 평가는 지금 kubeconfig context로 합니다. 소스에서 빌드할 때는 [`server/README.md`](server/README.md)와 [`dashboard/README.md`](dashboard/README.md)를 봅니다(Node 22.18 이상과 npm 필요).
