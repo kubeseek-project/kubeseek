@@ -114,6 +114,10 @@ var codeLabels = map[string][2]string{
 	"why_eks_node_role_maps_other_node":                               {"the node role maps to another node's identity", "노드 역할이 다른 노드 신원으로 대응됨"},
 	"why_eks_access_entry_role_path_match_unverified":                 {"the access entry matches the role only without its path", "액세스 항목이 경로를 뺀 역할 ARN으로만 일치함"},
 	"why_node_cloud_role_execution_missing":                           {"the Pod that would obtain the node role is not known", "노드 역할을 얻을 Pod를 알 수 없음"},
+	"why_aws_iam_role_trust_policy_not_read":                          {"the trust policy of an IAM role a ServiceAccount names was not read", "ServiceAccount가 가리키는 IAM 역할의 신뢰 정책을 읽지 못함"},
+	"why_ec2_imds_host_network_entry_possible":                        {"the container may enter the node's network and reach IMDS past the NetworkPolicy", "컨테이너가 노드 네트워크로 들어가 NetworkPolicy를 지나 IMDS에 닿을 수 있음"},
+	"why_token_file_mode_may_block_read":                              {"the token file's mode may keep the container's user from reading it", "토큰 파일 권한이 컨테이너 사용자의 읽기를 막을 수 있음"},
+	"why_token_file_mode_not_observed":                                {"the token file's mode is not visible", "토큰 파일 권한이 안 보임"},
 
 	// details after "code:" that are codes themselves
 	"whyd_serviceaccount_carrier_not_observed": {"no Pod holding the ServiceAccount token is visible", "ServiceAccount 토큰을 가진 Pod가 안 보임"},
