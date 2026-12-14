@@ -5,6 +5,7 @@ import (
 
 	"github.com/kubeseek-project/kubeseek/contracts/observation"
 	"github.com/kubeseek-project/kubeseek/engine/internal/evaluate"
+	"github.com/kubeseek-project/kubeseek/engine/internal/facts"
 )
 
 // TrustVerdict is the evaluation outcome of an IAM role's AssumeRolePolicyDocument
@@ -17,6 +18,13 @@ const (
 	TrustDenied       TrustVerdict = "DENIED"
 	TrustUnknown      TrustVerdict = "UNKNOWN"
 )
+
+func init() {
+	facts.IRSATrustAllows = func(oc *observation.Context, ns, name, roleARN, audience string) bool {
+		v, _ := EvaluateIRSATrustPolicy(oc, ns, name, roleARN, audience)
+		return v == TrustAllowed
+	}
+}
 
 // EvaluateIRSATrustPolicy checks whether the attached aws-supplement.json proves
 // that roleARN's AssumeRolePolicyDocument allows (or denies) sts:AssumeRoleWithWebIdentity

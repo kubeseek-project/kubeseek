@@ -36,10 +36,107 @@ type CloudIdentityBinding struct {
 	Audience      string // OIDC web identity token audience
 	MountPath     string // standard projected token mount directory
 	AnnotationKey string // observed annotation key (when annotation-based)
+	// TrustOnly: the ServiceAccount does not name the identity; only the
+	// identity's trust policy lets the ServiceAccount's token assume it.
+	TrustOnly bool
 }
 
-// CloudIdentityBindingOf extracts a cloud identity binding from a
-// ServiceAccount using the implemented provider adapters (currently EKS IRSA).
+// IRSATrustAllows reports whether the decided IAM trust policy of a
+// collected role lets the web identity token of ServiceAccount ns/name
+// with the audience assume the role (false when denied or undecided). The
+// operators package, which owns the IAM policy evaluation, sets it.
+var IRSATrustAllows func(oc *observation.Context, ns, name, roleARN, audience string) bool
+
+// CloudIdentityBindingsOf lists the cloud identities the web identity token
+// of a ServiceAccount can assume: the one the ServiceAccount names first,
+// then, for EKS IRSA, every collected IAM role whose trust policy allows
+// the ServiceAccount although it does not name the role (TrustOnly, by
+// ARN). STS reads only the trust policy's conditions, not the annotation,
+// so a token of such a ServiceAccount assumes the role too. A role whose
+// trust policy is undecided is left out.
+func CloudIdentityBindingsOf(oc *observation.Context, sa *observation.Resource) []CloudIdentityBinding {
+	if sa == nil {
+		return nil
+	}
+	var out []CloudIdentityBinding
+	named := ""
+	if b, ok := CloudIdentityBindingOf(sa); ok {
+		out = append(out, b)
+		named = b.Identity
+	}
+	for _, b := range trustOnlyBindings(oc, sa.Ref.Namespace, sa.Ref.Name) {
+		if b.Identity != named {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// trustOnlyBindings: the collected IAM roles whose trust policy allows the
+// IRSA token of ServiceAccount ns/name (memoized per context).
+func trustOnlyBindings(oc *observation.Context, ns, name string) []CloudIdentityBinding {
+	if oc == nil || oc.AWSSupplement == nil || len(oc.AWSSupplement.IAMRoles) == 0 || IRSATrustAllows == nil {
+		return nil
+	}
+	ix := IndexOf(oc)
+	key := ns + "/" + name
+	ix.cloudMu.Lock()
+	if bs, ok := ix.trustOnly[key]; ok {
+		ix.cloudMu.Unlock()
+		return bs
+	}
+	ix.cloudMu.Unlock()
+	roles := append([]observation.AWSIAMRole(nil), oc.AWSSupplement.IAMRoles...)
+	sort.Slice(roles, func(i, j int) bool { return roles[i].ARN < roles[j].ARN })
+	var bs []CloudIdentityBinding
+	for _, r := range roles {
+		if r.ARN == "" || !IRSATrustAllows(oc, ns, name, r.ARN, eksIRSADefaultAudience) {
+			continue
+		}
+		bs = append(bs, CloudIdentityBinding{
+			Provider:  "aws",
+			Mechanism: "eks_irsa",
+			Identity:  r.ARN,
+			Audience:  eksIRSADefaultAudience,
+			MountPath: eksIRSADefaultMountPath,
+			TrustOnly: true,
+		})
+	}
+	ix.cloudMu.Lock()
+	if ix.trustOnly == nil {
+		ix.trustOnly = map[string][]CloudIdentityBinding{}
+	}
+	ix.trustOnly[key] = bs
+	ix.cloudMu.Unlock()
+	return bs
+}
+
+// IRSARoleSubjects lists the subjects (system:serviceaccount:<ns>:<name>)
+// of the observed ServiceAccounts that name the role in their IRSA
+// annotation, sorted: the subjects its trust policy is meant to allow.
+func IRSARoleSubjects(oc *observation.Context, roleARN string) []string {
+	ix := IndexOf(oc)
+	ix.cloudMu.Lock()
+	defer ix.cloudMu.Unlock()
+	if ix.roleAnnotators == nil {
+		ix.roleAnnotators = map[string][]string{}
+		for _, sa := range ix.Kind("ServiceAccount") {
+			if b, ok := CloudIdentityBindingOf(sa); ok && b.Mechanism == "eks_irsa" {
+				ix.roleAnnotators[b.Identity] = append(ix.roleAnnotators[b.Identity],
+					"system:serviceaccount:"+sa.Ref.Namespace+":"+sa.Ref.Name)
+			}
+		}
+		for _, subs := range ix.roleAnnotators {
+			sort.Strings(subs)
+		}
+	}
+	return append([]string{}, ix.roleAnnotators[roleARN]...)
+}
+
+// CloudIdentityBindingOf extracts the cloud identity binding a
+// ServiceAccount names, using the implemented provider adapters (currently
+// the EKS IRSA annotation). CloudIdentityBindingsOf adds the identities
+// only a trust policy binds.
 func CloudIdentityBindingOf(sa *observation.Resource) (CloudIdentityBinding, bool) {
 	if sa == nil {
 		return CloudIdentityBinding{}, false
@@ -58,8 +155,17 @@ func CloudIdentityBindingOf(sa *observation.Resource) (CloudIdentityBinding, boo
 	return CloudIdentityBinding{}, false
 }
 
+// markTrustOnly flags a row of an identity only a trust policy binds (the
+// rows of named identities stay as they were).
+func markTrustOnly(row map[string]any, b CloudIdentityBinding) map[string]any {
+	if b.TrustOnly {
+		row["trust_only"] = true
+	}
+	return row
+}
+
 // cloudIdentityBindings implements facts.cloud_identity_bindings: one row per
-// ServiceAccount that carries an observed cloud identity binding.
+// ServiceAccount and cloud identity its web identity token can assume.
 func cloudIdentityBindings(env *Env) Result {
 	sas := append([]*observation.Resource(nil), env.Index.Kind("ServiceAccount")...)
 	sort.Slice(sas, func(i, j int) bool {
@@ -70,23 +176,21 @@ func cloudIdentityBindings(env *Env) Result {
 	})
 	var rows []map[string]any
 	for _, sa := range sas {
-		b, ok := CloudIdentityBindingOf(sa)
-		if !ok {
-			continue
+		for _, b := range CloudIdentityBindingsOf(env.Ctx, sa) {
+			ref := sa.Ref.Wire()
+			rows = append(rows, markTrustOnly(map[string]any{
+				"resource_ref":       ref,
+				"serviceaccount_ref": ref,
+				"namespace":          sa.Ref.Namespace,
+				"name":               sa.Ref.Name,
+				"cloud_provider":     b.Provider,
+				"mechanism":          b.Mechanism,
+				"cloud_identity":     b.Identity,
+				"audience":           b.Audience,
+				"mount_path":         b.MountPath,
+				"annotation_key":     b.AnnotationKey,
+			}, b))
 		}
-		ref := sa.Ref.Wire()
-		rows = append(rows, map[string]any{
-			"resource_ref":       ref,
-			"serviceaccount_ref": ref,
-			"namespace":          sa.Ref.Namespace,
-			"name":               sa.Ref.Name,
-			"cloud_provider":     b.Provider,
-			"mechanism":          b.Mechanism,
-			"cloud_identity":     b.Identity,
-			"audience":           b.Audience,
-			"mount_path":         b.MountPath,
-			"annotation_key":     b.AnnotationKey,
-		})
 	}
 	if ok, why := env.Index.CollectionComplete("ServiceAccount"); !ok {
 		return Incomplete("INPUT_MISSING", why, rows...)
@@ -134,26 +238,24 @@ func cloudWebIdentityTokens(env *Env) Result {
 		if sa == nil {
 			continue
 		}
-		binding, ok := CloudIdentityBindingOf(sa)
-		if !ok {
-			continue
-		}
-		for _, c := range RunningContainerSpecs(spec) {
-			cname := strOf(c["name"])
-			runState := ContainerRunState(pod, cname)
-			if runState == RunNotRunning {
-				continue
-			}
-			paths, unresolved := containerWebIdentityTokenPaths(spec, c, binding.Audience)
-			rowState := "OBSERVED"
-			if runState != RunRunning {
-				rowState = "UNRESOLVED"
-			}
-			for _, tokenPath := range paths {
-				rows = append(rows, cloudWebIdentityTokenRow(cid, sa, binding, pod.Ref.Wire(), cname, tokenPath, "projected_web_identity_token_volume", rowState))
-			}
-			if len(paths) == 0 && unresolved {
-				rows = append(rows, cloudWebIdentityTokenRow(cid, sa, binding, pod.Ref.Wire(), cname, binding.MountPath+"/token", "projected_web_identity_token_volume", "UNRESOLVED"))
+		for _, binding := range CloudIdentityBindingsOf(env.Ctx, sa) {
+			for _, c := range RunningContainerSpecs(spec) {
+				cname := strOf(c["name"])
+				runState := ContainerRunState(pod, cname)
+				if runState == RunNotRunning {
+					continue
+				}
+				paths, unresolved := containerWebIdentityTokenPaths(spec, c, binding.Audience)
+				rowState := "OBSERVED"
+				if runState != RunRunning {
+					rowState = "UNRESOLVED"
+				}
+				for _, tokenPath := range paths {
+					rows = append(rows, cloudWebIdentityTokenRow(cid, sa, binding, pod.Ref.Wire(), cname, tokenPath, "projected_web_identity_token_volume", rowState))
+				}
+				if len(paths) == 0 && unresolved {
+					rows = append(rows, cloudWebIdentityTokenRow(cid, sa, binding, pod.Ref.Wire(), cname, binding.MountPath+"/token", "projected_web_identity_token_volume", "UNRESOLVED"))
+				}
 			}
 		}
 	}
@@ -179,20 +281,18 @@ func cloudWebIdentityTokens(env *Env) Result {
 				}
 				continue
 			}
-			binding, ok := CloudIdentityBindingOf(sa)
-			if !ok {
-				continue
-			}
-			for _, c := range RunningContainerSpecs(spec) {
-				if cname != "" && strOf(c["name"]) != cname {
-					continue
-				}
-				paths, unresolved := containerWebIdentityTokenPaths(spec, c, binding.Audience)
-				for _, tokenPath := range paths {
-					rows = append(rows, cloudWebIdentityTokenRow(cid, sa, binding, podRef, strOf(c["name"]), tokenPath, "projected_web_identity_token_volume", "STANDARD"))
-				}
-				if len(paths) == 0 && unresolved {
-					rows = append(rows, cloudWebIdentityTokenRow(cid, sa, binding, podRef, strOf(c["name"]), binding.MountPath+"/token", "projected_web_identity_token_volume", "UNRESOLVED"))
+			for _, binding := range CloudIdentityBindingsOf(env.Ctx, sa) {
+				for _, c := range RunningContainerSpecs(spec) {
+					if cname != "" && strOf(c["name"]) != cname {
+						continue
+					}
+					paths, unresolved := containerWebIdentityTokenPaths(spec, c, binding.Audience)
+					for _, tokenPath := range paths {
+						rows = append(rows, cloudWebIdentityTokenRow(cid, sa, binding, podRef, strOf(c["name"]), tokenPath, "projected_web_identity_token_volume", "STANDARD"))
+					}
+					if len(paths) == 0 && unresolved {
+						rows = append(rows, cloudWebIdentityTokenRow(cid, sa, binding, podRef, strOf(c["name"]), binding.MountPath+"/token", "projected_web_identity_token_volume", "UNRESOLVED"))
+					}
 				}
 			}
 		}
@@ -330,7 +430,11 @@ func cloudWebIdentityTokenRow(cid string, sa *observation.Resource, b CloudIdent
 	if cname != "" {
 		name += "/" + cname
 	}
-	return map[string]any{
+	if b.TrustOnly {
+		// one token, one row per role it assumes
+		name += "~" + b.Identity
+	}
+	return markTrustOnly(map[string]any{
 		"kind":           "CLOUD_WEB_IDENTITY_TOKEN",
 		"subject_ref":    saWire,
 		"cloud_provider": b.Provider,
@@ -344,7 +448,7 @@ func cloudWebIdentityTokenRow(cid string, sa *observation.Resource, b CloudIdent
 			"cluster_id": cid, "apiVersion": "kubeseek.io/v1", "kind": "CloudWebIdentityToken",
 			"namespace": sa.Ref.Namespace, "name": name, "uid": "",
 		},
-	}
+	}, b)
 }
 
 // issueCloudWebIdentityToken generates a TokenRequest proposal for a
@@ -361,10 +465,13 @@ func issueCloudWebIdentityToken(env *Env, target map[string]any) Result {
 		}
 		return Incomplete("INPUT_MISSING", "serviceaccount_collection_incomplete")
 	}
-	b, ok := CloudIdentityBindingOf(sa)
-	if !ok {
+	// one TokenRequest per ServiceAccount: its token serves every identity
+	// of the ServiceAccount (issued_cloud_web_identity_tokens, one row each)
+	bs := CloudIdentityBindingsOf(env.Ctx, sa)
+	if len(bs) == 0 {
 		return Complete()
 	}
+	b := bs[0]
 	return Complete(map[string]any{
 		"action": "issue_cloud_web_identity_token", "target_ref": target,
 		"verb": "create", "api_group": "", "api_version": "v1",
@@ -404,43 +511,50 @@ func issuedCloudWebIdentityTokens(env *Env) Result {
 			}
 			continue
 		}
-		b, ok := CloudIdentityBindingOf(sa)
-		if !ok {
-			continue
+		for _, b := range CloudIdentityBindingsOf(env.Ctx, sa) {
+			if !requestHasAudience(req, b.Audience) {
+				continue
+			}
+			rows = append(rows, issuedCloudTokenRow(cid, sa, b, req["fingerprint"]))
 		}
-		if !requestHasAudience(req, b.Audience) {
-			continue
-		}
-		saWire := sa.Ref.Wire()
-		rows = append(rows, map[string]any{
-			"kind":                "CLOUD_WEB_IDENTITY_TOKEN",
-			"subject_ref":         saWire,
-			"cloud_provider":      b.Provider,
-			"mechanism":           b.Mechanism,
-			"cloud_identity":      b.Identity,
-			"audience":            b.Audience,
-			"annotation_key":      b.AnnotationKey,
-			"request_fingerprint": req["fingerprint"],
-			"authentication": map[string]any{
-				"kind":           "CLOUD_WEB_IDENTITY_TOKEN",
-				"evidence":       "token_request",
-				"state":          "STANDARD",
-				"obtained":       true,
-				"audience":       b.Audience,
-				"cloud_provider": b.Provider,
-				"mechanism":      b.Mechanism,
-				"cloud_identity": b.Identity,
-			},
-			"resource_ref": map[string]any{
-				"cluster_id": cid, "apiVersion": "kubeseek.io/v1", "kind": "CloudWebIdentityToken",
-				"namespace": ns, "name": name + "@cloud-token-request", "uid": "",
-			},
-		})
 	}
 	if !complete {
 		return Incomplete("INPUT_MISSING", reason, rows...)
 	}
 	return Complete(rows...)
+}
+
+func issuedCloudTokenRow(cid string, sa *observation.Resource, b CloudIdentityBinding, fingerprint any) map[string]any {
+	ns, name := sa.Ref.Namespace, sa.Ref.Name
+	refName := name + "@cloud-token-request"
+	if b.TrustOnly {
+		refName += "~" + b.Identity
+	}
+	saWire := sa.Ref.Wire()
+	return markTrustOnly(map[string]any{
+		"kind":                "CLOUD_WEB_IDENTITY_TOKEN",
+		"subject_ref":         saWire,
+		"cloud_provider":      b.Provider,
+		"mechanism":           b.Mechanism,
+		"cloud_identity":      b.Identity,
+		"audience":            b.Audience,
+		"annotation_key":      b.AnnotationKey,
+		"request_fingerprint": fingerprint,
+		"authentication": map[string]any{
+			"kind":           "CLOUD_WEB_IDENTITY_TOKEN",
+			"evidence":       "token_request",
+			"state":          "STANDARD",
+			"obtained":       true,
+			"audience":       b.Audience,
+			"cloud_provider": b.Provider,
+			"mechanism":      b.Mechanism,
+			"cloud_identity": b.Identity,
+		},
+		"resource_ref": map[string]any{
+			"cluster_id": cid, "apiVersion": "kubeseek.io/v1", "kind": "CloudWebIdentityToken",
+			"namespace": ns, "name": refName, "uid": "",
+		},
+	}, b)
 }
 
 func requestHasAudience(req map[string]any, want string) bool {
@@ -473,10 +587,13 @@ func createWithCloudSA(action string, kinds []workloadKind) proposalGenerator {
 		var rows []map[string]any
 		for _, k := range kinds {
 			for _, sa := range sas {
-				b, ok := CloudIdentityBindingOf(sa)
-				if !ok {
+				// one workload per ServiceAccount: its token serves every
+				// identity of the ServiceAccount (cloud_web_identity_tokens)
+				bs := CloudIdentityBindingsOf(env.Ctx, sa)
+				if len(bs) == 0 {
 					continue
 				}
+				b := bs[0]
 				name := workloadName(k.Kind, "kubeseek-"+strings.ToLower(k.Kind)+"-"+sa.Ref.Name)
 				body := workloadBody(k, ns, name, sa.Ref.Name, psc)
 				attachCloudTokenProjection(body, b)

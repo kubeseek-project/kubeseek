@@ -249,6 +249,11 @@ type Index struct {
 	byNS   map[string]map[string][]*observation.Resource // kind -> ns -> rows
 	// collections: the snapshot's collection keys, sorted
 	collections []string
+
+	// cloudMu guards the cloud identity memos (cloudidentity.go).
+	cloudMu        sync.Mutex
+	trustOnly      map[string][]CloudIdentityBinding // "ns/name" -> trust-only bindings
+	roleAnnotators map[string][]string               // role ARN -> annotated subjects
 }
 
 var (

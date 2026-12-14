@@ -98,15 +98,25 @@ func cloudWebIdentityTokenValid(env Env, args map[string]any) *evaluate.Result {
 	if uid := str(sref["uid"]); uid != "" && sa.Ref.UID != "" && uid != sa.Ref.UID {
 		return evaluate.Decided(false, "cloud_token_serviceaccount_uid_mismatch", nil)
 	}
-	binding, ok := facts.CloudIdentityBindingOf(sa)
-	if !ok {
+	bindings := facts.CloudIdentityBindingsOf(oc, sa)
+	if len(bindings) == 0 {
 		return evaluate.Decided(false, "serviceaccount_has_no_cloud_identity_binding", nil)
 	}
-	if cid := str(cred["cloud_identity"]); cid != "" && cid != binding.Identity {
-		return evaluate.Decided(false, "cloud_token_identity_mismatch", map[string]any{
-			"expected": binding.Identity,
-			"got":      cid,
-		})
+	binding := bindings[0]
+	if cid := str(cred["cloud_identity"]); cid != "" {
+		found := false
+		for _, b := range bindings {
+			if b.Identity == cid {
+				binding, found = b, true
+				break
+			}
+		}
+		if !found {
+			return evaluate.Decided(false, "cloud_token_identity_mismatch", map[string]any{
+				"expected": binding.Identity,
+				"got":      cid,
+			})
+		}
 	}
 	aud := str(cred["audience"])
 	if aud == "" {
@@ -135,7 +145,13 @@ func cloudWebIdentityTokenValid(env Env, args map[string]any) *evaluate.Result {
 		case TrustAllowed:
 			details["claim_limit"] = "IAM_PERMISSIONS_NOT_EVALUATED"
 			details["trust_policy_details"] = tDetails
-			return evaluate.Decided(true, "cloud_web_identity_token_and_trust_policy_valid", details)
+			if !binding.TrustOnly {
+				return evaluate.Decided(true, "cloud_web_identity_token_and_trust_policy_valid", details)
+			}
+			// the ServiceAccount does not name the role: only the trust
+			// policy binds it
+			details["binding"] = "trust_policy_only"
+			return evaluate.Decided(true, "cloud_iam_trust_policy_allows_unnamed_serviceaccount", details)
 		case TrustDenied:
 			details["trust_policy_details"] = tDetails
 			return evaluate.Decided(false, "cloud_iam_trust_policy_denied", details)
