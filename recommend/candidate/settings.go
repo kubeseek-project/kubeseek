@@ -132,22 +132,30 @@ func (c *Candidate) Grants() []adapter.Grant { return c.grants }
 
 // ---- node.setting (NODE_SETTING) ----
 
+// ModeEC2IMDSOptions is the procedure mode of the EC2 instance metadata
+// options change.
+const ModeEC2IMDSOptions = "ec2_imds_options"
+
 // planNodeSetting changes either the node's kubelet configuration
 // (staticPodPath, file + kubelet restart) or cloud instance metadata options
-// (EC2 IMDSv2 + hop limit 1, AWS EC2 API + Launch Template).
+// (EC2 IMDSv2 + hop limit 1, AWS EC2 API + Launch Template). The metadata
+// change restarts nothing, but the node's Pods outside the host network
+// lose IMDS (node role credentials, region): whether they still work
+// without it is not evaluated.
 func (c *Candidate) planNodeSetting(ix *cluster.Index) {
 	if c.Assumed != "" {
 		c.addLimit(LimitSettingAssumed)
 	}
 	if c.Fix == "enforce_imdsv2_hop_limit_1" {
+		c.addLimit(LimitWorkloadFunction)
 		for _, o := range c.Alternative {
 			c.Targets = append(c.Targets, o)
 			ch := Change{
 				Object:      o,
-				Mode:        "ec2_imds_options",
+				Mode:        ModeEC2IMDSOptions,
 				Settings:    append([]string{}, c.settings...),
 				Node:        o.Name,
-				Limitations: []string{LimitCloudInstanceConfig},
+				Limitations: []string{LimitCloudInstanceConfig, LimitNodePodsLoseIMDS},
 			}
 			_, ch.Observed = ix.Lookup(o)
 			c.Changes = append(c.Changes, ch)

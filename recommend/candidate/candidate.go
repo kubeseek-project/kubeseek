@@ -47,6 +47,10 @@ const (
 	LimitCloudInstanceConfig = "cloud_instance_config_outside_k8s_api"
 	LimitSettingAssumed      = "setting_assumed_not_observed"
 	LimitStaticPodsStop      = "static_pods_on_node_stop"
+	// LimitNodePodsLoseIMDS: after IMDSv2 + hop limit 1 the node's Pods
+	// outside the host network cannot reach the instance metadata service
+	// (node role credentials, region); none restarts.
+	LimitNodePodsLoseIMDS = "node_pods_lose_instance_metadata"
 	// LimitNodeInfrastructure: the setting belongs to a node infrastructure
 	// DaemonSet (cluster.InfraDaemonSet); the component may not work without it.
 	LimitNodeInfrastructure = "node_infrastructure_component"

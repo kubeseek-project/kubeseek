@@ -28,6 +28,11 @@ var ServiceSpec = []rank.Metric{
 // which the observed Service relations do not measure.
 const ReasonControlPlane = candidate.LimitControlPlane
 
+// ReasonNodePodsNotObserved: the snapshot's Pod collection is not complete,
+// so the Pods on the node that an instance metadata change reaches are not
+// known (zero would be a guess).
+const ReasonNodePodsNotObserved = "node_pods_not_observed"
+
 // wildcardVerbs is how many verbs "*" stands for when counting removed
 // verbs (the eight standard resource verbs).
 const wildcardVerbs = 8
@@ -111,14 +116,19 @@ func ServiceImpactMin(set *candidate.Set, ix *cluster.Index) *Result {
 // next runs only), and for a kubelet staticPodPath change the node's static
 // Pods stop. A token automount change restarts the Pods of the changed
 // template, or, on a ServiceAccount, the Pods running as it that leave the
-// Pod field unset (they keep the token until made again). Services are
-// those selecting the affected Pods or template. A change that reaches a
-// control plane static Pod is UNKNOWN.
+// Pod field unset (they keep the token until made again). An EC2 instance
+// metadata change (IMDSv2 required, hop limit 1) restarts nothing; its Pods
+// are the node's Pods that lose IMDS and keep running: not ended, not on the
+// host network, and without AWS credentials and region injected into every
+// container (cluster.AWSCredentialsInjected). It is UNKNOWN when the Pod
+// collection is not complete. Services are those selecting the affected
+// Pods or template. A change that reaches a control plane static Pod is
+// UNKNOWN.
 func settingImpact(r *Result, c *candidate.Candidate, ix *cluster.Index) {
 	pods := map[string]bool{}
 	workloads := map[string]bool{}
 	services := map[string]bool{}
-	restarted, settings, tokens := 0, 0, 0
+	restarted, limited, settings, tokens := 0, 0, 0, 0
 	addSvc := func(svcs []*observation.Resource) {
 		for _, s := range svcs {
 			services[s.Ref.Namespace+"/"+s.Ref.Name] = true
@@ -149,8 +159,26 @@ func settingImpact(r *Result, c *candidate.Candidate, ix *cluster.Index) {
 				restarted += len(affected)
 			}
 		case candidate.FamilyNodeSetting:
-			if ch.Mode == "ec2_imds_options" {
-				// AWS EC2 metadata option changes apply live without restarting kubelet or mirror pods.
+			if ch.Mode == candidate.ModeEC2IMDSOptions {
+				// the metadata options apply live (nothing restarts), but
+				// the node's Pods outside the host network lose IMDS
+				if !ix.PodsDecided() {
+					r.unknown(c.Key, ReasonNodePodsNotObserved, nil)
+					return
+				}
+				for _, p := range ix.PodsOnNode(ch.Node) {
+					if cluster.PodFinished(p) || cluster.HostNetwork(p) || cluster.AWSCredentialsInjected(p) {
+						continue
+					}
+					affected = append(affected, p)
+					// a mirror Pod is its own workload (its owner is the Node)
+					if _, mirror := cluster.MirrorNode(p); mirror {
+						workloads[label(cluster.RefOf(p))] = true
+					} else {
+						workloads[label(ix.TopOwner(p))] = true
+					}
+					limited++
+				}
 				break
 			}
 			affected = ix.MirrorPodsOfNode(ch.Node)
@@ -207,9 +235,10 @@ func settingImpact(r *Result, c *candidate.Candidate, ix *cluster.Index) {
 		"restarted_pods": restarted, "removed_settings": settings,
 		"service_names": sortedKeys(services), "workload_names": sortedKeys(workloads), "subject_names": []string{},
 	}
-	// the pods slot is the Pods the change restarts or stops: a CronJob's
-	// existing Pods are not touched (next runs only)
-	r.set(c.Key, rank.Vector{float64(len(services)), float64(len(workloads)), float64(restarted), 0, 0, float64(restarted)}, m)
+	// the pods slot is the Pods the change restarts or stops (a CronJob's
+	// existing Pods are not touched: next runs only), or that keep running
+	// with a capability taken away (IMDS)
+	r.set(c.Key, rank.Vector{float64(len(services)), float64(len(workloads)), float64(restarted + limited), 0, 0, float64(restarted)}, m)
 }
 
 func has(xs []string, s string) bool {

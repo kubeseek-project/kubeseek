@@ -237,6 +237,73 @@ func TestSettingAlternativeNeedsSettings(t *testing.T) {
 	}
 }
 
+// imdsSnapshot is the setting snapshot plus Pods on node w1 that an IMDS
+// change does or does not reach, with the Pod collection's status.
+func imdsSnapshot(podStatus string) *observation.Snapshot {
+	s := settingSnapshot()
+	env := func(names ...string) []any {
+		out := make([]any, len(names))
+		for i, n := range names {
+			out[i] = map[string]any{"name": n}
+		}
+		return out
+	}
+	pod := func(node string, spec map[string]any, phase string, containerEnv []any) map[string]any {
+		if spec == nil {
+			spec = map[string]any{}
+		}
+		spec["nodeName"] = node
+		c := map[string]any{"name": "main"}
+		if containerEnv != nil {
+			c["env"] = containerEnv
+		}
+		spec["containers"] = []any{c}
+		return map[string]any{"spec": spec, "status": map[string]any{"phase": phase}}
+	}
+	owner := func(kind, name, uid string) []any {
+		return []any{map[string]any{"kind": kind, "name": name, "uid": uid, "controller": true}}
+	}
+	irsa := env("AWS_STS_REGIONAL_ENDPOINTS", "AWS_DEFAULT_REGION", "AWS_REGION", "AWS_ROLE_ARN", "AWS_WEB_IDENTITY_TOKEN_FILE")
+	extra := snapshot(
+		obj{kind: "Deployment", ns: "app", name: "web", uid: "dep-web"},
+		obj{kind: "Service", ns: "app", name: "web", uid: "svc-web", props: map[string]any{
+			"spec": map[string]any{"selector": map[string]any{"app": "web"}}}},
+		// an app Pod using the SDK's default chain: loses IMDS
+		obj{kind: "Pod", ns: "app", name: "web-1", uid: "pod-web-1", labels: map[string]any{"app": "web"},
+			props: pod("w1", nil, "Running", nil), owners: owner("Deployment", "web", "dep-web")},
+		// the same workload on another node is not reached
+		obj{kind: "Pod", ns: "app", name: "web-2", uid: "pod-web-2", labels: map[string]any{"app": "web"},
+			props: pod("cp", nil, "Running", nil), owners: owner("Deployment", "web", "dep-web")},
+		// host network (VPC CNI) keeps IMDS at one hop
+		obj{kind: "DaemonSet", ns: "kube-system", name: "aws-node", uid: "ds-aws-node"},
+		obj{kind: "Pod", ns: "kube-system", name: "aws-node-w1", uid: "pod-aws-node-w1",
+			props: pod("w1", map[string]any{"hostNetwork": true}, "Running", nil), owners: owner("DaemonSet", "aws-node", "ds-aws-node")},
+		// IRSA variables injected into every container: does not need IMDS
+		obj{kind: "ServiceAccount", ns: "kube-system", name: "ebs-csi", uid: "sa-ebs-csi", props: map[string]any{
+			"metadata": map[string]any{"annotations": map[string]any{"eks.amazonaws.com/role-arn": "arn:aws:iam::123456789012:role/ebs-csi"}}}},
+		obj{kind: "Pod", ns: "kube-system", name: "ebs-csi-controller", uid: "pod-ebs-csi",
+			props: pod("w1", map[string]any{"serviceAccountName": "ebs-csi"}, "Running", irsa)},
+		// the ServiceAccount is annotated but the Pod was made before (no
+		// variables): it still uses the node role through IMDS
+		obj{kind: "Pod", ns: "kube-system", name: "uploader", uid: "pod-uploader",
+			props: pod("w1", map[string]any{"serviceAccountName": "ebs-csi"}, "Running", nil)},
+		// Pod Identity credentials but no region variable: the region may
+		// come from IMDS
+		obj{kind: "Pod", ns: "app", name: "reporter", uid: "pod-reporter",
+			props: pod("w1", nil, "Running", env("AWS_CONTAINER_CREDENTIALS_FULL_URI", "AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE"))},
+		// an ended Pod runs nothing
+		obj{kind: "Pod", ns: "app", name: "migrate", uid: "pod-migrate", props: pod("w1", nil, "Succeeded", nil)},
+	)
+	for _, r := range extra.Resources {
+		s.Resources = append(s.Resources, r)
+		s.ByUID[r.Ref.UID] = r
+	}
+	s.Collections = map[string]*observation.Collection{
+		"K8S::core::Pod": {Key: "K8S::core::Pod", Status: podStatus},
+	}
+	return s
+}
+
 func TestEC2IMDSHardeningRecommendation(t *testing.T) {
 	imdsAlt := settingAlt("NODE_SETTING", "enforce_imdsv2_hop_limit_1", ref("Node", "", "w1", "node-w1"),
 		map[string]any{"settings": settingsOf("ec2_imds_metadata_options=http_tokens:optional,hop_limit:2")},
@@ -280,11 +347,15 @@ classes:
 scenarios:
   - {id: KubeSeek-074, definition_ref: "builtin:KubeSeek-074", scenario_sha256: "h-imds", class: credential_access, score: 7, basis: "b"}
 `)
-	ctx := &observation.Context{Snapshot: settingSnapshot(), SnapshotSHA: snapSHA}
-	o, err := Build(Inputs{Report: rep, Context: ctx, Impact: imp, Procedures: proc, clusterScope: true})
-	if err != nil {
-		t.Fatal(err)
+	build := func(podStatus string) *Output {
+		ctx := &observation.Context{Snapshot: imdsSnapshot(podStatus), SnapshotSHA: snapSHA}
+		o, err := Build(Inputs{Report: rep, Context: ctx, Impact: imp, Procedures: proc, clusterScope: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o
 	}
+	o := build(observation.CollectionComplete)
 	if len(o.Candidates) != 1 {
 		t.Fatalf("candidates = %d, want 1", len(o.Candidates))
 	}
@@ -295,12 +366,34 @@ scenarios:
 	if !strings.Contains(c.Description, "IMDSv2") {
 		t.Fatalf("unexpected description: %q", c.Description)
 	}
-	// Must NOT restart mirror pods (restarted=0) and must classify as credential_access (7, N-02)
+	// classified as credential_access (7, N-02)
 	if rm := c.Metrics[criteria.Risk]; rm["setting_score"] != 7 || rm["setting_class"] != "credential_access" {
 		t.Fatalf("risk metrics = %v, want setting_score=7 credential_access", rm)
 	}
-	if sm := c.Metrics[criteria.ServiceImpact]; sm["restarted_pods"] != 0 {
-		t.Fatalf("service metrics = %v, want restarted_pods=0", sm)
+	// nothing restarts, but the running Pods on w1 outside the host network
+	// and without injected AWS credentials and region lose IMDS: the mirror
+	// Pod, web-1, uploader and reporter (not aws-node, ebs-csi-controller,
+	// the ended migrate, nor web-2 on cp)
+	sm := c.Metrics[criteria.ServiceImpact]
+	if sm["restarted_pods"] != 0 || sm["pods"] != 4 || sm["workloads"] != 4 || sm["services"] != 1 ||
+		!reflect.DeepEqual(sm["service_names"], []string{"app/web"}) ||
+		!reflect.DeepEqual(sm["workload_names"], []string{"Deployment app/web", "Pod app/reporter", "Pod edge/proxy-w1", "Pod kube-system/uploader"}) {
+		t.Fatalf("service metrics = %v", sm)
+	}
+	for _, l := range []string{candidate.LimitNodePodsLoseIMDS, candidate.LimitWorkloadFunction, candidate.LimitCloudInstanceConfig} {
+		if !has(c.Limitations, l) || o.Limitations[l] == "" {
+			t.Fatalf("limitation %s: candidate %v, note %q", l, c.Limitations, o.Limitations[l])
+		}
+	}
+	// the Pods on the node are not known without a complete Pod collection:
+	// UNKNOWN, never zero
+	partial := build(observation.CollectionPartialSelector)
+	if _, ok := partial.Candidates[0].Metrics[criteria.ServiceImpact]; ok {
+		t.Fatalf("partial Pod collection has service metrics %v", partial.Candidates[0].Metrics[criteria.ServiceImpact])
+	}
+	unknown := criterion(partial, criteria.ServiceImpact).Unknown
+	if len(unknown) != 1 || unknown[0].Reason != criteria.ReasonNodePodsNotObserved || partial.Limitations[criteria.ReasonNodePodsNotObserved] == "" {
+		t.Fatalf("partial unknown = %v", unknown)
 	}
 	// a cloud API change plus the node template is not a one-field API update
 	if em := c.Metrics[criteria.Ease]; em["grade"] != "COMPLEX" {

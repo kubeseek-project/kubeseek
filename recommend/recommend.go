@@ -279,6 +279,8 @@ var LimitationNotes = map[string]string{
 	candidate.LimitImmutableTemplate:     "Pod spec을 바꿀 수 없어 지우고 다시 만들어야 한다",
 	candidate.LimitNodeFile:              "노드의 kubelet 설정 파일을 고치고 kubelet을 다시 시작한다(API 밖)",
 	candidate.LimitCloudInstanceConfig:   "AWS EC2 API·Launch Template 설정을 바꾼다(Kubernetes API 밖; hostNetwork Pod는 1홉으로 계속 닿을 수 있다)",
+	candidate.LimitNodePodsLoseIMDS:      "다시 시작되는 Pod는 없지만, 그 노드에서 hostNetwork가 아닌 Pod는 IMDS(노드 IAM 역할 자격 증명·리전)에 닿지 못한다. 노드 역할에 기대는 애드온(EBS CSI, cluster-autoscaler, ALB 컨트롤러, CloudWatch 에이전트 등)과 IRSA·Pod Identity 없는 SDK 앱이 멈출 수 있다. 서비스 영향의 Pod 수는 이 Pod다(끝난 Pod와 모든 컨테이너에 AWS 자격 증명·리전 환경 변수가 주입된 Pod는 뺐다)",
+	criteria.ReasonNodePodsNotObserved:   "Pod 수집이 완전하지 않아 그 노드에서 IMDS를 잃는 Pod를 셀 수 없다",
 	candidate.LimitSettingAssumed:        "노드 설정이 수집되지 않아 엔진이 kubeadm 기본값을 가정한 근거다",
 	candidate.LimitStaticPodsStop:        "그 노드의 static Pod가 멈춘다",
 	candidate.UnsupportedWorkloadKind:    "이 종류의 객체는 Pod 템플릿을 고치는 절차가 없다",
