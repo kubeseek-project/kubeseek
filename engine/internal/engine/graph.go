@@ -1878,8 +1878,8 @@ func (g *graphRun) leaf(n *gnode, last *evaluate.Result) {
 			fg = g.e.noteFixIn(mr, wch, rp.tr.results, rs) // fix points
 		}
 		retain := g.idx == 0 || firstWitness ||
-			(r.Value == evaluate.True && newConn && mr.witnessWithinBudget(g.e.witnessBudget())) ||
-			(g.e.opt.RetainAll && withinBudget(mr.retainedBytes, g.e.opt.EvidenceBudget))
+			(r.Value == evaluate.True && newConn && g.e.witnessFits(mr)) ||
+			g.e.retainTrace(mr, r.Value)
 		if retain && r.Value == evaluate.True {
 			mr.retainedWitness(wc)
 			mr.retainedRelations(rs, g.idx)
@@ -1887,11 +1887,12 @@ func (g *graphRun) leaf(n *gnode, last *evaluate.Result) {
 				fg.Example = g.idx
 			}
 		}
+		at := -1
 		if ri == 0 {
 			// a lineage that is not retained contributes only its value,
 			// status, reason and assumptions
 			if retain {
-				g.addResult(res)
+				at = g.addResult(res)
 			} else {
 				g.addResult(res.WithoutOperands())
 			}
@@ -1913,7 +1914,11 @@ func (g *graphRun) leaf(n *gnode, last *evaluate.Result) {
 		}
 		steps := finalizeSteps(rp.tr.steps)
 		cr := &candidateRun{choices: rp.tr.choices, calcs: rp.tr.calcs, steps: steps}
-		mr.retainedBytes += retainedSize(rp.tr.choices, cr)
+		size := retainedSize(rp.tr.choices, cr)
+		if r.Value == evaluate.True && (newConn || firstWitness) {
+			g.e.giveWay(mr, size, func(at int) { g.results[at] = g.results[at].WithoutOperands() })
+		}
+		mr.retained(r.Value, size, g.idx > 0, len(mr.Candidates), at)
 		cand := &Candidate{
 			Index: g.idx, Choices: toWire(rp.tr.choices).(map[string]any), Result: r, Calcs: finalizeCalcs(relabelCalcs(rp.tr.calcs, g.e.path.ID)),
 			Steps: steps, Model: g.e.model, Lineages: rp.count,
@@ -1935,16 +1940,17 @@ func (g *graphRun) leaf(n *gnode, last *evaluate.Result) {
 // addResult records a finished lineage's result for the path value. Results
 // equal in value, status, reason and assumptions are recorded once: the
 // ANY over them (Combine) is the same.
-func (g *graphRun) addResult(r *evaluate.Result) {
+func (g *graphRun) addResult(r *evaluate.Result) int {
 	sig := strconv.Itoa(int(r.Value)) + "|" + r.Status + "|" + r.Reason + "|" + strings.Join(r.Assumptions, ",")
 	if g.resultSeen[sig] {
-		return
+		return -1
 	}
 	if g.resultSeen == nil {
 		g.resultSeen = map[string]bool{}
 	}
 	g.resultSeen[sig] = true
 	g.results = append(g.results, r)
+	return len(g.results) - 1
 }
 
 func (g *graphRun) result() *ModelRun {

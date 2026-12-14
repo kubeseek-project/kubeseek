@@ -180,6 +180,12 @@ type ModelRun struct {
 	shown          map[string]bool
 	witnesses      int
 	retainedBytes  int64
+	// diagBytes: of retainedBytes, traces that are not true; diagKept the
+	// ones that may give way to a witness (diagMovable bytes), diagGaveWay
+	// whether some did (evidencepool.go)
+	diagBytes, diagMovable int64
+	diagKept               []diagTrace
+	diagGaveWay            bool
 	// budgetAbove/budgetAtMost: the witness budgets under which every
 	// retention decision of this run comes out the same (parallel runs,
 	// parallel.go): budget > budgetAbove and budget <= budgetAtMost (0: no
@@ -191,15 +197,21 @@ type ModelRun struct {
 // witnessWithinBudget is withinBudget for a new-connection witness, noting
 // the budgets that would decide the same.
 func (mr *ModelRun) witnessWithinBudget(budget int64) bool {
-	ok := withinBudget(mr.retainedBytes, budget)
+	return mr.witnessWithinBudgetAt(mr.retainedBytes, budget)
+}
+
+// witnessWithinBudgetAt is witnessWithinBudget for a run that retained used
+// bytes.
+func (mr *ModelRun) witnessWithinBudgetAt(used, budget int64) bool {
+	ok := withinBudget(used, budget)
 	if budget <= 0 {
 		return ok
 	}
 	switch {
-	case ok && (!mr.budgetChecked || mr.retainedBytes > mr.budgetAbove):
-		mr.budgetAbove = mr.retainedBytes
-	case !ok && (!mr.budgetRefused || mr.retainedBytes < mr.budgetAtMost):
-		mr.budgetAtMost, mr.budgetRefused = mr.retainedBytes, true
+	case ok && (!mr.budgetChecked || used > mr.budgetAbove):
+		mr.budgetAbove = used
+	case !ok && (!mr.budgetRefused || used < mr.budgetAtMost):
+		mr.budgetAtMost, mr.budgetRefused = used, true
 	}
 	if ok {
 		mr.budgetChecked = true
@@ -581,8 +593,8 @@ func (e *pathEval) evaluateQueue(initial []map[string]any) *ModelRun {
 			fg = e.noteFixIn(mr, wch, []*evaluate.Result{res}, rs)
 		}
 		retain := idx == 0 || firstWitness ||
-			(res.Value == evaluate.True && newConn && mr.witnessWithinBudget(e.witnessBudget())) ||
-			(e.opt.RetainAll && withinBudget(mr.retainedBytes, e.opt.EvidenceBudget))
+			(res.Value == evaluate.True && newConn && e.witnessFits(mr)) ||
+			e.retainTrace(mr, res.Value)
 		if retain && res.Value == evaluate.True {
 			mr.retainedWitness(wc)
 			mr.retainedRelations(rs, idx)
@@ -604,7 +616,11 @@ func (e *pathEval) evaluateQueue(initial []map[string]any) *ModelRun {
 			continue
 		}
 		c.steps = finalizeSteps(c.steps)
-		mr.retainedBytes += retainedSize(choices, c)
+		size := retainedSize(choices, c)
+		if res.Value == evaluate.True && (newConn || firstWitness) {
+			e.giveWay(mr, size, func(at int) { results[at] = results[at].WithoutOperands() })
+		}
+		mr.retained(res.Value, size, idx > 0, len(mr.Candidates), len(results))
 		cand := &Candidate{
 			Index: idx, Choices: toWire(choices).(map[string]any), Result: res, Calcs: finalizeCalcs(c.calcs), Steps: c.steps, Model: e.model,
 			LineageID: wire.MustDigest(map[string]any{
