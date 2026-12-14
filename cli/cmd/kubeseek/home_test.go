@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -114,6 +115,102 @@ func TestHomeScreen(t *testing.T) {
 	}
 	if !press(m, "q") {
 		t.Error("q did not quit")
+	}
+}
+
+// TestHomeKubeconfigFile: a kubeconfig file of kubeseek access is chosen
+// in Another cluster; the run's commands and the install check use it.
+func TestHomeKubeconfigFile(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	f := filepath.Join(dir, "kubeseek-reader-prod.kubeconfig")
+	if err := os.WriteFile(f, []byte("apiVersion: v1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a, log := homeApp(t, "ok")
+	st := &homeState{}
+	m := newExplorer(a, a.homePage(st), false)
+	m.w, m.h = 110, 30
+	settle(m, m.Init())
+	settle(m, press2(m, "down", "down", "enter"))
+	if v := m.render(); !strings.Contains(v, "kubeconfig 파일 kubeseek-reader-prod.kubeconfig 쓰기") || !strings.Contains(v, "다른 kubeconfig 파일 열기") || strings.Contains(v, "원래 kubeconfig로") {
+		t.Fatalf("contexts:\n%s", v)
+	}
+	settle(m, press2(m, "down", "down", "enter"))
+	v := m.render()
+	for _, w := range []string{"이번 실행에서 kubeseek-reader-prod.kubeconfig 파일(context kubeseek-reader@prod)을 씁니다.",
+		"kubeseek-reader-prod.kubeconfig 파일의 context", "kubeseek-reader@prod", "https://10.0.0.1:6443", "원래 kubeconfig로 돌아가기"} {
+		if !strings.Contains(v, w) {
+			t.Errorf("file chosen: lacks %q:\n%s", w, v)
+		}
+	}
+	if strings.Contains(v, "kubeconfig 파일 kubeseek-reader-prod.kubeconfig 쓰기") || strings.Contains(v, "other-ctx") {
+		t.Errorf("file chosen: the usual contexts or the file again:\n%s", v)
+	}
+	settle(m, press2(m, "esc"))
+	if v := m.render(); !strings.Contains(v, "클러스터  kubeseek-reader@prod  (https://10.0.0.1:6443)  파일 kubeseek-reader-prod.kubeconfig") {
+		t.Errorf("home with the file:\n%s", v)
+	}
+	if got := st.ctxArgs(); !slices.Equal(got, []string{"--kubeconfig", f}) {
+		t.Errorf("ctxArgs %q", got)
+	}
+	b, _ := os.ReadFile(log)
+	asked := false
+	for _, l := range strings.Split(string(b), "\n") {
+		asked = asked || (strings.Contains(l, "kubeseek-reader-prod.kubeconfig") && strings.Contains(l, "cronjob/kubeseek-scan"))
+	}
+	if !asked {
+		t.Errorf("the install was not asked with the file:\n%s", b)
+	}
+
+	// a file not there; back to the usual kubeconfig
+	if _, err := a.useKubeconfig(st, filepath.Join(dir, "missing.kubeconfig")); err == nil || st.file != f {
+		t.Errorf("missing file: %v, file %q", err, st.file)
+	}
+	if msg, err := a.useKubeconfig(st, ""); err != nil || st.file != "" || st.current() != "test-ctx" || msg != "원래 kubeconfig를 다시 씁니다." {
+		t.Errorf("usual: %q %v, file %q, ctx %q", msg, err, st.file, st.current())
+	}
+
+	// a path typed: back on the contexts, those of the file
+	m2 := newExplorer(a, a.contextsPage(st), false)
+	m2.w, m2.h = 110, 30
+	p := m2.page()
+	i := slices.IndexFunc(p.items, func(it xItem) bool { return it.label == "다른 kubeconfig 파일 열기" })
+	settle(m2, m2.open(&p.items[i]))
+	m2.page().input.value = f
+	settle(m2, press2(m2, "enter"))
+	if v := m2.render(); st.file != f || len(m2.stack) != 1 || !strings.Contains(v, "kubeseek-reader@prod") {
+		t.Errorf("typed path: file %q, %d pages:\n%s", st.file, len(m2.stack), v)
+	}
+
+	// the same with numbered lines
+	a.useKubeconfig(st, "")
+	var out bytes.Buffer
+	a.stdin, a.stdout = strings.NewReader("4\n"+f+"\nq\n"), &out
+	if err := a.exploreLines(a.contextsPage(st)); err != nil || st.file != f || !strings.Contains(out.String(), "kubeseek-reader@prod") {
+		t.Errorf("lines: %v, file %q:\n%s", err, st.file, out.String())
+	}
+
+	// no kubectl: the file is used as it is, the scan reads it
+	a3, _ := homeApp(t, "ok")
+	get := a3.getenv
+	a3.getenv = func(k string) string {
+		if k == toolEnv[kubectlTool] {
+			return filepath.Join(t.TempDir(), "missing", kubectlTool)
+		}
+		return get(k)
+	}
+	st3 := &homeState{}
+	m3 := newExplorer(a3, a3.homePage(st3), false)
+	m3.w, m3.h = 110, 30
+	if v := m3.render(); !strings.Contains(v, "클러스터 바꾸기") {
+		t.Errorf("no kubectl: no Another cluster:\n%s", v)
+	}
+	if msg, err := a3.useKubeconfig(st3, f); err != nil || st3.file != f || !strings.Contains(msg, "kubectl이 없어") {
+		t.Errorf("no kubectl: %q %v", msg, err)
+	}
+	if v := newExplorer(a3, a3.homePage(st3), false).render(); !strings.Contains(v, "kubeconfig 파일  kubeseek-reader-prod.kubeconfig (이번 실행에서 고름)") || !strings.Contains(v, "> 지금 검사") {
+		t.Errorf("no kubectl, file:\n%s", v)
 	}
 }
 

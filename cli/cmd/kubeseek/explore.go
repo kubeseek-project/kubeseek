@@ -89,6 +89,8 @@ type xInput struct {
 	check         func(string) string // "": fine; else what is wrong
 	done          func(string) (*xPage, error)
 	run           func(string) bool
+	// or an action: its result line, then back to the page before
+	act func(string) (string, error)
 }
 
 func textPage(title string, text string) *xPage {
@@ -346,6 +348,10 @@ func (m *explorer) inputKey(p *xPage, k tea.KeyPressMsg) tea.Cmd {
 		if in.run != nil {
 			run := in.run
 			return m.open(&xItem{run: func() bool { return run(v) }})
+		}
+		if in.act != nil {
+			act := in.act
+			return m.open(&xItem{act: func() (string, error) { return act(v) }, back: true})
 		}
 		done := in.done
 		return m.open(&xItem{open: func() (*xPage, error) { return done(v) }})
@@ -771,6 +777,14 @@ func (a *app) exploreLines(root *xPage) error {
 				run := p.input.run
 				if a.runLines(func() bool { return run(v) }) {
 					return nil
+				}
+				continue
+			}
+			if p.input.act != nil {
+				msg, err := p.input.act(v)
+				a.linesResult(&stack, nil, msg, err)
+				if err == nil {
+					stack = stack[:len(stack)-1]
 				}
 				continue
 			}

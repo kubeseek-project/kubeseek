@@ -37,7 +37,7 @@ var homeMessages = map[string][2]string{
 	"home_chosen":        {"chosen for this run", "이번 실행에서 고름"},
 	"home_no_kubectl":    {"Cluster  kubectl not found, so the contexts cannot be listed. A scan uses the kubeconfig's current context.", "클러스터  kubectl을 찾지 못해 context를 읽지 못했습니다. 검사는 kubeconfig의 현재 context로 합니다."},
 	"home_no_kubeconfig": {"Cluster  could not read the kubeconfig: %s", "클러스터  kubeconfig를 읽지 못했습니다: %s"},
-	"home_no_context":    {"Cluster  the kubeconfig has no context: a kubeconfig that reaches a cluster is needed. A saved collection opens from Saved results.", "클러스터  kubeconfig에 context가 없습니다. 클러스터에 접속할 kubeconfig가 필요합니다. 저장한 수집본은 '결과 보기'에서 엽니다."},
+	"home_no_context":    {"Cluster  the kubeconfig has no context: a kubeconfig that reaches a cluster is needed. A kubeconfig file received (kubeseek access) opens from Another cluster, a saved collection from Saved results.", "클러스터  kubeconfig에 context가 없습니다. 클러스터에 접속할 kubeconfig가 필요합니다. 받은 kubeconfig 파일(kubeseek access)은 '클러스터 바꾸기'에서, 저장한 수집본은 '결과 보기'에서 엽니다."},
 	"home_last":          {"Last scan  %s · %s", "마지막 검사  %s · %s"},
 	"home_last_any":      {"Newest result  %s · %s (cluster not known)", "가장 최근 결과  %s · %s (어느 클러스터인지 모름)"},
 	"home_last_none":     {"Last scan  none here yet", "마지막 검사  아직 없음"},
@@ -59,35 +59,45 @@ var homeMessages = map[string][2]string{
 	"home_shell":     {"Type commands", "명령 직접 입력"},
 	"home_quit":      {"Quit", "끝내기"},
 
-	"home_res_head":     {"%d results in %s, newest first", "%[2]s 폴더의 결과 %[1]d개 · 최근 것부터"},
-	"home_res_none":     {"No saved results in %s yet.", "%s 폴더에 저장된 결과가 아직 없습니다."},
-	"home_res_pull":     {"Copy new results from the cluster (starts a temporary Pod)", "클러스터에서 새 결과 가져오기 (임시 Pod를 띄움)"},
-	"home_res_pulled":   {"Copied %d results (kubeseek results pull --all).", "%d개를 가져왔습니다 (kubeseek results pull --all과 같음)."},
-	"home_res_this":     {"this cluster", "이 클러스터"},
-	"home_res_other":    {"Open another folder (results or a collection)", "다른 폴더 열기 (결과 또는 수집본)"},
-	"home_res_other_q":  {"Path of a results folder or a collection folder", "결과 폴더나 수집본 폴더의 경로"},
-	"home_res_no_rep":   {"%s has a collection but no results yet.", "%s에는 수집본만 있고 평가 결과가 아직 없습니다."},
-	"home_res_eval":     {"Evaluate it (kubeseek scan %s)", "평가하기 (kubeseek scan %s)"},
-	"home_bad_path":     {"Give a path.", "경로를 주세요."},
-	"e_home_dir":        {"%s is neither a results folder nor a collection", "%s는 결과 폴더도 수집본 폴더도 아닙니다"},
-	"home_cmp_latest":   {"The newest two: %s → %s", "최근 두 결과: %s → %s"},
-	"home_cmp_pick":     {"Choose the two", "직접 고르기"},
-	"home_cmp_old":      {"The earlier result", "이전 결과 고르기"},
-	"home_cmp_new":      {"The later result, of the same cluster", "같은 클러스터의 나중 결과 고르기"},
-	"home_cmp_none_new": {"No later result of this cluster.", "이 클러스터의 나중 결과가 없습니다."},
-	"home_cmp_none":     {"Two results of one cluster are needed.", "같은 클러스터의 결과가 둘 있어야 비교할 수 있습니다."},
-	"home_ctx_head":     {"The context chosen is used in this run only: the kubeconfig's current context stays.", "고른 context는 이번 실행에서만 씁니다. kubeconfig의 현재 context는 바꾸지 않습니다."},
-	"home_ctx_now":      {"in use", "지금"},
-	"home_ctx_set":      {"Using %s in this run.", "이번 실행에서 %s를 씁니다."},
-	"home_dash_cluster": {"The dashboard in the cluster (kubeseek dashboard)", "클러스터의 대시보드 (kubeseek dashboard)"},
-	"home_dash_local":   {"Run it on this computer (kubeseek serve)", "내 컴퓨터에서 띄우기 (kubeseek serve)"},
-	"home_inst_new":     {"Install (kubeseek install)", "설치하기 (kubeseek install)"},
-	"home_inst_set":     {"See or change the settings (kubeseek settings)", "설정 보기·바꾸기 (kubeseek settings)"},
-	"home_inst_renew":   {"A new kubeconfig for scans from another computer (kubeseek access)", "검사용 kubeconfig 새로 받기 (kubeseek access)"},
-	"home_inst_remove":  {"Remove (kubeseek uninstall)", "지우기 (kubeseek uninstall)"},
-	"home_mcp_code":     {"Add to Claude Code", "Claude Code에 등록"},
-	"home_mcp_desktop":  {"Add to Claude Desktop", "Claude Desktop에 등록"},
-	"home_mcp_print":    {"Only show the settings to add", "등록할 설정만 보기"},
+	"home_res_head":       {"%d results in %s, newest first", "%[2]s 폴더의 결과 %[1]d개 · 최근 것부터"},
+	"home_res_none":       {"No saved results in %s yet.", "%s 폴더에 저장된 결과가 아직 없습니다."},
+	"home_res_pull":       {"Copy new results from the cluster (starts a temporary Pod)", "클러스터에서 새 결과 가져오기 (임시 Pod를 띄움)"},
+	"home_res_pulled":     {"Copied %d results (kubeseek results pull --all).", "%d개를 가져왔습니다 (kubeseek results pull --all과 같음)."},
+	"home_res_this":       {"this cluster", "이 클러스터"},
+	"home_res_other":      {"Open another folder (results or a collection)", "다른 폴더 열기 (결과 또는 수집본)"},
+	"home_res_other_q":    {"Path of a results folder or a collection folder", "결과 폴더나 수집본 폴더의 경로"},
+	"home_res_no_rep":     {"%s has a collection but no results yet.", "%s에는 수집본만 있고 평가 결과가 아직 없습니다."},
+	"home_res_eval":       {"Evaluate it (kubeseek scan %s)", "평가하기 (kubeseek scan %s)"},
+	"home_bad_path":       {"Give a path.", "경로를 주세요."},
+	"e_home_dir":          {"%s is neither a results folder nor a collection", "%s는 결과 폴더도 수집본 폴더도 아닙니다"},
+	"home_cmp_latest":     {"The newest two: %s → %s", "최근 두 결과: %s → %s"},
+	"home_cmp_pick":       {"Choose the two", "직접 고르기"},
+	"home_cmp_old":        {"The earlier result", "이전 결과 고르기"},
+	"home_cmp_new":        {"The later result, of the same cluster", "같은 클러스터의 나중 결과 고르기"},
+	"home_cmp_none_new":   {"No later result of this cluster.", "이 클러스터의 나중 결과가 없습니다."},
+	"home_cmp_none":       {"Two results of one cluster are needed.", "같은 클러스터의 결과가 둘 있어야 비교할 수 있습니다."},
+	"home_ctx_head":       {"The context chosen is used in this run only: the kubeconfig's current context stays.", "고른 context는 이번 실행에서만 씁니다. kubeconfig의 현재 context는 바꾸지 않습니다."},
+	"home_ctx_now":        {"in use", "지금"},
+	"home_ctx_set":        {"Using %s in this run.", "이번 실행에서 %s를 씁니다."},
+	"home_ctx_in_file":    {"Contexts of %s", "%s 파일의 context"},
+	"home_ctx_file":       {"Use the kubeconfig file %s", "kubeconfig 파일 %s 쓰기"},
+	"home_ctx_other":      {"Open another kubeconfig file", "다른 kubeconfig 파일 열기"},
+	"home_ctx_other_q":    {"Path of the kubeconfig file", "kubeconfig 파일 경로"},
+	"home_ctx_usual":      {"Back to the usual kubeconfig", "원래 kubeconfig로 돌아가기"},
+	"home_file":           {"file %s", "파일 %s"},
+	"home_file_set":       {"Using the file %s (context %s) in this run.", "이번 실행에서 %s 파일(context %s)을 씁니다."},
+	"home_file_usual":     {"Using the usual kubeconfig again.", "원래 kubeconfig를 다시 씁니다."},
+	"home_file_set_as_is": {"Using the file %s in this run: without kubectl its contexts are not listed, a scan uses its current one.", "이번 실행에서 %s 파일을 씁니다. kubectl이 없어 context는 보이지 않고, 검사는 파일의 현재 context로 합니다."},
+	"home_file_only":      {"kubeconfig file  %s (chosen for this run)", "kubeconfig 파일  %s (이번 실행에서 고름)"},
+	"home_dash_cluster":   {"The dashboard in the cluster (kubeseek dashboard)", "클러스터의 대시보드 (kubeseek dashboard)"},
+	"home_dash_local":     {"Run it on this computer (kubeseek serve)", "내 컴퓨터에서 띄우기 (kubeseek serve)"},
+	"home_inst_new":       {"Install (kubeseek install)", "설치하기 (kubeseek install)"},
+	"home_inst_set":       {"See or change the settings (kubeseek settings)", "설정 보기·바꾸기 (kubeseek settings)"},
+	"home_inst_renew":     {"A new kubeconfig for scans from another computer (kubeseek access)", "검사용 kubeconfig 새로 받기 (kubeseek access)"},
+	"home_inst_remove":    {"Remove (kubeseek uninstall)", "지우기 (kubeseek uninstall)"},
+	"home_mcp_code":       {"Add to Claude Code", "Claude Code에 등록"},
+	"home_mcp_desktop":    {"Add to Claude Desktop", "Claude Desktop에 등록"},
+	"home_mcp_print":      {"Only show the settings to add", "등록할 설정만 보기"},
 
 	"ago_now":   {"just now", "방금"},
 	"ago_min":   {"%d min ago", "%d분 전"},
@@ -109,6 +119,8 @@ const (
 type homeState struct {
 	mu        sync.Mutex
 	ctx       string // chosen for this run ("": the kubeconfig's current)
+	file      string // a kubeconfig file chosen for this run ("": the usual one)
+	noKubectl bool
 	kc        *kubeConf
 	kcErr     string // why there is no kc
 	inst      int
@@ -116,7 +128,7 @@ type homeState struct {
 	dash      bool // the dashboard is installed
 	access    bool // the read access for other computers (install --agentless) is installed
 	instErr   string
-	checkedOf string // the context inst is of
+	checkedOf string // the kubeconfig file and context inst is of
 }
 
 // kubeConf is what kubectl config view says of the kubeconfig (its
@@ -165,10 +177,14 @@ func (s *homeState) current() string {
 
 // ctxArgs are the flags that give the chosen context to a command.
 func (s *homeState) ctxArgs() []string {
-	if s.ctx == "" {
-		return nil
+	var args []string
+	if s.file != "" {
+		args = append(args, "--kubeconfig", s.file)
 	}
-	return []string{"--context", s.ctx}
+	if s.ctx != "" {
+		args = append(args, "--context", s.ctx)
+	}
+	return args
 }
 
 // home shows the first screen until it quits.
@@ -186,21 +202,22 @@ func (a *app) home() error {
 	return runtimeErr(a.explore(a.homePage(&homeState{})))
 }
 
-// readKubeConf lists the kubeconfig's contexts through kubectl.
-func (a *app) readKubeConf() (*kubeConf, string) {
-	k, err := a.newKube("", "")
+// readKubeConf lists the contexts of the kubeconfig (file, "": the usual
+// one) through kubectl; noKubectl: kubectl is not there.
+func (a *app) readKubeConf(file string) (kc *kubeConf, why string, noKubectl bool) {
+	k, err := a.newKube(file, "")
 	if err != nil {
-		return nil, a.t("home_no_kubectl")
+		return nil, a.t("home_no_kubectl"), true
 	}
 	out, err := k.out("config", "view", "-o", "json")
 	if err != nil {
-		return nil, a.tf("home_no_kubeconfig", firstLine(err.Error()))
+		return nil, a.tf("home_no_kubeconfig", firstLine(err.Error())), false
 	}
-	var kc kubeConf
-	if err := json.Unmarshal([]byte(out), &kc); err != nil {
-		return nil, a.tf("home_no_kubeconfig", err)
+	kc = &kubeConf{}
+	if err := json.Unmarshal([]byte(out), kc); err != nil {
+		return nil, a.tf("home_no_kubeconfig", err), false
 	}
-	return &kc, ""
+	return kc, "", false
 }
 
 // homePage is the first screen.
@@ -219,7 +236,7 @@ func (a *app) homePage(st *homeState) *xPage {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	if st.kc == nil && st.kcErr == "" {
-		st.kc, st.kcErr = a.readKubeConf()
+		st.kc, st.kcErr, st.noKubectl = a.readKubeConf(st.file)
 	}
 	p := &xPage{title: "KubeSeek", logo: a.logo()}
 	p.refresh = func() *xPage { return a.homePage(st) }
@@ -229,10 +246,16 @@ func (a *app) homePage(st *homeState) *xPage {
 	switch {
 	case st.kcErr != "":
 		p.head = append(p.head, c(cYellow, st.kcErr))
+		if st.file != "" {
+			p.head = append(p.head, c(cDim, a.tf("home_file_only", filepath.Base(st.file))))
+		}
 	case !cluster:
 		p.head = append(p.head, c(cYellow, a.t("home_no_context")))
 	default:
 		l := a.tf("home_cluster", c(cBold, cur), server)
+		if st.file != "" {
+			l += "  " + c(cDim, a.tf("home_file", filepath.Base(st.file)))
+		}
 		if st.ctx != "" {
 			l += "  " + c(cDim, a.t("home_chosen"))
 		}
@@ -249,14 +272,16 @@ func (a *app) homePage(st *homeState) *xPage {
 		p.head = append(p.head, c(cDim, a.t("home_last_none")))
 	}
 	if st.kc != nil && cur != "" {
-		if st.checkedOf != cur {
-			st.inst, st.checkedOf = instUnknown, cur
+		of := st.file + "\x00" + cur
+		if st.checkedOf != of {
+			st.inst, st.checkedOf = instUnknown, of
 		}
 		var state string
 		switch st.inst {
 		case instUnknown:
 			st.inst = instChecking
-			p.load = func() { a.checkInstall(st, cur) }
+			file := st.file
+			p.load = func() { a.checkInstall(st, file, cur) }
 			fallthrough
 		case instChecking:
 			state = c(cDim, a.t("home_inst_checking"))
@@ -291,9 +316,8 @@ func (a *app) homePage(st *homeState) *xPage {
 	if len(res) >= 2 {
 		p.items = append(p.items, xItem{label: a.t("home_compare"), open: func() (*xPage, error) { return a.comparePage(st), nil }})
 	}
-	if st.kc != nil && len(st.kc.Contexts) > 1 {
-		p.items = append(p.items, xItem{label: a.t("home_contexts"), open: func() (*xPage, error) { return a.contextsPage(st), nil }})
-	}
+	// another context, or a kubeconfig file (kubeseek access writes one)
+	p.items = append(p.items, xItem{label: a.t("home_contexts"), open: func() (*xPage, error) { return a.contextsPage(st), nil }})
 	if it, ok := a.dashboardItem(st); ok {
 		p.items = append(p.items, it)
 	}
@@ -322,9 +346,9 @@ func (a *app) logo() []string {
 // service account of the read access for other computers (namespaced like
 // the others, so the check needs no right more). It runs
 // apart from the keys, so with a context of its own and a time limit.
-func (a *app) checkInstall(st *homeState, ctx string) {
+func (a *app) checkInstall(st *homeState, file, ctx string) {
 	scan, dash, access, msg := false, false, false, ""
-	k, err := a.newKube("", ctx)
+	k, err := a.newKube(file, ctx)
 	if err == nil {
 		cctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
@@ -353,7 +377,7 @@ func (a *app) checkInstall(st *homeState, ctx string) {
 	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	if st.checkedOf != ctx { // another context was chosen meanwhile
+	if st.checkedOf != file+"\x00"+ctx { // another context was chosen meanwhile
 		return
 	}
 	st.scan, st.dash, st.access, st.instErr, st.inst = scan, dash, access, msg, instKnown
@@ -400,7 +424,7 @@ func (a *app) ago(r savedResult) string {
 func (a *app) resultsPage(st *homeState) *xPage {
 	c := a.c
 	st.mu.Lock()
-	server, ctx, pull := st.kc.server(st.current()), st.ctx, st.inst == instKnown && st.scan
+	server, file, ctx, pull := st.kc.server(st.current()), st.file, st.ctx, st.inst == instKnown && st.scan
 	st.mu.Unlock()
 	res := savedResults()
 	p := &xPage{title: a.t("home_results")}
@@ -411,7 +435,7 @@ func (a *app) resultsPage(st *homeState) *xPage {
 		p.head = []string{c(cDim, a.tf("home_res_none", resultsBase))}
 	}
 	if pull {
-		p.items = append(p.items, xItem{label: c(cCyan, a.t("home_res_pull")), act: func() (string, error) { return a.pullNew(ctx) }}, noteItem(""))
+		p.items = append(p.items, xItem{label: c(cCyan, a.t("home_res_pull")), act: func() (string, error) { return a.pullNew(file, ctx) }}, noteItem(""))
 	}
 	t := &table{}
 	for _, r := range res {
@@ -478,8 +502,8 @@ func (a *app) otherFolderPage() *xPage {
 
 // pullNew copies the finished results on the cluster's results volume
 // that are not here yet (kubeseek results pull --all).
-func (a *app) pullNew(ctx string) (string, error) {
-	r, err := a.openResults(resultsFlags{context: ctx, image: readerImage, wait: "2m"})
+func (a *app) pullNew(file, ctx string) (string, error) {
+	r, err := a.openResults(resultsFlags{kubeconfig: file, context: ctx, image: readerImage, wait: "2m"})
 	if err != nil {
 		return "", err
 	}
@@ -607,12 +631,18 @@ func previousResult(dir string) string {
 // this run's commands.
 func (a *app) contextsPage(st *homeState) *xPage {
 	st.mu.Lock()
-	kc, cur := st.kc, st.current()
+	kc, cur, file := st.kc, st.current(), st.file
 	st.mu.Unlock()
 	res := savedResults()
 	p := &xPage{title: a.t("home_contexts"), head: []string{a.c(cDim, a.t("home_ctx_head"))}}
+	p.refresh = func() *xPage { return a.contextsPage(st) }
+	if file != "" {
+		p.head = append(p.head, a.tf("home_ctx_in_file", filepath.Base(file)))
+	}
+	var contexts []string
 	t := &table{}
-	for _, k := range kc.Contexts {
+	for _, k := range kcContexts(kc) {
+		contexts = append(contexts, k.Name)
 		server := kc.server(k.Name)
 		last := ""
 		if mine := resultsAt(res, server); len(mine) > 0 {
@@ -625,7 +655,7 @@ func (a *app) contextsPage(st *homeState) *xPage {
 		t.add(k.Name, a.c(cDim, server), mark, a.c(cDim, last))
 	}
 	for i, l := range t.lines() {
-		name := kc.Contexts[i].Name
+		name := contexts[i]
 		p.items = append(p.items, xItem{label: l, find: name, back: true, act: func() (string, error) {
 			st.mu.Lock()
 			st.ctx = name
@@ -636,7 +666,91 @@ func (a *app) contextsPage(st *homeState) *xPage {
 			return a.tf("home_ctx_set", name), nil
 		}})
 	}
+
+	// kubeconfig files: the ones kubeseek access wrote here, another one,
+	// or back to the usual one
+	p.items = append(p.items, noteItem(""))
+	for _, f := range accessFiles(a.path(".")) {
+		if f == file {
+			continue
+		}
+		p.items = append(p.items, xItem{label: a.tf("home_ctx_file", filepath.Base(f)), find: filepath.Base(f), act: func() (string, error) {
+			return a.useKubeconfig(st, f)
+		}})
+	}
+	p.items = append(p.items, xItem{label: a.t("home_ctx_other"), open: func() (*xPage, error) {
+		return &xPage{title: a.t("home_ctx_other"), input: &xInput{
+			prompt: a.t("home_ctx_other_q"),
+			check: func(v string) string {
+				if v == "" {
+					return a.t("home_bad_path")
+				}
+				return ""
+			},
+			act: func(v string) (string, error) { return a.useKubeconfig(st, strings.Trim(v, `"'`)) },
+		}}, nil
+	}})
+	if file != "" {
+		p.items = append(p.items, xItem{label: a.t("home_ctx_usual"), act: func() (string, error) {
+			return a.useKubeconfig(st, "")
+		}})
+	}
 	return p
+}
+
+// kcContexts are kc's contexts (none for nil).
+func kcContexts(kc *kubeConf) []struct {
+	Name    string `json:"name"`
+	Context struct {
+		Cluster string `json:"cluster"`
+	} `json:"context"`
+} {
+	if kc == nil {
+		return nil
+	}
+	return kc.Contexts
+}
+
+// accessFiles are the kubeconfig files kubeseek access writes by default
+// (kubeseek-reader-CONTEXT.kubeconfig) in dir, as absolute paths.
+func accessFiles(dir string) []string {
+	files, _ := filepath.Glob(filepath.Join(dir, "kubeseek-reader-*.kubeconfig")) // sorted
+	for i, f := range files {
+		if abs, err := filepath.Abs(f); err == nil {
+			files[i] = abs
+		}
+	}
+	return files
+}
+
+// useKubeconfig makes the kubeconfig file f ("": the usual one) and its
+// current context the ones of this run, when kubectl can read it.
+func (a *app) useKubeconfig(st *homeState, f string) (string, error) {
+	if f != "" {
+		abs, err := filepath.Abs(f)
+		if err != nil {
+			return "", err
+		}
+		if fi, err := os.Stat(abs); err != nil || fi.IsDir() {
+			return "", errors.New(a.tf("e_no_path", f))
+		}
+		f = abs
+	}
+	kc, why, noKubectl := a.readKubeConf(f)
+	// without kubectl the file is used as it is: a scan reads it itself
+	if f != "" && kc == nil && !noKubectl {
+		return "", errors.New(why)
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	st.file, st.kc, st.kcErr, st.noKubectl, st.ctx = f, kc, why, noKubectl, ""
+	switch {
+	case f == "":
+		return a.t("home_file_usual"), nil
+	case kc == nil:
+		return a.tf("home_file_set_as_is", filepath.Base(f)), nil
+	}
+	return a.tf("home_file_set", filepath.Base(f), kc.Current), nil
 }
 
 // dashboardItem opens the dashboard: the cluster's, else one on this

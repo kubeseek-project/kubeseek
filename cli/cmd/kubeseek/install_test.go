@@ -63,6 +63,9 @@ func fakeKubectl(mode string, args []string, log string) int {
 			fmt.Println("test-ctx")
 		case slices.Contains(args, "--raw"): // the context the access kubeconfig copies
 			fmt.Print(fakeRawContext(mode))
+		case slices.Contains(args, "view") && slices.Contains(args, "json") && slices.Contains(args, "--kubeconfig"): // a kubeconfig file of kubeseek access
+			fmt.Print(`{"current-context":"kubeseek-reader@prod","contexts":[{"name":"kubeseek-reader@prod","context":{"cluster":"prod"}}],` +
+				`"clusters":[{"name":"prod","cluster":{"server":"https://10.0.0.1:6443"}}]}`)
 		case slices.Contains(args, "view") && slices.Contains(args, "json"): // the first screen's contexts
 			fmt.Print(`{"current-context":"test-ctx","contexts":[{"name":"test-ctx","context":{"cluster":"c1"}},{"name":"other-ctx","context":{"cluster":"c2"}}],` +
 				`"clusters":[{"name":"c1","cluster":{"server":"https://127.0.0.1:6443"}},{"name":"c2","cluster":{"server":"https://10.9.9.9:6443"}}]}`)
