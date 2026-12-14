@@ -289,31 +289,18 @@ func awsSupplementSection(oc *observation.Context) (map[string]any, []map[string
 		"pod_identity_associations_count": len(a.PodIdentityAssociations),
 		"ec2_instances_count":             len(a.EC2Instances),
 		"iam_instance_profiles_count":     len(a.IAMInstanceProfiles),
+		"oidc_providers_count":            len(a.OIDCProviders),
 	}
 	if a.Cluster != nil {
-		cl := map[string]any{
+		// the cluster fields the engine reads; an older supplement's version,
+		// platform version and endpoint access fields are not reported
+		out["cluster"] = map[string]any{
 			"name":                a.Cluster.Name,
 			"arn":                 a.Cluster.ARN,
 			"endpoint":            a.Cluster.Endpoint,
-			"version":             a.Cluster.Version,
-			"platform_version":    a.Cluster.PlatformVersion,
 			"authentication_mode": a.Cluster.AuthenticationMode,
 			"oidc_issuer":         a.Cluster.OIDCIssuer,
 		}
-		if a.Cluster.EndpointPublicAccess != nil {
-			cl["endpoint_public_access"] = *a.Cluster.EndpointPublicAccess
-		}
-		if a.Cluster.EndpointPrivateAccess != nil {
-			cl["endpoint_private_access"] = *a.Cluster.EndpointPrivateAccess
-		}
-		if len(a.Cluster.PublicAccessCIDRs) > 0 {
-			cidrs := make([]any, len(a.Cluster.PublicAccessCIDRs))
-			for i, c := range a.Cluster.PublicAccessCIDRs {
-				cidrs[i] = c
-			}
-			cl["public_access_cidrs"] = cidrs
-		}
-		out["cluster"] = cl
 	}
 	return out, gaps
 }

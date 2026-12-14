@@ -127,6 +127,19 @@ func fakeCollector(mode string, args []string, data string) int {
 		}
 		fmt.Println(`{"cluster_id":"k8s:ns-ks","collections_complete":12,"collections_incomplete":0}`)
 		return 0
+	case "collect-aws":
+		// the AWS data of a cluster reached through a tunnel, with a
+		// kubeconfig that signs in as a role
+		for i := 1; i+1 < len(args); i++ {
+			if args[i] == "--out" {
+				if err := os.WriteFile(args[i+1], []byte("{}"), 0o600); err != nil {
+					fmt.Fprintf(os.Stderr, "%s: %v\n", collectorTool, err)
+					return 1
+				}
+			}
+		}
+		fmt.Println(`{"endpoint_check":"not_eks_host","expected_endpoint":"https://127.0.0.1:6443","kubeconfig_role_arn":"arn:aws:iam::123456789012:role/eks-reader","collections":{"cluster":"COMPLETE","access_entries":"NOT_COLLECTED"}}`)
+		return 0
 	}
 	fmt.Fprintf(os.Stderr, "%s: unknown command %q\n", collectorTool, args[0])
 	return 2

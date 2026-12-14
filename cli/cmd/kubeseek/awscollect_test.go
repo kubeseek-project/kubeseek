@@ -134,6 +134,82 @@ func TestSummaryAWSSupplementNotes(t *testing.T) {
 	}
 }
 
+// collect --aws warns, in the user's language, that the AWS data
+// of a cluster reached through a tunnel could not be matched to it, and that
+// AWS collection did not run as the role kubeconfig signs in with.
+func TestCollectAWSWarnings(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "res")
+	r := runApp(t, "", "collect", "--aws", "-o", out)
+	if r.code != 0 {
+		t.Fatalf("collect --aws: exit %d: %s", r.code, r.stderr)
+	}
+	for _, w := range []string{
+		"Warning: kubeconfig signs in to Kubernetes as role arn:aws:iam::123456789012:role/eks-reader, but AWS collection ran with the base AWS profile, not that role.",
+		"pass --aws-profile",
+		"Warning: The Kubernetes API server https://127.0.0.1:6443 is not an EKS endpoint",
+	} {
+		if !strings.Contains(r.stderr, w) {
+			t.Errorf("stderr lacks %q:\n%s", w, r.stderr)
+		}
+	}
+
+	res := awsCollectSummary{EndpointCheck: "not_eks_host", ExpectedEndpoint: "https://127.0.0.1:6443",
+		KubeconfigRoleARN: "arn:aws:iam::123456789012:role/eks-reader"}
+	ko := strings.Join((&app{lang: "ko"}).awsCollectWarnings(res, true), "\n")
+	for _, w := range []string{
+		"kubeconfig는 역할 arn:aws:iam::123456789012:role/eks-reader(으)로 Kubernetes에 로그인하지만, AWS 수집은 이 역할이 아니라 기본 AWS 프로필로 실행했습니다.",
+		"--aws-profile로 지정하세요",
+		"Kubernetes API 서버 https://127.0.0.1:6443은(는) EKS 엔드포인트가 아니어서",
+	} {
+		if !strings.Contains(ko, w) {
+			t.Errorf("Korean warnings lack %q:\n%s", w, ko)
+		}
+	}
+
+	a := &app{lang: "en"}
+	if got := a.awsCollectWarnings(awsCollectSummary{EndpointCheck: "absent"}, true); len(got) != 1 || !strings.Contains(got[0], "does not record the Kubernetes API server") {
+		t.Fatalf("absent endpoint warning: %q", got)
+	}
+	// a summary follows in scan: it carries the endpoint warning instead
+	if got := a.awsCollectWarnings(awsCollectSummary{EndpointCheck: "not_eks_host"}, false); len(got) != 0 {
+		t.Fatalf("endpoint warned twice: %q", got)
+	}
+	if got := a.awsCollectWarnings(awsCollectSummary{EndpointCheck: "verified"}, true); len(got) != 0 {
+		t.Fatalf("verified endpoint warned: %q", got)
+	}
+}
+
+func TestSummaryAWSEndpointUnverifiedNote(t *testing.T) {
+	d := &digestDoc{
+		ClusterID: "k8s:eks-1",
+		AWSSupplement: &digestAWSSupplement{
+			Source:      "saved_files",
+			ClusterName: "shop-eks",
+			Unverified:  true,
+			Collections: map[string]struct {
+				Status string `json:"status"`
+				Reason string `json:"reason"`
+			}{
+				"cluster":        {Status: "COMPLETE"},
+				"access_entries": {Status: "NOT_COLLECTED", Reason: "cluster_endpoint_unverified"},
+				"iam_roles":      {Status: "NOT_COLLECTED", Reason: "cluster_endpoint_unverified"},
+			},
+		},
+	}
+	for lang, want := range map[string]string{
+		"ko": "경고: AWS 정보의 EKS 클러스터를 이 스캔의 Kubernetes API 서버와 대조하지 못해",
+		"en": "Warning: the EKS cluster in the AWS data could not be matched to the Kubernetes API server of this scan",
+	} {
+		var buf bytes.Buffer
+		if _, err := (&app{lang: lang}).writeSummary(&buf, d, summaryIn{shown: "out"}); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Count(buf.String(), "cluster_endpoint_unverified") != 1 || !strings.Contains(buf.String(), want) {
+			t.Fatalf("%s summary lacks the endpoint note once:\n%s", lang, buf.String())
+		}
+	}
+}
+
 func TestScanWithAWSSupplementEndToEnd(t *testing.T) {
 	snapRaw, err := os.ReadFile(filepath.Join(testdata, "snapshot.json"))
 	if err != nil {

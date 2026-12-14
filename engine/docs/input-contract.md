@@ -402,14 +402,15 @@ inventory 행 `properties`(API 객체 필드)다. 엔진은 kind를 가리지 �
 
 | 계약 항목 | 사용처 (파일:함수) | 현재 출처 |
 |---|---|---|
-| `aws:{format,cluster_id,collected_at,source,unverified_on_live_eks,cluster_name,region,account_id}` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (봉투) |
+| `aws:{format,cluster_id,collected_at,source,unverified_on_live_eks,cluster_name,region,account_id,fields}` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (봉투) |
 | `aws:collections.*.{status,reason}` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (섹션별 수집 완전성) |
-| `aws:cluster.{name,arn,endpoint,version,platform_version,authentication_mode,oidc_issuer,endpoint_public_access,endpoint_private_access,public_access_cidrs}` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (`eks describe-cluster`) |
+| `aws:cluster.{name,arn,endpoint,authentication_mode,oidc_issuer}` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (`eks describe-cluster`) |
 | `aws:access_entries.{principal_arn,username,kubernetes_groups,type}` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (`eks describe-access-entry`) |
 | `aws:access_entries.associated_policies.policy_arn` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (`eks list-associated-access-policies`) |
 | `aws:access_entries.associated_policies.access_scope.{type,namespaces}` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (`eks list-associated-access-policies`) |
 | `aws:iam_roles.{role_name,arn,assume_role_policy_document}` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (`iam get-role`, IRSA·Pod Identity 역할 신뢰 정책만) |
-| `aws:pod_identity_associations.{association_id,namespace,service_account,role_arn}` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (`eks list-pod-identity-associations`·`describe-pod-identity-association`) |
+| `aws:pod_identity_associations.{association_id,namespace,service_account,role_arn,target_role_arn,disable_session_tags}` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (`eks list-pod-identity-associations`·`describe-pod-identity-association`) |
+| `aws:oidc_providers.{arn,exists,url,client_id_list}` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (`iam get-open-id-connect-provider`) |
 | `aws:ec2_instances.{instance_id,iam_instance_profile_arn}` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (`ec2 describe-instances`) |
 | `aws:ec2_instances.metadata_options.{http_endpoint,http_tokens,http_put_response_hop_limit}` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (`ec2 describe-instances`, IMDSv1/v2·hop limit) |
 | `aws:iam_instance_profiles.{instance_profile_name,arn,role_arns}` | `observation/aws.go:ParseAWSSupplement` | AWS 보충 (`iam get-instance-profile`, 노드 인스턴스 프로파일 역할 매핑) |

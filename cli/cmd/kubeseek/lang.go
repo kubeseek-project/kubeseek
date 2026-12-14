@@ -306,6 +306,12 @@ var messages = map[string][2]string{
 	"next_analyze":             {"Next: kubeseek scan %s", "다음: kubeseek scan %s"},
 	"wrote":                    {"Wrote %s", "만듦: %s"},
 	"html_stats":               {"Wrote %s: %d paths, %d connections", "만듦 %s: 경로 %d개, 연결 %d개"},
+	"w_aws_role_not_assumed": {"kubeconfig signs in to Kubernetes as role %s, but AWS collection ran with the base AWS profile, not that role. To collect as the role, pass --aws-profile with a profile for it (role_arn and source_profile in ~/.aws/config).",
+		"kubeconfig는 역할 %s(으)로 Kubernetes에 로그인하지만, AWS 수집은 이 역할이 아니라 기본 AWS 프로필로 실행했습니다. 이 역할로 수집하려면 그 역할용 프로필(~/.aws/config의 role_arn·source_profile)을 --aws-profile로 지정하세요."},
+	"w_aws_endpoint_not_eks": {"The Kubernetes API server %s is not an EKS endpoint (a tunnel or proxy?), so the AWS data cannot be matched to this cluster: only the EKS cluster section was kept; access entries, Pod Identity, IAM roles, EC2 instances, instance profiles and the OIDC provider were not collected.",
+		"Kubernetes API 서버 %s은(는) EKS 엔드포인트가 아니어서(터널이나 프록시?) AWS 정보를 이 클러스터와 대조할 수 없습니다. EKS 클러스터 정보만 남기고 액세스 항목, Pod Identity, IAM 역할, EC2 인스턴스, 인스턴스 프로파일, OIDC 공급자는 수집하지 않았습니다."},
+	"w_aws_endpoint_absent": {"The snapshot does not record the Kubernetes API server it was collected from (an older collection), so the AWS data cannot be matched to this cluster: only the EKS cluster section was kept; access entries, Pod Identity, IAM roles, EC2 instances, instance profiles and the OIDC provider were not collected. Collect again with this version.",
+		"스냅샷에 수집한 Kubernetes API 서버가 기록되어 있지 않아(이전 버전 수집) AWS 정보를 이 클러스터와 대조할 수 없습니다. EKS 클러스터 정보만 남기고 액세스 항목, Pod Identity, IAM 역할, EC2 인스턴스, 인스턴스 프로파일, OIDC 공급자는 수집하지 않았습니다. 이 버전으로 다시 수집하세요."},
 
 	// summary
 	"sum_title":      {"KubeSeek attack paths", "KubeSeek 공격 경로"},
@@ -456,6 +462,7 @@ var messages = map[string][2]string{
 	"sum_aws_supplement_gaps":                                         {"AWS EKS supplement: applied with gaps (cluster %s, %d access entries, %d IAM roles (trust policies), incomplete: %s, unverified on live EKS).", "AWS EKS 보충: 일부 공백 포함 적용 (클러스터 %s, 액세스 항목 %d건, IAM 역할(신뢰 정책) %d건, 미완료: %s, 실제 EKS 미검증)."},
 	"sum_aws_supplement_ext":                                          {"AWS EKS supplement: applied (cluster %s, %d access entries, %d IAM roles (trust policies), %d Pod Identity, %d EC2, %d instance profiles, unverified on live EKS).", "AWS EKS 보충: 적용됨 (클러스터 %s, 액세스 항목 %d건, IAM 역할(신뢰 정책) %d건, Pod Identity %d건, EC2 %d건, 인스턴스 프로파일 %d건, 실제 EKS 미검증)."},
 	"sum_aws_supplement_ext_gaps":                                     {"AWS EKS supplement: applied with gaps (cluster %s, %d access entries, %d IAM roles (trust policies), %d Pod Identity, %d EC2, %d instance profiles, incomplete: %s, unverified on live EKS).", "AWS EKS 보충: 일부 공백 포함 적용 (클러스터 %s, 액세스 항목 %d건, IAM 역할(신뢰 정책) %d건, Pod Identity %d건, EC2 %d건, 인스턴스 프로파일 %d건, 미완료: %s, 실제 EKS 미검증)."},
+	"sum_aws_endpoint_unverified":                                     {"the EKS cluster in the AWS data could not be matched to the Kubernetes API server of this scan, so the AWS sections that depend on it were not collected (cluster_endpoint_unverified).", "AWS 정보의 EKS 클러스터를 이 스캔의 Kubernetes API 서버와 대조하지 못해, 이에 기대는 AWS 섹션은 수집하지 않았습니다(cluster_endpoint_unverified)."},
 	"sum_undet_note":                                                  {"Undetermined: the input or the model could not decide the path.", "미확정: 입력이나 모델로 판정하지 못한 경로입니다."},
 	"sum_share":                                                       {"The results contain cluster object names and settings. Share them only within the cluster's audience.", "결과에는 클러스터 오브젝트 이름과 설정이 들어 있습니다. 클러스터를 볼 수 있는 범위 안에서만 공유하세요."},
 	"sum_next":                                                        {"Next steps", "다음 단계"},

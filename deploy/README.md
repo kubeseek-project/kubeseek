@@ -67,8 +67,11 @@ Amazon EKS에서는 클러스터 안에 Pod나 이미지를 두지 않고, 클�
    ```
 
 4. **선택: AWS EKS 보충 자료 수집 (`--aws` / `--aws-input-dir`, 실제 EKS 미검증):**
-   - Kubernetes API만으로는 볼 수 없는 EKS 클러스터 메타데이터(`authenticationMode`, `oidc.issuer`, `endpoint`), EKS 액세스 항목·연결 정책, Pod Identity Association, EC2 노드 메타데이터 옵션(IMDSv1/v2·hop limit)과 인스턴스 프로파일 역할 매핑, 스냅샷 IRSA·Pod Identity가 참조하는 IAM 역할의 **신뢰 정책(`AssumeRolePolicyDocument`)**을 에이전트리스 실행에서 추가로 수집해 `aws-supplement.json`으로 저장할 수 있습니다(인클러스터 실행에서는 AWS CLI를 호출하지 않고 건너뜁니다).
-   - 클러스터 이름·리전·`AWS_PROFILE`은 kubeconfig `exec` 플러그인(`aws eks get-token`)에서 자동 추출하며, 필요하면 `--aws-cluster`, `--aws-region`, `--aws-profile`로 덮어쓸 수 있습니다. 수집 시 `describe-cluster`의 `cluster.endpoint`를 kubeconfig `server` URL과 대조해 다른 클러스터 정보가 붙지 않도록 막습니다.
+   - Kubernetes API만으로는 볼 수 없는 EKS 클러스터 메타데이터(`authenticationMode`, `oidc.issuer`, `endpoint`), EKS 액세스 항목·연결 정책, Pod Identity Association(대상 역할 `targetRoleArn`·세션 태그 끔 `disableSessionTags` 포함), 클러스터 OIDC 발급자에 해당하는 IAM OIDC 공급자(있는지, URL, 클라이언트 ID 목록), EC2 노드 메타데이터 옵션(IMDSv1/v2·hop limit)과 인스턴스 프로파일 역할 매핑, 스냅샷 IRSA·Pod Identity가 참조하는 IAM 역할(Pod Identity 대상 역할 포함)의 **신뢰 정책(`AssumeRolePolicyDocument`)**을 에이전트리스 실행에서 추가로 수집해 `aws-supplement.json`으로 저장할 수 있습니다(인클러스터 실행에서는 AWS CLI를 호출하지 않고 건너뜁니다).
+   - 클러스터의 Kubernetes 버전·플랫폼 버전·API 엔드포인트 공개/비공개 설정·`publicAccessCidrs`는 판정에 쓰지 않으므로 저장하지 않습니다. OIDC 공급자의 인증서 지문(thumbprint)·태그도 저장하지 않습니다.
+   - 클러스터 이름·리전·`AWS_PROFILE`은 kubeconfig `exec` 플러그인(`aws eks get-token`)에서 자동 추출하며, 필요하면 `--aws-cluster`, `--aws-region`, `--aws-profile`로 덮어쓸 수 있습니다.
+   - kubeconfig가 `aws eks get-token --role-arn …`(또는 `aws-iam-authenticator -r …`)로 역할을 맡아 Kubernetes에 로그인해도 KubeSeek은 그 역할을 맡지 않습니다. `--aws-profile` 없이 라이브 수집하면 기본 AWS 프로필로 수집했다는 경고를 출력합니다. 그 역할로 수집하려면 `~/.aws/config`에 `role_arn`·`source_profile`을 둔 프로필을 만들어 `--aws-profile`로 지정하세요. 역할 ARN은 `aws-supplement.json`에 저장하지 않습니다.
+   - 수집 시 `describe-cluster`의 `cluster.endpoint`를 스캔한 Kubernetes API 서버와 대조해 다른 클러스터 정보가 붙지 않도록 막습니다. 대조 대상은 스냅샷 `collector.api_server`(수집기가 기록한 kubeconfig `server` URL)이고, 이것이 없으면 kubeconfig `server` URL입니다. 둘 다 EKS 엔드포인트(`*.eks.amazonaws.com`·`*.eks.amazonaws.com.cn`)인데 다르면 수집을 중단합니다. API 서버가 EKS 엔드포인트가 아니거나(SSH 터널·프록시 등) 기록이 없으면(이전 버전 스냅샷) 중단하지 않고 클러스터 정보만 남깁니다. 이때 액세스 항목·Pod Identity·IAM 역할·EC2 인스턴스·인스턴스 프로파일·OIDC 공급자 섹션은 호출하지 않고 `NOT_COLLECTED`(사유 `cluster_endpoint_unverified`)로 기록하며, CLI가 경고를 출력합니다.
    - **최소 읽기 전용 IAM 권한 (정책 예시):**
      - `eks:DescribeCluster`
      - `eks:ListAccessEntries`
@@ -79,6 +82,7 @@ Amazon EKS에서는 클러스터 안에 Pod나 이미지를 두지 않고, 클�
      - `ec2:DescribeInstances` (스냅샷 EC2 노드의 `MetadataOptions`와 `IamInstanceProfile.Arn`만 저장)
      - `iam:GetRole` (스냅샷 IRSA·Pod Identity 역할의 신뢰 정책만 읽으며 권한 정책·태그·설명은 저장하지 않습니다)
      - `iam:GetInstanceProfile` (노드 인스턴스 프로파일의 연결 역할 ARN만 저장)
+     - `iam:GetOpenIDConnectProvider` (클러스터 OIDC 발급자의 IAM OIDC 공급자 하나만 조회하며 URL·클라이언트 ID 목록만 저장합니다. 없으면 "없음"으로 기록)
      ```json
      {
        "Version": "2012-10-17",
@@ -113,17 +117,19 @@ Amazon EKS에서는 클러스터 안에 Pod나 이미지를 두지 않고, 클�
            "Effect": "Allow",
            "Action": [
              "iam:GetRole",
-             "iam:GetInstanceProfile"
+             "iam:GetInstanceProfile",
+             "iam:GetOpenIDConnectProvider"
            ],
            "Resource": [
              "arn:aws:iam::<ACCOUNT>:role/*",
-             "arn:aws:iam::<ACCOUNT>:instance-profile/*"
+             "arn:aws:iam::<ACCOUNT>:instance-profile/*",
+             "arn:aws:iam::<ACCOUNT>:oidc-provider/*"
            ]
          }
        ]
      }
      ```
-     권한이 일부 없는 계정으로 실행해도 실패하지 않고 해당 섹션만 `FORBIDDEN`·`PARTIAL` 공백으로 기록됩니다.
+     권한이 일부 없는 계정으로 실행해도 실패하지 않고 해당 섹션만 `FORBIDDEN`·`PARTIAL` 공백으로 기록됩니다. Pod Identity 대상 역할(`targetRoleArn`)이 다른 계정에 있으면 그 역할의 `iam:GetRole`은 보통 거부되어 `iam_roles`가 `PARTIAL`이 됩니다.
    - **실행 예시:**
      ```sh
      # 라이브 AWS CLI 수집 (kubeconfig exec에서 클러스터·리전·프로필 자동 추출)
@@ -133,9 +139,11 @@ Amazon EKS에서는 클러스터 안에 Pod나 이미지를 두지 않고, 클�
      # (지원 파일: describe-cluster.json, list-access-entries.json, access-entries/*.json,
      #  associated-access-policies/*.json, iam-roles/*.json,
      #  list-pod-identity-associations.json, pod-identity-associations/*.json,
-     #  ec2-instances.json, iam-instance-profiles/*.json)
+     #  ec2-instances.json, iam-instance-profiles/*.json,
+     #  oidc-provider.json 또는 oidc-providers/*.json, list-open-id-connect-providers.json)
      kubeseek scan snap/ --aws-input-dir aws-raw/
      ```
+   - OIDC 공급자 저장 파일: `aws iam get-open-id-connect-provider --open-id-connect-provider-arn arn:aws:iam::<ACCOUNT>:oidc-provider/<발급자 URL에서 https:// 뺀 부분>` 출력을 `oidc-provider.json`(또는 `oidc-providers/` 아래 아무 이름)으로 저장합니다. 공급자가 없음을 기록하려면 `aws iam list-open-id-connect-providers` 출력을 `list-open-id-connect-providers.json`으로 저장하세요. 목록에 없으면 "없음"으로, 목록에 있는데 상세 파일이 없으면 `NOT_COLLECTED`로 기록합니다.
    - 목록 파일은 `--max-items` 없이 전체를 저장하세요. 출력에 `nextToken`이나 `NextToken`이 남아 있으면 그 섹션은 일부만 있는 것(`PARTIAL`)으로 기록합니다. 목록 키(`accessEntries`, `associations`)가 없거나 배열이 아닌 목록 파일은 그 섹션을 `ERROR`로 기록합니다.
    - 저장 파일은 UTF-8(BOM 있어도 됨)이나 BOM이 있는 UTF-16(Windows PowerShell 5.1의 `>` 출력)으로 읽습니다. `--aws-cluster`·`--aws-region`(또는 kubeconfig에서 추출한 값)이 `describe-cluster.json`의 클러스터 이름·`cluster.arn` 리전과 다르면 수집을 중단합니다.
    - AWS CLI에는 AWS 이름·ARN에 쓰는 문자(영문·숫자와 `_ + = , . @ : / * -`)만 인자로 넘깁니다. 클러스터에서 읽은 역할 이름, 경로에 `#`·`!` 같은 문자가 든 IAM 주체 ARN 등은 호출하지 않고 해당 섹션을 `PARTIAL`로 남깁니다(클러스터 이름·프로필이면 수집 전체가 `ERROR`). 리전은 `AWS_REGION`·`AWS_DEFAULT_REGION` 환경 변수로, 프로필은 `--profile` 인자로 넘깁니다(환경에 다른 계정 키가 있어도 지정한 프로필이 우선).

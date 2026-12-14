@@ -31,9 +31,14 @@ type Options struct {
 	Region      string
 	Profile     string
 
-	// ExpectedEndpoint is the kubeconfig server URL. When set, describe-cluster's
-	// cluster.endpoint must match it after normalization, preventing AWS data from
-	// cluster B from being attached to cluster A's snapshot.
+	// ExpectedEndpoint is the Kubernetes API server the snapshot was read
+	// from (--expected-endpoint, the snapshot's collector.api_server or the
+	// kubeconfig server). When it is an EKS endpoint host, describe-cluster's
+	// cluster.endpoint must match it after normalization, preventing AWS data
+	// from cluster B from being attached to cluster A's snapshot. When it is
+	// empty or not an EKS endpoint host (a tunnel, a proxy), nothing can be
+	// matched: only the cluster section is kept and every section that
+	// depends on the match is NOT_COLLECTED (cluster_endpoint_unverified).
 	ExpectedEndpoint string
 
 	// InputDir enables offline saved-files mode: reads saved AWS CLI JSON outputs
@@ -51,6 +56,55 @@ type Options struct {
 type Result struct {
 	Doc        map[string]any
 	Supplement *observation.AWSSupplement
+	// EndpointCheck is how describe-cluster's endpoint was matched against
+	// Options.ExpectedEndpoint (Endpoint* constants).
+	EndpointCheck string
+}
+
+// Endpoint check outcomes (Result.EndpointCheck).
+const (
+	// EndpointVerified: describe-cluster's endpoint equals the expected one.
+	EndpointVerified = "verified"
+	// EndpointAbsent: no expected endpoint (a snapshot from before
+	// collector.api_server, saved files without kubeconfig).
+	EndpointAbsent = "absent"
+	// EndpointNotEKS: the expected endpoint is not an EKS endpoint host
+	// (a tunnel such as https://127.0.0.1:6443, or a proxy).
+	EndpointNotEKS = "not_eks_host"
+	// EndpointClusterNotCollected: describe-cluster failed or its saved
+	// file is absent, so there was nothing to match.
+	EndpointClusterNotCollected = "cluster_not_collected"
+)
+
+// reasonEndpointUnverified marks sections left out because the cluster the
+// AWS data describes could not be matched to the snapshot's API server.
+const reasonEndpointUnverified = "cluster_endpoint_unverified"
+
+// endpointDependentSections are the sections collected only once the AWS
+// cluster is matched to the snapshot's API server.
+var endpointDependentSections = []string{
+	observation.AWSSectionAccessEntries,
+	observation.AWSSectionPodIdentityAssociations,
+	observation.AWSSectionIAMRoles,
+	observation.AWSSectionEC2Instances,
+	observation.AWSSectionIAMInstanceProfiles,
+	observation.AWSSectionOIDCProviders,
+}
+
+// precheckEndpoint classifies the expected endpoint before describe-cluster:
+// EndpointAbsent, EndpointNotEKS, or "" when it is an EKS endpoint host that
+// describe-cluster's endpoint must match.
+func precheckEndpoint(expected string) (string, error) {
+	if strings.TrimSpace(expected) == "" {
+		return EndpointAbsent, nil
+	}
+	if _, err := NormalizeEndpoint(expected); err != nil {
+		return "", fmt.Errorf("aws_expected_endpoint_invalid: %w", err)
+	}
+	if !IsEKSEndpoint(expected) {
+		return EndpointNotEKS, nil
+	}
+	return "", nil
 }
 
 // Collect builds a sealed kubeseek.aws-supplement.v1 document from either saved
@@ -67,18 +121,9 @@ func Collect(ctx context.Context, o Options) (*Result, error) {
 		nowFn = time.Now
 	}
 
-	type collectedSections struct {
-		cols                    map[string]any
-		clusterObj              map[string]any
-		accessEntries           []any
-		iamRoles                []any
-		podIdentityAssociations []any
-		ec2Instances            []any
-		iamInstanceProfiles     []any
-	}
 	var (
 		source      string
-		sec         collectedSections
+		sec         *collectedBundle
 		clusterName = strings.TrimSpace(o.ClusterName)
 		region      = strings.TrimSpace(o.Region)
 		accountID   string
@@ -92,19 +137,9 @@ func Collect(ctx context.Context, o Options) (*Result, error) {
 
 	if o.InputDir != "" {
 		source = observation.AWSSourceSavedFiles
-		var saved *collectedBundle
-		saved, err = collectSavedFiles(o.InputDir, o.ExpectedEndpoint, irsaRoles, saIncomplete, ec2InstanceIDs, nodeIncomplete)
+		sec, err = collectSavedFiles(o.InputDir, o.ExpectedEndpoint, irsaRoles, saIncomplete, ec2InstanceIDs, nodeIncomplete)
 		if err != nil {
 			return nil, err
-		}
-		sec = collectedSections{
-			cols:                    saved.cols,
-			clusterObj:              saved.clusterObj,
-			accessEntries:           saved.accessEntries,
-			iamRoles:                saved.iamRoles,
-			podIdentityAssociations: saved.podIdentityAssociations,
-			ec2Instances:            saved.ec2Instances,
-			iamInstanceProfiles:     saved.iamInstanceProfiles,
 		}
 	} else {
 		source = observation.AWSSourceCLI
@@ -115,19 +150,9 @@ func Collect(ctx context.Context, o Options) (*Result, error) {
 		if runner == nil {
 			runner = &CLIRunner{Region: region, Profile: strings.TrimSpace(o.Profile)}
 		}
-		var live *collectedBundle
-		live, err = collectLive(ctx, runner, clusterName, o.ExpectedEndpoint, irsaRoles, saIncomplete, ec2InstanceIDs, nodeIncomplete)
+		sec, err = collectLive(ctx, runner, clusterName, o.ExpectedEndpoint, irsaRoles, saIncomplete, ec2InstanceIDs, nodeIncomplete)
 		if err != nil {
 			return nil, err
-		}
-		sec = collectedSections{
-			cols:                    live.cols,
-			clusterObj:              live.clusterObj,
-			accessEntries:           live.accessEntries,
-			iamRoles:                live.iamRoles,
-			podIdentityAssociations: live.podIdentityAssociations,
-			ec2Instances:            live.ec2Instances,
-			iamInstanceProfiles:     live.iamInstanceProfiles,
 		}
 	}
 
@@ -162,6 +187,7 @@ func Collect(ctx context.Context, o Options) (*Result, error) {
 		"collected_at":           nowFn().UTC().Format(time.RFC3339),
 		"source":                 source,
 		"unverified_on_live_eks": true,
+		"fields":                 observation.AWSFieldsV2,
 		"collections":            sec.cols,
 	}
 	if clusterName != "" {
@@ -191,6 +217,9 @@ func Collect(ctx context.Context, o Options) (*Result, error) {
 	if len(sec.iamInstanceProfiles) > 0 {
 		doc["iam_instance_profiles"] = sec.iamInstanceProfiles
 	}
+	if len(sec.oidcProviders) > 0 {
+		doc["oidc_providers"] = sec.oidcProviders
+	}
 	if _, err := wire.Seal(doc); err != nil {
 		return nil, fmt.Errorf("aws collect: seal: %w", err)
 	}
@@ -211,7 +240,7 @@ func Collect(ctx context.Context, o Options) (*Result, error) {
 	if err != nil {
 		return nil, fmt.Errorf("aws collect: validate: %w", err)
 	}
-	return &Result{Doc: canonDoc, Supplement: parsed}, nil
+	return &Result{Doc: canonDoc, Supplement: parsed, EndpointCheck: sec.endpointCheck}, nil
 }
 
 // savedListTruncated reports whether a saved list output is one page of
@@ -260,22 +289,47 @@ type collectedBundle struct {
 	podIdentityAssociations []any
 	ec2Instances            []any
 	iamInstanceProfiles     []any
+	oidcProviders           []any
+	endpointCheck           string
+}
+
+func newBundle(reason string) *collectedBundle {
+	b := &collectedBundle{cols: map[string]any{
+		observation.AWSSectionCluster: statusEntry(observation.AWSStatusNotCollected, reason),
+	}}
+	for _, sec := range endpointDependentSections {
+		b.cols[sec] = statusEntry(observation.AWSStatusNotCollected, reason)
+	}
+	return b
+}
+
+// settleEndpoint records the endpoint check once the cluster section is
+// read (check is "" when describe-cluster's endpoint was to be matched but
+// there was none) and reports whether the dependent sections are skipped
+// altogether: the expected endpoint was absent or not an EKS host.
+func (b *collectedBundle) settleEndpoint(check string) bool {
+	if check == "" {
+		check = EndpointClusterNotCollected
+	}
+	b.endpointCheck = check
+	if check != EndpointAbsent && check != EndpointNotEKS {
+		return false
+	}
+	for _, sec := range endpointDependentSections {
+		b.cols[sec] = statusEntry(observation.AWSStatusNotCollected, reasonEndpointUnverified)
+	}
+	return true
 }
 
 func collectLive(ctx context.Context, runner Runner, clusterName, expectedEndpoint string, irsaRoles []string, saIncomplete bool, ec2InstanceIDs []string, nodeIncomplete bool) (*collectedBundle, error) {
-	b := &collectedBundle{
-		cols: map[string]any{
-			observation.AWSSectionCluster:                 statusEntry(observation.AWSStatusNotCollected, ""),
-			observation.AWSSectionAccessEntries:           statusEntry(observation.AWSStatusNotCollected, ""),
-			observation.AWSSectionIAMRoles:                statusEntry(observation.AWSStatusNotCollected, ""),
-			observation.AWSSectionPodIdentityAssociations: statusEntry(observation.AWSStatusNotCollected, ""),
-			observation.AWSSectionEC2Instances:            statusEntry(observation.AWSStatusNotCollected, ""),
-			observation.AWSSectionIAMInstanceProfiles:     statusEntry(observation.AWSStatusNotCollected, ""),
-		},
+	b := newBundle("")
+	check, err := precheckEndpoint(expectedEndpoint)
+	if err != nil {
+		return nil, err
 	}
 
-	// 1. eks describe-cluster (also verifies cluster endpoint against kubeconfig server)
-	endpointVerified := expectedEndpoint == ""
+	// 1. eks describe-cluster (also verifies cluster endpoint against the
+	// snapshot's API server when that is an EKS endpoint host)
 	rawCluster, cerr := runJSONObject(ctx, runner, []string{"eks", "describe-cluster", "--name", clusterName})
 	if cerr != nil {
 		if errors.Is(cerr, ErrCLINotFound) {
@@ -287,15 +341,21 @@ func collectLive(ctx context.Context, runner Runner, clusterName, expectedEndpoi
 		if perr != nil {
 			b.cols[observation.AWSSectionCluster] = statusEntry(observation.AWSStatusError, "eks_describe_cluster_parse_failed")
 		} else {
-			ep, _ := proj["endpoint"].(string)
-			if verr := verifyEndpointMatch(expectedEndpoint, ep, clusterName); verr != nil {
-				return nil, verr
+			if check == "" {
+				ep, _ := proj["endpoint"].(string)
+				if verr := verifyEndpointMatch(expectedEndpoint, ep, clusterName); verr != nil {
+					return nil, verr
+				}
+				check = EndpointVerified
 			}
-			endpointVerified = true
 			b.clusterObj = proj
 			b.cols[observation.AWSSectionCluster] = statusEntry(observation.AWSStatusComplete, "")
 		}
 	}
+	if b.settleEndpoint(check) {
+		return b, nil
+	}
+	endpointVerified := b.endpointCheck == EndpointVerified
 
 	// 2. eks access entries + associated policies (only after cluster endpoint is verified)
 	if !endpointVerified {
@@ -350,6 +410,14 @@ func collectLive(ctx context.Context, runner Runner, clusterName, expectedEndpoi
 	}
 	b.iamInstanceProfiles = profList
 	b.cols[observation.AWSSectionIAMInstanceProfiles] = profStatus
+
+	// 7. iam get-open-id-connect-provider for the cluster's OIDC issuer (IRSA)
+	oidcList, oidcStatus, oerr := collectLiveOIDCProviders(ctx, runner, b.clusterObj)
+	if oerr != nil {
+		return nil, oerr
+	}
+	b.oidcProviders = oidcList
+	b.cols[observation.AWSSectionOIDCProviders] = oidcStatus
 
 	return b, nil
 }
@@ -553,19 +621,13 @@ func collectSavedFiles(dir, expectedEndpoint string, irsaRoles []string, saIncom
 	if serr != nil || !st.IsDir() {
 		return nil, fmt.Errorf("aws input directory %q not found or not a directory", dir)
 	}
-	b := &collectedBundle{
-		cols: map[string]any{
-			observation.AWSSectionCluster:                 statusEntry(observation.AWSStatusNotCollected, "saved_file_not_present"),
-			observation.AWSSectionAccessEntries:           statusEntry(observation.AWSStatusNotCollected, "saved_file_not_present"),
-			observation.AWSSectionIAMRoles:                statusEntry(observation.AWSStatusNotCollected, "saved_file_not_present"),
-			observation.AWSSectionPodIdentityAssociations: statusEntry(observation.AWSStatusNotCollected, "saved_file_not_present"),
-			observation.AWSSectionEC2Instances:            statusEntry(observation.AWSStatusNotCollected, "saved_file_not_present"),
-			observation.AWSSectionIAMInstanceProfiles:     statusEntry(observation.AWSStatusNotCollected, "saved_file_not_present"),
-		},
+	b := newBundle("saved_file_not_present")
+	check, err := precheckEndpoint(expectedEndpoint)
+	if err != nil {
+		return nil, err
 	}
 
 	// 1. describe-cluster.json
-	endpointVerified := expectedEndpoint == ""
 	clusterPath := filepath.Join(dir, "describe-cluster.json")
 	if raw, ok, rerr := readOptionalJSONObject(clusterPath); rerr != nil {
 		return nil, fmt.Errorf("aws input %s: %w", clusterPath, rerr)
@@ -574,15 +636,21 @@ func collectSavedFiles(dir, expectedEndpoint string, irsaRoles []string, saIncom
 		if perr != nil {
 			return nil, fmt.Errorf("aws input %s: %w", clusterPath, perr)
 		}
-		ep, _ := proj["endpoint"].(string)
-		cn, _ := proj["name"].(string)
-		if verr := verifyEndpointMatch(expectedEndpoint, ep, cn); verr != nil {
-			return nil, verr
+		if check == "" {
+			ep, _ := proj["endpoint"].(string)
+			cn, _ := proj["name"].(string)
+			if verr := verifyEndpointMatch(expectedEndpoint, ep, cn); verr != nil {
+				return nil, verr
+			}
+			check = EndpointVerified
 		}
-		endpointVerified = true
 		b.clusterObj = proj
 		b.cols[observation.AWSSectionCluster] = statusEntry(observation.AWSStatusComplete, "")
 	}
+	if b.settleEndpoint(check) {
+		return b, nil
+	}
+	endpointVerified := b.endpointCheck == EndpointVerified
 
 	// 2. access entries (only if endpoint verified when expectedEndpoint is set)
 	if !endpointVerified {
@@ -636,6 +704,15 @@ func collectSavedFiles(dir, expectedEndpoint string, irsaRoles []string, saIncom
 	}
 	b.iamInstanceProfiles = profList
 	b.cols[observation.AWSSectionIAMInstanceProfiles] = profStatus
+
+	// 7. oidc-provider.json / list-open-id-connect-providers.json for the
+	// cluster's OIDC issuer
+	oidcList, oidcStatus, oerr := loadSavedOIDCProviders(dir, b.clusterObj)
+	if oerr != nil {
+		return nil, oerr
+	}
+	b.oidcProviders = oidcList
+	b.cols[observation.AWSSectionOIDCProviders] = oidcStatus
 
 	return b, nil
 }

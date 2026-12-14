@@ -1,6 +1,7 @@
 package report
 
 import (
+	"sort"
 	"strings"
 	"testing"
 
@@ -326,5 +327,40 @@ func TestControlPlaneStage4PodIdentityAndIMDSCounts(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("controlPlaneText missing %q:\n%s", want, text)
 		}
+	}
+}
+
+// Data minimization: control_plane.aws_supplement.cluster carries only the
+// fields the engine reads (an older supplement's version, platform version
+// and endpoint access fields are parsed away), and counts the OIDC providers.
+func TestControlPlaneAWSSupplementClusterMinimal(t *testing.T) {
+	oc := &observation.Context{
+		Snapshot: &observation.Snapshot{ClusterID: "k8s:eks-min", Collections: map[string]*observation.Collection{}},
+		AWSSupplement: &observation.AWSSupplement{
+			ClusterID: "k8s:eks-min",
+			Collections: map[string]observation.AWSCollectionStatus{
+				observation.AWSSectionCluster:       {Status: observation.AWSStatusComplete},
+				observation.AWSSectionOIDCProviders: {Status: observation.AWSStatusComplete},
+			},
+			Cluster: &observation.AWSClusterInfo{
+				Name: "shop-eks", ARN: "arn:aws:eks:ap-northeast-2:123456789012:cluster/shop-eks",
+				Endpoint: "https://EX.gr7.ap-northeast-2.eks.amazonaws.com", AuthenticationMode: "API",
+				OIDCIssuer: "https://oidc.eks.ap-northeast-2.amazonaws.com/id/EX",
+			},
+			OIDCProviders: []observation.AWSOIDCProvider{{ARN: "arn:aws:iam::123456789012:oidc-provider/oidc.eks.ap-northeast-2.amazonaws.com/id/EX"}},
+		},
+	}
+	sup, _ := controlPlaneSection(oc)["aws_supplement"].(map[string]any)
+	cl, _ := sup["cluster"].(map[string]any)
+	keys := make([]string, 0, len(cl))
+	for k := range cl {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	if got := strings.Join(keys, ","); got != "arn,authentication_mode,endpoint,name,oidc_issuer" {
+		t.Fatalf("aws_supplement.cluster keys = %s", got)
+	}
+	if sup["oidc_providers_count"] != 1 {
+		t.Fatalf("oidc_providers_count = %v", sup["oidc_providers_count"])
 	}
 }

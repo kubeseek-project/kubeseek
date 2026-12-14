@@ -124,7 +124,7 @@ func (a *app) scanCmd() *cobra.Command {
 				return err
 			}
 			if o.aws.enabled() {
-				if err := a.collectAWSInto(dir, dir, fs, &o.aws, true, server, st); err != nil {
+				if err := a.collectAWSInto(dir, dir, fs, &o.aws, true, server, false, st); err != nil {
 					return err
 				}
 			}
@@ -196,7 +196,7 @@ func (a *app) scanDir(fs *pflag.FlagSet, in string, o *evalFlags) error {
 	}
 	st := a.newSteps(total, o.progressJSON)
 	if o.aws.inputDir != "" {
-		if err := a.collectAWSInto(in, out, fs, &o.aws, false, "", st); err != nil {
+		if err := a.collectAWSInto(in, out, fs, &o.aws, false, "", false, st); err != nil {
 			return err
 		}
 	}
@@ -235,7 +235,7 @@ func (a *app) collectCmd() *cobra.Command {
 				return err
 			}
 			if aws.enabled() {
-				if err := a.collectAWSInto(dir, dir, fs, &aws, true, server, st); err != nil {
+				if err := a.collectAWSInto(dir, dir, fs, &aws, true, server, true, st); err != nil {
 					return err
 				}
 			}
@@ -549,8 +549,9 @@ func (a *app) checkAWSFlags(w *awsFlags, awsSupplement string) error {
 
 // collectAWSInto runs `kubeseek-collector collect-aws` to build
 // aws-supplement.json from either live AWS CLI calls (agentless only) or a
-// directory of saved AWS CLI JSON files.
-func (a *app) collectAWSInto(in, out string, fs *pflag.FlagSet, w *awsFlags, live bool, expectedEndpoint string, st *steps) error {
+// directory of saved AWS CLI JSON files. warnEndpoint: warn here when the
+// AWS data could not be matched to the cluster (no summary follows).
+func (a *app) collectAWSInto(in, out string, fs *pflag.FlagSet, w *awsFlags, live bool, expectedEndpoint string, warnEndpoint bool, st *steps) error {
 	st.begin("step_collect_aws")
 	args := []string{"collect-aws", "--snapshot", filepath.Join(in, snapshotFile), "--out", filepath.Join(out, awsSupplementFile)}
 	if w.inputDir != "" {
@@ -576,16 +577,52 @@ func (a *app) collectAWSInto(in, out string, fs *pflag.FlagSet, w *awsFlags, liv
 		st.stop()
 		return toolFailed(err, collectorCollect)
 	}
-	var res struct {
-		Skipped bool   `json:"skipped"`
-		Reason  string `json:"reason"`
-	}
+	var res awsCollectSummary
 	if json.Unmarshal(r.out.Bytes(), &res) == nil && res.Skipped {
 		st.done(a.t("step_collect_aws_skipped"))
 		return nil
 	}
 	st.done(awsSupplementFile + " (" + st.elapsed() + ")")
+	for _, w := range a.awsCollectWarnings(res, warnEndpoint) {
+		fmt.Fprintln(a.stderr, a.e(cYellow, a.t("warning")+":")+" "+w)
+	}
 	return nil
+}
+
+// awsCollectSummary is the JSON line `kubeseek-collector collect-aws`
+// prints.
+type awsCollectSummary struct {
+	Skipped bool   `json:"skipped"`
+	Reason  string `json:"reason"`
+	// EndpointCheck: verified | absent | not_eks_host | cluster_not_collected
+	EndpointCheck    string `json:"endpoint_check"`
+	ExpectedEndpoint string `json:"expected_endpoint"`
+	// KubeconfigRoleARN is the role kubeconfig assumes for Kubernetes when
+	// AWS collection ran without --aws-profile (never assumed by KubeSeek)
+	KubeconfigRoleARN string `json:"kubeconfig_role_arn"`
+}
+
+// awsCollectWarnings are the warnings after AWS collection: the kubeconfig
+// role that AWS collection did not use, and (when no summary follows to
+// say it) the AWS data that could not be matched to the cluster.
+func (a *app) awsCollectWarnings(res awsCollectSummary, warnEndpoint bool) []string {
+	var out []string
+	if res.KubeconfigRoleARN != "" {
+		out = append(out, a.tf("w_aws_role_not_assumed", res.KubeconfigRoleARN))
+	}
+	if warnEndpoint {
+		switch res.EndpointCheck {
+		case "not_eks_host":
+			server := res.ExpectedEndpoint
+			if server == "" {
+				server = "-"
+			}
+			out = append(out, a.tf("w_aws_endpoint_not_eks", server))
+		case "absent":
+			out = append(out, a.t("w_aws_endpoint_absent"))
+		}
+	}
+	return out
 }
 
 // probeInto runs the admission probe of scan --probe-admission with the

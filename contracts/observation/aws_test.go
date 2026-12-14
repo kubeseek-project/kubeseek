@@ -247,6 +247,168 @@ func TestParseAWSSupplementStage4Sections(t *testing.T) {
 	}
 }
 
+// The sample is an older supplement: it still carries the cluster fields no
+// longer collected (version, platform_version, endpoint access), has no
+// "fields" marker and no oidc_providers section. It must load, with the
+// legacy fields ignored and the new data reading as not collected.
+func TestParseAWSSupplementLegacyDocument(t *testing.T) {
+	parsed, err := ParseAWSSupplement(sampleAWSSupplementDoc("k8s:legacy"))
+	if err != nil {
+		t.Fatalf("legacy supplement rejected: %v", err)
+	}
+	want := AWSClusterInfo{
+		Name:               "shop-eks",
+		ARN:                "arn:aws:eks:ap-northeast-2:123456789012:cluster/shop-eks",
+		Endpoint:           "https://ABCDEF.gr7.ap-northeast-2.eks.amazonaws.com",
+		AuthenticationMode: "API_AND_CONFIG_MAP",
+		OIDCIssuer:         "https://oidc.eks.ap-northeast-2.amazonaws.com/id/EXAMPLEOIDC",
+	}
+	if parsed.Cluster == nil || *parsed.Cluster != want {
+		t.Fatalf("cluster = %+v, want %+v", parsed.Cluster, want)
+	}
+	if parsed.PodIdentityOptionsCollected() {
+		t.Fatal("a supplement without the fields marker claims the Pod Identity options were collected")
+	}
+	if st := parsed.SectionStatus(AWSSectionOIDCProviders); st.Status != AWSStatusNotCollected || st.Reason != "section_missing" {
+		t.Fatalf("oidc_providers of a legacy supplement = %+v, want NOT_COLLECTED section_missing", st)
+	}
+	if _, ok := parsed.FindOIDCProviderByARN("arn:aws:iam::123456789012:oidc-provider/oidc.eks.ap-northeast-2.amazonaws.com/id/EXAMPLEOIDC"); ok {
+		t.Fatal("legacy supplement reports an OIDC provider")
+	}
+}
+
+func TestParseAWSSupplementPodIdentityOptions(t *testing.T) {
+	doc := sampleAWSSupplementDoc("k8s:pio")
+	doc["fields"] = AWSFieldsV2
+	doc["collections"].(map[string]any)[AWSSectionPodIdentityAssociations] = map[string]any{"status": AWSStatusComplete}
+	doc["pod_identity_associations"] = []any{
+		map[string]any{
+			"association_id": "a-1", "namespace": "shop", "service_account": "api",
+			"role_arn":             "arn:aws:iam::123456789012:role/pi-source",
+			"target_role_arn":      "arn:aws:iam::210987654321:role/pi-target",
+			"disable_session_tags": false,
+		},
+		map[string]any{
+			"association_id": "a-2", "namespace": "shop", "service_account": "web",
+			"role_arn": "arn:aws:iam::123456789012:role/pi-web",
+		},
+	}
+	if _, err := wire.Seal(doc); err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := ParseAWSSupplement(doc)
+	if err != nil {
+		t.Fatalf("ParseAWSSupplement: %v", err)
+	}
+	if !parsed.PodIdentityOptionsCollected() {
+		t.Fatal("fields marker not read")
+	}
+	api := parsed.FindPodIdentityAssociations("shop", "api")
+	if len(api) != 1 || api[0].TargetRoleARN != "arn:aws:iam::210987654321:role/pi-target" {
+		t.Fatalf("target_role_arn not parsed: %+v", api)
+	}
+	if api[0].DisableSessionTags == nil || *api[0].DisableSessionTags {
+		t.Fatalf("disable_session_tags=false must parse as a non-nil false, got %v", api[0].DisableSessionTags)
+	}
+	web := parsed.FindPodIdentityAssociations("shop", "web")
+	if len(web) != 1 || web[0].TargetRoleARN != "" || web[0].DisableSessionTags != nil {
+		t.Fatalf("absent options must stay empty/nil: %+v", web)
+	}
+
+	for name, mutate := range map[string]func(map[string]any){
+		"empty target_role_arn": func(d map[string]any) {
+			d["pod_identity_associations"].([]any)[1].(map[string]any)["target_role_arn"] = ""
+		},
+		"non-boolean disable_session_tags": func(d map[string]any) {
+			d["pod_identity_associations"].([]any)[1].(map[string]any)["disable_session_tags"] = "false"
+		},
+		"unknown fields marker": func(d map[string]any) { d["fields"] = "kubeseek-aws-fields/v9" },
+	} {
+		bad := sampleAWSSupplementDoc("k8s:pio")
+		bad["fields"] = AWSFieldsV2
+		bad["collections"].(map[string]any)[AWSSectionPodIdentityAssociations] = map[string]any{"status": AWSStatusComplete}
+		bad["pod_identity_associations"] = []any{
+			map[string]any{"association_id": "a-1", "namespace": "shop", "service_account": "api", "role_arn": "arn:aws:iam::123456789012:role/a"},
+			map[string]any{"association_id": "a-2", "namespace": "shop", "service_account": "web", "role_arn": "arn:aws:iam::123456789012:role/b"},
+		}
+		mutate(bad)
+		if _, err := wire.Seal(bad); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ParseAWSSupplement(bad); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestParseAWSSupplementOIDCProviders(t *testing.T) {
+	const (
+		present = "arn:aws:iam::123456789012:oidc-provider/oidc.eks.ap-northeast-2.amazonaws.com/id/EXAMPLEOIDC"
+		absent  = "arn:aws:iam::123456789012:oidc-provider/oidc.eks.ap-northeast-2.amazonaws.com/id/OTHER"
+	)
+	build := func(status string, provs ...any) map[string]any {
+		doc := sampleAWSSupplementDoc("k8s:oidc")
+		doc["collections"].(map[string]any)[AWSSectionOIDCProviders] = map[string]any{"status": status}
+		if len(provs) > 0 {
+			doc["oidc_providers"] = provs
+		}
+		if _, err := wire.Seal(doc); err != nil {
+			t.Fatal(err)
+		}
+		return doc
+	}
+	okProv := map[string]any{"arn": present, "exists": true, "url": "oidc.eks.ap-northeast-2.amazonaws.com/id/EXAMPLEOIDC", "client_id_list": []any{"sts.amazonaws.com"}}
+	goneProv := map[string]any{"arn": absent, "exists": false}
+
+	parsed, err := ParseAWSSupplement(build(AWSStatusComplete, okProv, goneProv))
+	if err != nil {
+		t.Fatalf("ParseAWSSupplement: %v", err)
+	}
+	p, ok := parsed.FindOIDCProviderByARN(present)
+	if !ok || !p.Exists || p.URL != "oidc.eks.ap-northeast-2.amazonaws.com/id/EXAMPLEOIDC" || len(p.ClientIDList) != 1 || p.ClientIDList[0] != "sts.amazonaws.com" {
+		t.Fatalf("present provider: %+v, %v", p, ok)
+	}
+	if g, ok := parsed.FindOIDCProviderByARN(absent); !ok || g.Exists {
+		t.Fatalf("absent provider must be found with Exists=false: %+v, %v", g, ok)
+	}
+	if _, ok := parsed.FindOIDCProviderByARN("arn:aws:iam::123456789012:oidc-provider/never-looked-up"); ok {
+		t.Fatal("a provider that was not looked up was found")
+	}
+
+	for name, doc := range map[string]map[string]any{
+		"absent provider with url":     build(AWSStatusComplete, map[string]any{"arn": absent, "exists": false, "url": "x"}),
+		"present provider without url": build(AWSStatusComplete, map[string]any{"arn": present, "exists": true}),
+		"entries under NOT_COLLECTED":  build(AWSStatusNotCollected, okProv),
+		"entries under FORBIDDEN":      build(AWSStatusForbidden, goneProv),
+		"duplicate arn":                build(AWSStatusComplete, okProv, map[string]any{"arn": strings.ToUpper(present), "exists": false}),
+		"missing exists":               build(AWSStatusComplete, map[string]any{"arn": present}),
+		"thumbprints are not allowed":  build(AWSStatusComplete, map[string]any{"arn": present, "exists": true, "url": "u", "thumbprint_list": []any{"x"}}),
+	} {
+		if _, err := ParseAWSSupplement(doc); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestOIDCProviderARNForIssuer(t *testing.T) {
+	for _, tc := range []struct {
+		clusterARN, issuer, want string
+		ok                       bool
+	}{
+		{"arn:aws:eks:ap-northeast-2:123456789012:cluster/shop", "https://oidc.eks.ap-northeast-2.amazonaws.com/id/ABC", "arn:aws:iam::123456789012:oidc-provider/oidc.eks.ap-northeast-2.amazonaws.com/id/ABC", true},
+		{"arn:aws-cn:eks:cn-north-1:123456789012:cluster/shop", "https://oidc.eks.cn-north-1.amazonaws.com.cn/id/ABC/", "arn:aws-cn:iam::123456789012:oidc-provider/oidc.eks.cn-north-1.amazonaws.com.cn/id/ABC", true},
+		{"", "https://oidc.eks.ap-northeast-2.amazonaws.com/id/ABC", "", false},
+		{"arn:aws:iam::123456789012:role/x", "https://oidc.example/id/ABC", "", false},
+		{"arn:aws:eks:ap-northeast-2:123456789012:cluster/shop", "http://oidc.example/id/ABC", "", false},
+		{"arn:aws:eks:ap-northeast-2:123456789012:cluster/shop", "https://", "", false},
+	} {
+		got, ok := OIDCProviderARNForIssuer(tc.clusterARN, tc.issuer)
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("OIDCProviderARNForIssuer(%q, %q) = %q, %v; want %q, %v", tc.clusterARN, tc.issuer, got, ok, tc.want, tc.ok)
+		}
+	}
+}
+
 // Bugs: duplicate role ARNs / instance ids / association ids were accepted
 // (lookups return the first), and the envelope could contradict the cluster.
 func TestParseAWSSupplementRejectsDuplicatesAndEnvelopeMismatch(t *testing.T) {

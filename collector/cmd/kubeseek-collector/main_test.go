@@ -80,6 +80,11 @@ func TestCollectOverTLS(t *testing.T) {
 	if err != nil {
 		t.Fatalf("engine rejects the snapshot: %v", err)
 	}
+	// The snapshot records the API server it read (collect-aws
+	// matches the EKS endpoint against it later)
+	if got := snapshotAPIServer(snap); got != srv.URL {
+		t.Fatalf("collector.api_server = %q, want %q", got, srv.URL)
+	}
 	sup, err := observation.ParseSupplement(read(supPath))
 	if err != nil {
 		t.Fatalf("engine rejects the supplement: %v", err)

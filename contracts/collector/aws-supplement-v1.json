@@ -22,6 +22,7 @@
     "cluster_name": {"type": "string"},
     "region": {"type": "string"},
     "account_id": {"type": "string"},
+    "fields": {"enum": ["kubeseek-aws-fields/v2"]},
     "collections": {
       "type": "object",
       "additionalProperties": false,
@@ -32,7 +33,8 @@
         "iam_roles": {"$ref": "#/$defs/collectionStatus"},
         "pod_identity_associations": {"$ref": "#/$defs/collectionStatus"},
         "ec2_instances": {"$ref": "#/$defs/collectionStatus"},
-        "iam_instance_profiles": {"$ref": "#/$defs/collectionStatus"}
+        "iam_instance_profiles": {"$ref": "#/$defs/collectionStatus"},
+        "oidc_providers": {"$ref": "#/$defs/collectionStatus"}
       }
     },
     "cluster": {"$ref": "#/$defs/cluster"},
@@ -55,6 +57,10 @@
     "iam_instance_profiles": {
       "type": "array",
       "items": {"$ref": "#/$defs/iamInstanceProfile"}
+    },
+    "oidc_providers": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/oidcProvider"}
     },
     "integrity": {
       "type": "object",
@@ -79,14 +85,15 @@
     "cluster": {
       "type": "object",
       "additionalProperties": false,
+      "description": "version, platform_version, endpoint_public_access, endpoint_private_access and public_access_cidrs are no longer written; they stay allowed so that older supplements load, and are ignored.",
       "properties": {
         "name": {"type": "string"},
         "arn": {"type": "string"},
         "endpoint": {"type": "string"},
-        "version": {"type": "string"},
-        "platform_version": {"type": "string"},
         "authentication_mode": {"type": "string"},
         "oidc_issuer": {"type": "string"},
+        "version": {"type": "string"},
+        "platform_version": {"type": "string"},
         "endpoint_public_access": {"type": "boolean"},
         "endpoint_private_access": {"type": "boolean"},
         "public_access_cidrs": {
@@ -173,7 +180,9 @@
         "association_id": {"type": "string", "minLength": 1},
         "namespace": {"type": "string", "minLength": 1},
         "service_account": {"type": "string", "minLength": 1},
-        "role_arn": {"type": "string", "minLength": 1}
+        "role_arn": {"type": "string", "minLength": 1},
+        "target_role_arn": {"type": "string", "minLength": 1},
+        "disable_session_tags": {"type": "boolean"}
       }
     },
     "ec2Instance": {
@@ -204,6 +213,21 @@
         "role_arns": {
           "type": "array",
           "items": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "oidcProvider": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "exists=false: IAM answered NoSuchEntity (provider confirmed absent); a provider not looked up has no entry.",
+      "required": ["arn", "exists"],
+      "properties": {
+        "arn": {"type": "string", "minLength": 1},
+        "exists": {"type": "boolean"},
+        "url": {"type": "string", "minLength": 1},
+        "client_id_list": {
+          "type": "array",
+          "items": {"type": "string"}
         }
       }
     }

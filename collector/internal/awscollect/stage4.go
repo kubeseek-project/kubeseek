@@ -560,11 +560,15 @@ func mergeRoleARNs(irsaRoles []string, podIdentityAssocs []any) []string {
 			out = append(out, arn)
 		}
 	}
+	// an association's target role (role chaining, often in another account:
+	// get-role then fails for it and the section is PARTIAL) is a target too
 	for _, it := range podIdentityAssocs {
 		m, _ := it.(map[string]any)
-		if arn, _ := m["role_arn"].(string); arn != "" && !seen[arn] {
-			seen[arn] = true
-			out = append(out, arn)
+		for _, k := range []string{"role_arn", "target_role_arn"} {
+			if arn, _ := m[k].(string); arn != "" && !seen[arn] {
+				seen[arn] = true
+				out = append(out, arn)
+			}
 		}
 	}
 	sort.Strings(out)

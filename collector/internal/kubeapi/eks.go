@@ -15,6 +15,11 @@ type EKSHint struct {
 	ClusterName string `json:"aws_cluster,omitempty"`
 	Region      string `json:"aws_region,omitempty"`
 	Profile     string `json:"aws_profile,omitempty"`
+	// RoleARN is the role the exec plugin assumes to sign in to Kubernetes
+	// (`aws eks get-token --role-arn`, aws-iam-authenticator `-r`/`--role`).
+	// KubeSeek never assumes it: AWS collection runs with the profile, and
+	// the CLI warns that it is not this role.
+	RoleARN string `json:"aws_role_arn,omitempty"`
 }
 
 // EKSHint returns EKS hints extracted from this client's resolved context.
@@ -75,8 +80,19 @@ func extractEKSHint(ctxName, server string, ex *execConfig) EKSHint {
 					h.Profile = next()
 				case strings.HasPrefix(arg, "--profile="):
 					h.Profile = strings.TrimPrefix(arg, "--profile=")
+				case isAWS && arg == "--role-arn":
+					h.RoleARN = next()
+				case isAWS && strings.HasPrefix(arg, "--role-arn="):
+					h.RoleARN = strings.TrimPrefix(arg, "--role-arn=")
+				case isAuth && (arg == "-r" || arg == "--role"):
+					h.RoleARN = next()
+				case isAuth && strings.HasPrefix(arg, "--role="):
+					h.RoleARN = strings.TrimPrefix(arg, "--role=")
+				case isAuth && strings.HasPrefix(arg, "-r="):
+					h.RoleARN = strings.TrimPrefix(arg, "-r=")
 				}
 			}
+			h.RoleARN = roleARNHint(h.RoleARN)
 			// Arguments beat the environment; within exec.env AWS_PROFILE beats
 			// AWS_DEFAULT_PROFILE and AWS_REGION beats AWS_DEFAULT_REGION
 			// whatever their order (a repeated name: the last one is used).
@@ -112,6 +128,26 @@ func execCommandName(command string) string {
 		}
 	}
 	return name
+}
+
+// roleARNHint keeps a role ARN from kubeconfig only when it is an IAM role
+// ARN made of the characters ARNs use, so that the warning naming it cannot
+// carry anything else from the file.
+func roleARNHint(s string) string {
+	s = strings.TrimSpace(s)
+	parts := strings.SplitN(s, ":", 6)
+	if len(parts) != 6 || parts[0] != "arn" || parts[2] != "iam" || !strings.HasPrefix(parts[5], "role/") || len(s) > 2048 {
+		return ""
+	}
+	for _, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		case strings.ContainsRune("_+=,.@:/-", r):
+		default:
+			return ""
+		}
+	}
+	return s
 }
 
 func firstNonEmpty(vals ...string) string {

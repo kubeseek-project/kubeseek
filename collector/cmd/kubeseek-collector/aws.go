@@ -15,6 +15,18 @@ import (
 	"github.com/kubeseek-project/kubeseek/contracts/observation"
 )
 
+// snapshotAPIServer is the Kubernetes API server URL the snapshot was
+// collected from (collector.api_server), or "" for a snapshot from before
+// it was recorded. Only collect-aws reads it; the engine does not.
+func snapshotAPIServer(snap *observation.Snapshot) string {
+	if snap == nil {
+		return ""
+	}
+	c, _ := snap.Doc["collector"].(map[string]any)
+	v, _ := c["api_server"].(string)
+	return v
+}
+
 func runCollectAWS(ctx context.Context, args []string, stdout, stderr io.Writer, runner awscollect.Runner) int {
 	fs := flag.NewFlagSet("collect-aws", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -91,6 +103,13 @@ func runCollectAWS(ctx context.Context, args []string, stdout, stderr io.Writer,
 		return 0
 	}
 
+	// The role kubeconfig assumes to sign in to Kubernetes is never
+	// assumed for AWS collection; without --aws-profile the summary names
+	// it so that kubeseek can warn
+	roleNotAssumed := ""
+	if inputDir == "" && profile == "" {
+		roleNotAssumed = hint.RoleARN
+	}
 	if clusterName == "" {
 		clusterName = hint.ClusterName
 	}
@@ -99,6 +118,11 @@ func runCollectAWS(ctx context.Context, args []string, stdout, stderr io.Writer,
 	}
 	if profile == "" {
 		profile = hint.Profile
+	}
+	// The API server the snapshot was collected from comes before the
+	// current kubeconfig, which may point elsewhere by now
+	if expectedEndpoint == "" {
+		expectedEndpoint = snapshotAPIServer(snap)
 	}
 	if expectedEndpoint == "" && hint.Server != "" {
 		expectedEndpoint = hint.Server
@@ -139,7 +163,7 @@ func runCollectAWS(ctx context.Context, args []string, stdout, stderr io.Writer,
 	for _, k := range res.Supplement.SortedCollectionNames() {
 		statuses[k] = res.Supplement.Collections[k].Status
 	}
-	summary, merr := json.Marshal(map[string]any{
+	sum := map[string]any{
 		"aws_supplement":         outPath,
 		"cluster_id":             res.Supplement.ClusterID,
 		"cluster_name":           res.Supplement.ClusterName,
@@ -149,7 +173,17 @@ func runCollectAWS(ctx context.Context, args []string, stdout, stderr io.Writer,
 		"collections":            statuses,
 		"access_entries":         len(res.Supplement.AccessEntries),
 		"iam_roles":              len(res.Supplement.IAMRoles),
-	})
+		"endpoint_check":         res.EndpointCheck,
+	}
+	if res.EndpointCheck == awscollect.EndpointNotEKS {
+		if norm, err := awscollect.NormalizeEndpoint(expectedEndpoint); err == nil {
+			sum["expected_endpoint"] = norm
+		}
+	}
+	if roleNotAssumed != "" {
+		sum["kubeconfig_role_arn"] = roleNotAssumed
+	}
+	summary, merr := json.Marshal(sum)
 	if merr != nil {
 		fmt.Fprintf(stderr, "kubeseek-collector: marshal summary: %v\n", merr)
 		return 1

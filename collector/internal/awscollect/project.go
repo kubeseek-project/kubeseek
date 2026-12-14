@@ -137,11 +137,11 @@ func projectCluster(raw map[string]any) (map[string]any, error) {
 			out[dstKey] = s
 		}
 	}
+	// only what the engine reads: version, platform version and endpoint
+	// access settings are left out
 	copyStr("name", cl["name"])
 	copyStr("arn", cl["arn"])
 	copyStr("endpoint", cl["endpoint"])
-	copyStr("version", cl["version"])
-	copyStr("platform_version", cl["platformVersion"])
 
 	if ac, ok := cl["accessConfig"].(map[string]any); ok {
 		copyStr("authentication_mode", ac["authenticationMode"])
@@ -149,17 +149,6 @@ func projectCluster(raw map[string]any) (map[string]any, error) {
 	if id, ok := cl["identity"].(map[string]any); ok {
 		if oidc, ok := id["oidc"].(map[string]any); ok {
 			copyStr("oidc_issuer", oidc["issuer"])
-		}
-	}
-	if vpc, ok := cl["resourcesVpcConfig"].(map[string]any); ok {
-		if b, ok := vpc["endpointPublicAccess"].(bool); ok {
-			out["endpoint_public_access"] = b
-		}
-		if b, ok := vpc["endpointPrivateAccess"].(bool); ok {
-			out["endpoint_private_access"] = b
-		}
-		if cidrs := copySortedStrings(vpc["publicAccessCidrs"]); len(cidrs) > 0 {
-			out["public_access_cidrs"] = cidrs
 		}
 	}
 	if len(out) == 0 {
@@ -325,7 +314,10 @@ func projectTrustPolicy(raw any) (map[string]any, error) {
 }
 
 // projectPodIdentityAssociation extracts strictly association_id, namespace,
-// service_account, and role_arn from an EKS describe-pod-identity-association payload.
+// service_account, role_arn, and the options target_role_arn and
+// disable_session_tags (each only when the payload carries it, so an absent
+// disableSessionTags stays distinguishable from false) from an EKS
+// describe-pod-identity-association payload.
 func projectPodIdentityAssociation(raw map[string]any) (map[string]any, error) {
 	assoc := raw
 	if inner, ok := raw["association"].(map[string]any); ok {
@@ -338,12 +330,79 @@ func projectPodIdentityAssociation(raw map[string]any) (map[string]any, error) {
 	if id == "" || ns == "" || sa == "" || roleARN == "" {
 		return nil, errors.New("pod identity association missing required fields (associationId, namespace, serviceAccount, roleArn)")
 	}
-	return map[string]any{
+	out := map[string]any{
 		"association_id":  id,
 		"namespace":       ns,
 		"service_account": sa,
 		"role_arn":        roleARN,
+	}
+	if t, ok := assoc["targetRoleArn"].(string); ok && strings.TrimSpace(t) != "" {
+		out["target_role_arn"] = strings.TrimSpace(t)
+	}
+	if b, ok := assoc["disableSessionTags"].(bool); ok {
+		out["disable_session_tags"] = b
+	}
+	return out, nil
+}
+
+// projectOIDCProvider extracts strictly the url and client_id_list of an
+// `iam get-open-id-connect-provider` payload for the provider arn (the
+// payload has no ARN of its own). Thumbprints, tags and the creation date
+// are left out. The URL must be the one of wantHostPath (the cluster's
+// issuer without https://).
+func projectOIDCProvider(raw map[string]any, arn, wantHostPath string) (map[string]any, error) {
+	u, _ := raw["Url"].(string)
+	if strings.TrimSpace(u) == "" {
+		return nil, errors.New("oidc provider missing Url")
+	}
+	if !sameOIDCURL(u, wantHostPath) {
+		return nil, errOIDCURLMismatch
+	}
+	ids := copySortedStrings(raw["ClientIDList"])
+	if ids == nil {
+		ids = []any{}
+	}
+	return map[string]any{
+		"arn":            arn,
+		"exists":         true,
+		"url":            strings.TrimSpace(u),
+		"client_id_list": ids,
 	}, nil
+}
+
+var errOIDCURLMismatch = errors.New("oidc_provider_url_mismatch")
+
+// sameOIDCURL compares an IAM provider URL (returned without a scheme) with
+// an issuer host and path: scheme and trailing slashes aside, host case-insensitively.
+func sameOIDCURL(got, wantHostPath string) bool {
+	norm := func(s string) string {
+		s = strings.TrimSpace(s)
+		if len(s) >= len("https://") && strings.EqualFold(s[:len("https://")], "https://") {
+			s = s[len("https://"):]
+		}
+		s = strings.TrimRight(s, "/")
+		host, rest, _ := strings.Cut(s, "/")
+		return strings.ToLower(host) + "/" + rest
+	}
+	return wantHostPath != "" && norm(got) == norm(wantHostPath)
+}
+
+// IsEKSEndpoint reports whether an API server URL names an EKS cluster
+// endpoint host (*.eks.amazonaws.com or *.eks.amazonaws.com.cn). A tunnel
+// or proxy (127.0.0.1, a bastion name) is not one: describe-cluster's
+// endpoint cannot be matched against it.
+func IsEKSEndpoint(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	for _, suffix := range []string{".eks.amazonaws.com", ".eks.amazonaws.com.cn"} {
+		if strings.HasSuffix(host, suffix) && len(host) > len(suffix) {
+			return true
+		}
+	}
+	return false
 }
 
 // projectEC2Instance extracts strictly instance_id, iam_instance_profile_arn,

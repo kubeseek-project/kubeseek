@@ -478,6 +478,12 @@ func (a *app) writeSummary(w io.Writer, d *digestDoc, in summaryIn) (int, error)
 		default:
 			fmt.Fprintln(w, "  "+a.tf("sum_aws_supplement", name, aw.AccessEntriesCount, aw.IAMRolesCount))
 		}
+		for _, st := range aw.Collections {
+			if st.Reason == "cluster_endpoint_unverified" {
+				fmt.Fprintln(w, "  "+c(cYellow, a.t("warning")+":")+" "+a.t("sum_aws_endpoint_unverified"))
+				break
+			}
+		}
 	}
 	if in.chk.note != "" {
 		fmt.Fprintln(w, "  "+in.chk.note)

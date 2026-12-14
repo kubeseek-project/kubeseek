@@ -136,3 +136,34 @@ func TestExtractEKSHintWindowsCommandsAndEnvPrecedence(t *testing.T) {
 		t.Errorf("default-only env: %+v", h)
 	}
 }
+
+// The role kubeconfig assumes to sign in to Kubernetes is read into
+// the hint (never assumed); anything that is not an IAM role ARN is dropped.
+func TestExtractEKSHintRoleARN(t *testing.T) {
+	const (
+		server = "https://ABC.gr7.ap-northeast-2.eks.amazonaws.com"
+		role   = "arn:aws:iam::123456789012:role/path/eks-reader"
+	)
+	for _, tc := range []struct {
+		cmd  string
+		args []string
+		want string
+	}{
+		{"aws", []string{"eks", "get-token", "--cluster-name", "c", "--role-arn", role}, role},
+		{"aws", []string{"eks", "get-token", "--cluster-name", "c", "--role-arn=" + role}, role},
+		{"aws-iam-authenticator", []string{"token", "-i", "c", "-r", role}, role},
+		{"aws-iam-authenticator", []string{"token", "-i", "c", "--role", role}, role},
+		{"aws-iam-authenticator", []string{"token", "-i", "c", "--role=" + role}, role},
+		{"aws", []string{"eks", "get-token", "--cluster-name", "c"}, ""},
+		// -r is aws-iam-authenticator's; for aws it is not a role
+		{"aws", []string{"eks", "get-token", "--cluster-name", "c", "-r", role}, ""},
+		{"aws", []string{"eks", "get-token", "--role-arn", "arn:aws:iam::123456789012:user/alice"}, ""},
+		{"aws", []string{"eks", "get-token", "--role-arn", "arn:aws:iam::123456789012:role/x\x1b[31m"}, ""},
+		{"aws", []string{"eks", "get-token", "--role-arn"}, ""},
+	} {
+		h := extractEKSHint("ctx", server, &execConfig{Command: tc.cmd, Args: tc.args})
+		if h.RoleARN != tc.want {
+			t.Errorf("%s %v: RoleARN = %q, want %q", tc.cmd, tc.args, h.RoleARN, tc.want)
+		}
+	}
+}

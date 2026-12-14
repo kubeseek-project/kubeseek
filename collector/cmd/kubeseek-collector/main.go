@@ -122,6 +122,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, getter co
 		fmt.Fprintln(stderr, "kubeseek-collector: --out and --supplement-out must differ")
 		return 2
 	}
+	apiServer := ""
 	if getter == nil {
 		c, err := o.client()
 		if err != nil {
@@ -129,6 +130,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, getter co
 			return 1
 		}
 		getter = c
+		apiServer = c.EKSHint().Server
 	}
 	self, err := selfFromEnv(os.Getenv)
 	if err == nil && o.excludeSelf {
@@ -142,7 +144,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, getter co
 		fmt.Fprintf(stderr, "kubeseek-collector: %v\n", err)
 		return 2
 	}
-	opts := collect.Options{PageSize: o.pageSize, Self: self}
+	opts := collect.Options{PageSize: o.pageSize, Self: self, APIServer: apiServer}
 	if o.progressJSON {
 		opts.Progress = func(p collect.Progress) {
 			phase := "collecting"

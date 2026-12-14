@@ -380,3 +380,19 @@ func dig(v any, path string) any {
 	}
 	return v
 }
+
+// The API server is recorded without credentials, query or fragment.
+func TestAPIServerRecord(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://ABC.gr7.ap-northeast-2.eks.amazonaws.com":  "https://ABC.gr7.ap-northeast-2.eks.amazonaws.com",
+		"https://user:secret@127.0.0.1:6443/k8s/?token=x#f": "https://127.0.0.1:6443/k8s",
+		"https://10.0.0.1:443/":                             "https://10.0.0.1:443",
+		"ftp://example.com":                                 "",
+		"":                                                  "",
+		"::bad":                                             "",
+	} {
+		if got := apiServerRecord(in); got != want {
+			t.Errorf("apiServerRecord(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

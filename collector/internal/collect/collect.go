@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"net/url"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/kubeseek-project/kubeseek/collector/pkg/ingest"
@@ -39,6 +40,11 @@ type Options struct {
 	// Self, when set, is the identity KubeSeek runs as in the cluster; the
 	// snapshot names the objects that carry it (self.go).
 	Self *Self
+	// APIServer is the Kubernetes API server URL the collection reads. The
+	// snapshot records it (collector.api_server, without credentials, query
+	// or fragment) so that AWS data collected later can be matched to the
+	// cluster (collect-aws).
+	APIServer string
 }
 
 // Progress is how far a collection run is.
@@ -156,6 +162,9 @@ func Collect(ctx context.Context, g Getter, o Options) (*Result, error) {
 	collector := map[string]any{"profile": collectorProfile, "scope": "api-only", "posture_fields": postureFields}
 	if self != nil {
 		collector["self"] = self
+	}
+	if s := apiServerRecord(o.APIServer); s != "" {
+		collector["api_server"] = s
 	}
 	snap := map[string]any{
 		"format": snapshotFormat, "schema_version": "1", "snapshot_id": snapshotID, "cluster_id": clusterID,
@@ -397,6 +406,18 @@ func externalEndpoints(cols []*collected, clusterID string) map[string]any {
 		col["reason"] = "node_or_service_collection_incomplete"
 	}
 	return ds
+}
+
+// apiServerRecord is the API server URL as the snapshot records it:
+// scheme, host, port and path only (no user info, query or fragment), or ""
+// when it is not an http(s) URL.
+func apiServerRecord(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return ""
+	}
+	clean := url.URL{Scheme: u.Scheme, Host: u.Host, Path: strings.TrimRight(u.Path, "/")}
+	return clean.String()
 }
 
 func uuid4() string {

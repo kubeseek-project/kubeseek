@@ -136,6 +136,14 @@ func TestCollectLiveFullAndLeakFree(t *testing.T) {
 					"AssumeRolePolicyDocument": encodedTrust,
 				},
 			})
+		case "iam get-open-id-connect-provider --open-id-connect-provider-arn arn:aws:iam::123456789012:oidc-provider/oidc.eks.ap-northeast-2.amazonaws.com/id/EX":
+			return json.Marshal(map[string]any{
+				"Url":            "oidc.eks.ap-northeast-2.amazonaws.com/id/EX",
+				"ClientIDList":   []any{"sts.amazonaws.com"},
+				"ThumbprintList": []any{canary2},
+				"Tags":           []any{map[string]any{"Key": "k", "Value": canary1}},
+				"CreateDate":     "2026-01-01T00:00:00Z",
+			})
 		case "iam get-role --role-name nested-app-role":
 			return json.Marshal(map[string]any{
 				"Role": map[string]any{
@@ -176,10 +184,17 @@ func TestCollectLiveFullAndLeakFree(t *testing.T) {
 	if len(res.Supplement.AccessEntries) != 2 || len(res.Supplement.IAMRoles) != 2 {
 		t.Fatalf("got %d entries, %d roles", len(res.Supplement.AccessEntries), len(res.Supplement.IAMRoles))
 	}
-	for _, sec := range []string{observation.AWSSectionCluster, observation.AWSSectionAccessEntries, observation.AWSSectionIAMRoles} {
+	for _, sec := range []string{observation.AWSSectionCluster, observation.AWSSectionAccessEntries, observation.AWSSectionIAMRoles, observation.AWSSectionOIDCProviders} {
 		if !res.Supplement.HasCompleteSection(sec) {
 			t.Fatalf("section %s not complete: %+v", sec, res.Supplement.SectionStatus(sec))
 		}
+	}
+	if res.EndpointCheck != EndpointVerified {
+		t.Fatalf("EndpointCheck = %q, want verified", res.EndpointCheck)
+	}
+	prov, ok := res.Supplement.FindOIDCProviderByARN("arn:aws:iam::123456789012:oidc-provider/oidc.eks.ap-northeast-2.amazonaws.com/id/EX")
+	if !ok || !prov.Exists || prov.URL != "oidc.eks.ap-northeast-2.amazonaws.com/id/EX" || len(prov.ClientIDList) != 1 || prov.ClientIDList[0] != "sts.amazonaws.com" {
+		t.Fatalf("oidc provider = %+v, %v", prov, ok)
 	}
 
 	// Leak check: none of the canary strings may appear in serialized output
@@ -191,6 +206,12 @@ func TestCollectLiveFullAndLeakFree(t *testing.T) {
 	for _, canary := range []string{canary1, canary2, canary3, canary4} {
 		if strings.Contains(body, canary) {
 			t.Fatalf("leaked unapproved field value %q into aws-supplement.json", canary)
+		}
+	}
+	// data minimization: the cluster fields nothing reads are not collected
+	for _, gone := range []string{`"version"`, `"platform_version"`, `"endpoint_public_access"`, `"endpoint_private_access"`, `"public_access_cidrs"`, "0.0.0.0/0", "ThumbprintList", "thumbprint", "CreateDate"} {
+		if strings.Contains(body, gone) {
+			t.Fatalf("aws-supplement.json still carries %s:\n%s", gone, body)
 		}
 	}
 	// RFC 3986 percent-decoding must preserve literal '+' in trust policy values
@@ -268,6 +289,12 @@ func TestCollectDescribeClusterForbiddenBlocksUnverifiedAccessEntries(t *testing
 	}
 	if s := res.Supplement.SectionStatus(observation.AWSSectionIAMRoles); s.Status != observation.AWSStatusForbidden {
 		t.Fatalf("iam_roles status = %+v, want FORBIDDEN", s)
+	}
+	if s := res.Supplement.SectionStatus(observation.AWSSectionOIDCProviders); s.Status != observation.AWSStatusNotCollected || s.Reason != "cluster_not_collected" {
+		t.Fatalf("oidc_providers status = %+v, want NOT_COLLECTED cluster_not_collected", s)
+	}
+	if res.EndpointCheck != EndpointClusterNotCollected {
+		t.Fatalf("EndpointCheck = %q", res.EndpointCheck)
 	}
 }
 
@@ -1115,3 +1142,341 @@ func TestCollectAccessEntryPrincipalMismatchSkipped(t *testing.T) {
 		t.Fatalf("access entries = %+v", res.Supplement.AccessEntries)
 	}
 }
+
+// K15a: the Pod Identity association options are projected (an absent
+// disableSessionTags stays absent, not false) and the target role is an
+// iam get-role target; a cross-account target role that cannot be read
+// leaves iam_roles PARTIAL.
+func TestCollectPodIdentityOptionsAndTargetRole(t *testing.T) {
+	const (
+		endpoint   = "https://PIO.gr7.ap-northeast-2.eks.amazonaws.com"
+		sourceRole = "arn:aws:iam::123456789012:role/pi-source"
+		webRole    = "arn:aws:iam::123456789012:role/pi-web"
+		targetRole = "arn:aws:iam::210987654321:role/pi-target"
+	)
+	describe := map[string]any{
+		"a-1": map[string]any{"association": map[string]any{
+			"associationId": "a-1", "namespace": "shop", "serviceAccount": "api", "roleArn": sourceRole,
+			"targetRoleArn": targetRole, "disableSessionTags": true, "externalId": "CANARY-EXTERNAL-ID",
+			"tags": map[string]any{"k": "CANARY-TAG"},
+		}},
+		"a-2": map[string]any{"association": map[string]any{
+			"associationId": "a-2", "namespace": "shop", "serviceAccount": "web", "roleArn": webRole,
+		}},
+	}
+	role := func(name, arn string) map[string]any {
+		return map[string]any{"Role": map[string]any{"RoleName": name, "Arn": arn, "AssumeRolePolicyDocument": testTrustPolicy()}}
+	}
+	var gotRoles []string
+	runner := &fakeRunner{fn: func(args []string) ([]byte, error) {
+		switch strings.Join(args[:2], " ") {
+		case "eks describe-cluster":
+			return json.Marshal(map[string]any{"cluster": map[string]any{
+				"name": "pio", "arn": "arn:aws:eks:ap-northeast-2:123456789012:cluster/pio", "endpoint": endpoint,
+				"accessConfig": map[string]any{"authenticationMode": "API"},
+			}})
+		case "eks list-access-entries":
+			return json.Marshal(map[string]any{"accessEntries": []any{}})
+		case "eks list-pod-identity-associations":
+			return json.Marshal(map[string]any{"associations": []any{
+				map[string]any{"associationId": "a-1"}, map[string]any{"associationId": "a-2"},
+			}})
+		case "eks describe-pod-identity-association":
+			return json.Marshal(describe[args[len(args)-1]])
+		case "iam get-role":
+			name := args[len(args)-1]
+			gotRoles = append(gotRoles, name)
+			switch name {
+			case "pi-source":
+				return json.Marshal(role(name, sourceRole))
+			case "pi-web":
+				return json.Marshal(role(name, webRole))
+			}
+			// get-role reads the caller's account only: another account's
+			// role is not found there
+			return nil, ErrNotFound
+		}
+		t.Fatalf("unexpected aws CLI invocation: %v", args)
+		return nil, nil
+	}}
+	res, err := Collect(context.Background(), Options{Snapshot: completeCollections(testSnapshot("k8s:pio")), ClusterName: "pio", ExpectedEndpoint: endpoint, Runner: runner})
+	if err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	if !res.Supplement.PodIdentityOptionsCollected() {
+		t.Fatal("supplement does not carry the fields marker")
+	}
+	api := res.Supplement.FindPodIdentityAssociations("shop", "api")
+	if len(api) != 1 || api[0].TargetRoleARN != targetRole || api[0].DisableSessionTags == nil || !*api[0].DisableSessionTags {
+		t.Fatalf("options of a-1 not projected: %+v", api)
+	}
+	web := res.Supplement.FindPodIdentityAssociations("shop", "web")
+	if len(web) != 1 || web[0].TargetRoleARN != "" || web[0].DisableSessionTags != nil {
+		t.Fatalf("a-2 has no options, got %+v", web)
+	}
+	if strings.Join(gotRoles, ",") != "pi-source,pi-web,pi-target" {
+		t.Fatalf("get-role targets = %v, want the source, target and web roles", gotRoles)
+	}
+	if st := res.Supplement.SectionStatus(observation.AWSSectionIAMRoles); st.Status != observation.AWSStatusPartial || !strings.Contains(st.Reason, "iam_get_role:not_found") {
+		t.Fatalf("iam_roles = %+v, want PARTIAL (cross-account target role unreadable)", st)
+	}
+	raw, err := wire.Canonical(res.Doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "CANARY") {
+		t.Fatalf("unapproved association fields leaked: %s", raw)
+	}
+
+	// saved files: the same projection, and the saved target role is kept
+	dir := t.TempDir()
+	writeRawFile(t, dir, "describe-cluster.json", mustJSON(t, map[string]any{"cluster": map[string]any{
+		"name": "pio", "arn": "arn:aws:eks:ap-northeast-2:123456789012:cluster/pio", "endpoint": endpoint,
+		"accessConfig": map[string]any{"authenticationMode": "API"},
+	}}))
+	writeRawFile(t, dir, "list-pod-identity-associations.json", mustJSON(t, map[string]any{"associations": []any{map[string]any{"associationId": "a-1"}}}))
+	writeRawFile(t, dir, "pod-identity-associations/a-1.json", mustJSON(t, describe["a-1"]))
+	writeRawFile(t, dir, "iam-roles.json", mustJSON(t, []any{role("pi-source", sourceRole), role("pi-target", targetRole)}))
+	saved, err := Collect(context.Background(), Options{Snapshot: completeCollections(testSnapshot("k8s:pio")), ExpectedEndpoint: endpoint, InputDir: dir})
+	if err != nil {
+		t.Fatalf("Collect saved: %v", err)
+	}
+	if a := saved.Supplement.FindPodIdentityAssociations("shop", "api"); len(a) != 1 || a[0].TargetRoleARN != targetRole || a[0].DisableSessionTags == nil || !*a[0].DisableSessionTags {
+		t.Fatalf("saved options not projected: %+v", a)
+	}
+	if _, ok := saved.Supplement.FindIAMRoleByARN(targetRole); !ok || !saved.Supplement.HasCompleteSection(observation.AWSSectionIAMRoles) {
+		t.Fatalf("saved target role not kept: %+v %+v", saved.Supplement.IAMRoles, saved.Supplement.SectionStatus(observation.AWSSectionIAMRoles))
+	}
+}
+
+// K15b: the IAM OIDC provider of the cluster's issuer. NoSuchEntity is a
+// confirmed absence (an exists=false entry in a COMPLETE section), unlike
+// a provider that could not be looked up (no entry, section not COMPLETE).
+func TestCollectOIDCProviderLive(t *testing.T) {
+	const (
+		endpoint = "https://OIDC.gr7.ap-northeast-2.eks.amazonaws.com"
+		issuer   = "https://oidc.eks.ap-northeast-2.amazonaws.com/id/ABC"
+		wantARN  = "arn:aws:iam::123456789012:oidc-provider/oidc.eks.ap-northeast-2.amazonaws.com/id/ABC"
+	)
+	for _, tc := range []struct {
+		name       string
+		cluster    map[string]any
+		answer     func() ([]byte, error)
+		wantStatus string
+		wantReason string
+		wantEntry  *bool // nil: no entry
+	}{
+		{"present", nil, func() ([]byte, error) {
+			return json.Marshal(map[string]any{"Url": "OIDC.EKS.ap-northeast-2.amazonaws.com/id/ABC/", "ClientIDList": []any{"sts.amazonaws.com", "a"}})
+		}, observation.AWSStatusComplete, "", boolp(true)},
+		{"not found", nil, func() ([]byte, error) { return nil, ErrNotFound }, observation.AWSStatusComplete, "", boolp(false)},
+		{"forbidden", nil, func() ([]byte, error) { return nil, ErrForbidden }, observation.AWSStatusForbidden, "iam_get_open_id_connect_provider_forbidden", nil},
+		{"other error", nil, func() ([]byte, error) { return nil, errors.New("aws_cli_error") }, observation.AWSStatusError, "iam_get_open_id_connect_provider_aws_cli_error", nil},
+		{"another provider's url", nil, func() ([]byte, error) {
+			return json.Marshal(map[string]any{"Url": "oidc.eks.ap-northeast-2.amazonaws.com/id/OTHER"})
+		}, observation.AWSStatusError, "oidc_provider_url_mismatch", nil},
+		{"no issuer", map[string]any{"name": "oidc", "arn": "arn:aws:eks:ap-northeast-2:123456789012:cluster/oidc", "endpoint": endpoint}, nil,
+			observation.AWSStatusComplete, "cluster_oidc_issuer_absent", nil},
+		{"no cluster arn", map[string]any{"name": "oidc", "endpoint": endpoint, "identity": map[string]any{"oidc": map[string]any{"issuer": issuer}}}, nil,
+			observation.AWSStatusNotCollected, "oidc_provider_arn_unresolved", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cl := tc.cluster
+			if cl == nil {
+				cl = map[string]any{"name": "oidc", "arn": "arn:aws:eks:ap-northeast-2:123456789012:cluster/oidc", "endpoint": endpoint,
+					"identity": map[string]any{"oidc": map[string]any{"issuer": issuer}}}
+			}
+			asked := ""
+			runner := &fakeRunner{fn: func(args []string) ([]byte, error) {
+				switch strings.Join(args[:2], " ") {
+				case "eks describe-cluster":
+					return json.Marshal(map[string]any{"cluster": cl})
+				case "eks list-access-entries":
+					return json.Marshal(map[string]any{"accessEntries": []any{}})
+				case "eks list-pod-identity-associations":
+					return json.Marshal(map[string]any{"associations": []any{}})
+				case "iam get-open-id-connect-provider":
+					if tc.answer == nil {
+						t.Fatalf("provider looked up without an issuer or cluster ARN: %v", args)
+					}
+					asked = args[len(args)-1]
+					return tc.answer()
+				}
+				t.Fatalf("unexpected aws CLI invocation: %v", args)
+				return nil, nil
+			}}
+			res, err := Collect(context.Background(), Options{Snapshot: testSnapshot("k8s:oidc"), ClusterName: "oidc", ExpectedEndpoint: endpoint, Runner: runner})
+			if err != nil {
+				t.Fatalf("Collect: %v", err)
+			}
+			if tc.answer != nil && asked != wantARN {
+				t.Fatalf("looked up %q, want %q", asked, wantARN)
+			}
+			st := res.Supplement.SectionStatus(observation.AWSSectionOIDCProviders)
+			if st.Status != tc.wantStatus || st.Reason != tc.wantReason {
+				t.Fatalf("oidc_providers = %+v, want %s %q", st, tc.wantStatus, tc.wantReason)
+			}
+			p, ok := res.Supplement.FindOIDCProviderByARN(wantARN)
+			switch {
+			case tc.wantEntry == nil && (ok || len(res.Supplement.OIDCProviders) > 0):
+				t.Fatalf("unexpected entry %+v", res.Supplement.OIDCProviders)
+			case tc.wantEntry != nil && (!ok || p.Exists != *tc.wantEntry):
+				t.Fatalf("entry = %+v, %v; want exists=%v", p, ok, *tc.wantEntry)
+			case tc.wantEntry != nil && *tc.wantEntry && strings.Join(p.ClientIDList, ",") != "a,sts.amazonaws.com":
+				t.Fatalf("client_id_list = %v", p.ClientIDList)
+			}
+		})
+	}
+}
+
+func TestCollectOIDCProviderSavedFiles(t *testing.T) {
+	const (
+		endpoint = "https://OIDC.gr7.cn-north-1.eks.amazonaws.com.cn"
+		wantARN  = "arn:aws-cn:iam::123456789012:oidc-provider/oidc.eks.cn-north-1.amazonaws.com.cn/id/ABC"
+	)
+	getOut := func(url string) map[string]any {
+		return map[string]any{"Url": url, "ClientIDList": []any{"sts.amazonaws.com"}, "ThumbprintList": []any{"CANARY-THUMBPRINT"}}
+	}
+	list := func(arns ...string) map[string]any {
+		var items []any
+		for _, a := range arns {
+			items = append(items, map[string]any{"Arn": a})
+		}
+		return map[string]any{"OpenIDConnectProviderList": items}
+	}
+	other := "arn:aws-cn:iam::123456789012:oidc-provider/oidc.eks.cn-north-1.amazonaws.com.cn/id/OTHER"
+	for _, tc := range []struct {
+		name       string
+		files      map[string]any
+		wantStatus string
+		wantReason string
+		wantEntry  *bool
+	}{
+		{"get output", map[string]any{"oidc-provider.json": getOut("oidc.eks.cn-north-1.amazonaws.com.cn/id/ABC")}, observation.AWSStatusComplete, "", boolp(true)},
+		{"get output among others", map[string]any{"oidc-providers/a.json": getOut("oidc.eks.cn-north-1.amazonaws.com.cn/id/OTHER"), "oidc-providers/b.json": getOut("oidc.eks.cn-north-1.amazonaws.com.cn/id/ABC")}, observation.AWSStatusComplete, "", boolp(true)},
+		{"not in the account's list", map[string]any{"list-open-id-connect-providers.json": list(other)}, observation.AWSStatusComplete, "", boolp(false)},
+		{"listed without details", map[string]any{"list-open-id-connect-providers.json": list(strings.ToUpper(wantARN))}, observation.AWSStatusNotCollected, "saved_oidc_provider_details_missing", nil},
+		{"only another cluster's provider", map[string]any{"oidc-provider.json": getOut("oidc.eks.cn-north-1.amazonaws.com.cn/id/OTHER")}, observation.AWSStatusNotCollected, "saved_oidc_provider_missing", nil},
+		{"malformed list", map[string]any{"list-open-id-connect-providers.json": map[string]any{"Providers": []any{}}}, observation.AWSStatusError, "list_open_id_connect_providers_malformed", nil},
+		{"no files", nil, observation.AWSStatusNotCollected, "saved_file_not_present", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeRawFile(t, dir, "describe-cluster.json", mustJSON(t, map[string]any{"cluster": map[string]any{
+				"name": "oidc", "arn": "arn:aws-cn:eks:cn-north-1:123456789012:cluster/oidc", "endpoint": endpoint,
+				"identity": map[string]any{"oidc": map[string]any{"issuer": "https://oidc.eks.cn-north-1.amazonaws.com.cn/id/ABC"}},
+			}}))
+			for rel, v := range tc.files {
+				writeRawFile(t, dir, rel, mustJSON(t, v))
+			}
+			res, err := Collect(context.Background(), Options{Snapshot: testSnapshot("k8s:oidc"), ExpectedEndpoint: endpoint, InputDir: dir})
+			if err != nil {
+				t.Fatalf("Collect: %v", err)
+			}
+			st := res.Supplement.SectionStatus(observation.AWSSectionOIDCProviders)
+			if st.Status != tc.wantStatus || st.Reason != tc.wantReason {
+				t.Fatalf("oidc_providers = %+v, want %s %q", st, tc.wantStatus, tc.wantReason)
+			}
+			p, ok := res.Supplement.FindOIDCProviderByARN(wantARN)
+			if tc.wantEntry == nil {
+				if ok || len(res.Supplement.OIDCProviders) > 0 {
+					t.Fatalf("unexpected entry %+v", res.Supplement.OIDCProviders)
+				}
+			} else if !ok || p.Exists != *tc.wantEntry {
+				t.Fatalf("entry = %+v, %v; want exists=%v", p, ok, *tc.wantEntry)
+			}
+			raw, _ := wire.Canonical(res.Doc)
+			if strings.Contains(string(raw), "CANARY") {
+				t.Fatalf("thumbprints leaked: %s", raw)
+			}
+		})
+	}
+}
+
+// Without an EKS endpoint to match (a tunnel, a proxy, or no recorded
+// API server at all) the collection does not abort: the cluster section is
+// kept and every section that depends on the match is NOT_COLLECTED
+// (cluster_endpoint_unverified), without calling AWS for them.
+func TestCollectEndpointUnverifiableKeepsClusterOnly(t *testing.T) {
+	const endpoint = "https://TUN.gr7.ap-northeast-2.eks.amazonaws.com"
+	cluster := map[string]any{"cluster": map[string]any{
+		"name": "tun", "arn": "arn:aws:eks:ap-northeast-2:123456789012:cluster/tun", "endpoint": endpoint,
+		"identity": map[string]any{"oidc": map[string]any{"issuer": "https://oidc.eks.ap-northeast-2.amazonaws.com/id/TUN"}},
+	}}
+	check := func(t *testing.T, res *Result, wantCheck string) {
+		t.Helper()
+		if res.EndpointCheck != wantCheck {
+			t.Fatalf("EndpointCheck = %q, want %q", res.EndpointCheck, wantCheck)
+		}
+		if !res.Supplement.HasCompleteSection(observation.AWSSectionCluster) || res.Supplement.Cluster == nil {
+			t.Fatalf("cluster section not kept: %+v", res.Supplement.SectionStatus(observation.AWSSectionCluster))
+		}
+		for _, sec := range endpointDependentSections {
+			if st := res.Supplement.SectionStatus(sec); st.Status != observation.AWSStatusNotCollected || st.Reason != "cluster_endpoint_unverified" {
+				t.Fatalf("%s = %+v, want NOT_COLLECTED cluster_endpoint_unverified", sec, st)
+			}
+		}
+	}
+	snap := func() *observation.Snapshot {
+		return completeCollections(testSnapshot("k8s:tun", "arn:aws:iam::123456789012:role/irsa"))
+	}
+	for _, tc := range []struct{ name, expected, want string }{
+		{"tunnel", "https://127.0.0.1:6443", EndpointNotEKS},
+		{"proxy", "https://k8s-proxy.example.com/clusters/tun", EndpointNotEKS},
+		{"no recorded server", "", EndpointAbsent},
+	} {
+		t.Run("live "+tc.name, func(t *testing.T) {
+			runner := &fakeRunner{fn: func(args []string) ([]byte, error) {
+				if strings.Join(args[:2], " ") == "eks describe-cluster" {
+					return json.Marshal(cluster)
+				}
+				t.Fatalf("AWS called for a dependent section: %v", args)
+				return nil, nil
+			}}
+			res, err := Collect(context.Background(), Options{Snapshot: snap(), ClusterName: "tun", ExpectedEndpoint: tc.expected, Runner: runner})
+			if err != nil {
+				t.Fatalf("Collect: %v", err)
+			}
+			check(t, res, tc.want)
+		})
+		t.Run("saved "+tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeRawFile(t, dir, "describe-cluster.json", mustJSON(t, cluster))
+			writeRawFile(t, dir, "list-access-entries.json", mustJSON(t, map[string]any{"accessEntries": []any{}}))
+			writeRawFile(t, dir, "list-pod-identity-associations.json", mustJSON(t, map[string]any{"associations": []any{}}))
+			writeRawFile(t, dir, "iam-roles/irsa.json", mustJSON(t, map[string]any{"Role": map[string]any{"RoleName": "irsa", "Arn": "arn:aws:iam::123456789012:role/irsa", "AssumeRolePolicyDocument": testTrustPolicy()}}))
+			writeRawFile(t, dir, "list-open-id-connect-providers.json", mustJSON(t, map[string]any{"OpenIDConnectProviderList": []any{}}))
+			res, err := Collect(context.Background(), Options{Snapshot: snap(), ExpectedEndpoint: tc.expected, InputDir: dir})
+			if err != nil {
+				t.Fatalf("Collect: %v", err)
+			}
+			check(t, res, tc.want)
+		})
+	}
+
+	// two different EKS hosts are still a mismatch that stops the collection
+	dir := t.TempDir()
+	writeRawFile(t, dir, "describe-cluster.json", mustJSON(t, cluster))
+	if _, err := Collect(context.Background(), Options{Snapshot: snap(), ExpectedEndpoint: "https://OTHER.gr7.ap-northeast-2.eks.amazonaws.com", InputDir: dir}); err == nil || !strings.Contains(err.Error(), "aws_cluster_endpoint_mismatch") {
+		t.Fatalf("EKS host mismatch: err = %v", err)
+	}
+	if _, err := Collect(context.Background(), Options{Snapshot: snap(), ExpectedEndpoint: "not a url", InputDir: dir}); err == nil || !strings.Contains(err.Error(), "aws_expected_endpoint_invalid") {
+		t.Fatalf("invalid expected endpoint: err = %v", err)
+	}
+	for _, tc := range []struct {
+		url  string
+		want bool
+	}{
+		{"https://ABC.gr7.ap-northeast-2.eks.amazonaws.com", true},
+		{"https://abc.cn-north-1.eks.amazonaws.com.cn:443/", true},
+		{"https://eks.amazonaws.com", false},
+		{"https://127.0.0.1:6443", false},
+		{"https://abc.eks.amazonaws.com.evil.example", false},
+	} {
+		if got := IsEKSEndpoint(tc.url); got != tc.want {
+			t.Errorf("IsEKSEndpoint(%q) = %v, want %v", tc.url, got, tc.want)
+		}
+	}
+}
+
+func boolp(b bool) *bool { return &b }

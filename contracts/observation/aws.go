@@ -34,7 +34,14 @@ const (
 	AWSSectionPodIdentityAssociations = "pod_identity_associations"
 	AWSSectionEC2Instances            = "ec2_instances"
 	AWSSectionIAMInstanceProfiles     = "iam_instance_profiles"
+	AWSSectionOIDCProviders           = "oidc_providers"
 )
+
+// AWSFieldsV2 is the value of the supplement's "fields" member written by
+// collectors that project the Pod Identity association options
+// (target_role_arn, disable_session_tags). A supplement without it predates
+// them: their absence there means "not collected", not "not set".
+const AWSFieldsV2 = "kubeseek-aws-fields/v2"
 
 // AWSCollectionStatus records whether an AWS API section was collected completely.
 type AWSCollectionStatus struct {
@@ -43,18 +50,15 @@ type AWSCollectionStatus struct {
 }
 
 // AWSClusterInfo holds the minimal EKS cluster metadata needed for verification,
-// authorization mode selection, and IRSA OIDC issuer matching.
+// authorization mode selection, and IRSA OIDC issuer matching. Older
+// supplements may still carry version, platform_version and the endpoint
+// access fields; they are accepted and ignored.
 type AWSClusterInfo struct {
-	Name                  string
-	ARN                   string
-	Endpoint              string
-	Version               string
-	PlatformVersion       string
-	AuthenticationMode    string
-	OIDCIssuer            string
-	EndpointPublicAccess  *bool
-	EndpointPrivateAccess *bool
-	PublicAccessCIDRs     []string
+	Name               string
+	ARN                string
+	Endpoint           string
+	AuthenticationMode string
+	OIDCIssuer         string
 }
 
 // AWSAssociatedAccessPolicy is one EKS access policy associated with an access entry.
@@ -86,6 +90,31 @@ type AWSPodIdentityAssociation struct {
 	Namespace      string
 	ServiceAccount string
 	RoleARN        string
+	// TargetRoleARN is the association's targetRoleArn: the role EKS Pod
+	// Identity assumes with RoleARN's credentials (role chaining, often in
+	// another account). "" when the association has none, or when the
+	// supplement predates the field (AWSSupplement.PodIdentityOptionsCollected).
+	TargetRoleARN string
+	// DisableSessionTags is the association's disableSessionTags. nil when
+	// the describe-pod-identity-association response did not carry the field
+	// or the supplement predates it; never read nil as false.
+	DisableSessionTags *bool
+}
+
+// AWSOIDCProvider is the IAM OIDC identity provider IRSA needs for the
+// cluster's OIDC issuer (iam get-open-id-connect-provider). Exists=false
+// records that IAM answered NoSuchEntity for the ARN: the provider is
+// confirmed absent (only in a COMPLETE oidc_providers section). A provider
+// that was not looked up has no entry at all; see the section status.
+type AWSOIDCProvider struct {
+	ARN    string
+	Exists bool
+	// URL is the provider URL as IAM returns it (without https://), set
+	// only when Exists.
+	URL string
+	// ClientIDList is the provider's audience list (sorted), only when
+	// Exists; empty when the provider has no client IDs.
+	ClientIDList []string
 }
 
 // AWSEC2MetadataOptions holds the IMDS configuration fields relevant to Pod reachability.
@@ -109,17 +138,22 @@ type AWSIAMInstanceProfile struct {
 	RoleARNs            []string
 }
 
-// AWSSupplement is a validated kubeseek.aws-supplement.v1 document.
+// AWSSupplement is a validated kubeseek.aws-supplement.v1 document. Members
+// added to v1 later (fields, oidc_providers, the Pod Identity association
+// options) are optional, so older supplements still load: a missing section
+// reads as NOT_COLLECTED (section_missing).
 type AWSSupplement struct {
-	FileSHA256              string
-	SHA256                  string
-	ClusterID               string
-	CollectedAt             string
-	CollectionSource        string
-	UnverifiedOnLiveEKS     bool
-	ClusterName             string
-	Region                  string
-	AccountID               string
+	FileSHA256          string
+	SHA256              string
+	ClusterID           string
+	CollectedAt         string
+	CollectionSource    string
+	UnverifiedOnLiveEKS bool
+	ClusterName         string
+	Region              string
+	AccountID           string
+	// FieldSet is the supplement's "fields" marker ("" or AWSFieldsV2).
+	FieldSet                string
 	Collections             map[string]AWSCollectionStatus
 	Cluster                 *AWSClusterInfo
 	AccessEntries           []AWSAccessEntry
@@ -127,6 +161,15 @@ type AWSSupplement struct {
 	PodIdentityAssociations []AWSPodIdentityAssociation
 	EC2Instances            []AWSEC2Instance
 	IAMInstanceProfiles     []AWSIAMInstanceProfile
+	OIDCProviders           []AWSOIDCProvider
+}
+
+// PodIdentityOptionsCollected reports whether the collector projected the
+// Pod Identity association options (target_role_arn, disable_session_tags).
+// When false, an empty TargetRoleARN or a nil DisableSessionTags means "not
+// collected".
+func (a *AWSSupplement) PodIdentityOptionsCollected() bool {
+	return a != nil && a.FieldSet == AWSFieldsV2
 }
 
 // LoadAWSSupplement reads and validates an aws-supplement.json file and verifies
@@ -173,6 +216,7 @@ func ParseAWSSupplement(doc map[string]any) (*AWSSupplement, error) {
 		ClusterName:         s(doc, "cluster_name"),
 		Region:              s(doc, "region"),
 		AccountID:           s(doc, "account_id"),
+		FieldSet:            s(doc, "fields"),
 		Collections:         map[string]AWSCollectionStatus{},
 	}
 	if cols, ok := doc["collections"].(map[string]any); ok {
@@ -186,25 +230,15 @@ func ParseAWSSupplement(doc map[string]any) (*AWSSupplement, error) {
 		}
 	}
 	if cl, ok := doc["cluster"].(map[string]any); ok {
-		info := &AWSClusterInfo{
+		// legacy members (version, platform_version, endpoint access) are
+		// ignored: nothing reads them
+		out.Cluster = &AWSClusterInfo{
 			Name:               s(cl, "name"),
 			ARN:                s(cl, "arn"),
 			Endpoint:           s(cl, "endpoint"),
-			Version:            s(cl, "version"),
-			PlatformVersion:    s(cl, "platform_version"),
 			AuthenticationMode: s(cl, "authentication_mode"),
 			OIDCIssuer:         s(cl, "oidc_issuer"),
-			PublicAccessCIDRs:  stringSlice(cl["public_access_cidrs"]),
 		}
-		if b, ok := cl["endpoint_public_access"].(bool); ok {
-			v := b
-			info.EndpointPublicAccess = &v
-		}
-		if b, ok := cl["endpoint_private_access"].(bool); ok {
-			v := b
-			info.EndpointPrivateAccess = &v
-		}
-		out.Cluster = info
 	}
 	if entries, ok := doc["access_entries"].([]any); ok {
 		for _, it := range entries {
@@ -257,12 +291,18 @@ func ParseAWSSupplement(doc map[string]any) (*AWSSupplement, error) {
 			if !ok {
 				continue
 			}
-			out.PodIdentityAssociations = append(out.PodIdentityAssociations, AWSPodIdentityAssociation{
+			assoc := AWSPodIdentityAssociation{
 				AssociationID:  s(m, "association_id"),
 				Namespace:      s(m, "namespace"),
 				ServiceAccount: s(m, "service_account"),
 				RoleARN:        s(m, "role_arn"),
-			})
+				TargetRoleARN:  s(m, "target_role_arn"),
+			}
+			if b, ok := m["disable_session_tags"].(bool); ok {
+				v := b
+				assoc.DisableSessionTags = &v
+			}
+			out.PodIdentityAssociations = append(out.PodIdentityAssociations, assoc)
 		}
 	}
 	if insts, ok := doc["ec2_instances"].([]any); ok {
@@ -299,6 +339,21 @@ func ParseAWSSupplement(doc map[string]any) (*AWSSupplement, error) {
 			})
 		}
 	}
+	if provs, ok := doc["oidc_providers"].([]any); ok {
+		for _, it := range provs {
+			m, ok := it.(map[string]any)
+			if !ok {
+				continue
+			}
+			exists, _ := m["exists"].(bool)
+			out.OIDCProviders = append(out.OIDCProviders, AWSOIDCProvider{
+				ARN:          s(m, "arn"),
+				Exists:       exists,
+				URL:          s(m, "url"),
+				ClientIDList: stringSlice(m["client_id_list"]),
+			})
+		}
+	}
 	if err := validateAWSSupplementConsistency(out); err != nil {
 		return nil, err
 	}
@@ -332,6 +387,19 @@ func validateAWSSupplementConsistency(a *AWSSupplement) error {
 	ipSt := a.SectionStatus(AWSSectionIAMInstanceProfiles).Status
 	if (ipSt == AWSStatusForbidden || ipSt == AWSStatusNotCollected) && len(a.IAMInstanceProfiles) > 0 {
 		return inputErr("aws_supplement_invalid: collections.iam_instance_profiles is %s but iam_instance_profiles is non-empty", ipSt)
+	}
+	opSt := a.SectionStatus(AWSSectionOIDCProviders).Status
+	if (opSt == AWSStatusForbidden || opSt == AWSStatusNotCollected) && len(a.OIDCProviders) > 0 {
+		return inputErr("aws_supplement_invalid: collections.oidc_providers is %s but oidc_providers is non-empty", opSt)
+	}
+	for _, p := range a.OIDCProviders {
+		// an absent provider has nothing to describe; a present one has a URL
+		if !p.Exists && (p.URL != "" || len(p.ClientIDList) > 0) {
+			return inputErr("aws_supplement_invalid: oidc_providers %q has exists=false but carries url or client_id_list", p.ARN)
+		}
+		if p.Exists && p.URL == "" {
+			return inputErr("aws_supplement_invalid: oidc_providers %q has exists=true but no url", p.ARN)
+		}
 	}
 	if cl := a.Cluster; cl != nil {
 		if cl.Name != "" && a.ClusterName != "" && a.ClusterName != cl.Name {
@@ -379,7 +447,45 @@ func validateAWSSupplementConsistency(a *AWSSupplement) error {
 		}
 		seen[k] = true
 	}
+	seen = map[string]bool{}
+	for _, p := range a.OIDCProviders {
+		k := strings.ToLower(p.ARN)
+		if seen[k] {
+			return inputErr("aws_supplement_invalid: duplicate oidc_providers arn %q", p.ARN)
+		}
+		seen[k] = true
+	}
 	return nil
+}
+
+// OIDCProviderARNForIssuer is the IAM OIDC identity provider ARN that IRSA
+// trust policies name for an EKS cluster's OIDC issuer:
+// arn:<partition>:iam::<cluster account>:oidc-provider/<issuer without https://>.
+// ok is false without a cluster ARN or an https issuer.
+func OIDCProviderARNForIssuer(clusterARN, issuer string) (string, bool) {
+	parts := strings.SplitN(strings.TrimSpace(clusterARN), ":", 6)
+	if len(parts) != 6 || parts[0] != "arn" || parts[2] != "eks" || parts[1] == "" || parts[4] == "" {
+		return "", false
+	}
+	host, ok := OIDCIssuerHostPath(issuer)
+	if !ok {
+		return "", false
+	}
+	return "arn:" + parts[1] + ":iam::" + parts[4] + ":oidc-provider/" + host, true
+}
+
+// OIDCIssuerHostPath is an OIDC issuer URL without its https:// scheme and
+// trailing slash, the form IAM uses for provider URLs and ARNs.
+func OIDCIssuerHostPath(issuer string) (string, bool) {
+	s := strings.TrimSpace(issuer)
+	if len(s) < len("https://") || !strings.EqualFold(s[:len("https://")], "https://") {
+		return "", false
+	}
+	s = strings.TrimRight(s[len("https://"):], "/")
+	if s == "" || strings.ContainsAny(s, "?#@ ") {
+		return "", false
+	}
+	return s, true
 }
 
 // eksClusterARNParts returns the region and account of an EKS cluster ARN
@@ -504,6 +610,20 @@ func ExtractEC2InstanceIDFromProviderID(providerID string) (string, bool) {
 		}
 	}
 	return id, true
+}
+
+// FindOIDCProviderByARN returns the collected IAM OIDC provider record for
+// arn (present or confirmed absent). ok is false when it was not looked up.
+func (a *AWSSupplement) FindOIDCProviderByARN(arn string) (AWSOIDCProvider, bool) {
+	if a == nil || arn == "" {
+		return AWSOIDCProvider{}, false
+	}
+	for _, p := range a.OIDCProviders {
+		if p.ARN == arn {
+			return p, true
+		}
+	}
+	return AWSOIDCProvider{}, false
 }
 
 // SortedCollectionNames returns the section names sorted deterministically.
