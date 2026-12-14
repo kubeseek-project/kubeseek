@@ -113,6 +113,7 @@ button:hover{border-color:var(--accent);color:var(--accent)}
 .step + .step::before{content:"→";position:absolute;left:-15px;color:var(--faint)}
 .ph .wit{color:var(--muted);margin-left:auto}
 .warn{color:var(--data);font-size:12px}
+.nograph{margin:2px 0 4px;padding:6px 10px;border-left:3px solid var(--accent);background:var(--accent-soft);border-radius:4px;font-size:12.5px}
 .conn{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:8px 10px;border-radius:8px;border:1px solid transparent;cursor:pointer}
 .conn:hover{background:var(--bg)}
 .conn.cur{border-color:var(--accent);background:var(--accent-soft)}
@@ -224,14 +225,15 @@ footer code{font-family:var(--mono)}
 <section class="scn" data-s="{{.ID}}">
   <div class="hd"><span class="id">{{.ID}}</span><span class="nm">{{.Name}}</span><button type="button" data-s="{{.ID}}">이 시나리오 그래프</button>{{if .Overview}}<div class="ov">{{.Overview}}</div>{{end}}</div>
   {{range .Paths}}
-  <div class="path" id="{{.Anchor}}">
+  <div class="path" id="{{.Anchor}}"{{if .NoGraph}} data-ng="{{.Search}}" data-m="{{.Models}}"{{end}}>
     <div class="ph">
       <span class="pid">{{.ID}}</span>
       {{range .Steps}}<span class="step">{{.}}</span>{{end}}
       <span class="wit">{{.Witness}}</span>
     </div>
     {{if .Coverage}}<div class="warn">⚠ {{.Coverage}}</div>{{end}}
-    {{range .Unverifiable}}<div class="warn">⚠ 검증 불가 연결: {{.}}</div>{{end}}
+    {{if .NoGraph}}<div class="nograph">경로 성립 · 그래프 표시 미지원 — 증인 {{.Witnesses}}건이 있지만 연결로 그릴 수 없습니다. 연결이 없다는 뜻이 아닙니다.</div>{{end}}
+    {{$ng := .NoGraph}}{{range .Unverifiable}}<div class="warn">{{if $ng}}표시 미지원 사유{{else}}⚠ 그래프에 넣지 못한 증인{{end}}: {{.}}</div>{{end}}
     {{range .Conns}}
     <div class="conn" data-c="{{.Idx}}" tabindex="0">
       <div class="chain">
@@ -360,7 +362,14 @@ footer code{font-family:var(--mono)}
       if (active[i]) shown++;
     });
     document.querySelectorAll(".path").forEach(function(p){
-      p.classList.toggle("hidden", !p.querySelector(".conn:not(.hidden)"));
+      var ng = p.getAttribute("data-ng");
+      // a holding path without a drawable connection stays listed unless a
+      // connection-only filter (effect, graph node) or the others exclude it
+      var ngShown = ng !== null && !f && selNode === null && selConn === null &&
+        (scope === "all" || p.closest(".scn").getAttribute("data-s") === scope) &&
+        (!m || (" " + p.getAttribute("data-m") + " ").indexOf(" " + m + " ") >= 0) &&
+        (!text || ng.indexOf(text) >= 0);
+      p.classList.toggle("hidden", !p.querySelector(".conn:not(.hidden)") && !ngShown);
     });
     document.querySelectorAll(".scn").forEach(function(s){
       s.classList.toggle("hidden", !s.querySelector(".path:not(.hidden)"));

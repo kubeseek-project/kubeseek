@@ -55,6 +55,40 @@ func TestRenderSelf(t *testing.T) {
 	}
 }
 
+// TestRenderNoGraphPath: a holding path whose witnesses do not project to a
+// connection is marked as holding without a graph, stays listed, and its
+// projection reasons are split and said in Korean.
+func TestRenderNoGraphPath(t *testing.T) {
+	proj := map[string]any{"snapshot_sha256": "aa", "report_sha256": "bb", "paths": map[string]any{
+		"KubeSeek-019/p001": map[string]any{"effect_key": "HOST_ROOT", "models": map[string]any{"general-v1": map[string]any{
+			"witnesses": 3, "unverifiable": []any{
+				map[string]any{"reason": "action_not_projected:obtain_host_control,effect_key_not_mapped:HOST_ROOT,target_not_reconstructed"},
+				map[string]any{"reason": "action_not_projected:obtain_host_control,effect_key_not_mapped:HOST_ROOT,target_not_reconstructed"},
+				map[string]any{"reason": "host_file_path_not_collected"}}}}}}}
+	var buf bytes.Buffer
+	st, err := Render(&buf, Input{Projection: proj})
+	if err != nil || st.Connections != 0 || st.Paths != 1 {
+		t.Fatalf("%v %+v", err, st)
+	}
+	page := buf.String()
+	for _, want := range []string{
+		"경로 성립 · 그래프 표시 미지원 — 증인 3건",
+		`data-ng="kubeseek-019/p001`,
+		"표시 미지원 사유: 단계 &#39;obtain_host_control&#39;의 연결 표현이 아직 없음 (2건)",
+		"표시 미지원 사유: 효과 HOST_ROOT의 연결 표현이 아직 없음 (2건)",
+		"표시 미지원 사유: 목표를 증거에서 다시 만들 수 없음 (2건)",
+		"표시 미지원 사유: 호스트 파일 실제 경로가 수집되지 않음 (1건)",
+		"그래프가 비어 있습니다",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	if strings.Contains(page, "action_not_projected") || strings.Contains(page, "검증 불가 연결") {
+		t.Error("a raw projection code or the old wording is shown")
+	}
+}
+
 func TestRenderEmptyAndMismatch(t *testing.T) {
 	proj := map[string]any{"paths": map[string]any{}, "snapshot_sha256": "aa", "report_sha256": "bb"}
 	var buf bytes.Buffer

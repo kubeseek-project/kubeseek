@@ -149,6 +149,12 @@ type pathView struct {
 	Coverage     string
 	Conns        []*conn
 	Unverifiable []string
+	// NoGraph: the path holds (it has witnesses) but none of them projects
+	// to a connection, so the graph shows nothing for it
+	NoGraph   bool
+	Witnesses int
+	Models    string // models with witnesses, for the list filter
+	Search    string // list search text of a NoGraph path
 }
 
 type scenarioView struct {
@@ -208,7 +214,42 @@ var roleLabels = map[string]string{
 }
 
 var unverifiableLabels = map[string]string{
-	"host_file_path_not_collected": "호스트 파일 실제 경로가 수집되지 않음",
+	"host_file_path_not_collected":          "호스트 파일 실제 경로가 수집되지 않음",
+	"service_backend_not_observed":          "서비스 백엔드가 관측되지 않음",
+	"bound_serviceaccount_not_observed":     "묶인 ServiceAccount가 관측되지 않음",
+	"referenced_secret_not_observed":        "참조된 Secret이 관측되지 않음",
+	"cloud_identity_not_reconstructed":      "클라우드 신원을 증거에서 다시 만들 수 없음",
+	"cloud_imds_identity_not_reconstructed": "노드 IMDS 신원을 증거에서 다시 만들 수 없음",
+	"source_not_reconstructed":              "출발점을 증거에서 다시 만들 수 없음",
+	"target_not_reconstructed":              "목표를 증거에서 다시 만들 수 없음",
+	"canonical_encoding_failed":             "연결 ID를 계산하지 못함",
+}
+
+// unverifiableReasons says in Korean why a witness yields no connection.
+// The projection joins its reasons with commas (connection.Project); an
+// action or effect reason names the action or effect after a colon.
+func unverifiableReasons(reason string, d *definition) []string {
+	var out []string
+	for _, r := range strings.Split(reason, ",") {
+		key, arg, _ := strings.Cut(r, ":")
+		switch key {
+		case "action_not_projected":
+			name := arg
+			if d != nil && d.Actions[arg].Name != "" {
+				name = d.Actions[arg].Name
+			}
+			out = append(out, "단계 '"+name+"'의 연결 표현이 아직 없음")
+		case "effect_key_not_mapped":
+			out = append(out, "효과 "+arg+"의 연결 표현이 아직 없음")
+		default:
+			if l := unverifiableLabels[r]; l != "" {
+				out = append(out, l)
+			} else {
+				out = append(out, r)
+			}
+		}
+	}
+	return out
 }
 
 type resolver struct {
@@ -513,8 +554,11 @@ func Render(w io.Writer, in Input) (Stats, error) {
 		for _, m := range models {
 			mv := p.Models[m]
 			wit = append(wit, fmt.Sprintf("%s 증인 %d", strings.TrimSuffix(m, "-v1"), mv.Witnesses))
+			pv.Witnesses += mv.Witnesses
 			for _, u := range mv.Unverifiable {
-				unver[u.Reason]++
+				for _, l := range unverifiableReasons(u.Reason, defs[sid]) {
+					unver[l]++
+				}
 			}
 			ids := make([]string, 0, len(mv.Objects))
 			for id := range mv.Objects {
@@ -592,14 +636,20 @@ func Render(w io.Writer, in Input) (Stats, error) {
 			}
 		}
 		pv.Witness = strings.Join(wit, " · ")
-		for r, n := range unver {
-			l := unverifiableLabels[r]
-			if l == "" {
-				l = r
-			}
+		for l, n := range unver {
 			pv.Unverifiable = append(pv.Unverifiable, fmt.Sprintf("%s (%d건)", l, n))
 		}
 		sort.Strings(pv.Unverifiable)
+		if len(pv.Conns) == 0 && pv.Witnesses > 0 {
+			// the path holds; a missing graph must not read as "no path"
+			pv.NoGraph = true
+			pv.Models = strings.Join(models, " ")
+			st := []string{strings.ToLower(pk), strings.ToLower(sv.Name)}
+			for _, s := range pv.Steps {
+				st = append(st, strings.ToLower(s))
+			}
+			pv.Search = strings.Join(st, " ")
+		}
 		sv.Paths = append(sv.Paths, pv)
 	}
 
@@ -686,7 +736,11 @@ func Render(w io.Writer, in Input) (Stats, error) {
 	for _, k := range ids {
 		sv := scen[k]
 		d.Scenarios = append(d.Scenarios, sv)
-		d.Graphs = append(d.Graphs, graphView{ID: sv.ID, Label: sv.ID + " · " + sv.Name, NConns: len(sv.conns), Caption: sv.Overview,
+		caption := sv.Overview
+		if len(sv.conns) == 0 {
+			caption = "경로는 성립했지만 연결로 그릴 수 있는 증인이 없어 그래프가 비어 있습니다. " + caption
+		}
+		d.Graphs = append(d.Graphs, graphView{ID: sv.ID, Label: sv.ID + " · " + sv.Name, NConns: len(sv.conns), Caption: caption,
 			SVG: template.HTML(layoutGraph(sv.ID, sv.Name+" 연결 그래프", sv.conns))})
 	}
 
