@@ -390,6 +390,10 @@ type gnode struct {
 	// uCause: the step, check and leaf reason that first made the
 	// representative lineage U (U cause diagnostics)
 	uCause string
+	// seeds: the starts and targets of the tDropped lineages (relations.go;
+	// shared, changed in place only by seedsOwner)
+	seeds      *seedSet
+	seedsOwner *gnode
 }
 
 func rank(v evaluate.Value) int {
@@ -442,6 +446,7 @@ func (n *gnode) apply(r *evaluate.Result) {
 		if prev == evaluate.True {
 			n.nU, n.nT = sat(n.nU, n.nT), 0
 			n.tClass, n.reps, n.nRep, n.tDropped = nil, nil, 0, 0
+			n.seeds, n.seedsOwner = nil, nil
 		}
 	}
 }
@@ -478,6 +483,9 @@ func (n *gnode) child(run *candidateRun, r *evaluate.Result) *gnode {
 		// the merged lineages follow the representative: same key, same
 		// evaluation (their traces are rebuilt from it at the leaf)
 		c.reps, c.nRep, c.tDropped = n.reps, n.nRep, n.tDropped
+		// the seeds are shared: neither changes them in place any more
+		c.seeds = n.seeds
+		n.seedsOwner = nil
 	}
 	if n.class == "" && c.class != "" && c.tClass != nil {
 		if cnt, ok := c.tClass[""]; ok {
@@ -613,8 +621,12 @@ func merge(a, b *gnode) {
 				atCalcs: len(a.c.calcs), atSteps: len(a.c.steps), atResults: len(a.results)})
 			a.nRep += 1 + b.nRep
 			a.tDropped = sat(a.tDropped, b.tDropped)
+			carrySeeds(a, b)
 		} else {
 			a.tDropped = sat(a.tDropped, b.nT)
+			// b's lineages keep no trace: their starts and targets are kept
+			carrySeeds(a, b)
+			seedLineages(a, b)
 		}
 		a.absorbU(b, nil) // the U lineages merged into b
 	} else {
@@ -1838,6 +1850,10 @@ func (g *graphRun) leaf(n *gnode, last *evaluate.Result) {
 			mr.DroppedWitnesses += int(d)
 			mr.UntracedWitnesses += int(d)
 			mr.Dropped += int(d)
+			// their relations: the seeds left when they merged (the
+			// representative's target is that of a seed merged unbound)
+			t, _ := g.e.lastTarget(n.c.choices)
+			g.noteSeeds(n, t)
 		}
 	} else {
 		reps[0].count = sat(n.nT, n.nU)
@@ -1851,19 +1867,22 @@ func (g *graphRun) leaf(n *gnode, last *evaluate.Result) {
 		newConn := false
 		var wc witnessConn
 		var fg *FixGroup
+		rs := int32(-1)
 		if r.Value == evaluate.True {
 			mr.witnesses++
 			// the budget goes first to connections not shown yet
 			wch, _ := toWire(rp.tr.choices).(map[string]any)
 			wc = g.e.connectionsOf(wch, rp.tr.steps)
 			newConn = mr.noteWitness(wc)
-			fg = g.e.noteFix(mr, wch, rp.tr.results) // fix points
+			rs = g.e.noteRelations(mr, wch, wc, rp.tr.choices["entry"])
+			fg = g.e.noteFixIn(mr, wch, rp.tr.results, rs) // fix points
 		}
 		retain := g.idx == 0 || firstWitness ||
 			(r.Value == evaluate.True && newConn && mr.witnessWithinBudget(g.e.witnessBudget())) ||
 			(g.e.opt.RetainAll && withinBudget(mr.retainedBytes, g.e.opt.EvidenceBudget))
 		if retain && r.Value == evaluate.True {
 			mr.retainedWitness(wc)
+			mr.retainedRelations(rs, g.idx)
 			if fg.Example < 0 {
 				fg.Example = g.idx
 			}

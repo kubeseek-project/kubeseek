@@ -159,6 +159,9 @@ type ModelRun struct {
 	// FixGroups (fix points, fixpoints.go): every witness with a trace by
 	// the settings it rests on (signature: the sorted enabler keys)
 	FixGroups map[string]*FixGroup
+	// rel (relations.go): the (start, target) relations of every true
+	// witness and untraced lineage
+	rel *relRun
 	// UCauses: finished U lineages (and search limits) by the
 	// step, check and leaf reason that first made the lineage U
 	// ("<step>|<check>|<status>:<reason>").
@@ -242,6 +245,9 @@ type PathRun struct {
 	// Fixes is the path's fix plan (fixpoints.go), made when the path ends;
 	// nil without witnesses
 	Fixes *FixPlan
+	// Relations is the path's (start, target) relations (relations.go),
+	// made with Fixes; nil without witnesses
+	Relations *RelationPlan
 }
 
 // DefinitionRun is the result of one selected definition.
@@ -565,18 +571,21 @@ func (e *pathEval) evaluateQueue(initial []map[string]any) *ModelRun {
 		newConn := false
 		var wc witnessConn
 		var fg *FixGroup
+		rs := int32(-1)
 		if res.Value == evaluate.True {
 			mr.witnesses++
 			wch, _ := toWire(choices).(map[string]any)
 			wc = e.connectionsOf(wch, c.steps) // the witness's semantic connections
 			newConn = mr.noteWitness(wc)
-			fg = e.noteFix(mr, wch, []*evaluate.Result{res})
+			rs = e.noteRelations(mr, wch, wc, choices["entry"])
+			fg = e.noteFixIn(mr, wch, []*evaluate.Result{res}, rs)
 		}
 		retain := idx == 0 || firstWitness ||
 			(res.Value == evaluate.True && newConn && mr.witnessWithinBudget(e.witnessBudget())) ||
 			(e.opt.RetainAll && withinBudget(mr.retainedBytes, e.opt.EvidenceBudget))
 		if retain && res.Value == evaluate.True {
 			mr.retainedWitness(wc)
+			mr.retainedRelations(rs, idx)
 			if fg.Example < 0 {
 				fg.Example = idx
 			}

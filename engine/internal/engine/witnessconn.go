@@ -21,6 +21,7 @@ import (
 type witnessConn struct {
 	ids          []string // verifiable connection IDs, sorted
 	unverifiable int      // projections that cannot be rebuilt
+	targets      []any    // the targets of the verifiable projections (relations)
 }
 
 func (e *pathEval) effectKey() string {
@@ -46,6 +47,7 @@ func (e *pathEval) connectionsOf(wchoices map[string]any, steps []StepTrace) wit
 		if !seen[p.ID] {
 			seen[p.ID] = true
 			out.ids = append(out.ids, p.ID)
+			out.targets = append(out.targets, p.Object["target"])
 		}
 	}
 	sort.Strings(out.ids)

@@ -127,8 +127,10 @@ type FixGroup struct {
 
 	// keys identify the witnesses (fixWitnessKey): the models of a path
 	// find many of the same witnesses, and a model that reuses another's
-	// run holds the very same groups; the plan counts each once
-	keys map[witnessKey]struct{}
+	// run holds the very same groups; the plan counts each once. The value
+	// is the witness's relation set (relRun.sets; -1: none recorded)
+	keys map[witnessKey]int32
+	sig  string // the signature (sorted enabler keys)
 }
 
 // witnessKey identifies a witness by its lineage of attacker choices.
@@ -144,14 +146,17 @@ func fixWitnessKey(wchoices map[string]any) witnessKey {
 }
 
 // addWitness counts a witness once; false when the group has it already.
-func (g *FixGroup) addWitness(k witnessKey) bool {
+func (g *FixGroup) addWitness(k witnessKey) bool { return g.addWitnessIn(k, -1) }
+
+// addWitnessIn counts a witness of relation set rs once.
+func (g *FixGroup) addWitnessIn(k witnessKey, rs int32) bool {
 	if _, ok := g.keys[k]; ok {
 		return false
 	}
 	if g.keys == nil {
-		g.keys = map[witnessKey]struct{}{}
+		g.keys = map[witnessKey]int32{}
 	}
-	g.keys[k] = struct{}{}
+	g.keys[k] = rs
 	g.Witnesses++
 	return true
 }
@@ -203,6 +208,11 @@ func necessaryEnablers(r *evaluate.Result, out map[string]*evaluate.Enabler, req
 // noteFix records one witness (wire choices, the results of its lineage)
 // in the run's fix groups and returns its group.
 func (e *pathEval) noteFix(mr *ModelRun, wchoices map[string]any, results []*evaluate.Result) *FixGroup {
+	return e.noteFixIn(mr, wchoices, results, -1)
+}
+
+// noteFixIn is noteFix for a witness of relation set rs (relations.go).
+func (e *pathEval) noteFixIn(mr *ModelRun, wchoices map[string]any, results []*evaluate.Result, rs int32) *FixGroup {
 	ens := map[string]*evaluate.Enabler{}
 	reqs := map[string]map[string]bool{}
 	for _, r := range results {
@@ -219,13 +229,13 @@ func (e *pathEval) noteFix(mr *ModelRun, wchoices map[string]any, results []*eva
 	}
 	g := mr.FixGroups[sig]
 	if g == nil {
-		g = &FixGroup{Requests: map[string]map[string]bool{}, Choices: map[string]*DimSet{}, Example: -1}
+		g = &FixGroup{Requests: map[string]map[string]bool{}, Choices: map[string]*DimSet{}, Example: -1, sig: sig}
 		for _, k := range keys {
 			g.Enablers = append(g.Enablers, ens[k])
 		}
 		mr.FixGroups[sig] = g
 	}
-	if !g.addWitness(fixWitnessKey(wchoices)) {
+	if !g.addWitnessIn(fixWitnessKey(wchoices), rs) {
 		return g // the same lineage traced again: its values are counted
 	}
 	for k, rs := range reqs {
@@ -252,12 +262,23 @@ func (e *pathEval) noteFix(mr *ModelRun, wchoices map[string]any, results []*eva
 // startLabel names where a witness starts: its entry identities and
 // executions, a Pod by the workload controller that owns it.
 func (e *pathEval) startLabel(entry map[string]any) string {
+	parts := e.startParts(entry)
+	labels := make([]string, len(parts))
+	for i, p := range parts {
+		labels[i] = p.Label
+	}
+	return strings.Join(labels, " + ")
+}
+
+// startParts are the entry's identities and executions in key order, each
+// with the kind and UID of what its label names.
+func (e *pathEval) startParts(entry map[string]any) []RelEnd {
 	keys := make([]string, 0, len(entry))
 	for k := range entry {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	var parts []string
+	var parts []RelEnd
 	for _, k := range keys {
 		m, _ := entry[k].(map[string]any)
 		if m == nil {
@@ -268,16 +289,19 @@ func (e *pathEval) startLabel(entry map[string]any) string {
 			pr, _ := m["pod_ref"].(map[string]any)
 			parts = append(parts, e.workloadOf(pr))
 		case m["resource_ref"] != nil:
-			l := refLabel(m)
+			p := RelEnd{Label: refLabel(m)}
+			if rr, _ := m["resource_ref"].(map[string]any); rr != nil {
+				p.Kind, p.UID = str(rr["kind"]), str(rr["uid"])
+			}
 			if auth, _ := m["authentication"].(map[string]any); auth != nil {
 				if pr, _ := auth["source_pod_ref"].(map[string]any); pr != nil {
-					l += " (" + e.workloadOf(pr) + ")"
+					p.Label += " (" + e.workloadOf(pr).Label + ")"
 				}
 			}
-			parts = append(parts, l)
+			parts = append(parts, p)
 		}
 	}
-	return strings.Join(parts, " + ")
+	return parts
 }
 
 // workloadKinds are the controllers a Pod is folded into; owners above
@@ -287,11 +311,11 @@ var workloadKinds = map[string]bool{"Deployment": true, "ReplicaSet": true, "Dae
 
 // workloadOf names the workload controller that owns the Pod (a mirror Pod
 // stays a static Pod of its node; an owner that is not observed is named
-// by the owner reference).
-func (e *pathEval) workloadOf(pod map[string]any) string {
-	label := refLabel(pod)
+// by the owner reference), with its kind and UID.
+func (e *pathEval) workloadOf(pod map[string]any) RelEnd {
+	out := RelEnd{Label: refLabel(pod), Kind: str(pod["kind"]), UID: str(pod["uid"])}
 	if e.oc == nil || e.oc.Snapshot == nil {
-		return label
+		return out
 	}
 	cur := e.oc.Snapshot.ByUID[str(pod["uid"])]
 	for i := 0; cur != nil && i < 8; i++ {
@@ -307,15 +331,16 @@ func (e *pathEval) workloadOf(pod map[string]any) string {
 		}
 		kind := str(om["kind"])
 		if kind == "Node" {
-			return label + " (static Pod of Node " + str(om["name"]) + ")"
+			out.Label += " (static Pod of Node " + str(om["name"]) + ")"
+			return out
 		}
 		if !workloadKinds[kind] {
 			break
 		}
-		label = kind + " " + cur.Ref.Namespace + "/" + str(om["name"])
+		out = RelEnd{Label: kind + " " + cur.Ref.Namespace + "/" + str(om["name"]), Kind: kind, UID: str(om["uid"])}
 		cur = e.oc.Snapshot.ByUID[str(om["uid"])]
 	}
-	return label
+	return out
 }
 
 // refLabel is "Kind namespace/name" of a reference (or of an object that
@@ -413,6 +438,10 @@ type FixPlan struct {
 	// Unexplained gathers the witnesses with no necessary enabler (their
 	// settings are not recorded yet): Covers counts them
 	Unexplained *FixPoint
+	// pointsOf: group signature -> the positions in Points of the points
+	// its witnesses rest on; omittedOf: -> the omitted points (by class),
+	// for the relations (planRelations); dropped once planned
+	pointsOf, omittedOf map[string][]int
 }
 
 // kindRank orders enabler kinds for ties.
@@ -430,7 +459,9 @@ type mergedGroup struct {
 // run keeps every finished path until the report is written.
 func finishFixes(pr *PathRun) {
 	pr.Fixes = PlanFixes(pr)
+	pr.Relations = planRelations(pr, pr.Fixes)
 	if p := pr.Fixes; p != nil {
+		p.pointsOf, p.omittedOf = nil, nil
 		for _, fp := range append(append([]*FixPoint(nil), p.Points...), p.Unexplained) {
 			if fp == nil {
 				continue
@@ -442,7 +473,7 @@ func finishFixes(pr *PathRun) {
 		}
 	}
 	for _, mr := range pr.Models {
-		mr.FixGroups = nil
+		mr.FixGroups, mr.rel = nil, nil
 	}
 }
 
@@ -453,7 +484,7 @@ func finishFixes(pr *PathRun) {
 // added (the same witness may be among them in several models).
 func PlanFixes(pr *PathRun) *FixPlan {
 	merged := map[string]*mergedGroup{}
-	plan := &FixPlan{}
+	plan := &FixPlan{pointsOf: map[string][]int{}, omittedOf: map[string][]int{}}
 	seen := map[witnessKey]struct{}{}
 	for mi, mr := range pr.Models {
 		if mr.ReusedFrom == "" {
@@ -573,6 +604,9 @@ func PlanFixes(pr *PathRun) *FixPlan {
 			break
 		}
 		best.picked = true
+		for _, gi := range best.groups {
+			plan.pointsOf[groups[gi].sig] = append(plan.pointsOf[groups[gi].sig], len(plan.Points))
+		}
 		p := newFixPoint(best.keys, enabler)
 		p.Covers, p.CoversTotal, p.CutOrder = bestW, best.total, len(plan.Points)+1
 		for _, gi := range best.groups {
@@ -601,9 +635,17 @@ func PlanFixes(pr *PathRun) *FixPlan {
 	}
 	if len(rest) > room {
 		plan.Omitted = len(rest) - room
+		for ci, c := range rest[room:] {
+			for _, gi := range c.groups {
+				plan.omittedOf[groups[gi].sig] = append(plan.omittedOf[groups[gi].sig], ci)
+			}
+		}
 		rest = rest[:room]
 	}
 	for _, c := range rest {
+		for _, gi := range c.groups {
+			plan.pointsOf[groups[gi].sig] = append(plan.pointsOf[groups[gi].sig], len(plan.Points))
+		}
 		p := newFixPoint(c.keys, enabler)
 		p.CoversTotal = c.total
 		for _, gi := range c.groups {

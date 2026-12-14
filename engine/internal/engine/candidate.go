@@ -85,6 +85,11 @@ type pathEval struct {
 	selected   []string
 	reads      *modelReads // model-dependent answers used (model reuse)
 	borrowed   int64       // witness retention beyond EvidenceBudget (evidence pool)
+	// relations (relations.go): starts by entry row, the last step's id,
+	// those of the definition's paths
+	relStarts  map[uintptr]relStartEntry
+	relLast    string
+	relLastAll []string
 }
 
 func (e *pathEval) ModelID() string    { e.noteKind(); return e.model.ID }
