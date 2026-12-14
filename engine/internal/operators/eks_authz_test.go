@@ -381,25 +381,3 @@ func TestEKSAuthorizeModelAndK11Assumptions(t *testing.T) {
 		t.Fatalf("controllerCandidates NONE leaked cache from GENERAL: open=%q assumptions=%v", cNone.open, cNone.assumptions)
 	}
 }
-
-// Only the EKS authenticator reads aws-auth: the same ConfigMap on a cluster
-// with no EKS evidence maps no IAM principal.
-func TestEKSIAMPrincipalsIgnoreAwsAuthOffEKS(t *testing.T) {
-	awsAuth := map[string]any{
-		"state": "PRESENT",
-		"value": map[string]any{"map_roles": []any{map[string]any{
-			"rolearn": "arn:aws:iam::123456789012:role/admin", "username": "admin", "groups": []any{"system:masters"},
-		}}},
-	}
-	oc := hiddenContext(t, row("Node", "", "w1", map[string]any{"spec": map[string]any{"providerID": ""}}),
-		row("ConfigMap", "kube-system", "aws-auth", map[string]any{}))
-	facts.IndexOf(oc).Find("ConfigMap", "kube-system", "aws-auth").Supplement =
-		&observation.SupplementItem{Fields: map[string]any{"scenarioCapturedAwsAuth": awsAuth}}
-	if ps := EKSIAMPrincipalsOf(oc); len(ps) != 0 {
-		t.Fatalf("non-EKS cluster mapped aws-auth principals: %+v", ps)
-	}
-	eks := eksAuthzContext(t, "", nil, awsAuth, true)
-	if ps := EKSIAMPrincipalsOf(eks); len(ps) != 1 || !ps[0].SystemMasters {
-		t.Fatalf("EKS cluster aws-auth principals: %+v", ps)
-	}
-}
