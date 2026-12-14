@@ -1,12 +1,26 @@
 # Release archives, built by .github/workflows/release.yml when a v* tag is pushed.
-#   kubeseek_<version>_<os>_<arch>      the kubeseek CLI with scenario-engine,
-#                                       kubeseek-collector and action-recommendation
-#                                       (the CLI runs them from its own folder)
-#   kubeseek-mcp_<version>_<os>_<arch>  the MCP server and SIEM rule generator
-# The API server and the dashboard are built from the Dockerfile instead.
+# One archive per platform, kubeseek_<version>_<os>_<arch>, holds everything in
+# one folder:
+#   kubeseek                        the CLI
+#   scenario-engine, kubeseek-collector, action-recommendation
+#                                   run by the CLI from its own folder
+#   kubeseek-server, kubeseek-runner, dashboard/
+#                                   the dashboard on this computer (kubeseek serve
+#                                   finds them next to kubeseek)
+#   kubeseek-mcp, MCP.md            the MCP server and SIEM rule generator
+# The in-cluster image is built from the Dockerfile.
 version: 2
 
 project_name: kubeseek
+
+# The dashboard's static files (dashboard/frontend/dist), packed below. A file
+# glob that matches nothing is only a warning in GoReleaser, so a failed build
+# must stop the release here. Hooks are split into words, not run by a shell,
+# and run in the repository root.
+before:
+  hooks:
+    - npm --prefix dashboard/frontend ci --no-audit --no-fund
+    - npm --prefix dashboard/frontend run build
 
 builds:
   - id: kubeseek
@@ -49,6 +63,26 @@ builds:
     flags: [-trimpath]
     ldflags: ["-s -w"]
     mod_timestamp: "{{ .CommitTimestamp }}"
+  - id: kubeseek-server
+    dir: server
+    main: ./cmd/kubeseek-server
+    binary: kubeseek-server
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.Version=v{{ .Version }}"]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+  - id: kubeseek-runner
+    dir: server
+    main: ./cmd/kubeseek-runner
+    binary: kubeseek-runner
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w"]
+    mod_timestamp: "{{ .CommitTimestamp }}"
   - id: kubeseek-mcp
     dir: mcp
     main: ./cmd/kubeseek-mcp
@@ -62,17 +96,15 @@ builds:
 
 archives:
   - id: kubeseek
-    ids: [kubeseek, scenario-engine, kubeseek-collector, action-recommendation]
+    ids:
+      - kubeseek
+      - scenario-engine
+      - kubeseek-collector
+      - action-recommendation
+      - kubeseek-server
+      - kubeseek-runner
+      - kubeseek-mcp
     name_template: "kubeseek_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
-    wrap_in_directory: true
-    formats: [tar.gz]
-    format_overrides:
-      - goos: windows
-        formats: [zip]
-    files: [LICENSE, NOTICE, README.md]
-  - id: kubeseek-mcp
-    ids: [kubeseek-mcp]
-    name_template: "kubeseek-mcp_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     wrap_in_directory: true
     formats: [tar.gz]
     format_overrides:
@@ -81,7 +113,20 @@ archives:
     files:
       - LICENSE
       - NOTICE
+      - README.md
+      # a single file with dst is placed at dst: renamed
       - src: mcp/README.md
+        dst: MCP.md
+      # strip_parent keeps only the file name, so each folder of dist is its
+      # own entry: dist/*.* (index.html, icons) and dist/assets/*
+      - src: dashboard/frontend/dist/*.*
+        dst: dashboard
+        strip_parent: true
+      - src: dashboard/frontend/dist/assets/*
+        dst: dashboard/assets
+        strip_parent: true
+      - src: dashboard/licenses/*
+        dst: dashboard/licenses
         strip_parent: true
 
 checksum:

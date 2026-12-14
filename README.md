@@ -63,25 +63,28 @@
 
 받은 파일은 같은 릴리스의 `checksums.txt`로 확인할 수 있습니다.
 
-압축을 풀면 실행 파일 4개가 한 폴더에 있습니다.
+압축을 풀면 한 폴더에 모두 들어 있습니다.
 
-- `kubeseek`
-- `scenario-engine`
-- `kubeseek-collector`
-- `action-recommendation`
+| 파일 | 하는 일 |
+| --- | --- |
+| `kubeseek` | CLI. 아래 도구들을 같은 폴더에서 찾아 실행합니다 |
+| `scenario-engine`, `kubeseek-collector`, `action-recommendation` | 평가, 수집, 조치 추천 |
+| `kubeseek-server`, `kubeseek-runner`, `dashboard/` | 내 컴퓨터에서 띄우는 대시보드(`kubeseek serve`) |
+| `kubeseek-mcp`, `MCP.md` | MCP 서버와 탐지 룰 생성기 |
 
-`kubeseek`가 나머지 셋을 같은 폴더에서 찾아 실행하므로, 네 파일을 함께 두세요.
+폴더를 나누거나 파일 일부만 옮기지 말고, 폴더째 두고 그 폴더를 PATH에 넣으세요.
 
 Linux·macOS:
 
 ~~~sh
-tar -xzf kubeseek_1.1.0_linux_amd64.tar.gz
-mkdir -p ~/.local/bin
-cp kubeseek_1.1.0_linux_amd64/{kubeseek,scenario-engine,kubeseek-collector,action-recommendation} ~/.local/bin/
+mkdir -p ~/.local/kubeseek
+tar -xzf kubeseek_1.1.0_linux_amd64.tar.gz -C ~/.local/kubeseek --strip-components=1
+export PATH="$HOME/.local/kubeseek:$PATH"   # ~/.bashrc, ~/.zshrc 등에도 추가
 kubeseek version
 ~~~
 
-`~/.local/bin`이 PATH에 없으면 추가합니다. 설치하지 않고 압축을 푼 폴더에서 `./kubeseek`로 실행해도 됩니다.
+- 새 버전으로 바꿀 때는 `~/.local/kubeseek`를 지우고 다시 풉니다.
+- PATH에 넣지 않고 압축을 푼 폴더에서 `./kubeseek`로 실행해도 됩니다.
 
 Windows: zip을 풀고 그 폴더에서 `.\kubeseek.exe version`을 실행합니다.
 
@@ -89,7 +92,7 @@ Windows: zip을 풀고 그 폴더에서 `.\kubeseek.exe version`을 실행합니
 
 - macOS: 압축을 푼 폴더에서 아래를 실행합니다.
   ~~~sh
-  xattr -d com.apple.quarantine kubeseek scenario-engine kubeseek-collector action-recommendation
+  xattr -dr com.apple.quarantine .
   ~~~
 - Windows: 압축을 풀기 전에 zip 파일 속성에서 "차단 해제"를 선택합니다.
 
@@ -290,7 +293,7 @@ kubeseek install --image registry.example.com/kubeseek:1 --dashboard
 - 지울 때는 `kubeseek uninstall`을 실행합니다.
 - 매니페스트를 직접 쓰려면 [`deploy/README.md`](deploy/README.md)를 봅니다.
 
-대시보드를 내 컴퓨터에서 띄우는 방법은 [`server/README.md`](server/README.md)와 [`dashboard/README.md`](dashboard/README.md)에 있습니다. Node 22.18 이상과 npm이 필요합니다.
+대시보드를 내 컴퓨터에서 띄우려면 릴리스 폴더에서 `kubeseek serve`를 실행하고 `http://127.0.0.1:8080`을 엽니다. 평가는 지금 kubeconfig context로 합니다. 소스에서 빌드할 때는 [`server/README.md`](server/README.md)와 [`dashboard/README.md`](dashboard/README.md)를 봅니다(Node 22.18 이상과 npm 필요).
 
 ### 탐지 룰과 MCP 서버
 
@@ -302,7 +305,7 @@ kubeseek install --image registry.example.com/kubeseek:1 --dashboard
 
 MCP 클라이언트에 같은 기능을 도구로 제공합니다.
 
-- 릴리스 파일: `kubeseek-mcp_<버전>_<os>_<arch>`
+- 릴리스 파일: `kubeseek` 릴리스 폴더 안의 `kubeseek-mcp`
 - 소스 빌드: `make build-mcp` 또는 `.\build.ps1 -Mcp`
 - 사용법: [`mcp/README.md`](mcp/README.md)
 
