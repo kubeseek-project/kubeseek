@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/kubeseek-project/kubeseek/contracts/exceptions"
+	"github.com/kubeseek-project/kubeseek/contracts/schema"
 	"github.com/kubeseek-project/kubeseek/contracts/wire"
 	"github.com/kubeseek-project/kubeseek/engine/internal/catalog"
 	"github.com/kubeseek-project/kubeseek/engine/internal/engine"
@@ -45,6 +46,29 @@ func TestCutFixPoints(t *testing.T) {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("digest fix_points %s without %s", b, want)
 		}
+	}
+}
+
+// A relation's points name the digest's fix points (the greedy cut); a
+// point outside the cut is counted as omitted.
+func TestCutRelations(t *testing.T) {
+	fp := map[string]any{"points": []any{
+		map[string]any{"cut_order": wire.NewInt(1)},
+		map[string]any{"cut_order": nil},
+		map[string]any{"cut_order": wire.NewInt(2)},
+	}}
+	rel := map[string]any{"total": wire.NewInt(1), "items": []any{map[string]any{
+		"points": []any{wire.NewInt(1), wire.NewInt(2)}, "points_omitted": wire.NewInt(1)}}}
+	b, _ := json.Marshal(cutRelations(rel, fp))
+	if want := `{"items":[{"points":[1],"points_omitted":2}],"total":1}`; string(b) != want {
+		t.Fatalf("got %s, want %s", b, want)
+	}
+	if cutRelations(nil, fp) != nil {
+		t.Fatal("no relations: nil")
+	}
+	// the stored relations are left as they are
+	if pts := rel["items"].([]any)[0].(map[string]any)["points"].([]any); len(pts) != 2 {
+		t.Fatalf("stored points changed: %v", pts)
 	}
 }
 
@@ -192,6 +216,7 @@ func TestDigest(t *testing.T) {
 			Connections           []map[string]any
 			Reasons               []string
 			Retention             map[string]any `json:"witness_retention"`
+			Relations             map[string]any `json:"relations"`
 		}
 	}
 	if err := json.Unmarshal(out.Bytes(), &d); err != nil {
@@ -221,11 +246,15 @@ func TestDigest(t *testing.T) {
 			if s := r["status"]; s != "COMPLETE" && s != "PARTIAL" {
 				t.Errorf("%s/%s witness_retention status %v", p.Scenario, p.Path, s)
 			}
+			// the stored relations pass through as the report has them
+			if err := schema.Validate(schema.SchemaRelations, p.Relations); err != nil {
+				t.Errorf("%s/%s relations: %v", p.Scenario, p.Path, err)
+			}
 		case "UNKNOWN":
 			if len(p.Reasons) == 0 {
 				t.Errorf("%s/%s undetermined without a reason", p.Scenario, p.Path)
 			}
-			if len(p.Connections) > 0 || p.Retention != nil {
+			if len(p.Connections) > 0 || p.Retention != nil || p.Relations != nil {
 				t.Errorf("%s/%s undetermined with connections", p.Scenario, p.Path)
 			}
 		case "FALSE":

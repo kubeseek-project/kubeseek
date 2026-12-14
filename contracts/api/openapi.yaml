@@ -1200,6 +1200,10 @@ components:
                 items: {type: string}
         reasons: {type: array, items: {type: string}}
         fix_points: {type: object, additionalProperties: true}
+        relations:
+          type: object
+          description: The path's witness_coverage.relations (contracts/report/relations-v1.json), its points naming positions in fix_points (the greedy cut); TRUE paths
+          additionalProperties: true
         witness_retention:
           type: object
           description: Whether the connections stand for every witness (TRUE paths; risk acceptance)

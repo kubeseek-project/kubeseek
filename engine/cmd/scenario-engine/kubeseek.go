@@ -203,6 +203,10 @@ type digestPath struct {
 	// settings whose change cuts the observed witnesses), for a path that
 	// holds
 	FixPoints map[string]any `json:"fix_points,omitempty"`
+	// Relations is the path's witness_coverage.relations (every start and
+	// target with a true witness), for a path that holds, with points as
+	// cutRelations makes them
+	Relations map[string]any `json:"relations,omitempty"`
 	// Retention says whether Connections stand for every way the path
 	// holds, for a path that holds (risk acceptance: an exception on some
 	// connections accepts the path only when they do)
@@ -397,6 +401,7 @@ func cmdDigest(args []string, stdout io.Writer) error {
 				dp.Connections, dp.refs = digestConnections(pp, uses[id+"/"+pid])
 				wc, _ := p["witness_coverage"].(map[string]any)
 				dp.FixPoints = cutFixPoints(wc["fix_points"])
+				dp.Relations = cutRelations(wc["relations"], wc["fix_points"])
 				dp.Retention = witnessRetention(p, wc, pp)
 			case "UNKNOWN":
 				dp.Reasons = undeterminedReasons(p, res)
@@ -524,6 +529,54 @@ func cutFixPoints(v any) map[string]any {
 		pts = []any{}
 	}
 	out["points"] = pts
+	return out
+}
+
+// cutRelations is a path's relations as `digest` shows them: each
+// relation's points name positions in the digest's fix_points (the greedy
+// cut, cutFixPoints), and its other points are counted in points_omitted.
+func cutRelations(v, fpv any) map[string]any {
+	rel, _ := v.(map[string]any)
+	if rel == nil {
+		return nil
+	}
+	fp, _ := fpv.(map[string]any)
+	stored, _ := fp["points"].([]any)
+	at := map[int64]int64{} // stored position → digest position
+	for i, p := range stored {
+		pm, _ := p.(map[string]any)
+		if o, ok := pm["cut_order"]; ok && o == nil {
+			continue
+		}
+		at[int64(i)] = int64(len(at))
+	}
+	out := make(map[string]any, len(rel))
+	for k, x := range rel {
+		out[k] = x
+	}
+	items, _ := rel["items"].([]any)
+	cut := make([]any, 0, len(items))
+	for _, it := range items {
+		im, _ := it.(map[string]any)
+		c := make(map[string]any, len(im))
+		for k, x := range im {
+			c[k] = x
+		}
+		omitted, _ := wire.AsInt64(im["points_omitted"])
+		pts := []any{}
+		ps, _ := im["points"].([]any)
+		for _, p := range ps {
+			n, _ := wire.AsInt64(p)
+			if d, ok := at[n]; ok {
+				pts = append(pts, d)
+			} else {
+				omitted++
+			}
+		}
+		c["points"], c["points_omitted"] = pts, omitted
+		cut = append(cut, c)
+	}
+	out["items"] = cut
 	return out
 }
 

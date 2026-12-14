@@ -105,6 +105,12 @@ var codeLabels = map[string][2]string{
 	"why_cloud_iam_trust_policy_unknown":                              {"the IAM role trust policy is not known", "IAM 역할 신뢰 정책을 알 수 없음"},
 	"why_ec2_imds_http_tokens_not_observed":                           {"whether the node requires IMDSv2 is not visible", "노드가 IMDSv2를 강제하는지 안 보임"},
 	"why_ec2_imds_hop_limit_not_observed":                             {"the node's IMDS hop limit is not visible", "노드 IMDS 홉 제한이 안 보임"},
+	"why_eks_node_private_dns_not_observed":                           {"the node's private DNS name is not visible", "노드의 사설 DNS 이름이 안 보임"},
+	"why_eks_node_name_not_private_dns":                               {"the node is not named by its private DNS name", "노드 이름이 사설 DNS 이름과 다름"},
+	"why_eks_node_username_template_unsupported":                      {"the EKS username template of the node role is not evaluated", "노드 역할의 EKS 사용자 이름 템플릿은 평가하지 않음"},
+	"why_eks_node_role_maps_other_node":                               {"the node role maps to another node's identity", "노드 역할이 다른 노드 신원으로 대응됨"},
+	"why_eks_access_entry_role_path_match_unverified":                 {"the access entry matches the role only without its path", "액세스 항목이 경로를 뺀 역할 ARN으로만 일치함"},
+	"why_node_cloud_role_execution_missing":                           {"the Pod that would obtain the node role is not known", "노드 역할을 얻을 Pod를 알 수 없음"},
 
 	// details after "code:" that are codes themselves
 	"whyd_serviceaccount_carrier_not_observed": {"no Pod holding the ServiceAccount token is visible", "ServiceAccount 토큰을 가진 Pod가 안 보임"},

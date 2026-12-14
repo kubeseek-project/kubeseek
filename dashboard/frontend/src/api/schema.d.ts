@@ -1929,6 +1929,10 @@ export interface components {
             fix_points?: {
                 [key: string]: unknown;
             };
+            /** @description The path's witness_coverage.relations (contracts/report/relations-v1.json), its points naming positions in fix_points (the greedy cut); TRUE paths */
+            relations?: {
+                [key: string]: unknown;
+            };
             /** @description Whether the connections stand for every witness (TRUE paths; risk acceptance) */
             witness_retention?: {
                 status?: string;
