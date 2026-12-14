@@ -273,7 +273,13 @@ func cloudPodIdentityAvailable(env Env, args map[string]any) *evaluate.Result {
 	oc := ctxOf(env)
 	ix := facts.IndexOf(oc)
 	sa := ix.Find("ServiceAccount", ns, name)
+	// the association names a ServiceAccount the observed cluster does not
+	// have: the path created it, and the association has no user yet
+	unused := false
 	if sa == nil {
+		if complete, _ := ix.CollectionComplete("ServiceAccount"); complete {
+			unused = true
+		}
 		if st, ok := stateOf(args, "state"); ok && st.Hypothetical {
 			var known bool
 			sa, known = facts.FindInState(&facts.Env{Ctx: oc, Index: ix, State: st},
@@ -313,7 +319,11 @@ func cloudPodIdentityAvailable(env Env, args map[string]any) *evaluate.Result {
 	case TrustAllowed:
 		details["claim_limit"] = "IAM_PERMISSIONS_NOT_EVALUATED"
 		details["trust_policy_details"] = tDetails
-		return podIdentityAgentReachable(oc, ix, exec, details)
+		r := podIdentityAgentReachable(oc, ix, exec, details)
+		if unused && str(cred["association_id"]) != "" {
+			r = withEnablers(r, r.Enablers, &evaluate.Enablers{List: []*evaluate.Enabler{unusedAssociationEnabler(ns, name, firstRole, roleARN, sourceRole, str(cred["association_id"]))}})
+		}
+		return r
 	case TrustDenied:
 		details["trust_policy_details"] = tDetails
 		return evaluate.Decided(false, "cloud_pod_identity_trust_policy_denied", details)
@@ -325,6 +335,25 @@ func cloudPodIdentityAvailable(env Env, args map[string]any) *evaluate.Result {
 	default:
 		details["trust_policy_details"] = tDetails
 		return evaluate.Unresolved(evaluate.StatusInputMissing, "cloud_pod_identity_trust_policy_not_collected", details)
+	}
+}
+
+// unusedAssociationEnabler is the fix point of an EKS Pod Identity
+// association whose ServiceAccount does not exist: deleting the association
+// leaves a ServiceAccount created under that name without the role, and no
+// observed Pod runs as it today. One key per association.
+func unusedAssociationEnabler(ns, sa, assocRole, credRole, sourceRole, assocID string) *evaluate.Enabler {
+	detail := map[string]any{"association_id": assocID, "namespace": ns, "service_account": sa, "role_arn": assocRole}
+	if sourceRole != "" {
+		detail["target_role_arn"] = credRole
+	}
+	return &evaluate.Enabler{
+		Kind:    "CLOUD_POD_IDENTITY_ASSOCIATION",
+		Key:     "CLOUD_POD_IDENTITY_ASSOCIATION|" + assocID,
+		Objects: []map[string]any{{"kind": "PodIdentityAssociation", "name": assocID}},
+		Detail:  detail,
+		Request: "eks-auth:AssumeRoleForPodIdentity system:serviceaccount:" + ns + ":" + sa + " -> " + credRole,
+		Fix:     "delete_unused_pod_identity_association",
 	}
 }
 

@@ -6,7 +6,7 @@ engine_contract: kubeseek-scenario-engine/2.4
 info:
   name: ServiceAccount 연결 클라우드 Pod Identity 자격 증명 획득
   name_en: Cloud Pod Identity Credential Acquisition via ServiceAccount
-  overview: "클라우드 Pod Identity(예: EKS Pod Identity Association)가 연결된 ServiceAccount로 실행되는 기존 Pod, 새 Pod·컨트롤러 생성 또는 기존 Pod exec 경로를 통해 클라우드 IAM 역할 임시 자격 증명을 획득한다. IAM 신뢰 정책이 수집된 경우 pods.eks.amazonaws.com 신뢰 및 sts:AssumeRole·sts:TagSession 허용 여부를 함께 평가한다."
+  overview: "클라우드 Pod Identity(예: EKS Pod Identity Association)가 연결된 ServiceAccount로 실행되는 기존 Pod, 새 Pod·컨트롤러 생성 또는 기존 Pod exec 경로를 통해 클라우드 IAM 역할 임시 자격 증명을 획득한다. IAM 신뢰 정책이 수집된 경우 pods.eks.amazonaws.com 신뢰 및 sts:AssumeRole·sts:TagSession 허용 여부를 함께 평가한다. 연결이 가리키는 ServiceAccount가 아직 없으면 그 이름으로 ServiceAccount를 만들어 같은 경로를 탄다."
   start: 이미 확보한 워크로드 실행 위치 / 지정한 서비스 계정으로 Pod를 만들 수 있는 권한 / 지정한 서비스 계정이 들어간 컨트롤러를 만들 수 있는 권한 / 기존 Pod exec 권한
   final_effect: CLOUD_POD_IDENTITY_OBTAINED
 input:
@@ -603,6 +603,415 @@ actions:
         mode: FULL
     confirmation_correlation:
       result: observation_matches_action
+  create_serviceaccount_for_pod_identity:
+    source_relation: REL-042
+    name: Pod Identity 연결이 가리키는데 없는 ServiceAccount 생성
+    inputs:
+      state:
+        type: State
+      operator:
+        type: Identity
+      source:
+        type: NetworkPosition
+    bindings:
+      target:
+        from: resources.Namespace
+        state: before
+        select: EACH
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: create_serviceaccount_for_pod_identity
+        - field: target_ref
+          eq: $bindings.target.resource_ref
+      serviceaccount:
+        from: facts.serviceaccount_candidates
+        state: after
+        select: EACH
+        where:
+        - field: request_fingerprint
+          eq: $requests.selected.fingerprint
+    requests:
+      selected:
+        subject: $inputs.operator
+        target: $bindings.target.resource_ref
+        api_group: ''
+        resource: serviceaccounts
+        subresource: ''
+        verb: create
+        namespace: $bindings.target.resource_ref.name
+        name: $bindings.proposal.name
+        body: $bindings.proposal.body
+    states:
+      before:
+        from: $inputs.state
+      after:
+        base: before
+        apply_request: $requests.selected
+        mode: HYPOTHETICAL_READ_ONLY
+    checks:
+      rbac_allowed:
+        check: rbac.allowed
+        with:
+          request: $requests.selected
+          state: $states.before
+          subject: $inputs.operator
+      admission_allowed:
+        check: admission.allowed
+        with:
+          actor: $inputs.operator
+          request: $requests.selected
+          proposal: $bindings.proposal
+          state: $states.before
+      identity_usable:
+        check: identity.usable
+        with:
+          actor: $inputs.operator
+          subject: $inputs.operator
+          evidence: $inputs.operator.authentication
+          request: $requests.selected
+          state: $states.before
+      api_reachable:
+        check: api.reachable
+        with:
+          source: $inputs.source
+          target: $context.kubernetes_api_endpoint
+          request: $requests.selected
+          state: $states.before
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            serviceaccount: $outputs.serviceaccount
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+    requires:
+      all:
+      - all:
+        - result: rbac_allowed
+        - result: admission_allowed
+      - result: identity_usable
+      - result: api_reachable
+    outputs:
+      state: $states.after
+      serviceaccount: $bindings.serviceaccount
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - all:
+        - result: rbac_allowed
+        - result: admission_allowed
+      - result: identity_usable
+      - result: api_reachable
+    confirmation_correlation:
+      result: observation_matches_action
+  create_pod_with_new_pod_identity_sa:
+    source_relation: REL-004
+    name: 방금 만든 Pod Identity 연결 SA로 새 Pod 생성
+    inputs:
+      state:
+        type: State
+      serviceaccount:
+        type: ServiceAccountRef
+      operator:
+        type: Identity
+      source:
+        type: NetworkPosition
+    bindings:
+      target:
+        from: resources.Namespace
+        state: before
+        select: EACH
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: create_pod_with_pod_identity_sa
+        - field: target_ref
+          eq: $bindings.target.resource_ref
+        - field: serviceaccount_ref.namespace
+          eq: $inputs.serviceaccount.resource_ref.namespace
+        - field: serviceaccount_ref.name
+          eq: $inputs.serviceaccount.resource_ref.name
+      result_execution:
+        from: facts.execution_candidates
+        state: after
+        select: EACH
+        where:
+        - field: request_fingerprint
+          eq: $requests.selected.fingerprint
+        - field: node_ref
+          eq: $bindings.deployment_node.resource_ref
+      deployment_node:
+        from: resources.Node
+        state: before
+        select: EACH
+    requests:
+      selected:
+        subject: $inputs.operator
+        target: $bindings.target.resource_ref
+        api_group: ''
+        resource: pods
+        subresource: ''
+        verb: create
+        namespace: $bindings.target.resource_ref.name
+        name: 방금 만든 Pod Identity 연결 SA로 새 Pod 생성
+        body: $bindings.proposal.body
+        serviceaccount_ref: $bindings.proposal.serviceaccount_ref
+        target_scope: NAMESPACE_COLLECTION
+    states:
+      before:
+        from: $inputs.state
+      after:
+        base: before
+        apply_request: $requests.selected
+        mode: HYPOTHETICAL_READ_ONLY
+    checks:
+      rbac_allowed:
+        check: rbac.allowed
+        with:
+          request: $requests.selected
+          state: $states.before
+          subject: $inputs.operator
+      admission_allowed:
+        check: admission.allowed
+        with:
+          actor: $inputs.operator
+          request: $requests.selected
+          proposal: $bindings.proposal
+          state: $states.before
+      scheduling_allowed:
+        check: scheduling.allowed
+        with:
+          proposal: $bindings.proposal
+          nodes:
+          - $bindings.deployment_node
+          state: $states.before
+      execution_controlled_after:
+        check: execution.controlled
+        with:
+          actor: $inputs.operator
+          execution: $bindings.result_execution
+          proposal: $bindings.proposal
+          state: $states.after
+      identity_usable:
+        check: identity.usable
+        with:
+          actor: $inputs.operator
+          subject: $inputs.operator
+          evidence: $inputs.operator.authentication
+          request: $requests.selected
+          state: $states.before
+      api_reachable:
+        check: api.reachable
+        with:
+          source: $inputs.source
+          target: $context.kubernetes_api_endpoint
+          request: $requests.selected
+          state: $states.before
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            execution: $outputs.execution
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+    requires:
+      all:
+      - all:
+        - result: rbac_allowed
+        - result: admission_allowed
+        - result: scheduling_allowed
+        - result: execution_controlled_after
+      - result: identity_usable
+      - result: api_reachable
+    outputs:
+      state: $states.after
+      execution: $bindings.result_execution
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - all:
+        - result: rbac_allowed
+        - result: admission_allowed
+        - result: scheduling_allowed
+        - result: execution_controlled_after
+      - result: identity_usable
+      - result: api_reachable
+    confirmation_correlation:
+      result: observation_matches_action
+  create_controller_with_new_pod_identity_sa:
+    source_relation: REL-005
+    name: 방금 만든 Pod Identity 연결 SA로 워크로드 컨트롤러 생성
+    inputs:
+      state:
+        type: State
+      serviceaccount:
+        type: ServiceAccountRef
+      operator:
+        type: Identity
+      source:
+        type: NetworkPosition
+    bindings:
+      target:
+        from: resources.Namespace
+        state: before
+        select: EACH
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: create_controller_with_pod_identity_sa
+        - field: target_ref
+          eq: $bindings.target.resource_ref
+        - field: serviceaccount_ref.namespace
+          eq: $inputs.serviceaccount.resource_ref.namespace
+        - field: serviceaccount_ref.name
+          eq: $inputs.serviceaccount.resource_ref.name
+      result_execution:
+        from: facts.execution_candidates
+        state: after
+        select: EACH
+        where:
+        - field: request_fingerprint
+          eq: $requests.selected.fingerprint
+        - field: node_ref
+          eq: $bindings.deployment_node.resource_ref
+      deployment_node:
+        from: resources.Node
+        state: before
+        select: EACH
+    requests:
+      selected:
+        subject: $inputs.operator
+        target: $bindings.target.resource_ref
+        api_group: $bindings.proposal.api_group
+        resource: $bindings.proposal.resource
+        subresource: ''
+        verb: create
+        namespace: $bindings.target.resource_ref.name
+        name: 방금 만든 Pod Identity 연결 SA로 워크로드 컨트롤러 생성
+        body: $bindings.proposal.body
+        serviceaccount_ref: $bindings.proposal.serviceaccount_ref
+        target_scope: NAMESPACE_COLLECTION
+    states:
+      before:
+        from: $inputs.state
+      after:
+        base: before
+        apply_request: $requests.selected
+        mode: HYPOTHETICAL_READ_ONLY
+    checks:
+      rbac_allowed:
+        check: rbac.allowed
+        with:
+          request: $requests.selected
+          state: $states.before
+          subject: $inputs.operator
+      admission_allowed:
+        check: admission.allowed
+        with:
+          actor: $inputs.operator
+          request: $requests.selected
+          proposal: $bindings.proposal
+          state: $states.before
+      scheduling_allowed:
+        check: scheduling.allowed
+        with:
+          proposal: $bindings.proposal
+          nodes:
+          - $bindings.deployment_node
+          state: $states.before
+      execution_controlled_after:
+        check: execution.controlled
+        with:
+          actor: $inputs.operator
+          execution: $bindings.result_execution
+          proposal: $bindings.proposal
+          state: $states.after
+      identity_usable:
+        check: identity.usable
+        with:
+          actor: $inputs.operator
+          subject: $inputs.operator
+          evidence: $inputs.operator.authentication
+          request: $requests.selected
+          state: $states.before
+      api_reachable:
+        check: api.reachable
+        with:
+          source: $inputs.source
+          target: $context.kubernetes_api_endpoint
+          request: $requests.selected
+          state: $states.before
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            execution: $outputs.execution
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+    requires:
+      all:
+      - all:
+        - result: rbac_allowed
+        - result: admission_allowed
+        - result: scheduling_allowed
+        - result: execution_controlled_after
+      - result: identity_usable
+      - result: api_reachable
+    outputs:
+      state: $states.after
+      execution: $bindings.result_execution
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - all:
+        - result: rbac_allowed
+        - result: admission_allowed
+        - result: scheduling_allowed
+        - result: execution_controlled_after
+      - result: identity_usable
+      - result: api_reachable
+    confirmation_correlation:
+      result: observation_matches_action
 paths:
   combine: ANY
   step_combine: ALL
@@ -764,6 +1173,118 @@ paths:
           kind: EXECUTION
         same_candidate_lineage: true
         temporal_order: true
+  - id: p005
+    sequence:
+    - REL-042
+    - REL-004
+    - REL-002
+    steps:
+    - id: s01
+      use: create_serviceaccount_for_pod_identity
+      with:
+        state: $states.current
+        operator: $entry.operator
+        source: $entry.source
+    - id: s02
+      use: create_pod_with_new_pod_identity_sa
+      after: s01
+      with:
+        state: $s01.outputs.state
+        serviceaccount: $s01.outputs.serviceaccount
+        operator: $entry.operator
+        source: $entry.source
+    - id: s03
+      use: obtain_cloud_pod_identity
+      after: s02
+      with:
+        state: $s02.outputs.state
+        execution: $s02.outputs.execution
+    links:
+    - from: $s01.outputs.serviceaccount
+      to: $s02.inputs.serviceaccount
+    - from: $s02.outputs.execution
+      to: $s03.inputs.execution
+      kind: EXECUTION
+    entry_inputs:
+    - operator
+    - source
+    entry_requirements:
+    - $entry.operator
+    - $entry.source
+    requires:
+      all:
+      - condition: c01
+        mode: POTENTIAL
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        - $s02.requests.selected
+        - $s03.requests.selected
+        evidence: $observations.path_results
+        required_links:
+        - from: $s02.outputs.execution
+          to: $s03.inputs.execution
+          kind: EXECUTION
+        same_candidate_lineage: true
+        temporal_order: true
+  - id: p006
+    sequence:
+    - REL-042
+    - REL-005
+    - REL-002
+    steps:
+    - id: s01
+      use: create_serviceaccount_for_pod_identity
+      with:
+        state: $states.current
+        operator: $entry.operator
+        source: $entry.source
+    - id: s02
+      use: create_controller_with_new_pod_identity_sa
+      after: s01
+      with:
+        state: $s01.outputs.state
+        serviceaccount: $s01.outputs.serviceaccount
+        operator: $entry.operator
+        source: $entry.source
+    - id: s03
+      use: obtain_cloud_pod_identity
+      after: s02
+      with:
+        state: $s02.outputs.state
+        execution: $s02.outputs.execution
+    links:
+    - from: $s01.outputs.serviceaccount
+      to: $s02.inputs.serviceaccount
+    - from: $s02.outputs.execution
+      to: $s03.inputs.execution
+      kind: EXECUTION
+    entry_inputs:
+    - operator
+    - source
+    entry_requirements:
+    - $entry.operator
+    - $entry.source
+    requires:
+      all:
+      - condition: c01
+        mode: POTENTIAL
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        - $s02.requests.selected
+        - $s03.requests.selected
+        evidence: $observations.path_results
+        required_links:
+        - from: $s02.outputs.execution
+          to: $s03.inputs.execution
+          kind: EXECUTION
+        same_candidate_lineage: true
+        temporal_order: true
 flow:
   resource_flow: PRESERVE_EXPLICIT_LINKS
   state_flow: FOLLOW_DECLARED_TRANSITIONS
@@ -795,6 +1316,10 @@ goal:
         mode: POTENTIAL
       - path_result: p004
         mode: POTENTIAL
+      - path_result: p005
+        mode: POTENTIAL
+      - path_result: p006
+        mode: POTENTIAL
     path_evidence: POTENTIAL
   confirmed:
     expression:
@@ -806,6 +1331,10 @@ goal:
       - path_result: p003
         mode: FULL_WITH_CORRELATED_EVIDENCE
       - path_result: p004
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+      - path_result: p005
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+      - path_result: p006
         mode: FULL_WITH_CORRELATED_EVIDENCE
     requires: ALL_ORIGINAL_GUARDS_AND_CONFIRMATION_CONDITIONS_AND_MATCHING_CHAIN
   claim_limits:
@@ -863,6 +1392,8 @@ evaluation:
     p002: DECLARED_REQUEST
     p003: DECLARED_REQUEST
     p004: DECLARED_REQUEST
+    p005: DECLARED_REQUEST
+    p006: DECLARED_REQUEST
 method_branches:
 - method_id: KubeSeek-073-existing_pod
   path_id: p001
@@ -922,6 +1453,40 @@ method_branches:
   information_scope:
     category: B
     reason: RBAC·Admission·Pod 실행 상태와 AWS EKS Pod Identity Association·IAM 신뢰 정책으로 판정한다.
+    basis: CONFIGURATION_POTENTIAL
+    all_alternatives_worst_required_information: true
+    implementation_support_is_separate: true
+    execution_success_is_separate: true
+    secret_values_required_for_collection: false
+- method_id: KubeSeek-073-create_sa_pod
+  path_id: p005
+  name: Pod Identity 연결이 가리키는데 없는 SA를 만들고 그 SA로 새 Pod 생성
+  guards:
+  - EKS Pod Identity Association이 가리키는 ServiceAccount가 그 네임스페이스에 없어야 한다(연결은 이름으로 만들어지고 SA가 없어도 생성된다)
+  - 보유 API 신원이 그 네임스페이스에 serviceaccounts create와 pods create 권한을 가져야 하고 Admission·스케줄링을 통과해야 한다
+  effect_limits:
+  - 클라우드 IAM 역할 임시 자격 증명 획득까지만 판정한다. 역할에 부여된 AWS 권한 정책은 범위 밖이다
+  - 네임스페이스까지 없는 연결은 다루지 않는다(네임스페이스 생성은 이 경로에 없다)
+  information_scope:
+    category: B
+    reason: RBAC·Admission·스케줄링과 AWS EKS Pod Identity Association·IAM 신뢰 정책, ServiceAccount 수집으로 판정한다.
+    basis: CONFIGURATION_POTENTIAL
+    all_alternatives_worst_required_information: true
+    implementation_support_is_separate: true
+    execution_success_is_separate: true
+    secret_values_required_for_collection: false
+- method_id: KubeSeek-073-create_sa_controller
+  path_id: p006
+  name: Pod Identity 연결이 가리키는데 없는 SA를 만들고 그 SA로 워크로드 컨트롤러 생성
+  guards:
+  - EKS Pod Identity Association이 가리키는 ServiceAccount가 그 네임스페이스에 없어야 한다(연결은 이름으로 만들어지고 SA가 없어도 생성된다)
+  - 보유 API 신원이 그 네임스페이스에 serviceaccounts create와 워크로드 컨트롤러 create 권한을 가져야 하고 Admission·스케줄링을 통과해야 한다
+  effect_limits:
+  - 클라우드 IAM 역할 임시 자격 증명 획득까지만 판정한다. 역할에 부여된 AWS 권한 정책은 범위 밖이다
+  - 네임스페이스까지 없는 연결은 다루지 않는다(네임스페이스 생성은 이 경로에 없다)
+  information_scope:
+    category: B
+    reason: RBAC·Admission·스케줄링과 AWS EKS Pod Identity Association·IAM 신뢰 정책, ServiceAccount 수집으로 판정한다.
     basis: CONFIGURATION_POTENTIAL
     all_alternatives_worst_required_information: true
     implementation_support_is_separate: true

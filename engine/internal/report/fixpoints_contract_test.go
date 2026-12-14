@@ -53,8 +53,13 @@ func contractPlan() *engine.FixPlan {
 			"instance_id": "i-0abc1234567890def", "http_endpoint": "enabled", "http_tokens": "optional", "host_network": false,
 			"role_arn": "arn:aws:iam::123456789012:role/eks-node-role", "http_put_response_hop_limit": int64(2)},
 		Fix: "enforce_imdsv2_hop_limit_1"}
+	assoc := &evaluate.Enabler{Kind: "CLOUD_POD_IDENTITY_ASSOCIATION", Key: "CLOUD_POD_IDENTITY_ASSOCIATION|a-22222222",
+		Objects: []map[string]any{{"kind": "PodIdentityAssociation", "name": "a-22222222"}},
+		Detail: map[string]any{"association_id": "a-22222222", "namespace": "app", "service_account": "ghost-sa",
+			"role_arn": "arn:aws:iam::123456789012:role/eks-pod-identity-role"},
+		Fix: "delete_unused_pod_identity_association"}
 	return &engine.FixPlan{Witnesses: 9, Untraced: 1, Points: []*engine.FixPoint{
-		pt(1, 5, 5, rbac, tokOwner), pt(2, 3, 4, wl, node), pt(0, 0, 2, node), pt(0, 0, 6, tokSA), pt(0, 0, 2, iamTrust), pt(0, 0, 3, imds),
+		pt(1, 5, 5, rbac, tokOwner), pt(2, 3, 4, wl, node), pt(0, 0, 2, node), pt(0, 0, 6, tokSA), pt(0, 0, 2, iamTrust), pt(0, 0, 3, imds), pt(0, 0, 1, assoc),
 	}, Unexplained: &engine.FixPoint{Covers: 1, Choices: map[string]*engine.DimSet{}, Example: engine.FixExample{Model: -1}}}
 }
 
@@ -113,9 +118,15 @@ func TestFixPointsContractIsClosed(t *testing.T) {
 			d["governed_by"] = "namespace"
 			alt(w, 0, 1)["detail"] = d
 		},
-		"token fix of another kind":       func(w map[string]any) { alt(w, 3, 0)["fix"] = "remove_or_narrow_bindings" },
-		"no cut_order":                    func(w map[string]any) { delete(w["points"].([]any)[0].(map[string]any), "cut_order") },
-		"extra field":                     func(w map[string]any) { w["verified"] = true },
+		"token fix of another kind": func(w map[string]any) { alt(w, 3, 0)["fix"] = "remove_or_narrow_bindings" },
+		"no cut_order":              func(w map[string]any) { delete(w["points"].([]any)[0].(map[string]any), "cut_order") },
+		"extra field":               func(w map[string]any) { w["verified"] = true },
+		"association on another object": func(w map[string]any) {
+			altByKey(w, "CLOUD_POD_IDENTITY_ASSOCIATION|")["objects"] = []any{map[string]any{"kind": "ServiceAccount", "name": "ghost-sa"}}
+		},
+		"association fix of another kind": func(w map[string]any) {
+			altByKey(w, "CLOUD_POD_IDENTITY_ASSOCIATION|")["fix"] = "narrow_iam_trust_policy"
+		},
 		"imds fix on the static Pod path": func(w map[string]any) { altByKey(w, "NODE_SETTING|imds|")["fix"] = "disable_static_pod_path" },
 		"static Pod path with the imds fix": func(w map[string]any) {
 			altByKey(w, "NODE_SETTING|Node/")["fix"] = "enforce_imdsv2_hop_limit_1"

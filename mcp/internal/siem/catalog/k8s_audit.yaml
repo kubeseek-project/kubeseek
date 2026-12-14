@@ -144,6 +144,47 @@ actions:
         text: The rule does not read the pod template's ServiceAccount (a template running as the default one does not name it); scope it to the namespaces of the Pod Identity ServiceAccounts from the report.
         suggested_op: apply_scope
         field: objectRef.namespace
+  # KubeSeek-073 p005, p006: an EKS Pod Identity association names a
+  # ServiceAccount that does not exist; the attacker creates it, then a pod or
+  # controller running as it. Pod Identity associations live in AWS, so the
+  # audit log cannot tell an associated name from another; the report lists
+  # the names.
+  create_serviceaccount_for_pod_identity:
+    title: Kubernetes ServiceAccount Created Under A Pod Identity Association Name
+    level: medium
+    attack_tags: [attack.persistence, attack.t1136, attack.t1528]
+    scope_fields: [objectRef.namespace, objectRef.name, user.username]
+    falsepositives:
+      - Deployments that create the ServiceAccount an association was made for in advance
+    tuning_hints:
+      - id: scope-by-namespace
+        text: Every ServiceAccount create matches; scope it to the namespaces of the Pod Identity associations whose ServiceAccount does not exist (from the report).
+        suggested_op: apply_scope
+        field: objectRef.namespace
+  create_pod_with_new_pod_identity_sa:
+    title: Kubernetes Pod Created With Pod Identity ServiceAccount
+    level: high
+    attack_tags: [attack.execution, attack.t1610, attack.t1528]
+    scope_fields: [objectRef.namespace, user.username]
+    falsepositives:
+      - Controllers creating pods for workloads that use EKS Pod Identity
+    tuning_hints:
+      - id: scope-by-namespace
+        text: The rule does not read the pod's ServiceAccount (a pod running as the default one does not name it); scope it to the namespaces of the Pod Identity ServiceAccounts from the report.
+        suggested_op: apply_scope
+        field: objectRef.namespace
+  create_controller_with_new_pod_identity_sa:
+    title: Kubernetes Workload Controller Created With Pod Identity ServiceAccount
+    level: high
+    defaults:
+      resource: [deployments, daemonsets, statefulsets, replicasets, jobs, cronjobs, replicationcontrollers]
+    attack_tags: [attack.execution, attack.t1610, attack.t1528]
+    scope_fields: [objectRef.namespace, user.username]
+    tuning_hints:
+      - id: scope-by-namespace
+        text: The rule does not read the pod template's ServiceAccount (a template running as the default one does not name it); scope it to the namespaces of the Pod Identity ServiceAccounts from the report.
+        suggested_op: apply_scope
+        field: objectRef.namespace
   create_pod_for_imds:
     title: Kubernetes Pod Created On A Node With Instance Metadata Access
     level: medium

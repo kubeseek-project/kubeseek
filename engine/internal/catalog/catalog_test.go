@@ -15,7 +15,7 @@ func TestBuiltinCounts(t *testing.T) {
 	if n := countNS(c, "builtin"); n != 63 {
 		t.Fatalf("definitions %d", n)
 	}
-	if n := c.DeclaredPaths("builtin"); n != 481 {
+	if n := c.DeclaredPaths("builtin"); n != 483 {
 		t.Fatalf("declared paths %d", n)
 	}
 	if n := len(c.Default); n != 382 {

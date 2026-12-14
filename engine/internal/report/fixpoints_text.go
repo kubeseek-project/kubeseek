@@ -10,13 +10,14 @@ import (
 
 // fixKindText names an enabler kind in the summary.
 var fixKindText = map[string]string{
-	"RBAC_GRANT":        "RBAC 권한 부여",
-	"ADMISSION_GAP":     "admission 허용",
-	"WORKLOAD_SECURITY": "워크로드 보안 설정",
-	"NODE_SETTING":      "노드 설정",
-	"TOKEN_EXPOSURE":    "토큰 노출",
-	"NETWORK_GAP":       "네트워크 격리 부재",
-	"CLOUD_IAM_TRUST":   "IAM 역할 신뢰 정책",
+	"RBAC_GRANT":                     "RBAC 권한 부여",
+	"ADMISSION_GAP":                  "admission 허용",
+	"WORKLOAD_SECURITY":              "워크로드 보안 설정",
+	"NODE_SETTING":                   "노드 설정",
+	"TOKEN_EXPOSURE":                 "토큰 노출",
+	"NETWORK_GAP":                    "네트워크 격리 부재",
+	"CLOUD_IAM_TRUST":                "IAM 역할 신뢰 정책",
+	"CLOUD_POD_IDENTITY_ASSOCIATION": "쓰이지 않는 Pod Identity 연결",
 }
 
 // fixPointsText renders witness_coverage.fix_points (none: empty, so a
@@ -82,6 +83,10 @@ func fixPointsText(cov any) string {
 				} else {
 					b.WriteString("     남길 주체: 없음 (이 클러스터 OIDC 제공자를 믿는 문장을 뺌)\n")
 				}
+			}
+			if strOr(am["kind"]) == "CLOUD_POD_IDENTITY_ASSOCIATION" {
+				fmt.Fprintf(&b, "     연결: %s/%s -> %s (ServiceAccount가 없음, 지금 쓰는 Pod 없음)\n",
+					strOr(detail["namespace"]), strOr(detail["service_account"]), strOr(detail["role_arn"]))
 			}
 			if a := strOr(detail["assumed"]); a != "" {
 				fmt.Fprintf(&b, "     가정: %s (설정이 수집되지 않아 경로의 승인된 가정으로 본 값)\n", a)

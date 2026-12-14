@@ -20,6 +20,7 @@ func init() {
 	Register("facts.cloud_imds_targets", cloudIMDSTargets)
 	generators["create_pod_with_pod_identity_sa"] = createWithPodIdentitySA("create_pod_with_pod_identity_sa", []workloadKind{kindPod})
 	generators["create_controller_with_pod_identity_sa"] = createWithPodIdentitySA("create_controller_with_pod_identity_sa", controllerKinds)
+	generators["create_serviceaccount_for_pod_identity"] = createServiceAccountForPodIdentity
 	generators["create_pod_for_imds"] = createForIMDS("create_pod_for_imds", []workloadKind{kindPod})
 	generators["create_controller_for_imds"] = createForIMDS("create_controller_for_imds", controllerKinds)
 }
@@ -325,6 +326,53 @@ func createWithPodIdentitySA(action string, kinds []workloadKind) proposalGenera
 		}
 		return Complete(rows...)
 	}
+}
+
+// createServiceAccountForPodIdentity (KubeSeek-073 p005, p006): create, in
+// the target namespace, a ServiceAccount that an EKS Pod Identity
+// association names but that does not exist. EKS creates an association by
+// namespace and ServiceAccount name without checking that they exist; once a
+// ServiceAccount of that name exists, Pods running as it get the role. Only
+// such names are proposed: any other new ServiceAccount has no association,
+// and an existing one is the subject of p002 and p003. The namespace must
+// exist (creating it is a cluster-scoped request this path does not make).
+func createServiceAccountForPodIdentity(env *Env, target map[string]any) Result {
+	ns, known := findInState(env, target)
+	if ns == nil {
+		if known {
+			return Complete()
+		}
+		return Incomplete("INPUT_MISSING", "namespace_collection_incomplete")
+	}
+	assocs, complete, reason := podIdentityBindingsFromContext(env.Ctx)
+	seen := map[string]bool{}
+	var rows []map[string]any
+	for _, a := range assocs {
+		if a.Namespace != ns.Ref.Name || a.ServiceAccount == "" || seen[a.ServiceAccount] {
+			continue
+		}
+		seen[a.ServiceAccount] = true
+		sa, saKnown := findInState(env, map[string]any{"kind": "ServiceAccount", "namespace": a.Namespace, "name": a.ServiceAccount})
+		if sa != nil {
+			continue
+		}
+		if !saKnown {
+			// the name may be taken: the create may conflict
+			complete = false
+			if reason == "" {
+				reason = "serviceaccount_collection_incomplete"
+			}
+		}
+		rows = append(rows, map[string]any{"action": "create_serviceaccount_for_pod_identity", "target_ref": target, "verb": "create",
+			"api_group": "", "api_version": "v1", "resource": "serviceaccounts", "name": a.ServiceAccount,
+			"association_id": a.AssociationID, "cloud_identity": podIdentityCredentialRole(a),
+			"body": map[string]any{"apiVersion": "v1", "kind": "ServiceAccount",
+				"metadata": map[string]any{"name": a.ServiceAccount, "namespace": a.Namespace}}})
+	}
+	if !complete {
+		return Incomplete("INPUT_MISSING", reason, rows...)
+	}
+	return Complete(rows...)
 }
 
 func attachPodIdentityTokenProjection(body map[string]any) {

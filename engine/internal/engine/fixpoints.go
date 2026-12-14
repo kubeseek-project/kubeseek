@@ -459,7 +459,7 @@ type FixPlan struct {
 
 // kindRank orders enabler kinds for ties.
 var kindRank = map[string]int{"RBAC_GRANT": 0, "ADMISSION_GAP": 1, "WORKLOAD_SECURITY": 2, "NODE_SETTING": 3,
-	"TOKEN_EXPOSURE": 4, "NETWORK_GAP": 5, "CLOUD_IAM_TRUST": 6}
+	"TOKEN_EXPOSURE": 4, "NETWORK_GAP": 5, "CLOUD_IAM_TRUST": 6, "CLOUD_POD_IDENTITY_ASSOCIATION": 7}
 
 type mergedGroup struct {
 	sig     string

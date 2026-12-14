@@ -57,6 +57,7 @@ func TestEKSCloudIdentityRules(t *testing.T) {
 	creates := map[string]bool{
 		"create_pod_with_cloud_sa": true, "create_controller_with_cloud_sa": true,
 		"create_pod_with_pod_identity_sa": true, "create_controller_with_pod_identity_sa": true,
+		"create_pod_with_new_pod_identity_sa": true, "create_controller_with_new_pod_identity_sa": true, "create_serviceaccount_for_pod_identity": true,
 		"create_pod_for_imds": true, "create_controller_for_imds": true,
 	}
 	seen := map[string]bool{}
