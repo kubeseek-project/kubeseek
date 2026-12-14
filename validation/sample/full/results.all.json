@@ -3,6 +3,15 @@
   "context_sha256": "aa7f4b1ec83042e7bb0e76eda9c9e5584ab6fa57d85bdd029086ad853cac454f",
   "control_plane": {
     "admission_probes_attached": false,
+    "aws_supplement_attached": false,
+    "cloud_paths": {
+      "mode": "auto",
+      "paths_added": 0,
+      "provider": null,
+      "reason": "explicit_selection_without_cloud_paths",
+      "status": "NOT_APPLICABLE",
+      "unverified_on_live_eks": false
+    },
     "cloud_provider": null,
     "collection_gaps": [
       {
@@ -148,6 +157,11 @@
       "authorization.allowed",
       "authorization.node_mode",
       "authorization.node_token_or_secret_request",
+      "cloud.imds_reachable",
+      "cloud.pod_identity_available",
+      "cloud.web_identity_token_provided",
+      "cloud.web_identity_token_readable",
+      "cloud.web_identity_token_valid",
       "controller.cleanup_delete_admitted",
       "controller.cleanup_delete_authorized",
       "controller.cleanup_delete_possible",
@@ -313,7 +327,7 @@
   },
   "integrity": {
     "algorithm": "sha256",
-    "value": "72c85b1249d19457f269cab39999005716d4f25771f9c494420299d72d9eed39"
+    "value": "e145b969836d9e7161fe6f91e9341ca9cbf9bfd19127cf48c0881f7179806db5"
   },
   "path_summary": {
     "FALSE": 1,
@@ -802,6 +816,33 @@
               "witnesses": 1
             },
             "reasons": [],
+            "relations": {
+              "complete": false,
+              "incomplete_reasons": [
+                "target_unresolved"
+              ],
+              "items": [
+                {
+                  "example_lineage": "922d58cfb8c680dd60638aaaa4b282a6854dce33bddfbfc14449ea1ab82ee7a4",
+                  "models": [
+                    "none"
+                  ],
+                  "points": [],
+                  "points_omitted": 0,
+                  "source": null,
+                  "target": null,
+                  "target_basis": "NONE",
+                  "untraced_lineages": 0,
+                  "witnesses": 1
+                }
+              ],
+              "listed": 1,
+              "relation_bound": 0,
+              "target_unresolved": 1,
+              "total": 1,
+              "unseeded_lineages": 0,
+              "untraced_lineages": 0
+            },
             "status": "COMPLETE"
           }
         }

@@ -13,7 +13,7 @@
   "id": "CUSTOM-900",
   "integrity": {
     "algorithm": "sha256",
-    "value": "dc0a8f810f601cc9b0b5f02fae69e454a8a2fd1cd00b189b38b6d78013edcf85"
+    "value": "17dd57defbc7e8fd5d90cf99639afa8b08a89cff9d1aca3c17c1014365ea0c90"
   },
   "name": "field-900",
   "path_evidence": "POTENTIAL",
@@ -182,6 +182,33 @@
           "witnesses": 1
         },
         "reasons": [],
+        "relations": {
+          "complete": false,
+          "incomplete_reasons": [
+            "target_unresolved"
+          ],
+          "items": [
+            {
+              "example_lineage": "922d58cfb8c680dd60638aaaa4b282a6854dce33bddfbfc14449ea1ab82ee7a4",
+              "models": [
+                "none"
+              ],
+              "points": [],
+              "points_omitted": 0,
+              "source": null,
+              "target": null,
+              "target_basis": "NONE",
+              "untraced_lineages": 0,
+              "witnesses": 1
+            }
+          ],
+          "listed": 1,
+          "relation_bound": 0,
+          "target_unresolved": 1,
+          "total": 1,
+          "unseeded_lineages": 0,
+          "untraced_lineages": 0
+        },
         "status": "COMPLETE"
       }
     }
@@ -345,9 +372,9 @@
   },
   "source_report_integrity": {
     "algorithm": "sha256",
-    "value": "72c85b1249d19457f269cab39999005716d4f25771f9c494420299d72d9eed39"
+    "value": "e145b969836d9e7161fe6f91e9341ca9cbf9bfd19127cf48c0881f7179806db5"
   },
-  "source_report_sha256": "48fc6988a91f3ce5210d7ffaf915aa59dbcae04a9391edb67ff33b67e8d3e2fb",
+  "source_report_sha256": "c5d1f9b889a1fcc1d25cd00c266062e987ef33e4bc88acda654bb66f1e89d116",
   "supplement_sha256": null,
   "verdict_scope": "AUTHORED_GOAL"
 }

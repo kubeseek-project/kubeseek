@@ -1,7 +1,7 @@
 KubeSeek 판정 요약
 보고서 발행: 완료. 상세 근거는 연결된 JSON 보고서에 있습니다.
-JSON 저장 파일 SHA-256: 2f9b3a2d7c102e64cac4e90558b86bdcfdd3d32f230610e46928545d15750a2f
-보고서 무결성 SHA-256 (canonical 본문): 72c85b1249d19457f269cab39999005716d4f25771f9c494420299d72d9eed39
+JSON 저장 파일 SHA-256: 0d243e22cd1195dd28832fe384bdc4f8b26eec539891b072a99542a4b7b862a2
+보고서 무결성 SHA-256 (canonical 본문): e145b969836d9e7161fe6f91e9341ca9cbf9bfd19127cf48c0881f7179806db5
 스냅샷 SHA-256: aa7f4b1ec83042e7bb0e76eda9c9e5584ab6fa57d85bdd029086ad853cac454f
 분석 SHA-256: b4a560f9c1be59169b886021b84841053f1bca434f7f1d71284603cbdfc1b4a8
 입력 컨텍스트 SHA-256: aa7f4b1ec83042e7bb0e76eda9c9e5584ab6fa57d85bdd029086ad853cac454f
@@ -15,6 +15,7 @@ native helper SHA-256:
 수집 공백: kube-apiserver authorizer chain (--authorization-mode / --authorization-config) — 수집되지 않음 (컨트롤 플레인 형태 판별 불가)
 수집 공백: PodSecurity admission configuration (default level, exemptions) — 수집되지 않음 (컨트롤 플레인 형태 판별 불가)
 수집 공백: kube-controller-manager options (--use-service-account-credentials, --controllers) — 수집되지 않음 (컨트롤 플레인 형태 판별 불가)
+클라우드 신원 경로: 적용 안 됨 — 명시적 시나리오 선택에 포함되지 않음
 권장: PSA 면제 판정이 모델 가정에 의존합니다. probe-admission으로 dry-run 탐침을 수집해 run --admission-probes로 넣으면 관측값으로 판정합니다.
 
 user:CUSTOM-900:user / p001: true (EVALUATED, decisive_any)

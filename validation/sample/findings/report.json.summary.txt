@@ -19,11 +19,12 @@ user:CUSTOM-900:user / p001: 성립
 수집 공백: kube-apiserver authorizer chain (--authorization-mode / --authorization-config) — 수집되지 않음 (컨트롤 플레인 형태 판별 불가)
 수집 공백: PodSecurity admission configuration (default level, exemptions) — 수집되지 않음 (컨트롤 플레인 형태 판별 불가)
 수집 공백: kube-controller-manager options (--use-service-account-credentials, --controllers) — 수집되지 않음 (컨트롤 플레인 형태 판별 불가)
+클라우드 신원 경로: 적용 안 됨 — 명시적 시나리오 선택에 포함되지 않음
 권장: PSA 면제 판정이 모델 가정에 의존합니다. probe-admission으로 dry-run 탐침을 수집해 run --admission-probes로 넣으면 관측값으로 판정합니다.
 
 상세 근거: 연결된 JSON 보고서
-JSON 저장 파일 SHA-256: 516526168c9db5ac931c32a123961447764af7969871c1b18de940ec1638f910
-보고서 무결성 SHA-256 (canonical 본문): bbece0bff96bfb36c92e68780afbbfe0532e1085d56a744cd19fac5bb0be27ea
+JSON 저장 파일 SHA-256: 93d52d38e20ffc0a9284e336e77bf5556c0dbec00902af047de7a5158e8008d3
+보고서 무결성 SHA-256 (canonical 본문): b610239b2ac0c08746597d60065eb414291275b22ea43e8b26b95cb30e747e60
 스냅샷 SHA-256: aa7f4b1ec83042e7bb0e76eda9c9e5584ab6fa57d85bdd029086ad853cac454f
 보고서 분석 요약 SHA-256: 974dc4ca17e8ead7d9fa4c387e3dc4cd1b6ec50a379fa0ca91ca38f5bacee6e6
 모델 계획 SHA-256: 
