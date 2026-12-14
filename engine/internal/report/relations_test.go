@@ -99,6 +99,24 @@ func TestRelationsWireIncomplete(t *testing.T) {
 	}
 }
 
+// A node infrastructure end carries its kind; any other end has no
+// infrastructure field.
+func TestRelationsWireInfrastructure(t *testing.T) {
+	p := relPlan(1)
+	p.Items[0].Source.Infra = "daemonset_host_access"
+	w := relationsWire(p, &engine.PathRun{}, wideBudget())
+	if err := schema.Validate(schema.SchemaRelations, w); err != nil {
+		t.Fatal(err)
+	}
+	it := w["items"].([]any)[0].(map[string]any)
+	if it["source"].(map[string]any)["infrastructure"] != "daemonset_host_access" {
+		t.Fatalf("source %v", it["source"])
+	}
+	if _, ok := it["target"].(map[string]any)["infrastructure"]; ok {
+		t.Fatalf("target %v", it["target"])
+	}
+}
+
 // The contract refuses what the engine never writes.
 func TestRelationsContractIsClosed(t *testing.T) {
 	cases := map[string]func(map[string]any){
@@ -111,6 +129,9 @@ func TestRelationsContractIsClosed(t *testing.T) {
 		"no models":           func(w map[string]any) { w["items"].([]any)[0].(map[string]any)["models"] = []any{} },
 		"point past the list": func(w map[string]any) { w["items"].([]any)[0].(map[string]any)["points"] = []any{64} },
 		"extra field":         func(w map[string]any) { w["verified"] = true },
+		"unknown infrastructure": func(w map[string]any) {
+			w["items"].([]any)[0].(map[string]any)["source"].(map[string]any)["infrastructure"] = "monitoring"
+		},
 	}
 	for name, mutate := range cases {
 		w := relationsWire(relPlan(2), &engine.PathRun{}, wideBudget())

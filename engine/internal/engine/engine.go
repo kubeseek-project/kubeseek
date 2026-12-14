@@ -420,6 +420,9 @@ func runDefinition(ctx context.Context, oc *observation.Context, sd *catalog.Sel
 		}
 		pr.Result = evaluate.Combine(modelResults, false, nil)
 		finishFixes(pr)
+		if oc != nil {
+			markTargetInfra(pr.Relations, oc.Snapshot)
+		}
 		share.release(pid)
 		if limited {
 			// the stopped path's shared prefixes are unfinished: the

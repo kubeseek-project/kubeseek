@@ -133,7 +133,11 @@ func relEndWire(e engine.RelEnd) map[string]any {
 	if e.UID != "" {
 		uid = e.UID
 	}
-	return map[string]any{"label": e.Label, "kind": e.Kind, "uid": uid}
+	out := map[string]any{"label": e.Label, "kind": e.Kind, "uid": uid}
+	if e.Infra != "" {
+		out["infrastructure"] = e.Infra // only on node infrastructure
+	}
+	return out
 }
 
 // wireSize is the JSON size of a rendered relation.

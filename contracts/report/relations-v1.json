@@ -35,7 +35,11 @@
       "properties": {
         "label": {"type": "string", "minLength": 1},
         "kind": {"type": "string"},
-        "uid": {"type": ["string", "null"], "minLength": 1}
+        "uid": {"type": ["string", "null"], "minLength": 1},
+        "infrastructure": {
+          "description": "present when the end is node infrastructure, in the vocabulary of the posture checks' objects[].infrastructure: a Pod of a DaemonSet with host access settings, or a control plane static Pod (a workload judged by its Pod template). A start made of several parts carries it only when every part is node infrastructure (a credential taken from a Pod counts as that Pod), with the first part's kind",
+          "enum": ["daemonset_host_access", "control_plane"]
+        }
       }
     },
     "relation": {

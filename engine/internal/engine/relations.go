@@ -5,6 +5,9 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/kubeseek-project/kubeseek/contracts/observation"
+	"github.com/kubeseek-project/kubeseek/contracts/workload"
 )
 
 // Relations (start -> target).
@@ -49,8 +52,43 @@ const maxSeeds = 4096
 // RelEnd is one end of a relation: its label ("Kind namespace/name", a
 // start's workload), kind and UID ("" when there is none: several starts,
 // attacker-created or unobserved objects).
+//
+// Infra marks node infrastructure (workload.InfraDaemonSet or
+// workload.InfraControlPlane, "" when it is not): a start whose every part
+// is, a target object that is. It does not identify the end (key).
 type RelEnd struct {
 	Label, Kind, UID string
+	Infra            string
+}
+
+// objectInfra is the node infrastructure kind of an observed object: a Pod
+// judged by itself and its owners, a workload by its Pod template.
+func objectInfra(snap *observation.Snapshot, uid string) string {
+	if snap == nil || uid == "" {
+		return ""
+	}
+	r := snap.ByUID[uid]
+	if r == nil {
+		return ""
+	}
+	if r.Ref.Kind == "Pod" {
+		k, _, _ := workload.NodeInfrastructure(snap, r)
+		return k
+	}
+	return workload.WorkloadNodeInfrastructure(r)
+}
+
+// markTargetInfra marks the targets of a path's relations that are node
+// infrastructure (the starts are marked as they are recorded).
+func markTargetInfra(p *RelationPlan, snap *observation.Snapshot) {
+	if p == nil {
+		return
+	}
+	for _, r := range p.Items {
+		if r.Target != nil {
+			r.Target.Infra = objectInfra(snap, r.Target.UID)
+		}
+	}
 }
 
 // key identifies an end: an observed object by kind and UID, anything else
@@ -233,6 +271,16 @@ func (e *pathEval) relStart(entry any, wentry map[string]any) RelEnd {
 	s.Label = strings.Join(labels, " + ")
 	if len(parts) == 1 {
 		s.Kind, s.UID = parts[0].Kind, parts[0].UID
+	}
+	// node infrastructure when every part is: the first part's kind
+	for i, pt := range parts {
+		if pt.Infra == "" {
+			s.Infra = ""
+			break
+		}
+		if i == 0 {
+			s.Infra = pt.Infra
+		}
 	}
 	if p != 0 {
 		if e.relStarts == nil {

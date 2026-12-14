@@ -287,21 +287,34 @@ func (e *pathEval) startParts(entry map[string]any) []RelEnd {
 		switch {
 		case m["pod_ref"] != nil:
 			pr, _ := m["pod_ref"].(map[string]any)
-			parts = append(parts, e.workloadOf(pr))
+			p := e.workloadOf(pr)
+			p.Infra = e.infraOf(str(pr["uid"])) // the Pod itself, before folding
+			parts = append(parts, p)
 		case m["resource_ref"] != nil:
 			p := RelEnd{Label: refLabel(m)}
 			if rr, _ := m["resource_ref"].(map[string]any); rr != nil {
 				p.Kind, p.UID = str(rr["kind"]), str(rr["uid"])
+				p.Infra = e.infraOf(p.UID)
 			}
 			if auth, _ := m["authentication"].(map[string]any); auth != nil {
 				if pr, _ := auth["source_pod_ref"].(map[string]any); pr != nil {
 					p.Label += " (" + e.workloadOf(pr).Label + ")"
+					// a credential taken from a Pod is that Pod's
+					p.Infra = e.infraOf(str(pr["uid"]))
 				}
 			}
 			parts = append(parts, p)
 		}
 	}
 	return parts
+}
+
+// infraOf is objectInfra in the path's snapshot.
+func (e *pathEval) infraOf(uid string) string {
+	if e.oc == nil {
+		return ""
+	}
+	return objectInfra(e.oc.Snapshot, uid)
 }
 
 // workloadKinds are the controllers a Pod is folded into; owners above

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/kubeseek-project/kubeseek/contracts/observation"
+	"github.com/kubeseek-project/kubeseek/contracts/workload"
 	"github.com/kubeseek-project/kubeseek/engine/internal/catalog"
 	"github.com/kubeseek-project/kubeseek/engine/internal/evaluate"
 )
@@ -79,6 +81,62 @@ func TestRelationsGroupWitnessesByStartAndTarget(t *testing.T) {
 	}
 	if mr.rel != nil {
 		t.Fatal("the model keeps its relations after the plan")
+	}
+}
+
+// Node infrastructure ends are marked: a start whose every part is a node
+// infrastructure Pod (a credential taken from one counts as that Pod), a
+// target that is one; an application part keeps a start unmarked.
+func TestRelationsMarkNodeInfrastructure(t *testing.T) {
+	host := map[string]any{"hostNetwork": true, "containers": []any{map[string]any{"name": "cni"}}}
+	plain := map[string]any{"containers": []any{map[string]any{"name": "app"}}}
+	snap := &observation.Snapshot{ByUID: map[string]*observation.Resource{}}
+	add := func(kind, ns, name, uid string, labels, props map[string]any, ownerKind, ownerName, ownerUID string) {
+		r := &observation.Resource{Labels: labels, Properties: props, Row: map[string]any{}}
+		r.Ref.Kind, r.Ref.Namespace, r.Ref.Name, r.Ref.UID = kind, ns, name, uid
+		if ownerUID != "" {
+			r.Row["owner_references"] = []any{map[string]any{"kind": ownerKind, "name": ownerName, "uid": ownerUID, "controller": true}}
+		}
+		snap.Resources = append(snap.Resources, r)
+		snap.ByUID[uid] = r
+	}
+	add("DaemonSet", "net", "cni", "ds", nil, map[string]any{"spec": map[string]any{"template": map[string]any{"spec": host}}}, "", "", "")
+	add("Pod", "net", "cni-a", "pc", nil, map[string]any{"spec": host}, "DaemonSet", "cni", "ds")
+	add("Pod", "kube-system", "etcd-cp", "pe", map[string]any{"component": "etcd"}, map[string]any{"spec": plain}, "Node", "cp", "n")
+	add("Pod", "lab", "app", "pa", nil, map[string]any{"spec": plain}, "", "", "")
+	pod := func(uid, ns, name string) map[string]any {
+		return map[string]any{"kind": "Pod", "namespace": ns, "name": name, "uid": uid}
+	}
+	exec := func(p map[string]any) map[string]any { return map[string]any{"pod_ref": p} }
+	nodeCred := func(p map[string]any) map[string]any {
+		return map[string]any{"resource_ref": map[string]any{"kind": "User", "name": "system:node:cp"},
+			"authentication": map[string]any{"source_pod_ref": p}}
+	}
+	cni, etcd, app := pod("pc", "net", "cni-a"), pod("pe", "kube-system", "etcd-cp"), pod("pa", "lab", "app")
+	e := relEval("s01", "s02")
+	e.oc = &observation.Context{Snapshot: snap}
+	mr := &ModelRun{Profile: ModelProfile{ID: "general"}}
+	relWitness(e, mr, map[string]any{"execution": exec(cni)}, map[string]any{"resource_ref": etcd}, 1, witnessConn{}, "rb")
+	relWitness(e, mr, map[string]any{"execution": exec(etcd)}, relSecret("x"), 2, witnessConn{}, "rb")
+	relWitness(e, mr, map[string]any{"execution": exec(app)}, map[string]any{"resource_ref": cni}, 3, witnessConn{}, "rb")
+	relWitness(e, mr, map[string]any{"identity": nodeCred(cni), "execution": exec(cni)}, relSecret("y"), 4, witnessConn{}, "rb")
+	relWitness(e, mr, map[string]any{"identity": nodeCred(cni), "execution": exec(app)}, relSecret("z"), 5, witnessConn{}, "rb")
+	pr := &PathRun{Models: []*ModelRun{mr}}
+	finishFixes(pr)
+	markTargetInfra(pr.Relations, snap)
+	p := pr.Relations
+	cases := []struct{ source, target, sInfra, tInfra string }{
+		{"DaemonSet net/cni", "Pod kube-system/etcd-cp", workload.InfraDaemonSet, workload.InfraControlPlane},
+		{"Pod kube-system/etcd-cp (static Pod of Node cp)", "Secret lab/x", workload.InfraControlPlane, ""},
+		{"Pod lab/app", "Pod net/cni-a", "", workload.InfraDaemonSet},
+		{"DaemonSet net/cni + User system:node:cp (DaemonSet net/cni)", "Secret lab/y", workload.InfraDaemonSet, ""},
+		{"Pod lab/app + User system:node:cp (DaemonSet net/cni)", "Secret lab/z", "", ""},
+	}
+	for _, c := range cases {
+		r := relItem(t, p, c.source, c.target)
+		if r.Source.Infra != c.sInfra || r.Target.Infra != c.tInfra {
+			t.Errorf("%s -> %s: source %q target %q, want %q %q", c.source, c.target, r.Source.Infra, r.Target.Infra, c.sInfra, c.tInfra)
+		}
 	}
 }
 
