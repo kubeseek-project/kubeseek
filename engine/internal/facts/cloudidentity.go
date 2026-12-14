@@ -133,6 +133,36 @@ func IRSARoleSubjects(oc *observation.Context, roleARN string) []string {
 	return append([]string{}, ix.roleAnnotators[roleARN]...)
 }
 
+// IRSARolesUnread is why the identities only a trust policy binds may be
+// incomplete: an AWS supplement is attached, iam_roles is not COMPLETE, and
+// the trust policy of a role some ServiceAccount names was not read. That
+// role may allow other ServiceAccounts, or names not yet taken, so a result
+// without them is not a decided absence. Without a supplement the trust-only
+// identities are not looked for at all and nothing is reported. Roles no
+// ServiceAccount names are never collected (no ListRoles), which is a
+// documented limit and not reported either.
+func IRSARolesUnread(oc *observation.Context) string {
+	if oc == nil || oc.AWSSupplement == nil || IRSATrustAllows == nil ||
+		oc.AWSSupplement.HasCompleteSection(observation.AWSSectionIAMRoles) {
+		return ""
+	}
+	IRSARoleSubjects(oc, "") // fills the annotated roles
+	ix := IndexOf(oc)
+	ix.cloudMu.Lock()
+	roles := make([]string, 0, len(ix.roleAnnotators))
+	for r := range ix.roleAnnotators {
+		roles = append(roles, r)
+	}
+	ix.cloudMu.Unlock()
+	sort.Strings(roles)
+	for _, r := range roles {
+		if _, ok := oc.AWSSupplement.FindIAMRoleByARN(r); !ok {
+			return "aws_iam_role_trust_policy_not_read"
+		}
+	}
+	return ""
+}
+
 // CloudIdentityBindingOf extracts the cloud identity binding a
 // ServiceAccount names, using the implemented provider adapters (currently
 // the EKS IRSA annotation). CloudIdentityBindingsOf adds the identities
@@ -195,6 +225,9 @@ func cloudIdentityBindings(env *Env) Result {
 	if ok, why := env.Index.CollectionComplete("ServiceAccount"); !ok {
 		return Incomplete("INPUT_MISSING", why, rows...)
 	}
+	if why := IRSARolesUnread(env.Ctx); why != "" {
+		return Incomplete("INPUT_MISSING", why, rows...)
+	}
 	return Complete(rows...)
 }
 
@@ -215,6 +248,9 @@ func cloudWebIdentityTokens(env *Env) Result {
 		if ok, why := env.Index.CollectionComplete(k); !ok {
 			complete, reason = false, why
 		}
+	}
+	if why := IRSARolesUnread(env.Ctx); why != "" {
+		complete, reason = false, why
 	}
 	pods := append([]*observation.Resource(nil), env.Index.Kind("Pod")...)
 	sort.Slice(pods, func(i, j int) bool {
@@ -482,6 +518,9 @@ func issueCloudWebIdentityToken(env *Env, target map[string]any) Result {
 	// of the ServiceAccount (issued_cloud_web_identity_tokens, one row each)
 	bs := CloudIdentityBindingsOf(env.Ctx, sa)
 	if len(bs) == 0 {
+		if why := IRSARolesUnread(env.Ctx); why != "" {
+			return Incomplete("INPUT_MISSING", why)
+		}
 		return Complete()
 	}
 	b := bs[0]
@@ -510,6 +549,9 @@ func issueCloudWebIdentityToken(env *Env, target map[string]any) Result {
 func issuedCloudWebIdentityTokens(env *Env) Result {
 	cid := env.Ctx.Snapshot.ClusterID
 	complete, reason := env.Index.CollectionComplete("ServiceAccount")
+	if why := IRSARolesUnread(env.Ctx); why != "" {
+		complete, reason = false, why
+	}
 	var rows []map[string]any
 	for _, k := range wire.SortedKeys(env.Requests) {
 		req, ok := env.Requests[k].(map[string]any)
@@ -619,6 +661,9 @@ func createWithCloudSA(action string, kinds []workloadKind) proposalGenerator {
 			}
 		}
 		if ok, why := env.Index.CollectionComplete("ServiceAccount"); !ok {
+			return Incomplete("INPUT_MISSING", why, rows...)
+		}
+		if why := IRSARolesUnread(env.Ctx); why != "" {
 			return Incomplete("INPUT_MISSING", why, rows...)
 		}
 		return Complete(rows...)

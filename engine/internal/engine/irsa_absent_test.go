@@ -122,6 +122,20 @@ func TestKubeSeek072AbsentServiceAccount(t *testing.T) {
 		t.Errorf("p006 without supplement: got %s (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
 	}
 
+	// the trust policy of the role irsa-sa names was not read (iam_roles
+	// PARTIAL): that policy may allow an absent name -> not FALSE; once it
+	// is read and names only irsa-sa -> FALSE
+	oc = attachIRSARoles(eksIRSACluster(t, irsaAbsentGrants()...))
+	oc.AWSSupplement.Collections[observation.AWSSectionIAMRoles] = observation.AWSCollectionStatus{Status: observation.AWSStatusPartial, Reason: "forbidden"}
+	if pr := runPathAll(t, oc, "KubeSeek-072", "p006"); pr.Result.Value == evaluate.False {
+		t.Errorf("p006 with the named role not read: F (%v)", stepOutcomes(pr))
+	}
+	oc = attachIRSARoles(eksIRSACluster(t, irsaAbsentGrants()...), irsaTrustRole(testIRSARoleARN, "StringEquals", "system:serviceaccount:app:irsa-sa"))
+	oc.AWSSupplement.Collections[observation.AWSSectionIAMRoles] = observation.AWSCollectionStatus{Status: observation.AWSStatusPartial, Reason: "forbidden"}
+	if pr := runPathAll(t, oc, "KubeSeek-072", "p006"); pr.Result.Value != evaluate.False {
+		t.Errorf("p006 with the named role read: got %s (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
+	}
+
 	// ServiceAccounts not all collected: the name may be taken -> not FALSE
 	oc = attachIRSARoles(unannotatedIRSACluster(t, irsaAbsentGrants()...), irsaTrustRole(role, "StringEquals", "system:serviceaccount:app:old-worker"))
 	oc.Snapshot.Collections["K8S::ServiceAccount"] = &observation.Collection{Key: "K8S::ServiceAccount", Status: observation.CollectionPartialSelector}

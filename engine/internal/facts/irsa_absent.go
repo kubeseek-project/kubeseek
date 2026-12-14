@@ -102,6 +102,10 @@ func createServiceAccountForIRSATrust(env *Env, target map[string]any) Result {
 		// the name may be taken: the create may conflict
 		return Incomplete("INPUT_MISSING", saWhy, rows...)
 	}
+	if why := IRSARolesUnread(env.Ctx); why != "" {
+		// a role not read may allow another name
+		return Incomplete("INPUT_MISSING", why, rows...)
+	}
 	return Complete(rows...)
 }
 
