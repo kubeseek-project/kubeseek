@@ -233,7 +233,9 @@ func TestCloudIMDSReachableCases(t *testing.T) {
 		t.Fatalf("hypothetical missing node: got %s (%s), want U (execution_node_not_observed)", r.Value.Letter(), r.Reason)
 	}
 
-	// 8. Egress NetworkPolicy blocking 169.254.169.254/32 with EKS NetworkPolicy agent -> FALSE
+	// 8. Egress NetworkPolicy blocking 169.254.169.254/32 where only the VPC CNI's
+	// PolicyEndpoint API is served -> UNKNOWN: the VPC CNI serves it with its
+	// NetworkPolicy enforcement off (the default)
 	npBlockIMDS := &observation.Resource{
 		Ref: observation.ResourceRef{ClusterID: "k8s:eks", APIVersion: "networking.k8s.io/v1", Kind: "NetworkPolicy", Namespace: "app", Name: "block-imds", UID: "np-1"},
 		Properties: map[string]any{
@@ -264,8 +266,8 @@ func TestCloudIMDSReachableCases(t *testing.T) {
 	r = cloudIMDSReachable(testEnv{imdsTestContext(p, node, npBlockIMDS, eksNetPolCRD)}, map[string]any{
 		"execution": execOf(p), "target": mkTarget("enabled", "optional", int64(2)),
 	})
-	if r.Value != evaluate.False {
-		t.Fatalf("Egress NetworkPolicy blocking IMDS with EKS policy agent: got %s (%s), want F", r.Value.Letter(), r.Reason)
+	if r.Value != evaluate.Unknown {
+		t.Fatalf("Egress NetworkPolicy blocking IMDS with only the VPC CNI PolicyEndpoint API: got %s (%s), want U", r.Value.Letter(), r.Reason)
 	}
 
 	// 8b. the same policy does not filter a privileged container sharing the

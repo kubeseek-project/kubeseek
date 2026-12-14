@@ -87,8 +87,10 @@ var enforcerGroups = map[string]bool{
 	"cilium.io":             true,
 	"crd.antrea.io":         true,
 	"k8s.ovn.org":           true,
-	"networking.k8s.aws":    true, // EKS network policy agent (PolicyEndpoint)
 	"kubeovn.io":            true,
+	// not networking.k8s.aws: the Amazon VPC CNI serves the PolicyEndpoint
+	// API while its NetworkPolicy enforcement is off, the default (turned on
+	// by enableNetworkPolicy, which the snapshot does not hold)
 }
 
 // extraPolicyKinds are traffic-rule kinds whose name does not end in
