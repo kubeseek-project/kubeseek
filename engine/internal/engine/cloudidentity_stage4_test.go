@@ -374,6 +374,18 @@ func TestKubeSeek074IMDSAllPaths(t *testing.T) {
 	}
 	assertStage4Projection(t, pr, "CLOUD_NODE_IAM_ROLE_OBTAINED", "ec2_imds", testNodeIAMRoleARN)
 
+	// p004: a workload controller whose Pod reaches the node IMDS -> TRUE with
+	// deployments create, FALSE without any controller create grant
+	ocV1Deploy := eksStage4Cluster(t, imdsSupplement("enabled", "optional", int64Ptr(1)), roleGrant("create-deploys", "apps", "deployments", "create")...)
+	pr = runPathAll(t, ocV1Deploy, "KubeSeek-074", "p004")
+	if pr.Result.Value != evaluate.True {
+		t.Fatalf("074/p004 IMDSv1 with deployments create: got %s (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
+	}
+	assertStage4Projection(t, pr, "CLOUD_NODE_IAM_ROLE_OBTAINED", "ec2_imds", testNodeIAMRoleARN)
+	pr = runPathAll(t, ocV1, "KubeSeek-074", "p004")
+	if pr.Result.Value != evaluate.False {
+		t.Fatalf("074/p004 without a controller grant: got %s (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
+	}
 	// 2. IMDSv2 hop=1 + restricted PSA namespace -> p001=F;
 	// p002: general-v1 denies hostNetwork via restricted PSA and denies regular Pod via hop=1 -> F (no external API exposure),
 	// while without AdmissionProbes, vulnerable-v1 still explores a PSA exemption (T);

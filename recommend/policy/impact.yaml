@@ -477,8 +477,8 @@ scenarios:
     basis: "클라우드 Pod Identity(EKS Pod Identity Association 등)가 연결된 ServiceAccount로 IAM 역할 임시 자격 증명을 획득한다(final_effect CLOUD_POD_IDENTITY_OBTAINED). 역할 권한 정책 자체는 평가 범위 밖이다."
   - id: KubeSeek-074
     definition_ref: "builtin:KubeSeek-074"
-    scenario_sha256: c18efa3c179e2754e039eaf4e39cfc1aa3d08ed878fc3c91e8bd1c7ecca8dfe3
-    scenario_file_sha256: c5a43f1a9001cc7b6a24d75444a6947887e75f397eec1eb344ea0233191a478c
+    scenario_sha256: 3646e87ec51b8e306a350e75adf4c88d23d83cd21be7a7627134d94a3cd0a1b6
+    scenario_file_sha256: 17bddbb84e9fd9ceb7d0cd15ce5fe106ced0eb08f720e3e9c9b12caf037a3859
     class: credential_access
     score: 7
     basis: "노드 인스턴스 메타데이터 서비스(EC2 IMDS)에 도달해 노드의 IAM 인스턴스 프로파일 역할 자격 증명을 획득한다(final_effect CLOUD_NODE_IAM_ROLE_OBTAINED). 역할 권한 정책 자체는 평가 범위 밖이다."

@@ -204,7 +204,7 @@ func (b *builder) step(id, action string, final bool) {
 	case "create_pod_with_sa", "create_workload", "create_controller_with_sa",
 		"create_pod_with_cloud_sa", "create_controller_with_cloud_sa",
 		"create_pod_with_pod_identity_sa", "create_controller_with_pod_identity_sa",
-		"create_pod_for_imds":
+		"create_pod_for_imds", "create_controller_for_imds":
 		b.settlePending("")
 		b.pending = &generated{index: len(b.roles), namespaceUID: uidOf(tgt["resource_ref"]), sa: prop["serviceaccount_ref"]}
 		b.roles = append(b.roles, nil) // role fixed by its later use

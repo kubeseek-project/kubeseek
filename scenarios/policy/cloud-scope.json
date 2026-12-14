@@ -86,6 +86,13 @@
       "providers": [
         "aws"
       ]
+    },
+    {
+      "id": "KubeSeek-074",
+      "path_id": "p004",
+      "providers": [
+        "aws"
+      ]
     }
   ]
 }

@@ -6,8 +6,8 @@ engine_contract: kubeseek-scenario-engine/2.4
 info:
   name: 노드 메타데이터 서비스(IMDS)로 노드 클라우드 IAM 역할 획득
   name_en: Cloud Node IAM Role Acquisition via Instance Metadata Service (IMDS)
-  overview: "실행 중인 Pod, 새로 생성한 Pod 또는 exec로 진입한 Pod에서 노드 인스턴스 메타데이터 서비스(EC2 IMDS, 169.254.169.254:80/TCP)에 도달해 노드의 IAM 인스턴스 프로파일 역할 자격 증명을 획득한다. IMDSv1 허용 여부, IMDSv2 PUT 응답 홉 한도(hop limit), hostNetwork, Fargate 제외 및 Kubernetes Egress NetworkPolicy를 함께 평가한다."
-  start: 이미 확보한 워크로드 실행 위치 / Pod를 만들 수 있는 권한 / 기존 Pod exec 권한
+  overview: "실행 중인 Pod, 새로 생성한 Pod·워크로드 컨트롤러 또는 exec로 진입한 Pod에서 노드 인스턴스 메타데이터 서비스(EC2 IMDS, 169.254.169.254:80/TCP)에 도달해 노드의 IAM 인스턴스 프로파일 역할 자격 증명을 획득한다. IMDSv1 허용 여부, IMDSv2 PUT 응답 홉 한도(hop limit), hostNetwork, Fargate 제외 및 Kubernetes Egress NetworkPolicy를 함께 평가한다."
+  start: 이미 확보한 워크로드 실행 위치 / Pod를 만들 수 있는 권한 / 워크로드 컨트롤러를 만들 수 있는 권한 / 기존 Pod exec 권한
   final_effect: CLOUD_NODE_IAM_ROLE_OBTAINED
 input:
   preprocessing:
@@ -37,7 +37,7 @@ input:
 entry:
   scope: SELECTED_PATH_ONLY
   acquisition: OUTSIDE_SCENARIO
-  description: 이미 확보한 워크로드 실행 위치 / Pod를 만들 수 있는 권한 / 기존 Pod exec 권한
+  description: 이미 확보한 워크로드 실행 위치 / Pod를 만들 수 있는 권한 / 워크로드 컨트롤러를 만들 수 있는 권한 / 기존 Pod exec 권한
   alternatives:
   - predicate: EXISTING_WORKLOAD_EXEC
     description: 이미 확보한 워크로드 실행 위치
@@ -45,6 +45,9 @@ entry:
   - predicate: CREATE_POD_WITH_IDENTITY
     description: 대상 네임스페이스에 Pod를 만들 수 있는 권한
     source_relation: REL-004
+  - predicate: CREATE_CONTROLLER_WITH_IDENTITY
+    description: 대상 네임스페이스에 워크로드 컨트롤러를 만들 수 있는 권한
+    source_relation: REL-005
   binding: NAMED_INPUTS_FOR_SELECTED_PATH
   inputs:
     execution:
@@ -221,6 +224,147 @@ actions:
         target: $bindings.target.resource_ref
         api_group: ''
         resource: pods
+        subresource: ''
+        verb: create
+        namespace: $bindings.target.resource_ref.name
+        name: $bindings.proposal.name
+        body: $bindings.proposal.body
+        serviceaccount_ref: $bindings.proposal.serviceaccount_ref
+        target_scope: NAMESPACE_COLLECTION
+    states:
+      before:
+        from: $inputs.state
+      after:
+        base: before
+        apply_request: $requests.selected
+        mode: HYPOTHETICAL_READ_ONLY
+    checks:
+      rbac_allowed:
+        check: rbac.allowed
+        with:
+          request: $requests.selected
+          state: $states.before
+          subject: $inputs.operator
+      admission_allowed:
+        check: admission.allowed
+        with:
+          actor: $inputs.operator
+          request: $requests.selected
+          proposal: $bindings.proposal
+          state: $states.before
+      scheduling_allowed:
+        check: scheduling.allowed
+        with:
+          proposal: $bindings.proposal
+          nodes:
+          - $bindings.deployment_node
+          state: $states.before
+      execution_controlled_after:
+        check: execution.controlled
+        with:
+          actor: $inputs.operator
+          execution: $bindings.result_execution
+          proposal: $bindings.proposal
+          state: $states.after
+      identity_usable:
+        check: identity.usable
+        with:
+          actor: $inputs.operator
+          subject: $inputs.operator
+          evidence: $inputs.operator.authentication
+          request: $requests.selected
+          state: $states.before
+      api_reachable:
+        check: api.reachable
+        with:
+          source: $inputs.source
+          target: $context.kubernetes_api_endpoint
+          request: $requests.selected
+          state: $states.before
+      observation_matches_action:
+        check: observation.matches_action
+        with:
+          request: $requests.selected
+          input_bindings: $inputs
+          target: $bindings.target
+          expected_outputs:
+            execution: $outputs.execution
+            effect_target: $outputs.effect_target
+          evidence: $observations.action_results
+          scope:
+            same_cluster: true
+            same_bound_resources: true
+            request_fingerprint: true
+            temporal_compatibility: true
+            input_output_lineage: true
+            hypothetical_state_is_evidence: false
+    requires:
+      all:
+      - all:
+        - result: rbac_allowed
+        - result: admission_allowed
+        - result: scheduling_allowed
+        - result: execution_controlled_after
+      - result: identity_usable
+      - result: api_reachable
+    outputs:
+      state: $states.after
+      execution: $bindings.result_execution
+      effect_target: $bindings.target
+    confirmation_requires:
+      all:
+      - all:
+        - result: rbac_allowed
+        - result: admission_allowed
+        - result: scheduling_allowed
+        - result: execution_controlled_after
+      - result: identity_usable
+      - result: api_reachable
+    confirmation_correlation:
+      result: observation_matches_action
+  create_controller_for_imds:
+    source_relation: REL-005
+    name: 노드 IMDS 도달을 위한 워크로드 컨트롤러 생성
+    inputs:
+      state:
+        type: State
+      operator:
+        type: Identity
+      source:
+        type: NetworkPosition
+    bindings:
+      target:
+        from: resources.Namespace
+        state: before
+        select: EACH
+      proposal:
+        from: context.action_proposals
+        state: before
+        select: EACH
+        where:
+        - field: action
+          eq: create_controller_for_imds
+        - field: target_ref
+          eq: $bindings.target.resource_ref
+      result_execution:
+        from: facts.execution_candidates
+        state: after
+        select: EACH
+        where:
+        - field: request_fingerprint
+          eq: $requests.selected.fingerprint
+        - field: node_ref
+          eq: $bindings.deployment_node.resource_ref
+      deployment_node:
+        from: resources.Node
+        state: before
+        select: EACH
+    requests:
+      selected:
+        subject: $inputs.operator
+        target: $bindings.target.resource_ref
+        api_group: $bindings.proposal.api_group
+        resource: $bindings.proposal.resource
         subresource: ''
         verb: create
         namespace: $bindings.target.resource_ref.name
@@ -574,6 +718,49 @@ paths:
           kind: EXECUTION
         same_candidate_lineage: true
         temporal_order: true
+  - id: p004
+    sequence:
+    - REL-005
+    - REL-002
+    steps:
+    - id: s01
+      use: create_controller_for_imds
+      with:
+        state: $states.current
+        operator: $entry.operator
+        source: $entry.source
+    - id: s02
+      use: query_cloud_imds
+      with:
+        state: $s01.outputs.state
+        execution: $s01.outputs.execution
+    links:
+    - from: $s01.outputs.execution
+      to: $s02.inputs.execution
+      kind: EXECUTION
+    entry_inputs:
+    - operator
+    - source
+    entry_requirements:
+    - $entry.operator
+    - $entry.source
+    requires:
+      all:
+      - condition: c01
+        mode: POTENTIAL
+    confirmation:
+      check: observation.matches_chain
+      with:
+        requests:
+        - $s01.requests.selected
+        - $s02.requests.selected
+        evidence: $observations.path_results
+        required_links:
+        - from: $s01.outputs.execution
+          to: $s02.inputs.execution
+          kind: EXECUTION
+        same_candidate_lineage: true
+        temporal_order: true
 flow:
   resource_flow: PRESERVE_EXPLICIT_LINKS
   state_flow: FOLLOW_DECLARED_TRANSITIONS
@@ -603,6 +790,8 @@ goal:
         mode: POTENTIAL
       - path_result: p003
         mode: POTENTIAL
+      - path_result: p004
+        mode: POTENTIAL
     path_evidence: POTENTIAL
   confirmed:
     expression:
@@ -612,6 +801,8 @@ goal:
       - path_result: p002
         mode: FULL_WITH_CORRELATED_EVIDENCE
       - path_result: p003
+        mode: FULL_WITH_CORRELATED_EVIDENCE
+      - path_result: p004
         mode: FULL_WITH_CORRELATED_EVIDENCE
     requires: ALL_ORIGINAL_GUARDS_AND_CONFIRMATION_CONDITIONS_AND_MATCHING_CHAIN
   claim_limits:
@@ -668,6 +859,7 @@ evaluation:
     p001: DECLARED_REQUEST
     p002: DECLARED_REQUEST
     p003: DECLARED_REQUEST
+    p004: DECLARED_REQUEST
 method_branches:
 - method_id: KubeSeek-074-existing_pod
   path_id: p001
@@ -713,6 +905,22 @@ method_branches:
   information_scope:
     category: B
     reason: RBAC·Admission·Pod 실행 상태·NetworkPolicy와 AWS EC2 메타데이터 옵션·IAM 인스턴스 프로파일로 판정한다.
+    basis: CONFIGURATION_POTENTIAL
+    all_alternatives_worst_required_information: true
+    implementation_support_is_separate: true
+    execution_success_is_separate: true
+    secret_values_required_for_collection: false
+- method_id: KubeSeek-074-create_controller
+  path_id: p004
+  name: 워크로드 컨트롤러 생성 후 노드 IMDS 조회로 노드 IAM 역할 획득
+  guards:
+  - 보유 API 신원이 대상 네임스페이스에 워크로드 컨트롤러 create 권한을 가져야 하고 Admission·스케줄링을 통과해야 한다
+  - 컨트롤러가 만든 Pod(일반 Pod 또는 hostNetwork Pod)가 배치된 EC2 노드의 IMDS에 도달 가능해야 한다
+  effect_limits:
+  - 노드 IAM 역할 임시 자격 증명 획득까지만 판정한다. 해당 역할의 AWS 권한 정책은 범위 밖이다
+  information_scope:
+    category: B
+    reason: RBAC·Admission·스케줄링·NetworkPolicy와 AWS EC2 메타데이터 옵션·IAM 인스턴스 프로파일로 판정한다.
     basis: CONFIGURATION_POTENTIAL
     all_alternatives_worst_required_information: true
     implementation_support_is_separate: true

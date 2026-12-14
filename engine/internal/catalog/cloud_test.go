@@ -12,11 +12,11 @@ func TestApplyCloudPaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(c.CloudDefault) != 12 {
-		t.Fatalf("CloudDefault len = %d, want 12", len(c.CloudDefault))
+	if len(c.CloudDefault) != 13 {
+		t.Fatalf("CloudDefault len = %d, want 13", len(c.CloudDefault))
 	}
 
-	// auto + EKS -> APPLIED (+12 paths -> 394)
+	// auto + EKS -> APPLIED (+13 paths -> 395)
 	sel, err := c.ResolveSelection("")
 	if err != nil {
 		t.Fatal(err)
@@ -25,17 +25,17 @@ func TestApplyCloudPaths(t *testing.T) {
 	if err != nil {
 		t.Fatalf("auto+EKS: %v", err)
 	}
-	if dec.Status != "APPLIED" || dec.Reason != "aws_evidence_detected" || dec.PathsAdded != 12 || !dec.Unverified {
+	if dec.Status != "APPLIED" || dec.Reason != "aws_evidence_detected" || dec.PathsAdded != 13 || !dec.Unverified {
 		t.Fatalf("auto+EKS decision = %+v", dec)
 	}
-	if len(sel.Keys) != 394 {
-		t.Fatalf("auto+EKS keys = %d, want 394", len(sel.Keys))
+	if len(sel.Keys) != 395 {
+		t.Fatalf("auto+EKS keys = %d, want 395", len(sel.Keys))
 	}
 
 	// auto + aws providerID only -> APPLIED
 	sel, _ = c.ResolveSelection("")
 	dec, err = c.ApplyCloudPaths(sel, CloudPathsAuto, "", "aws")
-	if err != nil || dec.Status != "APPLIED" || len(sel.Keys) != 394 {
+	if err != nil || dec.Status != "APPLIED" || len(sel.Keys) != 395 {
 		t.Fatalf("auto+aws: dec=%+v len=%d err=%v", dec, len(sel.Keys), err)
 	}
 
@@ -66,7 +66,7 @@ func TestApplyCloudPaths(t *testing.T) {
 	// on + on-prem -> APPLIED (forced_on)
 	sel, _ = c.ResolveSelection("")
 	dec, err = c.ApplyCloudPaths(sel, CloudPathsOn, "", "")
-	if err != nil || dec.Status != "APPLIED" || dec.Reason != "forced_on" || len(sel.Keys) != 394 {
+	if err != nil || dec.Status != "APPLIED" || dec.Reason != "forced_on" || len(sel.Keys) != 395 {
 		t.Fatalf("on+onprem: dec=%+v len=%d err=%v", dec, len(sel.Keys), err)
 	}
 

@@ -20,7 +20,8 @@ func init() {
 	Register("facts.cloud_imds_targets", cloudIMDSTargets)
 	generators["create_pod_with_pod_identity_sa"] = createWithPodIdentitySA("create_pod_with_pod_identity_sa", []workloadKind{kindPod})
 	generators["create_controller_with_pod_identity_sa"] = createWithPodIdentitySA("create_controller_with_pod_identity_sa", controllerKinds)
-	generators["create_pod_for_imds"] = createPodForIMDS
+	generators["create_pod_for_imds"] = createForIMDS("create_pod_for_imds", []workloadKind{kindPod})
+	generators["create_controller_for_imds"] = createForIMDS("create_controller_for_imds", controllerKinds)
 }
 
 // podIdentityBindingsFromContext extracts sorted EKS Pod Identity associations
@@ -336,37 +337,42 @@ func attachPodIdentityTokenProjection(body map[string]any) {
 	}
 }
 
-// createPodForIMDS generates two minimal Pod proposals per namespace:
+// createForIMDS generates two minimal workload proposals per kind and
+// namespace (a Pod, or a controller whose template makes one):
 //  1. A PSS-restricted Pod (hostNetwork=false) that reaches EC2 IMDS whenever
 //     IMDSv1 is enabled (http_tokens=optional) or http_put_response_hop_limit >= 2.
 //  2. A hostNetwork=true non-privileged Pod that reaches EC2 IMDS in 1 hop
 //     even when http_tokens=required and hop_limit=1, subject to Pod Security
 //     Admission (blocked by baseline/restricted PSA).
-func createPodForIMDS(env *Env, target map[string]any) Result {
-	ns := targetNamespace(target)
-	if exists, known := namespaceExists(env, ns); !exists {
-		if known {
-			return Complete()
+func createForIMDS(action string, kinds []workloadKind) proposalGenerator {
+	return func(env *Env, target map[string]any) Result {
+		ns := targetNamespace(target)
+		if exists, known := namespaceExists(env, ns); !exists {
+			if known {
+				return Complete()
+			}
+			return Incomplete("INPUT_MISSING", "namespace_collection_incomplete")
 		}
-		return Incomplete("INPUT_MISSING", "namespace_collection_incomplete")
+		psc := AdmittedPodSecurity(env, ns)
+		sa := saRef(env, ns, "default")
+		var rows []map[string]any
+		for _, k := range kinds {
+			kind := strings.ToLower(k.Kind)
+			plainName := workloadName(k.Kind, "kubeseek-imds-"+kind)
+			plainBody := workloadBody(k, ns, plainName, "", psc)
+			stripTokenMounts(plainBody)
+			rows = append(rows, proposal(action, target, k, ns, plainName, sa, plainBody))
+
+			hostName := workloadName(k.Kind, "kubeseek-imds-hostnet-"+kind)
+			hostBody := workloadBody(k, ns, hostName, "", psc)
+			stripTokenMounts(hostBody)
+			if spec := templateSpecOf(hostBody); spec != nil {
+				spec["hostNetwork"] = true
+			}
+			rows = append(rows, proposal(action, target, k, ns, hostName, sa, hostBody))
+		}
+		return Complete(rows...)
 	}
-	psc := AdmittedPodSecurity(env, ns)
-	sa := saRef(env, ns, "default")
-
-	plainName := workloadName(kindPod.Kind, "kubeseek-imds-pod")
-	plainBody := workloadBody(kindPod, ns, plainName, "", psc)
-	stripTokenMounts(plainBody)
-	pPlain := proposal("create_pod_for_imds", target, kindPod, ns, plainName, sa, plainBody)
-
-	hostName := workloadName(kindPod.Kind, "kubeseek-imds-hostnet-pod")
-	hostBody := workloadBody(kindPod, ns, hostName, "", psc)
-	stripTokenMounts(hostBody)
-	if spec := templateSpecOf(hostBody); spec != nil {
-		spec["hostNetwork"] = true
-	}
-	pHost := proposal("create_pod_for_imds", target, kindPod, ns, hostName, sa, hostBody)
-
-	return Complete(pPlain, pHost)
 }
 
 func stripTokenMounts(body map[string]any) {
