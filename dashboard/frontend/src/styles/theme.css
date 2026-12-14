@@ -881,12 +881,26 @@ a.ov-route:focus-visible { outline: 2px solid var(--k-accent); outline-offset: 2
 @media (max-width: 760px) { .ov-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } .ov-tiles li:nth-child(4n + 1) { border-left: 0; } .ov-tiles li:nth-child(n + 5) { border-top: 1px solid var(--k-line); } }
 
 /* Side-by-side blocks share their row height. */
-/* Reports: CSV and HTML a quarter each, the standard export the other half (its ID and region on one line);
-   the two lists in the next row, each scrolling past eight entries (useCapRows). Both rows keep one gap. */
-/* both rows sit on one four-track grid (the export and each list span two), so the gaps line up across them */
-.report-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+/* Reports: the summary a quarter (its four numbers two by two), CSV and HTML stacked in the next quarter, the
+   standard export the other half (its ID and region on one line); the two lists in the next row, each scrolling
+   past eight entries (useCapRows). Both rows sit on one four-track grid, so the gaps line up across them. */
+.report-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; align-items: stretch; }
 .report-cards > .report-export { grid-column: span 2; }
-.report-cards > .panel { margin: 0; }
+.report-cards > .panel { margin: 0; min-width: 0; }
+:root[data-theme] .report-cards .report-overview .workflow-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.report-cards > .report-overview > p { margin-top: 14px; }
+.report-last { margin-top: 14px; display: grid; gap: 8px; }
+.report-last dl { display: grid; gap: 4px; margin: 0; }
+.report-last dl > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.report-last dt { color: var(--k-ink-3); }
+.report-last dd { margin: 0; white-space: nowrap; }
+:root[data-theme] .report-last p { margin: 0; }
+.report-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+/* a compact file card: icon and title on one line, the text under them, the button at the foot */
+:root[data-theme] .report-stack > .report-card { flex: 1 1 0; margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr auto; column-gap: 12px; align-items: center; padding: 18px 20px; }
+:root[data-theme] .report-stack .report-icon { margin: 0; padding: 8px; display: flex; }
+:root[data-theme] .report-stack .report-card p { grid-column: 1 / -1; align-self: start; margin: 10px 0 14px; }
+:root[data-theme] .report-stack .report-card > :is(button, a) { grid-column: 1 / -1; justify-self: start; }
 .report-cards :is(p, small) { word-break: keep-all; overflow-wrap: anywhere; }
 .report-pair { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: stretch; margin-bottom: 16px; }
 .report-pair > .panel { grid-column: span 2; }
@@ -909,7 +923,7 @@ a.ov-route:focus-visible { outline: 2px solid var(--k-accent); outline-offset: 2
 :root[data-theme] .report-pair .saved-report-actions .ks-seg > * { flex: 1 1 0; justify-content: center; text-align: center; white-space: nowrap; }
 .report-scroll > [data-slot="table-container"] { overflow: visible; }
 .report-scroll thead th { position: sticky; top: 0; z-index: 1; background: var(--k-surface); }
-@media (max-width: 1279px) { .report-cards > .report-export { grid-column: 1 / -1; } .report-cards > .report-card { grid-column: span 2; } .report-pair > .panel { grid-column: 1 / -1; } .report-pair > .report-runs { contain: none; } .report-runs > .report-scroll { flex: none; max-height: 420px; } }
+@media (max-width: 1279px) { .report-cards > .report-export { grid-column: 1 / -1; } .report-cards > :is(.report-overview, .report-stack) { grid-column: span 2; } .report-pair > .panel { grid-column: 1 / -1; } .report-pair > .report-runs { contain: none; } .report-runs > .report-scroll { flex: none; max-height: 420px; } }
 @media (max-width: 767px) { .report-cards > *, .report-pair > * { grid-column: 1 / -1; } }
 @media (max-width: 1023px) { .report-overview .workflow-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 767px) { .report-cards { grid-template-columns: minmax(0, 1fr); } }

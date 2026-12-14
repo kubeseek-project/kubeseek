@@ -126,6 +126,8 @@ export function ReportsView() {
         <span className="inventory-total">{done?.summary?.assets != null ? `${done.summary.assets.toLocaleString()}개 자산 · ` : ""}평가 {succeeded.length}개</span>
       </div>
       <ErrorNote error={evaluations.error}>평가 목록을 읽지 못했습니다.</ErrorNote>
+      {/* one row: the summary and the two files a quarter each (the files stacked), the standard export the other half */}
+      <div className="report-cards">
       <section className="panel workflow-pad report-overview">
         <h2>현재 점검 요약</h2>
         <div className="workflow-stats">
@@ -134,17 +136,26 @@ export function ReportsView() {
           <div><b>{recs.data ? recs.data.candidates.length : "—"}</b><span>조치 후보</span></div>
           <div><b>{approved ?? "—"}</b><span>유효 예외</span></div>
         </div>
-        <p>{done ? <>마지막 성공 평가 <a className="table-link mono" href={href({name: "evaluation", id: done.id, filter: {}})}>{done.id}</a> · 수집 {dateTime(done.collected_at)}. 보고서는 평가 시점마다 저장되며, 이후 예외를 변경해도 저장된 보고서 내용은 바뀌지 않습니다.</> : latest.loading ? "불러오는 중…" : "완료된 평가가 없습니다."}</p>
+        {/* in the quarter-wide panel each fact takes a line of its own, so an id or a date never splits */}
+        {done ? (
+          <div className="report-last">
+            <dl>
+              <div><dt>마지막 성공 평가</dt><dd><a className="table-link mono" href={href({name: "evaluation", id: done.id, filter: {}})}>{done.id}</a></dd></div>
+              <div><dt>수집</dt><dd>{dateTime(done.collected_at)}</dd></div>
+            </dl>
+            <p>보고서는 평가 시점마다 저장되며, 이후 예외를 변경해도 저장된 보고서 내용은 바뀌지 않습니다.</p>
+          </div>
+        ) : <p>{latest.loading ? "불러오는 중…" : "완료된 평가가 없습니다."}</p>}
       </section>
-      <div className="report-cards">
+        <div className="report-stack">
         <section className="panel report-card">
-          <span className="report-icon"><FileSpreadsheet size={28} /></span>
+          <span className="report-icon"><FileSpreadsheet size={20} /></span>
           <h2>CSV 자산 목록</h2>
           <p>마지막 성공 평가의 스냅샷 자산: 유형·네임스페이스·이름·UID·라벨·소유자·수집 상태</p>
           <Button variant="outline" disabled={!done || busy === "assets"} onClick={() => void assetsFile()}><Download size={16} /> CSV 다운로드</Button>
         </section>
         <section className="panel report-card">
-          <span className="report-icon"><FileText size={28} /></span>
+          <span className="report-icon"><FileText size={20} /></span>
           <h2>HTML 상세 보고서</h2>
           <p>엔진이 평가마다 만든 보고서(시나리오별 판정과 근거)를 브라우저에서 읽습니다.</p>
           {/* with no evaluation the button itself holds the icon and text, as the CSV one does (a wrapping span stacked them) */}
@@ -154,6 +165,7 @@ export function ReportsView() {
             </Button>
           ) : <Button variant="outline" disabled><Download size={16} /> HTML 열기</Button>}
         </section>
+        </div>
         <section className="panel workflow-pad report-export">
         <h2>표준 형식 내보내기</h2>
         <p>경로는 성립(TRUE) 경로 1건을 보안 항목(finding) 1건으로, 설정 점검은 점검 × 객체 1건을 1건으로 바꿉니다. 양호한 점검도 해소(Resolved)로 함께 내보내고, 승인된 예외가 수용한 항목은 억제(Suppressed)로 내보냅니다.</p>
