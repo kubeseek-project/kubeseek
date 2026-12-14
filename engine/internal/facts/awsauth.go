@@ -9,6 +9,8 @@ import (
 func init() {
 	generators["edit_aws_auth_configmap"] = editAwsAuthConfigMap
 	generators["create_aws_auth_configmap"] = createAwsAuthConfigMap
+	generators["delete_aws_auth_configmap"] = deleteAwsAuthConfigMap
+	generators["recreate_aws_auth_configmap"] = recreateAwsAuthConfigMap
 }
 
 // The IAM role the attacker maps in kube-system/aws-auth (KubeSeek-075). EKS
@@ -122,4 +124,43 @@ func createAwsAuthConfigMap(env *Env, target map[string]any) Result {
 		return Incomplete("INPUT_MISSING", "aws_auth_configmap_collection_incomplete", awsAuthProposal(env, target, "create", nil))
 	}
 	return Complete(awsAuthProposal(env, target, "create", nil))
+}
+
+// deleteAwsAuthConfigMap (KubeSeek-075 p003, first step): delete the
+// existing kube-system/aws-auth, for an actor that may delete it and create
+// ConfigMaps but not update or patch it. DeleteOptions are empty.
+func deleteAwsAuthConfigMap(env *Env, target map[string]any) Result {
+	if strOf(target["kind"]) != "Namespace" || strOf(target["name"]) != "kube-system" {
+		return Complete()
+	}
+	cm, known := findInState(env, map[string]any{"kind": "ConfigMap", "namespace": "kube-system", "name": "aws-auth"})
+	if cm == nil {
+		if known {
+			return Complete()
+		}
+		return Incomplete("INPUT_MISSING", "aws_auth_configmap_collection_incomplete")
+	}
+	return Complete(map[string]any{
+		"action": "delete_aws_auth_configmap", "target_ref": target, "verb": "delete", "api_group": "", "api_version": "v1",
+		"resource": "configmaps", "subresource": "", "namespace": "kube-system", "name": "aws-auth",
+		"body": map[string]any{}, "user_agent": "kubeseek-proposal", "configmap_ref": Ref(cm),
+	})
+}
+
+// recreateAwsAuthConfigMap (KubeSeek-075 p003, second step): once the state
+// deleted kube-system/aws-auth, create it again with the attacker's row
+// (and the observed rows, as an edit keeps them). Until the create lands the
+// nodes whose roles only aws-auth maps cannot authenticate (not part of the
+// verdict).
+func recreateAwsAuthConfigMap(env *Env, target map[string]any) Result {
+	if strOf(target["kind"]) != "Namespace" || strOf(target["name"]) != "kube-system" {
+		return Complete()
+	}
+	if !DeletedInState(env, "configmaps", "", "kube-system", "aws-auth") {
+		return Complete()
+	}
+	cm, _ := findInState(env, map[string]any{"kind": "ConfigMap", "namespace": "kube-system", "name": "aws-auth"})
+	row := awsAuthProposal(env, target, "create", cm)
+	row["action"] = "recreate_aws_auth_configmap"
+	return Complete(row)
 }

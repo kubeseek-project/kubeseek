@@ -145,6 +145,9 @@ func TestEKSAwsAuthEditRules(t *testing.T) {
 	want := map[string]map[string]string{
 		"edit_aws_auth_configmap":   {"objectRef.namespace": "kube-system", "objectRef.name": "aws-auth", "objectRef.resource": "configmaps"},
 		"create_aws_auth_configmap": {"objectRef.namespace": "kube-system", "objectRef.resource": "configmaps"},
+		// the delete names the object in its URL; the create that follows does not
+		"delete_aws_auth_configmap":   {"objectRef.namespace": "kube-system", "objectRef.name": "aws-auth", "objectRef.resource": "configmaps"},
+		"recreate_aws_auth_configmap": {"objectRef.namespace": "kube-system", "objectRef.resource": "configmaps"},
 	}
 	seen := map[string]bool{}
 	for _, p := range d.Paths {

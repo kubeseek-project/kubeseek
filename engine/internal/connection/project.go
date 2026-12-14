@@ -398,9 +398,9 @@ func (b *builder) step(id, action string, final bool) {
 	case "change_role_binding":
 		// the granted Role or ClusterRole; the binding name is attacker chosen
 		b.asset(observed(tgt["resource_ref"]), final)
-	case "edit_aws_auth_configmap":
-		// the edited kube-system/aws-auth; the mapped IAM role and user
-		// name are attacker chosen
+	case "edit_aws_auth_configmap", "recreate_aws_auth_configmap":
+		// the edited (or deleted and created again) kube-system/aws-auth;
+		// the mapped IAM role and user name are attacker chosen
 		b.asset(observed(prop["configmap_ref"]), final)
 	case "create_aws_auth_configmap":
 		// the ConfigMap does not exist yet: its namespace (kube-system)
@@ -416,11 +416,12 @@ func (b *builder) step(id, action string, final bool) {
 		b.settlePending(RoleHostControl)
 		b.asset(observed(tgt["resource_ref"]), final)
 	case "use_privileged_scc", "verify_scc_host_control", "create_admission_webhook", "write_static_manifest",
-		"create_serviceaccount_for_pod_identity", "create_serviceaccount_for_irsa_trust":
+		"create_serviceaccount_for_pod_identity", "create_serviceaccount_for_irsa_trust", "delete_aws_auth_configmap":
 		// no meaning of its own: a later step names what is reached
 		// (webhook and manifest names are attacker chosen; the
 		// ServiceAccount is the one a Pod Identity association or an IAM
-		// trust policy names, and the role step names it)
+		// trust policy names, and the role step names it; the deleted
+		// aws-auth is named by the create that follows)
 	case "write_host_file":
 		t := map[string]any{"kind": "HostFile", "node_uid": uidOf(tgt["node_ref"])}
 		if p := str(tgt["host_path"]); p != "" && tgt["path_collected"] != false {

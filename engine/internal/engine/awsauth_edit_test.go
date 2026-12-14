@@ -189,6 +189,43 @@ func TestKubeSeek075AwsAuthEdit(t *testing.T) {
 	}
 }
 
+// TestKubeSeek075AwsAuthRecreate: delete on aws-auth and create on
+// ConfigMaps in kube-system are enough without update or patch: delete it,
+// then create it again with the attacker's row (p003).
+func TestKubeSeek075AwsAuthRecreate(t *testing.T) {
+	del := kubeSystemConfigMapGrant("delete-aws-auth", []string{"delete"}, []string{"aws-auth"})
+	create := kubeSystemConfigMapGrant("create-cms", []string{"create"}, nil)
+	both := append(append([]any{}, del...), create...)
+
+	pr := runPathModels(t, awsAuthCluster(t, awsAuthSupplement("API_AND_CONFIG_MAP"), true, both...), "KubeSeek-075", "p003", "NONE")
+	if got := modelLetters(pr); got != "T" {
+		t.Fatalf("p003 delete+create: models %s, want T (%v)", got, stepOutcomes(pr))
+	}
+	assertAwsAuthProjection(t, pr, "ConfigMap")
+	assertRBACFixPoint(t, pr)
+	// p001 (update or patch) is not open to this actor
+	if pr := runPathModels(t, awsAuthCluster(t, awsAuthSupplement("API_AND_CONFIG_MAP"), true, both...), "KubeSeek-075", "p001", "NONE"); pr.Result.Value != evaluate.False {
+		t.Fatalf("p001 with delete+create: got %s (%v)", pr.Result.Value.Letter(), stepOutcomes(pr))
+	}
+
+	for _, c := range []struct {
+		why     string
+		mode    string
+		present bool
+		grants  []any
+	}{
+		{"delete only", "API_AND_CONFIG_MAP", true, del},
+		{"create only", "API_AND_CONFIG_MAP", true, create},
+		{"mode API", "API", true, both},
+		{"aws-auth absent (p002 applies)", "API_AND_CONFIG_MAP", false, both},
+	} {
+		pr := runPathModels(t, awsAuthCluster(t, awsAuthSupplement(c.mode), c.present, c.grants...), "KubeSeek-075", "p003", "NONE")
+		if pr.Result.Value != evaluate.False {
+			t.Errorf("p003 %s: got %s (%v)", c.why, pr.Result.Value.Letter(), stepOutcomes(pr))
+		}
+	}
+}
+
 func hasString(xs []string, s string) bool {
 	for _, x := range xs {
 		if x == s {

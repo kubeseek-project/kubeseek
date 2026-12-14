@@ -135,6 +135,13 @@
       "providers": [
         "aws"
       ]
+    },
+    {
+      "id": "KubeSeek-075",
+      "path_id": "p003",
+      "providers": [
+        "aws"
+      ]
     }
   ]
 }

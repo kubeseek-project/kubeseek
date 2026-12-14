@@ -853,7 +853,7 @@ func TestErrorHints(t *testing.T) {
 
 func TestScenarios(t *testing.T) {
 	r := runApp(t, "", "scenarios")
-	if r.code != exitOK || !strings.Contains(r.stdout, scenario) || !strings.Contains(r.stdout, "64 scenarios · 401 paths") || !strings.Contains(r.stdout, "kubeseek scenarios <ID>") {
+	if r.code != exitOK || !strings.Contains(r.stdout, scenario) || !strings.Contains(r.stdout, "64 scenarios · 402 paths") || !strings.Contains(r.stdout, "kubeseek scenarios <ID>") {
 		t.Errorf("list: exit %d\n%s%s", r.code, r.stdout, r.stderr)
 	}
 	r = runApp(t, "", "scenarios", "KubeSeek-072")

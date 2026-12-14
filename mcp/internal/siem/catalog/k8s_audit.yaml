@@ -313,6 +313,37 @@ actions:
       - id: scope-aws-auth
         text: The audit log may not name a created object in objectRef; at Request level add requestObject.metadata.name = aws-auth.
         suggested_op: none
+  # KubeSeek-075 p003: deleting aws-auth and creating it again maps the
+  # attacker's role without update or patch rights; the delete names the
+  # object in its URL.
+  delete_aws_auth_configmap:
+    title: EKS aws-auth ConfigMap Deleted
+    level: high
+    match:
+      objectRef.namespace: kube-system
+      objectRef.name: aws-auth
+    attack_tags: [attack.privilege-escalation, attack.persistence, attack.t1098]
+    scope_fields: [user.username]
+    falsepositives:
+      - Moving a cluster to access entries only, or a pipeline that replaces aws-auth
+    tuning_hints:
+      - id: exclude-aws-auth-managers
+        text: Exclude only the identity that manages aws-auth; keep every other user.
+        suggested_op: add_filter
+        field: user.username
+  recreate_aws_auth_configmap:
+    title: ConfigMap Created in kube-system after aws-auth Deletion (EKS)
+    level: medium
+    match:
+      objectRef.namespace: kube-system
+    attack_tags: [attack.privilege-escalation, attack.persistence, attack.t1098]
+    scope_fields: [objectRef.name, user.username]
+    falsepositives:
+      - Add-ons and installers that create their ConfigMaps in kube-system
+    tuning_hints:
+      - id: scope-aws-auth
+        text: The audit log may not name a created object in objectRef; at Request level add requestObject.metadata.name = aws-auth.
+        suggested_op: none
   modify_bound_role:
     title: Kubernetes Role or ClusterRole Modified
     level: high
