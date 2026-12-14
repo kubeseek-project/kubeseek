@@ -24,6 +24,8 @@ user:CUSTOM-900:user / p001: true (EVALUATED, decisive_any)
 고칠 지점: 0곳 (관찰된 증인 1개 기준 추정, 고친 뒤 경로가 끊기는지는 재평가하지 않음)
   조치 근거가 기록되지 않은 증인: 1개
      시작: 0곳
+성립 관계(시작 → 목표): 1쌍 이상, 빠졌을 수 있음: 목표를 정하지 못한 증인
+  (시작 선택 없음) → (목표를 정하지 못함) / 증인 1개 / 모델 none
 진단 상세 보존: COMPLETE / 사유 []
 모델 none: true (EVALUATED, decisive_any), 열거 완료: true, 시도: 1, 증거 노드: d3e78b561b1254ccb972d294771b93a12a564528abf7119eb33941a256732105
   모델 진단 상세 보존: COMPLETE / 사유 []

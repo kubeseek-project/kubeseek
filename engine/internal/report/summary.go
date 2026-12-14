@@ -257,6 +257,7 @@ func findingsSummary(doc map[string]any, in SummaryInputs) string {
 		st, rs := reasonsText(p["witness_coverage"])
 		fmt.Fprintf(&b, "증인 보존: %s / 사유 %s\n", st, rs)
 		b.WriteString(fixPointsText(p["witness_coverage"]))
+		b.WriteString(relationsText(p["witness_coverage"]))
 		cands, _ := p["candidates"].([]any)
 		rels := map[string]bool{}
 		var modelIDs []string
@@ -353,6 +354,7 @@ func fullSummary(doc map[string]any, in SummaryInputs) string {
 			st, rs := reasonsText(pm["witness_coverage"])
 			fmt.Fprintf(&b, "증인 보존: %s / 사유 %s\n", st, rs)
 			b.WriteString(fixPointsText(pm["witness_coverage"]))
+			b.WriteString(relationsText(pm["witness_coverage"]))
 			st, rs = reasonsText(pm["diagnostic_coverage"])
 			fmt.Fprintf(&b, "진단 상세 보존: %s / 사유 %s\n", st, rs)
 			for _, m := range pm["models"].([]any) {
