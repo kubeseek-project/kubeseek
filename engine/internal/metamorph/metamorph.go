@@ -277,6 +277,98 @@ func Partial(d *Docs, collection string) error {
 	return d.Reseal()
 }
 
+// collectionKey is the inventory collection of a row: K8S::<group>::<Kind>,
+// group "core" for the core API group.
+func collectionKey(r map[string]any) string {
+	group := "core"
+	if i := strings.LastIndex(str(r, "api_version"), "/"); i >= 0 {
+		group = str(r, "api_version")[:i]
+	}
+	return "K8S::" + group + "::" + str(r, "kind")
+}
+
+// ScopeNamespaces is the input of a reader that may list namespaced kinds
+// only in the namespaces keep accepts (docs/namespace-scoped-collection-design.md):
+// the rows of every other namespace and their supplement items are dropped,
+// and every complete collection holding namespaced rows becomes
+// PARTIAL_SELECTOR with the namespaces read and refused. Cluster-scoped rows
+// and collections stay. It returns the UIDs dropped.
+func ScopeNamespaces(d *Docs, keep func(ns string) bool) ([]string, error) {
+	inv, _ := d.Snapshot["inventory"].(map[string]any)
+	cols, _ := inv["collections"].(map[string]any)
+	rows, _ := inv["resources"].([]any)
+	type seen struct{ kept, refused map[string]bool }
+	byCol := map[string]*seen{}
+	dropped := map[string]bool{}
+	out := []any{}
+	for _, x := range rows {
+		r, _ := x.(map[string]any)
+		ns := str(r, "namespace")
+		if ns == "" {
+			out = append(out, x)
+			continue
+		}
+		key := collectionKey(r)
+		s := byCol[key]
+		if s == nil {
+			s = &seen{kept: map[string]bool{}, refused: map[string]bool{}}
+			byCol[key] = s
+		}
+		if keep(ns) {
+			s.kept[ns] = true
+			out = append(out, x)
+			continue
+		}
+		s.refused[ns] = true
+		dropped[str(r, "uid")] = true
+	}
+	inv["resources"] = out
+	list := func(m map[string]bool) []any {
+		var names []string
+		for n := range m {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		out := []any{}
+		for _, n := range names {
+			out = append(out, n)
+		}
+		return out
+	}
+	for key, s := range byCol {
+		c, ok := cols[key].(map[string]any)
+		if !ok || c["status"] != "COMPLETE" {
+			continue
+		}
+		n := 0
+		for _, x := range out {
+			if r, _ := x.(map[string]any); collectionKey(r) == key {
+				n++
+			}
+		}
+		c["status"], c["reason"], c["count"] = "PARTIAL_SELECTOR", "cluster_list_forbidden", wire.NewInt(int64(n))
+		c["namespaces"] = map[string]any{"enumeration": "listed", "complete": list(s.kept), "forbidden": list(s.refused), "failed": map[string]any{}}
+	}
+	if d.Supplement != nil {
+		items, _ := d.Supplement["items"].([]any)
+		kept := []any{}
+		for _, x := range items {
+			it, _ := x.(map[string]any)
+			ref, _ := it["resource_ref"].(map[string]any)
+			if !dropped[str(ref, "uid")] {
+				kept = append(kept, x)
+			}
+		}
+		d.Supplement["items"] = kept
+	}
+	uids := make([]string, 0, len(dropped))
+	for u := range dropped {
+		uids = append(uids, u)
+	}
+	sort.Strings(uids)
+	return uids, d.Reseal()
+}
+
 // versionKeys hold an observed component version: the kubelet and
 // kube-proxy versions of Node.status.nodeInfo, the API server's /version
 // gitVersion and the build version of a component's metrics.

@@ -95,6 +95,8 @@
 
 <!-- contract:end -->
 
+네임스페이스로 제한된 수집(2026-12-15, `docs/namespace-scoped-collection-design.md`): 전체 LIST가 거부된 kind는 읽은 네임스페이스의 행만 담고 상태가 `PARTIAL_SELECTOR`다. 엔진은 행이 있어도 이 컬렉션을 완전하다고 보지 않는다(`Collection.Decided`). 그래서 없는 객체로 F를 내지 않고, 읽은 행으로 찾은 T는 전체 클러스터에서도 T다(`engine/nsscope_test.go`가 메타모픽으로 확인한다). 수집기가 붙이는 `collections.*.namespaces`(읽은·거부된 네임스페이스)와 `collector.cluster_id_basis`는 판정에 읽지 않는다.
+
 ### 2.2 inventory 행
 
 `inventory.resources[]` 한 행의 값이다. `properties`는 2.8에서 따로 다룬다.
