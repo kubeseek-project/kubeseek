@@ -280,8 +280,14 @@ func (e *pathEval) noteRelations(mr *ModelRun, wchoices map[string]any, wc witne
 	}
 	var rels []int32
 	past := false
-	for _, t := range targets {
-		i := rr.relationOf(src, e.foldTarget(t.end), t.basis)
+	ends := make([]*RelEnd, len(targets))
+	folded := make([]*RelEnd, len(targets))
+	for i, t := range targets {
+		ends[i], folded[i] = t.end, e.foldTarget(t.end)
+	}
+	e.noteChain(mr, wchoices, e.chainSource(wchoices, went, false), false, src.Label, ends, folded)
+	for ti, t := range targets {
+		i := rr.relationOf(src, folded[ti], t.basis)
 		if i < 0 {
 			past = true
 			continue
@@ -803,7 +809,9 @@ func (g *graphRun) noteSeeds(n *gnode, rep *RelEnd) {
 				basis = BasisNone
 			}
 			src := g.e.relStart(sd.entry, nil)
-			if i := rr.relationOf(src, g.e.foldTarget(t), basis); i >= 0 {
+			ft := g.e.foldTarget(t)
+			g.e.noteChain(g.mr, nil, g.e.seedSource(sd.entry), true, src.Label, []*RelEnd{t}, []*RelEnd{ft})
+			if i := rr.relationOf(src, ft, basis); i >= 0 {
 				r := rr.list[i]
 				r.untraced = sat(r.untraced, sd.n)
 			} else {

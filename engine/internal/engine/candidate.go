@@ -88,6 +88,7 @@ type pathEval struct {
 	// relations (relations.go): starts by entry row, the last step's id,
 	// those of the definition's paths
 	relStarts  map[uintptr]relStartEntry
+	chainFrom  map[uintptr]chainFromEntry // identitychain.go: seed start states
 	relLast    string
 	relLastAll []string
 }

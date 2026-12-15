@@ -165,6 +165,8 @@ type ModelRun struct {
 	// rel (relations.go): the (start, target) relations of every true
 	// witness and untraced lineage
 	rel *relRun
+	// chain (identitychain.go): the state edges of the same witnesses and lineages
+	chain *chainRun
 	// UCauses: finished U lineages (and search limits) by the
 	// step, check and leaf reason that first made the lineage U
 	// ("<step>|<check>|<status>:<reason>").
@@ -266,6 +268,9 @@ type PathRun struct {
 	// Relations is the path's (start, target) relations (relations.go),
 	// made with Fixes; nil without witnesses
 	Relations *RelationPlan
+	// Chain is the path's state edges and start states (identitychain.go), made
+	// with Fixes; nil without witnesses
+	Chain *ChainPlan
 }
 
 // DefinitionRun is the result of one selected definition.

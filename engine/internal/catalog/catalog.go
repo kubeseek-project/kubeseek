@@ -24,6 +24,9 @@ type PathDecl struct {
 	// 16.3): SourceIdentity, SourcePosition or "" when the path has no
 	// start object
 	SourceUse string
+	// CredentialStep is the step that reads a credential inside the start
+	// execution for the API calls after it ("" when none does)
+	CredentialStep string
 }
 
 // How a path uses its start.
@@ -290,7 +293,8 @@ func compile(raw []byte, ns, profile, file string) (*Definition, error) {
 			return nil, fmt.Errorf("%w: duplicate path id %s", ErrDefinition, id)
 		}
 		d.pathIndex[id] = len(d.Paths)
-		d.Paths = append(d.Paths, PathDecl{ID: id, Index: i, Doc: m, SourceUse: sourceUse(doc, m)})
+		use, cred := sourceUse(doc, m)
+		d.Paths = append(d.Paths, PathDecl{ID: id, Index: i, Doc: m, SourceUse: use, CredentialStep: cred})
 	}
 	if err := checkReferences(d); err != nil {
 		return nil, err
@@ -341,10 +345,9 @@ func effectState(d *Definition, info map[string]any) error {
 // credential there, which the later steps then use (IDENTITY); an operator
 // start is an identity; a start that is only a network source acts from
 // that position; a path with neither (a controlled webhook, a runtime) has
-// no start object.
-func sourceUse(doc, path map[string]any) string {
+// no start object. cred is the step that reads the credential.
+func sourceUse(doc, path map[string]any) (use, cred string) {
 	actions, _ := doc["actions"].(map[string]any)
-	tokenRead := false
 	steps, _ := path["steps"].([]any)
 	for _, s := range steps {
 		step, _ := s.(map[string]any)
@@ -361,11 +364,13 @@ func sourceUse(doc, path map[string]any) string {
 		use, _ := step["use"].(string)
 		act, _ := actions[use].(map[string]any)
 		outputs, _ := act["outputs"].(map[string]any)
-		if _, cred := outputs["credential"]; cred {
-			tokenRead = true
+		if _, ok := outputs["credential"]; ok {
+			if cred == "" {
+				cred, _ = step["id"].(string)
+			}
 			continue
 		}
-		return SourcePosition
+		return SourcePosition, ""
 	}
 	entry := map[string]bool{}
 	ins, _ := path["entry_inputs"].([]any)
@@ -375,12 +380,12 @@ func sourceUse(doc, path map[string]any) string {
 		}
 	}
 	switch {
-	case tokenRead || entry["operator"]:
-		return SourceIdentity
+	case cred != "" || entry["operator"]:
+		return SourceIdentity, cred
 	case entry["source"]:
-		return SourcePosition
+		return SourcePosition, ""
 	}
-	return ""
+	return "", ""
 }
 
 // checkReferences validates the static references the planner relies on:

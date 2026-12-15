@@ -473,6 +473,9 @@ type mergedGroup struct {
 func finishFixes(pr *PathRun) {
 	pr.Fixes = PlanFixes(pr)
 	pr.Relations = planRelations(pr, pr.Fixes)
+	if pr.Fixes != nil {
+		pr.Chain = planChain(pr)
+	}
 	if p := pr.Fixes; p != nil {
 		p.pointsOf, p.omittedOf = nil, nil
 		for _, fp := range append(append([]*FixPoint(nil), p.Points...), p.Unexplained) {
@@ -486,7 +489,7 @@ func finishFixes(pr *PathRun) {
 		}
 	}
 	for _, mr := range pr.Models {
-		mr.FixGroups, mr.rel = nil, nil
+		mr.FixGroups, mr.rel, mr.chain = nil, nil, nil
 	}
 }
 

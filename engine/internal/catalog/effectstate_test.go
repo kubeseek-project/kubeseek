@@ -69,6 +69,22 @@ func TestBuiltinSourceUse(t *testing.T) {
 			t.Errorf("%s: %q, want %q", key, p.SourceUse, want)
 		}
 	}
+	// the credential step: the first step that reads a credential in the
+	// start (none for an operator start or a position)
+	for key, want := range map[string]bool{"049/p001": true, "001/p001": false, "014/p004": false, "064/p001": false} {
+		ref, pid, _ := strings.Cut(key, "/")
+		p, _ := c.ByRef["builtin:KubeSeek-"+ref].Path(pid)
+		if (p.CredentialStep != "") != want {
+			t.Errorf("%s: credential step %q", key, p.CredentialStep)
+		}
+	}
+	if p, _ := c.ByRef["builtin:KubeSeek-049"].Path("p001"); p.CredentialStep != "" {
+		steps, _ := p.Doc["steps"].([]any)
+		first, _ := steps[0].(map[string]any)
+		if first["id"] != p.CredentialStep {
+			t.Errorf("049/p001: credential step %s, first step %v", p.CredentialStep, first["id"])
+		}
+	}
 	// every anonymous path (a network source, no operator) acts from that position
 	d := c.ByRef["builtin:KubeSeek-016"]
 	n := 0

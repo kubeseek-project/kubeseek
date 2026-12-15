@@ -22,8 +22,10 @@ import (
 // sub-structures, the progress log or <out>.diagnostics.json.
 var reportExtensions = map[string][]string{
 	// Control plane form,
-	// evidence, collection gaps and recommendations; not used for verdicts
-	"report": {"control_plane"},
+	// evidence, collection gaps and recommendations; not used for verdicts.
+	// The identity chains the true paths connect
+	// (contracts/report/identity-chains-v1.json); not used for verdicts
+	"report": {"control_plane", "identity_chains"},
 }
 
 // allowedReportFields unions the observed report fields per object kind and
@@ -267,11 +269,128 @@ func TestReportFieldsWithinContract(t *testing.T) {
 		}
 		checkReportFields(t, out, allowed)
 		checkFixPoints(t, out)
+		checkChains(t, out)
 	}
 	for _, p := range filepath.SplitList(os.Getenv("KUBESEEK_CONTRACT_REPORTS")) {
 		if p != "" {
 			checkReportFields(t, p, allowed)
 			checkFixPoints(t, p)
+			checkChains(t, p)
+		}
+	}
+}
+
+// checkChains validates the report's identity_chains against
+// contracts/report/identity-chains-v1.json and against the report: edges
+// and reach rows name listed states, every RELATION edge names a true path
+// whose relations list its (source, target) pair when they list them all,
+// and an admin chain runs from its start to the admin.
+func checkChains(t *testing.T, path string) {
+	t.Helper()
+	v, _, err := wire.ReadFile(path, wire.Limits{MaxBytes: 1 << 30, MaxVisits: 1 << 30})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := v.(map[string]any)
+	ic, ok := doc["identity_chains"].(map[string]any)
+	if !ok {
+		if _, stored := doc["integrity"]; stored && os.Getenv("KUBESEEK_CONTRACT_REPORTS") != "" {
+			return // a stored report from before identity chains
+		}
+		t.Errorf("%s: no identity_chains", filepath.Base(path))
+		return
+	}
+	if err := contract.Validate(schema.SchemaIdentityChains, ic); err != nil {
+		t.Errorf("%s: identity_chains: %v", filepath.Base(path), err)
+		return
+	}
+	// the relations of the true paths: pairs, and whether all are listed
+	type pathRel struct {
+		pairs map[[2]string]bool
+		all   bool
+	}
+	rels := map[string]*pathRel{}
+	results, _ := doc["results"].([]any)
+	for _, r := range results {
+		row, _ := r.(map[string]any)
+		paths, _ := row["paths"].([]any)
+		for _, p := range paths {
+			pm, _ := p.(map[string]any)
+			wc, _ := pm["witness_coverage"].(map[string]any)
+			rel, _ := wc["relations"].(map[string]any)
+			if rel == nil {
+				continue
+			}
+			pr := &pathRel{pairs: map[[2]string]bool{},
+				all: fmt.Sprint(rel["listed"]) == fmt.Sprint(rel["total"]) && fmt.Sprint(rel["relation_bound"]) == "0"}
+			items, _ := rel["items"].([]any)
+			for _, it := range items {
+				m := it.(map[string]any)
+				label := func(k string) string {
+					e, _ := m[k].(map[string]any)
+					s, _ := e["label"].(string)
+					return s
+				}
+				pr.pairs[[2]string{label("source"), label("target")}] = true
+			}
+			rels[fmt.Sprint(row["definition_ref"])+"/"+fmt.Sprint(pm["id"])] = pr
+		}
+	}
+	states := map[string]bool{}
+	for _, s := range ic["states"].([]any) {
+		states[s.(map[string]any)["id"].(string)] = true
+	}
+	edges, _ := ic["edges"].([]any)
+	for i, e := range edges {
+		em := e.(map[string]any)
+		if !states[em["from"].(string)] || !states[em["to"].(string)] {
+			t.Errorf("%s: edge %d names a state not listed: %v", filepath.Base(path), i, em)
+		}
+		via := em["via"].(map[string]any)
+		if via["kind"] != "RELATION" {
+			continue
+		}
+		rel := via["relation"].(map[string]any)
+		target, _ := rel["target"].(string)
+		pair := [2]string{fmt.Sprint(rel["source"]), target}
+		shown, all := false, true
+		for _, id := range via["path_ids"].([]any) {
+			key := fmt.Sprint(via["definition_ref"]) + "/" + fmt.Sprint(id)
+			pr := rels[key]
+			if pr == nil {
+				t.Errorf("%s: edge %d names %s, which has no relations", filepath.Base(path), i, key)
+				continue
+			}
+			shown = shown || pr.pairs[pair]
+			all = all && pr.all
+		}
+		if all && !shown {
+			t.Errorf("%s: edge %d: %v lists no relation %v -> %v", filepath.Base(path), i, via["path_ids"], rel["source"], rel["target"])
+		}
+	}
+	for i, r := range ic["reach"].([]any) {
+		rm := r.(map[string]any)
+		start := rm["start"].(string)
+		if !states[start] {
+			t.Errorf("%s: reach %d starts at a state not listed: %s", filepath.Base(path), i, start)
+		}
+		chain, _ := rm["admin_chain"].([]any)
+		at := start
+		for _, x := range chain {
+			n, _ := strconv.Atoi(fmt.Sprint(x))
+			if n >= len(edges) {
+				t.Errorf("%s: reach %d names edge %d of %d", filepath.Base(path), i, n, len(edges))
+				break
+			}
+			em := edges[n].(map[string]any)
+			if em["from"] != at {
+				t.Errorf("%s: reach %d: chain breaks at edge %d (%v, at %s)", filepath.Base(path), i, n, em["from"], at)
+				break
+			}
+			at = em["to"].(string)
+		}
+		if len(chain) > 0 && at != "admin" {
+			t.Errorf("%s: reach %d: admin chain ends at %s", filepath.Base(path), i, at)
 		}
 	}
 }

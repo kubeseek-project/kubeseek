@@ -1,6 +1,7 @@
 package facts
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -484,6 +485,37 @@ func secretTokenFootholds(env *Env, cid string, pod *observation.Resource, runni
 		}
 	}
 	return out, why
+}
+
+// MountedTokenServiceAccounts lists the ServiceAccounts whose token an
+// observed Pod holds: its own when the token volume is observed, and those
+// of the observed ServiceAccount token Secrets it mounts.
+func MountedTokenServiceAccounts(env *Env, pod *observation.Resource) []string {
+	var out []string
+	if ok, _, known := TokenExposure(env.Index, pod); ok && known {
+		out = append(out, ServiceAccountOf(pod))
+	}
+	spec := PodSpec(pod)
+	if spec == nil || isUnknown(spec) {
+		return out
+	}
+	for _, name := range mountedSecrets(spec) {
+		if sa := SecretTokenServiceAccount(env, pod.Ref.Namespace, name); sa != "" && !slices.Contains(out, sa) {
+			out = append(out, sa)
+		}
+	}
+	return out
+}
+
+// SecretTokenServiceAccount is the ServiceAccount an observed token Secret
+// authenticates as ("" when the Secret is no valid token of one observed
+// ServiceAccount).
+func SecretTokenServiceAccount(env *Env, ns, name string) string {
+	holders, state, _ := secretTokenHolders(env, ns, name)
+	if state != "OBSERVED" || len(holders) != 1 {
+		return ""
+	}
+	return holders[0]
 }
 
 // mountedSecrets lists the Secrets a pod spec mounts (secret volumes and
