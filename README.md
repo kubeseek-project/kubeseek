@@ -1,5 +1,7 @@
 # KubeSeek
 
+[English documentation](README.en.md)
+
 **Kubernetes 클러스터의 설정을 읽어, 실제로 성립하는 공격 경로와 먼저 고칠 지점을 찾아 주는 도구입니다.**
 
 취약한 설정을 하나씩 나열하지 않습니다. 설정들이 이어져 공격자가 어디까지 갈 수 있는지를 경로 단위로 판정합니다.
@@ -282,6 +284,13 @@ MCP 클라이언트에 같은 기능을 도구로 제공합니다.
 - 릴리스 파일: `kubeseek-mcp_<버전>_<os>_<arch>`
 - 소스 빌드: `make build-mcp` 또는 `.\build.ps1 -Mcp`
 - 사용법: [`mcp/README.md`](mcp/README.md)
+
+## 참여와 지원
+
+- 버그와 기능 제안은 [GitHub Issues](https://github.com/kubeseek-project/kubeseek/issues)에 남겨 주세요.
+- 코드나 문서 변경 절차, 코딩 규칙, 시험 방법은 [`CONTRIBUTING.md`](CONTRIBUTING.md)에 있습니다. 이 프로젝트는 GitHub pull request로 변경을 받습니다.
+- 보안 취약점은 공개 이슈로 올리지 말고 [`SECURITY.md`](SECURITY.md)의 비공개 신고 절차를 이용해 주세요.
+- 공개된 변경과 답변은 GitHub Issues와 pull request에서 검색할 수 있습니다. 한국어와 영어 모두 사용할 수 있습니다.
 
 ## 개발
 
