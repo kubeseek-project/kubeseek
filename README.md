@@ -8,34 +8,34 @@
 
 ## 주요 기능
 
-- **공격 경로 평가:** 내장 시나리오 60개(경로 382개)를 클러스터 설정에 대입합니다. 경로마다 성립 / 미확정 / 불성립을 판정하고 근거를 남깁니다.
+- **공격 경로 판정:** 내장 시나리오 60개(경로 382개)를 클러스터 설정에 맞춰 봅니다. 경로마다 성립 / 판단 불가 / 불성립을 판정하고 근거를 남깁니다.
 - **조치 추천:** 성립한 경로마다 어디를 고치면 경로가 끊기는지 순위로 알려 줍니다. 기준은 위험도, 서비스 영향, 차단 효과, 조치 용이성입니다.
 - **설정 점검:** Pod 보안, RBAC, 네트워크 설정 37개를 PSS(Pod Security Standards)와 NSA/CISA Kubernetes Hardening Guide 기준으로 점검합니다. 결과를 ISMS-P와 NIST SP 800-53 통제 항목에 연결해 볼 수 있습니다.
 - **보고서:** 브라우저로 여는 HTML 보고서를 만듭니다. 결과는 JSON, CSV, OCSF, AWS Security Hub(ASFF)로도 내보냅니다.
-- **결과 비교:** 두 번의 검사 결과를 비교해 끊긴 경로, 새로 성립한 경로, 새로 실패하거나 해결된 점검을 보여 줍니다.
-- **클러스터 안 정기 검사와 대시보드:** `kubeseek install`로 매일 도는 검사를 클러스터에 설치합니다. 웹 대시보드도 함께 띄울 수 있습니다.
+- **결과 비교:** 두 스캔 결과를 비교해 끊긴 경로, 새로 성립한 경로, 새로 취약해졌거나 해결된 점검을 보여 줍니다.
+- **인클러스터 정기 스캔과 대시보드:** `kubeseek install`로 매일 도는 스캔을 클러스터에 설치합니다. 웹 대시보드도 함께 띄울 수 있습니다.
 - **탐지 룰과 MCP:** 공격 경로를 Sigma 룰, Splunk·Elastic·Sentinel 쿼리, Falco 룰로 바꿉니다. MCP 클라이언트(Claude Desktop 등)에서 도구로 쓸 수 있습니다.
-- **CI 연동:** 성립한 경로나 실패한 점검이 있으면 실패하게 할 수 있습니다. 받아들인 위험은 만료일이 있는 예외로 관리합니다.
+- **CI 연동:** 성립한 경로나 취약한 점검이 있으면 실패하게 할 수 있습니다. 받아들인 위험은 만료일이 있는 예외로 관리합니다.
 
 ## 클러스터를 읽기만 합니다
 
 - 클러스터 API에 GET 요청만 보냅니다. 클러스터에서 아무것도 실행하거나 바꾸지 않습니다.
 - Secret 값, ConfigMap 데이터, Pod 로그는 수집하지 않습니다.
-- 평가는 수집한 자료로 오프라인에서 합니다. 수집과 평가를 서로 다른 컴퓨터에서 할 수도 있습니다.
+- 판정은 수집한 자료만으로 오프라인에서 합니다. 수집과 판정을 서로 다른 컴퓨터에서 할 수도 있습니다.
 
 ## 설치
 
 ### 최소 요구 사양
 
-| 항목 | 내 컴퓨터에서 검사 | 클러스터 안 정기 검사 | 클러스터 안 대시보드 |
+| 항목 | 내 컴퓨터에서 스캔 | 인클러스터 정기 스캔 | 인클러스터 대시보드 |
 | --- | --- | --- | --- |
 | 운영체제·CPU | Linux, macOS, Windows / amd64, arm64 | Linux 노드 | Linux 노드 |
 | CPU | 1코어 이상 | 요청 1코어 | 요청 0.25코어 |
 | 메모리 | 여유 2 GB 이상 | 요청 1.5 GiB, 제한 2 GiB | 요청 1.5 GiB, 제한 2.5 GiB |
 | 디스크 | 결과 폴더 하나에 수십 MB | 결과 볼륨 5 GiB | 데이터 볼륨 5 GiB |
 
-- 평가 엔진은 프로세스 하나가 2 GB를 넘지 않도록 스스로 제한합니다. 클러스터 안에서 메모리 제한을 2 GiB보다 낮추면, 큰 클러스터에서는 보고서를 남기지 못하고 OOMKilled로 끝납니다.
-- 정기 검사와 대시보드는 각각 2 GB쯤 쓰므로, 가능하면 서로 다른 노드에서 돌게 되어 있습니다.
+- 판정 엔진은 프로세스 하나가 2 GB를 넘지 않도록 스스로 제한합니다. 클러스터 안에서 메모리 제한을 2 GiB보다 낮추면, 큰 클러스터에서는 보고서를 남기지 못하고 OOMKilled로 끝납니다.
+- 정기 스캔과 대시보드는 각각 2 GB쯤 쓰므로, 가능하면 서로 다른 노드에서 돌게 되어 있습니다.
 - 디스크: 실제 클러스터에서 `report.json` 하나가 20~70 MB였습니다. 결과 볼륨 5 GiB에는 결과를 수십 번 쌓을 수 있습니다.
 
 ### 지원하는 Kubernetes 버전
@@ -48,7 +48,7 @@
 | 1.36 | 1.36.0 ~ 1.36.6 |
 | 1.37 | 1.37.0 ~ 1.37.2 |
 
-- 이 범위 밖의 클러스터도 검사할 수 있습니다. 다만 버전에 따라 결과가 달라지는 판정(기능 게이트 기본값 등)은 미확정이 됩니다.
+- 이 범위 밖의 클러스터도 스캔할 수 있습니다. 다만 버전에 따라 결과가 달라지는 판정(기능 게이트 기본값 등)은 판단 불가가 됩니다.
 - 시험판(예: `1.38.0-alpha.1`)은 범위 밖으로 봅니다.
 
 ### 릴리스 파일 (권장)
@@ -68,7 +68,7 @@
 | 파일 | 하는 일 |
 | --- | --- |
 | `kubeseek` | CLI. 아래 도구들을 같은 폴더에서 찾아 실행합니다 |
-| `scenario-engine`, `kubeseek-collector`, `action-recommendation` | 평가, 수집, 조치 추천 |
+| `scenario-engine`, `kubeseek-collector`, `action-recommendation` | 판정, 수집, 조치 추천 |
 | `kubeseek-server`, `kubeseek-runner`, `dashboard/` | 내 컴퓨터에서 띄우는 대시보드(`kubeseek serve`) |
 | `kubeseek-mcp`, `MCP.md` | MCP 서버와 탐지 룰 생성기 |
 
@@ -132,7 +132,7 @@ go build -o bin/ ./engine/cmd/scenario-engine ./collector/cmd/kubeseek-collector
 
 ## 클러스터에 연결하기
 
-내 컴퓨터에서 검사할 때는 클러스터 안에 아무것도 설치하지 않아도 됩니다. 필요한 것은 세 가지입니다.
+내 컴퓨터에서 스캔할 때는 클러스터 안에 아무것도 설치하지 않아도 됩니다. 필요한 것은 세 가지입니다.
 
 1. **kubeconfig:** 수집기가 kubeconfig를 직접 읽어 API 서버에 HTTPS로 붙습니다.
 2. **네트워크:** 이 컴퓨터에서 API 서버 주소(보통 6443 포트)에 닿아야 합니다. 닿지 않으면 VPN이나 SSH 터널을 씁니다.
@@ -140,7 +140,7 @@ go build -o bin/ ./engine/cmd/scenario-engine ./collector/cmd/kubeseek-collector
 
 ### kubectl이 필요한가
 
-검사와 결과 보기에는 kubectl이 필요 없습니다. 클러스터에 쓰거나 클러스터 안의 것을 쓰는 명령만 kubectl을 부릅니다.
+스캔과 결과 보기에는 kubectl이 필요 없습니다. 클러스터에 쓰거나 클러스터 안의 것을 쓰는 명령만 kubectl을 부릅니다.
 
 | kubectl 없이 됨 | kubectl이 있어야 함 |
 | --- | --- |
@@ -148,7 +148,7 @@ go build -o bin/ ./engine/cmd/scenario-engine ./collector/cmd/kubeseek-collector
 
 - kubectl이 없는데 kubectl이 필요한 명령을 실행하면, 이 PC의 OS에 맞는 설치 명령을 보여 줍니다(Windows는 `winget`, macOS는 `brew`, Linux는 `dl.k8s.io`에서 받는 `curl`). 보여 주기만 하고 대신 설치하지는 않습니다. kubectl은 클러스터와 마이너 버전 차이가 1 이하인 것을 씁니다.
 - kubeconfig가 로그인 플러그인을 쓰면 그 프로그램은 있어야 합니다. EKS는 `aws` CLI, GKE는 `gke-gcloud-auth-plugin`, AKS는 `kubelogin`입니다.
-- `kubeseek`만 실행하면 뜨는 첫 화면은 지금 kubectl로 context 목록과 설치 여부를 읽습니다. kubectl이 없으면 이 부분만 비고, 검사는 현재 context로 그대로 됩니다. 받은 kubeconfig 파일은 "클러스터 바꾸기"에서 골라 그 실행에서만 씁니다.
+- `kubeseek`만 실행하면 뜨는 첫 화면은 지금 kubectl로 context 목록과 설치 여부를 읽습니다. kubectl이 없으면 이 부분만 비고, 스캔은 현재 context로 그대로 합니다. 받은 kubeconfig 파일은 "클러스터 바꾸기"에서 고르면 이번에만 씁니다.
 
 ### kubeconfig를 고르는 순서와 인증
 
@@ -165,40 +165,40 @@ go build -o bin/ ./engine/cmd/scenario-engine ./collector/cmd/kubeseek-collector
 | 상황 | 할 일 |
 | --- | --- |
 | 관리자 kubeconfig가 있다 | 없음. 바로 `kubeseek scan` |
-| 관리자 권한을 넘기지 않고 계속 검사하고 싶다 | 읽기 전용 권한을 한 번 만들고, 그 권한만 가진 kubeconfig 파일을 받습니다 |
-| 정기 검사나 클러스터 안 대시보드가 필요하다 | [클러스터 안에서 정기 검사와 대시보드](#클러스터-안에서-정기-검사와-대시보드) |
+| 관리자 권한을 넘기지 않고 계속 스캔하고 싶다 | 에이전트리스로 읽기 전용 권한을 한 번 만들고, 그 권한만 가진 스캔용 kubeconfig 파일을 받습니다 |
+| 정기 스캔이나 클러스터 안 대시보드가 필요하다 | [인클러스터 정기 스캔과 대시보드](#인클러스터-정기-스캔과-대시보드) |
 
 읽기 전용 권한은 클러스터 관리자가 관리자 kubeconfig로 한 번 만듭니다.
 
 ~~~sh
-kubeseek install --agentless             # 읽기 전용 권한을 만들고 검사용 kubeconfig 파일을 씀
+kubeseek install --agentless             # 읽기 전용 권한을 만들고 스캔용 kubeconfig 파일을 씀
 kubeseek install --agentless --dry-run   # kubeseek을 쓰지 않는 관리자에게는 YAML만 넘겨 kubectl apply
 ~~~
 
 - 만드는 것: 읽기 전용 ClusterRole, 이를 그룹 `kubeseek-readers`와 서비스 계정 `kubeseek/kubeseek-reader`에 연결하는 ClusterRoleBinding, 그 서비스 계정과 네임스페이스 `kubeseek`. Pod와 이미지는 없습니다.
-- 그다음 검사용 kubeconfig 파일을 씁니다. 터미널에서는 세 가지를 묻고, 기본값은 Enter로 받습니다.
-  - 검사할 컴퓨터에서 API 서버에 닿는 주소(기본: 지금 context의 주소). 주소가 바뀌면 API 서버 인증서에 든 이름도 묻습니다.
+- 그다음 스캔용 kubeconfig 파일을 씁니다. 터미널에서는 세 가지를 묻고, 기본값은 Enter로 받습니다.
+  - 스캔할 컴퓨터에서 API 서버에 닿는 주소(기본: 지금 context의 주소). 주소가 바뀌면 API 서버 인증서에 든 이름도 묻습니다.
   - 토큰 유효기간(기본 30일). API 서버에 요청해 받는 만료 있는 토큰이라 클러스터에 저장되지 않습니다.
   - 파일 위치(기본 `./kubeseek-reader-<context>.kubeconfig`).
-- 파일은 쓴 사람만 읽을 수 있게 권한을 막아 둡니다(Windows는 ACL, Linux·macOS는 0600). 클러스터를 읽는 열쇠이니 검사할 컴퓨터로만 옮깁니다.
+- 파일은 쓴 사람만 읽을 수 있게 권한을 막아 둡니다(Windows는 ACL, Linux·macOS는 0600). 클러스터를 읽는 열쇠이니 스캔할 컴퓨터로만 옮깁니다.
 - 묻지 않는 곳(`--yes`)에서는 `--server`, `--tls-server-name`, `--token-duration`, `--output`으로 주고, 주지 않은 값은 기본값을 씁니다. 지금 context의 주소가 `127.0.0.1` 같은 이 컴퓨터 주소이면 `--server`를 꼭 줍니다.
 - 토큰이 끝나면 `kubeseek access`로 새로 받습니다. 다시 설치하지 않으며, 지난번 주소와 인증서 이름을 기본값으로 씁니다. 준 토큰을 모두 끊으려면 `kubeseek uninstall --agentless`를 실행합니다.
 - 만료 7일 전부터 `scan`과 첫 화면이 알려 줍니다. 이미 만료됐으면 `scan`은 수집 전에 멈추고 새로 받는 명령을 보여 줍니다. 만료 시각은 토큰과 인증서에 적힌 값을 읽을 뿐 클러스터에 묻지 않습니다.
 - 권한 내용은 [`deploy/rbac`](deploy/rbac)에 있습니다. 클러스터 오브젝트의 get·list와, 따로 묻는 Secret 목록(list) 권한입니다.
-- Kubernetes 기본 역할 `view`로는 부족합니다. RBAC 오브젝트와 노드 같은 클러스터 범위 리소스를 읽지 못해 경로 대부분이 미확정이 됩니다. 한 네임스페이스만 보는 계정도 보이지 않는 부분은 미확정입니다.
+- Kubernetes 기본 역할 `view`로는 부족합니다. RBAC 오브젝트와 노드 같은 클러스터 범위 리소스를 읽지 못해 경로 대부분이 판단 불가가 됩니다. 한 네임스페이스만 보는 계정도 보이지 않는 부분은 판단 불가입니다.
 - EKS에서 `aws eks get-token`으로 로그인한 context는 kubeconfig 파일을 쓰지 않고 그룹과 IAM 역할로 연결합니다: [EKS에서 밖에서 스캔하기](#eks에서-밖에서-스캔하기-에이전트리스-미검증)
-- 검사할 컴퓨터가 API 서버에 바로 닿지 않을 때(SSH 터널 등)는 [`deploy/README.md`](deploy/README.md#온프레미스에서-읽기-전용-kubeconfig-만들기)를 봅니다.
+- 스캔할 컴퓨터가 API 서버에 바로 닿지 않을 때(SSH 터널 등)는 [`deploy/README.md`](deploy/README.md#온프레미스에서-읽기-전용-kubeconfig-만들기)를 봅니다.
 
 ## 처음 실행하기
 
-필요한 것: 검사할 클러스터의 kubeconfig와 읽기 권한([클러스터에 연결하기](#클러스터에-연결하기)).
+필요한 것: 스캔할 클러스터의 kubeconfig와 읽기 권한([클러스터에 연결하기](#클러스터에-연결하기)).
 
 ~~~sh
 kubeseek scan --html
 ~~~
 
-- 현재 kubeconfig context의 클러스터를 검사합니다. 다른 클러스터는 `--kubeconfig`, `--context`로 고릅니다.
-- 접속이 안 되거나 결과가 비면 `kubeseek doctor`로 점검합니다. 프로그램, context, 자격 증명과 만료일, API 서버 응답, 검사가 읽을 종류마다 읽기 권한(종류마다 1개를 GET으로 읽어 봄)을 한 번에 보고, 문제마다 할 일을 보여 줍니다. kubectl이 있으면 버전 차이와 클러스터 설치 상태도 봅니다. 이대로 검사할 수 없으면 종료 코드 3입니다.
+- 현재 kubeconfig context의 클러스터를 스캔합니다. 다른 클러스터는 `--kubeconfig`, `--context`로 고릅니다.
+- 접속이 안 되거나 결과가 비면 `kubeseek doctor`로 점검합니다. 프로그램, context, 자격 증명과 만료일, API 서버 응답, 스캔이 읽을 종류마다 읽기 권한(종류마다 1개를 GET으로 읽어 봄)을 한 번에 보고, 문제마다 할 일을 보여 줍니다. kubectl이 있으면 버전 차이와 설치 상태도 봅니다. 이대로 스캔할 수 없으면 종료 코드 3입니다.
 - 결과는 새 폴더 `kubeseek-results/<클러스터>-<시각>/`에 생깁니다. `-o DIR`로 위치를 바꿀 수 있습니다.
 
 | 파일 | 내용 |
@@ -206,7 +206,7 @@ kubeseek scan --html
 | `report.html` | 브라우저로 여는 보고서 (`--html`을 줄 때) |
 | `report.json` | 시나리오·경로별 판정 |
 | `action-recommendations.json` | 성립한 경로마다 먼저 고칠 지점 (`--no-recommend`로 끔) |
-| `checks.json` | 설정 점검 결과: Pod 보안·RBAC·네트워크 등 점검마다 통과·실패·판단 불가 (`--no-checks`로 끔) |
+| `checks.json` | 설정 점검 결과: Pod 보안·RBAC·네트워크 등 점검마다 양호·취약·판단 불가 (`--no-checks`로 끔) |
 | `snapshot.json`, `supplement.json` | 수집한 내용 |
 
 저장한 결과는 다시 계산하지 않고 볼 수 있습니다.
@@ -226,20 +226,20 @@ kubeseek report kubeseek-results/<폴더> --format html   # HTML 보고서
 | --- | --- |
 | 성립 | 지금 설정으로 이 경로가 이어집니다. 조치 추천이 고칠 지점을 알려 줍니다. |
 | 불성립 | 지금 설정으로는 경로가 끊겨 있습니다. |
-| 미확정 | 수집한 자료나 모델로 판정하지 못했습니다. 요약에 모자랐던 입력이 나옵니다. |
+| 판단 불가 | 수집한 자료나 모델로 판정하지 못했습니다. 요약에 판정하지 못한 이유가 나옵니다. |
 
 설정 점검(`checks.json`):
 
 | 결과 | 뜻 |
 | --- | --- |
-| 실패 | 점검 기준에 어긋나는 객체가 있습니다. 걸린 객체와 조치가 함께 나옵니다. |
-| 통과 | 대상 객체가 모두 기준을 지킵니다. |
+| 취약 | 점검 기준에 어긋나는 객체가 있습니다. 걸린 객체와 조치가 함께 나옵니다. |
+| 양호 | 대상 객체가 모두 기준을 지킵니다. |
 | 판단 불가 | 대상 목록을 다 수집하지 못하는 등의 이유로 판정하지 못했습니다. |
 | 해당 없음 | 점검할 대상 객체가 없습니다. |
-| 수용됨 | 실패한 객체를 모두 예외 파일로 받아들였습니다. 일부만 받아들이면 실패에 수용 개수가 붙습니다. |
+| 수용됨 | 취약한 객체를 모두 예외 파일로 받아들였습니다. 일부만 받아들이면 취약에 수용 개수가 붙습니다. |
 
-- 결과는 설정을 평가한 것입니다. 클러스터에서 실제로 공격을 실행하지 않습니다.
-- Secret 목록 권한(`deploy/rbac/base/secrets.yaml`)이 없으면 미확정이 크게 늘어납니다. 토큰을 가진 곳을 확정할 수 없기 때문입니다.
+- 결과는 설정만 보고 판정한 것입니다. 클러스터에서 실제로 공격을 실행하지 않습니다.
+- Secret 목록 권한(`deploy/rbac/base/secrets.yaml`)이 없으면 판단 불가가 크게 늘어납니다. 토큰을 가진 곳을 확정할 수 없기 때문입니다.
 - 결과에는 클러스터 오브젝트 이름과 설정이 들어 있습니다. 클러스터를 볼 수 있는 사람끼리만 공유하세요.
 
 ## 활용
@@ -268,12 +268,12 @@ kubeseek diff <이전 결과 폴더> <새 결과 폴더>
 ~~~
 
 - 조치 전후를 비교해 끊긴 경로와 새로 성립한 경로를 봅니다.
-- 두 결과 모두 설정 점검이 있으면 새로 실패하거나 해결된 객체도 보입니다.
+- 두 결과 모두 설정 점검이 있으면 새로 취약해지거나 해결된 객체도 보입니다.
 - 인자 없이 `kubeseek diff`만 쓰면 한 클러스터의 가장 최근 결과 두 개를 비교합니다.
 
-### 수집과 평가를 다른 곳에서
+### 수집과 판정을 다른 곳에서
 
-클러스터에 접근할 수 있는 곳에서 수집만 하고, 평가는 다른 컴퓨터에서 합니다.
+클러스터에 접근할 수 있는 곳에서 수집만 하고, 판정(`kubeseek scan DIR`)은 다른 컴퓨터에서 합니다.
 
 ~~~sh
 kubeseek collect -o snap/
@@ -285,12 +285,12 @@ kubeseek scan snap/ --html
 
 ~~~sh
 kubeseek scan --fail-on-paths                 # 성립한 경로가 있으면 exit 1
-kubeseek scan --fail-on-checks high           # HIGH 점검이 실패하면 exit 1 (medium이면 MEDIUM 이상)
-kubeseek scan --exceptions exceptions.yaml    # 받아들인 경로·점검 실패 표시
+kubeseek scan --fail-on-checks high           # HIGH 점검에 취약이 있으면 exit 1 (medium이면 MEDIUM 이상)
+kubeseek scan --exceptions exceptions.yaml    # 받아들인 경로·점검 취약 표시
 ~~~
 
-- 알고 받아들인 위험은 예외 파일에 적습니다. 경로는 연결 단위로, 점검은 `check:` 항목으로 실패 객체 단위로 좁힐 수 있습니다. 만료일은 필수입니다.
-- 예외로 덮인 경로와 점검 실패는 목록에서 사라지지 않고 수용됨으로 보입니다.
+- 알고 받아들인 위험은 예외 파일에 적습니다. 경로는 연결 단위로, 점검은 `check:` 항목으로 취약 객체 단위로 좁힐 수 있습니다. 만료일은 필수입니다.
+- 예외로 덮인 경로와 점검 취약은 목록에서 사라지지 않고 수용됨으로 보입니다.
 - 수용된 항목은 `--fail-on-paths`, `--fail-on-checks`에서 세지 않습니다. OCSF·ASFF에는 Suppressed 상태로 나갑니다.
 - 파일 형식: [`cli/README.md`](cli/README.md#위험-수용-파일-exceptionsyaml)
 
@@ -330,10 +330,10 @@ kubeseek scan --html
 
 - 클러스터 인증 모드가 `CONFIG_MAP`이면 `create-access-entry` 대신 `kube-system/aws-auth`의 `mapRoles`에 `kubeseek-readers` 그룹을 넣습니다.
 - API 엔드포인트가 public이면 실행 환경의 IP가 `publicAccessCidrs`에 허용되어 있어야 하고, private 전용이면 VPC 내부·VPN 등 엔드포인트에 닿는 위치에서 실행합니다.
-- `aws eks get-token`으로 로그인한 context에서는 검사용 kubeconfig 파일을 쓰지 않습니다. 서비스 계정 토큰이 필요하면 `--output` 같은 플래그를 주거나 `kubeseek access`를 실행합니다.
+- `aws eks get-token`으로 로그인한 context에서는 스캔용 kubeconfig 파일을 쓰지 않습니다. 서비스 계정 토큰이 필요하면 `--output` 같은 플래그를 주거나 `kubeseek access`를 실행합니다.
 - 그룹 바인딩 제거는 `kubeseek uninstall --agentless`로 합니다. 자세한 절차는 [`deploy/README.md`](deploy/README.md#eks에서-밖에서-스캔하기-에이전트리스-미검증)에 있습니다.
 
-### 클러스터 안에서 정기 검사와 대시보드
+### 인클러스터 정기 스캔과 대시보드
 
 KubeSeek은 컨테이너 이미지를 배포하지 않습니다. 저장소의 `Dockerfile`로 빌드해 클러스터가 받을 수 있는 레지스트리에 올립니다.
 
@@ -344,30 +344,30 @@ kubeseek install --image registry.example.com/kubeseek:1 --dashboard
 ~~~
 
 - `install`은 kubectl로 네임스페이스, 읽기 권한, 결과 볼륨, 매일 도는 CronJob을 만듭니다. 쓰기 전에 무엇을 만들지 보여 주고 묻습니다.
-- 터미널에서 `kubeseek install`만 실행하면 설치 방식(클러스터 안 정기 검사 또는 에이전트 없이)과 이미지 주소를 묻습니다.
-- 클러스터 안의 검사는 설치한 서비스 계정으로 API 서버에 붙습니다. kubeconfig나 따로 할 연결 설정은 없습니다.
+- 터미널에서 `kubeseek install`만 실행하면 설치 방식(인클러스터 또는 에이전트리스)과 이미지 주소를 묻습니다.
+- 인클러스터 스캔은 설치한 서비스 계정으로 API 서버에 접속합니다. kubeconfig나 따로 해 둘 연결 설정은 없습니다.
 - Secret 목록 권한을 줄지는 기본값 없이 `--yes`여도 묻습니다. 빼면 공격 경로 대부분이 판단 불가로 남아 성립하는 경로도 탐지하지 못할 수 있습니다. 터미널이 아닌 곳(CI)에서는 `--secrets`나 `--no-secrets`를 꼭 줍니다.
 - 설치가 끝나면 첫 스캔을 바로 돌릴지 묻습니다. 묻지 않는 곳(`--yes`)에서는 `--scan-now`를 주면 바로 돕니다.
 - `--dashboard`를 주면 대시보드 서버도 클러스터에서 돕니다. 메모리가 2GB쯤 필요합니다.
 - 대시보드는 `kubeseek dashboard`로 엽니다(127.0.0.1로 port-forward).
 - 쌓인 결과는 `kubeseek results`로 보고, `kubeseek results pull`로 `kubeseek-results/`에 가져옵니다.
-- 설치한 뒤 설정은 `kubeseek settings`로 보고, 같은 이름의 플래그로 바꿉니다. 다시 설치하지 않아도 됩니다(예: `kubeseek settings --no-secrets`, `--schedule`, `--image`, `--no-dashboard`). 끈 설정의 리소스는 지웁니다. 에이전트리스는 `kubeseek settings --agentless`로 합니다.
-- 지울 때는 `kubeseek uninstall`을 실행합니다. 터미널에서는 클러스터에 있는 KubeSeek 리소스를 보여 주고, 먼저 모두 지워 설치 전 상태로 돌릴지(스캔 결과와 네임스페이스까지) 묻습니다. 아니라고 하면 정기 검사, 대시보드, 다른 컴퓨터용 읽기 권한, 스캔 결과 볼륨, 대시보드 데이터 볼륨, 네임스페이스를 하나씩 묻습니다.
+- 설치한 뒤 설정은 `kubeseek settings`로 보고, 같은 이름의 플래그로 바꿉니다. 다시 설치하지 않아도 됩니다(예: `kubeseek settings --no-secrets`, `--schedule`, `--image`, `--no-dashboard`). 끈 설정의 리소스는 지웁니다. 에이전트리스는 `kubeseek settings --agentless`로 합니다. `kubeseek`만 실행한 첫 화면에서는 "클러스터에 설치·설정 → 인클러스터 설정"(에이전트리스는 "에이전트리스 설정")에서 골라 바꿉니다. 스캔 시각은 이 컴퓨터 시간으로 넣으면 UTC cron으로 바꿔 저장합니다(`--schedule`에는 UTC cron을 씁니다).
+- 지울 때는 `kubeseek uninstall`을 실행합니다. 터미널에서는 클러스터에 있는 KubeSeek 리소스를 보여 주고, 먼저 모두 지워 설치 전 상태로 돌릴지(스캔 결과와 네임스페이스까지) 묻습니다. 아니라고 하면 정기 스캔, 대시보드, 외부 스캔용 읽기 권한, 스캔 결과 볼륨, 대시보드 데이터 볼륨, 네임스페이스를 하나씩 묻습니다.
 - 묻지 않는 곳에서는 `--yes`(클러스터 안 설치만, 볼륨은 남김), `--delete-results`(볼륨까지), `--agentless`(읽기 권한만), `--all`(전부)로 고릅니다.
 - 매니페스트를 직접 쓰려면 [`deploy/README.md`](deploy/README.md)를 봅니다.
 
-대시보드를 내 컴퓨터에서 띄우려면 릴리스 폴더에서 `kubeseek serve`를 실행하고 `http://127.0.0.1:8080`을 엽니다. 평가는 지금 kubeconfig context로 합니다. 소스에서 빌드할 때는 [`server/README.md`](server/README.md)와 [`dashboard/README.md`](dashboard/README.md)를 봅니다(Node 22.18 이상과 npm 필요).
+대시보드를 내 컴퓨터에서 띄우려면 릴리스 폴더에서 `kubeseek serve`를 실행하고 `http://127.0.0.1:8080`을 엽니다. 스캔은 지금 kubeconfig context로 합니다. 소스에서 빌드할 때는 [`server/README.md`](server/README.md)와 [`dashboard/README.md`](dashboard/README.md)를 봅니다(Node 22.18 이상과 npm 필요).
 
 ### AI 클라이언트(MCP)와 탐지 룰
 
-Claude Desktop, Claude Code 같은 MCP 클라이언트에서 KubeSeek 결과를 물어볼 수 있습니다. 어떤 공격 경로가 왜 성립하는지, 무엇을 먼저 어떻게 고칠지, 설정 점검, 지난 평가와 달라진 점, 위험 수용과 조치 진행을 답합니다. 도구는 읽기만 합니다.
+Claude Desktop, Claude Code 같은 MCP 클라이언트에서 KubeSeek 결과를 물어볼 수 있습니다. 어떤 공격 경로가 왜 성립하는지, 무엇을 먼저 어떻게 고칠지, 설정 점검, 지난 스캔과 달라진 점, 위험 수용과 조치 진행을 답합니다. 도구는 읽기만 합니다.
 
 ~~~sh
 kubeseek mcp install --client claude-code      # 또는 claude-desktop, print(다른 클라이언트용 항목 출력)
 ~~~
 
 - 등록 후 클라이언트가 `kubeseek mcp serve`를 직접 실행합니다. 따로 띄워 둘 서버는 없습니다.
-- 클러스터에 대시보드 서버가 있으면 내 kubeconfig로 127.0.0.1에 port-forward를 열어 그 서버의 최신 평가를 읽습니다. 없으면 이 컴퓨터의 `kubeseek-results/`를 읽습니다(`--source`, `--context`, `--results`).
+- 클러스터에 대시보드 서버가 있으면 내 kubeconfig로 127.0.0.1에 port-forward를 열어 그 서버의 최신 스캔 결과를 읽습니다. 없으면 이 컴퓨터의 `kubeseek-results/`를 읽습니다(`--source`, `--context`, `--results`).
 - `--siem`을 주면 공격 경로를 탐지 룰로 바꾸는 도구도 켭니다: Kubernetes 감사 로그용 Sigma 룰, Splunk·Elastic·Microsoft Sentinel 쿼리, Falco 룰.
 
 - 릴리스 파일: `kubeseek` 릴리스 폴더 안의 `kubeseek-mcp`
