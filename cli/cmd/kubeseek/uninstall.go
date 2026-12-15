@@ -281,6 +281,14 @@ func (a *app) uninstallAsk(k *kube, target string) error {
 		return err
 	}
 	fmt.Fprintln(a.stdout, a.c(cGreen, a.t("uninst_done")))
+	// the read access is gone: what this computer still has of the
+	// cluster (uninstlocal.go)
+	for _, it := range partNamed("agentless").present(have) {
+		if chosen[it] {
+			a.cleanLocal(k, q)
+			break
+		}
+	}
 	return nil
 }
 

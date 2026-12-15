@@ -1019,15 +1019,24 @@ func (a *app) uninstallCmd() *cobra.Command {
 				}
 			}
 			fmt.Fprintln(a.stdout)
-			if ask && !a.prompter().yes(a.t("q_continue"), false) {
-				fmt.Fprintln(a.stdout, a.t("cancelled"))
-				return nil
+			var q *prompter // one reader of stdin for every question
+			if ask {
+				q = a.prompter()
+				if !q.yes(a.t("q_continue"), false) {
+					fmt.Fprintln(a.stdout, a.t("cancelled"))
+					return nil
+				}
 			}
 			args := append([]string{"-n", installNamespace, "delete", "--ignore-not-found"}, targets...)
 			if err := k.stream(nil, args...); err != nil {
 				return err
 			}
 			fmt.Fprintln(a.stdout, a.c(cGreen, a.t("uninst_done")))
+			// the read access is gone: what this computer still has of
+			// the cluster (uninstlocal.go)
+			if agentless || all {
+				a.cleanLocal(k, q)
+			}
 			return nil
 		},
 	}

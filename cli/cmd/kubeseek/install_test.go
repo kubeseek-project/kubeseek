@@ -371,6 +371,12 @@ func runKubectl(t *testing.T, mode, input string, tty bool, args ...string) (res
 // runKubectlIn is runKubectl with relative files written in dir.
 func runKubectlIn(t *testing.T, dir, mode, input string, tty bool, args ...string) (result, []kubectlCall) {
 	t.Helper()
+	return runKubectlWith(t, dir, mode, input, tty, nil, args...)
+}
+
+// runKubectlWith is runKubectlIn with more set up of the app.
+func runKubectlWith(t *testing.T, dir, mode, input string, tty bool, more func(*app), args ...string) (result, []kubectlCall) {
+	t.Helper()
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -391,6 +397,9 @@ func runKubectlIn(t *testing.T, dir, mode, input string, tty bool, args ...strin
 		a.stdin = strings.NewReader(input)
 		a.in, a.tty = tty, tty
 		a.dir = dir
+		if more != nil {
+			more(a)
+		}
 	}, args...)
 	var calls []kubectlCall
 	if f, err := os.Open(log); err == nil {
