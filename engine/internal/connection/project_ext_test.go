@@ -127,9 +127,9 @@ func TestExtStaticPodIgnoresManifestName(t *testing.T) {
 
 func TestExtAdmission(t *testing.T) {
 	o := one(t, Witness{EffectKey: "POD_EXEC", Steps: [][2]string{{"s01", "create_admission_webhook"}, {"s02", "mutate_admission_request"}}, Choices: map[string]any{
-		"entry": map[string]any{"control": map[string]any{"kind": "DeclaredCapability", "subject": map[string]any{"resource_ref": ref("ServiceAccount", "sa-op")}}},
+		"entry":        map[string]any{"control": map[string]any{"kind": "DeclaredCapability", "subject": map[string]any{"resource_ref": ref("ServiceAccount", "sa-op")}}},
 		"s01.proposal": map[string]any{"name": "kubeseek-webhook"},
-		"s02.target": map[string]any{"target": ref("ReplicaSet", "rs-1"), "serviceaccount_ref": ref("ServiceAccount", "sa-op")},
+		"s02.target":   map[string]any{"target": ref("ReplicaSet", "rs-1"), "serviceaccount_ref": ref("ServiceAccount", "sa-op")},
 	}})
 	roles := o["generation_roles"].([]any)
 	if !sameRef(o["target"], ref("ReplicaSet", "rs-1")) || mapOf(roles[0])["role"] != RoleAdmissionInjected || mapOf(roles[0])["parent_uid"] != "rs-1" {
@@ -188,8 +188,8 @@ func TestExtExternalReach(t *testing.T) {
 	w := Witness{EffectKey: "EXTERNAL_REACH", Steps: [][2]string{{"s01", "reach_exposed_service"}}, Choices: map[string]any{
 		"entry": map[string]any{"source": map[string]any{"kind": "EXTERNAL", "resource_ref": map[string]any{"kind": "NetworkPosition", "name": "external"}}},
 		"s01.target": map[string]any{"resource_ref": ref("Service", "svc"), "service_ref": ref("Service", "svc"),
-			"backend_pods": []any{ref("Pod", "b1"), ref("Pod", "b2")},
-			"entry_points": []any{map[string]any{"kind": "NODE_PORT", "node_port": 30003}},
+			"backend_pods":   []any{ref("Pod", "b1"), ref("Pod", "b2")},
+			"entry_points":   []any{map[string]any{"kind": "NODE_PORT", "node_port": 30003}},
 			"node_addresses": []any{map[string]any{"address": "10.0.0.1"}}},
 	}}
 	p := Project(w)
