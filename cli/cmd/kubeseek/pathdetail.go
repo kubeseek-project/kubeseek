@@ -102,6 +102,7 @@ var pathMessages = map[string][2]string{
 	"pd_ex_bound":           {"%d pairs have no route example (the engine keeps a limited amount)", "%d쌍은 경로 예시가 없습니다 (엔진이 저장하는 양에 한도가 있음)"},
 	"pd_rel_infra_folded":   {"%d pairs that start from node infrastructure are folded: kubeseek report %s --path %s --include-infra", "노드 인프라에서 출발하는 %d쌍은 접었습니다: kubeseek report %s --path %s --include-infra"},
 	"pd_rel_infra":          {"start: node infrastructure", "시작이 노드 인프라"},
+	"pd_rel_variants":       {"(%d actual targets)", "(실제 목표 %d개)"},
 	"pd_rec":                {"Action recommendation", "조치 추천"},
 	"pd_no_rec":             {"This result has no action recommendation.", "이 결과에는 조치 추천이 없습니다."},
 	"pd_no_rec_path":        {"The action recommendation has no result for this path.", "이 경로에 대한 조치 추천이 없습니다."},
@@ -767,6 +768,9 @@ type exPath struct {
 type relEnd struct {
 	Label          string `json:"label"`
 	Infrastructure string `json:"infrastructure"`
+	// Variants: a target folded from several (attacker-made Pods of one
+	// controller, one host file on every node): how many it stands for
+	Variants looseInt `json:"variants"`
 }
 
 // infraStart: the pair starts from node infrastructure, so views fold it
@@ -828,6 +832,9 @@ func (a *app) writeRelations(w io.Writer, p *digestPath, shown, id string, infra
 		}
 		if it.Target != nil {
 			dst = c(cBold, it.Target.Label)
+			if v := it.Target.Variants; v.ok && v.n > 1 {
+				dst += " " + c(cDim, a.tf("pd_rel_variants", v.n))
+			}
 		}
 		var tail []string
 		if it.infraStart() {

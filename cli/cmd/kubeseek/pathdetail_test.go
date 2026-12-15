@@ -154,6 +154,25 @@ func TestPathDetailText(t *testing.T) {
 	if out := detail(true); !strings.Contains(out, "DaemonSet kube-system/calico-node → Secret ns/db   시작이 노드 인프라 · 관측 사례 5개") || strings.Contains(out, "접었습니다") {
 		t.Errorf("--include-infra:\n%s", out)
 	}
+	// a target the engine folded from several stands with how many: Pods an
+	// attacker makes through one controller, one host file on every node;
+	// a single one (variants 1) gets no count
+	d.Paths[0].Relations = json.RawMessage(`{"complete": true, "incomplete_reasons": [], "total": 3, "listed": 3, "items": [
+	 {"source": {"label": "Deployment ns/web", "kind": "Deployment", "uid": "d"},
+	  "target": {"label": "Pod ns/kubeseek-cronjob-deployer-*", "kind": "Pod", "uid": null, "variants": 4}, "models": ["general-v1"], "witnesses": 4, "points": []},
+	 {"source": {"label": "Deployment ns/web", "kind": "Deployment", "uid": "d"},
+	  "target": {"label": "HostFile *:/etc/kubernetes/admin.conf", "kind": "HostFile", "uid": null, "variants": 3}, "models": ["general-v1"], "witnesses": 3, "points": []},
+	 {"source": {"label": "Deployment ns/web", "kind": "Deployment", "uid": "d"},
+	  "target": {"label": "Pod ns/kubeseek-static-x-*", "kind": "Pod", "uid": null, "variants": 1}, "models": ["general-v1"], "witnesses": 1, "points": []}]}`)
+	out := detail(false)
+	for _, w := range []string{"Deployment ns/web → Pod ns/kubeseek-cronjob-deployer-* (실제 목표 4개)", "Deployment ns/web → HostFile *:/etc/kubernetes/admin.conf (실제 목표 3개)"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("folded target: lacks %q:\n%s", w, out)
+		}
+	}
+	if strings.Contains(out, "실제 목표 1개") {
+		t.Errorf("a single target counted:\n%s", out)
+	}
 	d.Paths[0] = old
 	// a report written before the relations: the section says so
 	d.Paths[0].Relations = nil
