@@ -14,7 +14,8 @@ import (
 // list; "Scan with these" runs it in the run screen. What only changes the
 // printed summary (--full, --criterion) or the exit code (--fail-on-*) is
 // left out: the result screen has the first, CI the second. The options
-// last for this run of kubeseek.
+// are kept per cluster and Scan now uses them too (scanoptsave.go); the
+// two that need care and the result folder last for this run only.
 
 func init() {
 	for k, v := range scanOptMessages {
@@ -24,9 +25,13 @@ func init() {
 
 var scanOptMessages = map[string][2]string{
 	"home_scan_opts":   {"Scan with options", "옵션 골라 스캔"},
-	"home_d_scan_opts": {"Pick this scan's options: an HTML report, some scenarios, EKS, ...", "HTML 보고서, 일부 시나리오, EKS 등 이번 스캔의 옵션을 고릅니다"},
+	"home_d_scan_opts": {"Pick the scan options: an HTML report, some scenarios, EKS, ... They are saved and Scan now uses them too", "HTML 보고서, 일부 시나리오, EKS 등 스캔 옵션을 고릅니다. 고른 옵션은 저장되어 '지금 스캔'에도 쓰입니다"},
+	"home_d_scan_n":    {"%s · with %d saved options (change them in Scan with options)", "%s · 저장된 옵션 %d개 적용 (바꾸기: 옵션 골라 스캔)"},
 	"so_title":         {"Scan options", "스캔 옵션"},
-	"so_none":          {"no options: the same as Scan now", "옵션 없음 · 지금 스캔과 같음"},
+	"so_saved":         {"The options picked are saved for this cluster and Scan now uses them too.", "고른 옵션은 이 클러스터용으로 저장되어 '지금 스캔'에도 쓰입니다."},
+	"so_none":          {"No options: a scan with the defaults.", "옵션 없음 · 기본값으로 스캔합니다."},
+	"so_not_saved":     {"These two are not saved as options: once on, they stay on only until KubeSeek quits.", "이 두 옵션은 저장되지 않습니다. 켜도 KubeSeek을 끝내면 꺼집니다."},
+	"e_so_save":        {"could not save the options: %s", "옵션을 저장하지 못했습니다: %s"},
 	"so_go":            {"Scan with these", "이대로 스캔"},
 	"so_reset":         {"Clear the options", "옵션 모두 끄기"},
 	"so_reset_done":    {"The options are cleared.", "옵션을 모두 껐습니다."},
@@ -43,7 +48,7 @@ var scanOptMessages = map[string][2]string{
 	"so_html":            {"HTML report too", "HTML 보고서도 만들기"},
 	"so_d_html":          {"report.html beside report.json", "report.json과 함께 report.html도 만듭니다"},
 	"so_output":          {"Result folder", "결과 폴더"},
-	"so_d_output":        {"default: a new ./kubeseek-results/<cluster>-<time>", "기본: 새 ./kubeseek-results/<클러스터>-<시각>"},
+	"so_d_output":        {"default: a new ./kubeseek-results/<cluster>-<time> · not saved: a second scan cannot go into the same folder", "기본: 새 ./kubeseek-results/<클러스터>-<시각> · 같은 폴더에 다시 스캔할 수 없어 저장하지 않음"},
 	"so_output_q":        {"Folder (empty: the default)", "폴더 (비우면 기본)"},
 	"so_no_recommend":    {"Leave out action recommendations", "조치 추천 만들지 않기"},
 	"so_d_no_recommend":  {"No per-path action recommendations (action-recommendations.json)", "경로별 조치 추천(action-recommendations.json)을 만들지 않습니다"},
@@ -98,6 +103,8 @@ var scanOptMessages = map[string][2]string{
 type scanOpts struct {
 	mu sync.Mutex
 	scanVals
+	key   string       // the cluster they are kept for
+	saved keptScanOpts // what the file has for it
 }
 
 // scanVals are the options themselves.
@@ -165,20 +172,23 @@ var (
 // scanOptsPage is the scan options screen of the context's cluster.
 func (a *app) scanOptsPage(st *homeState) *xPage {
 	st.mu.Lock()
-	if st.opts == nil {
-		st.opts = &scanOpts{}
-	}
-	o, ctxArgs := st.opts, st.ctxArgs()
+	o, ctxArgs := a.scanOptsOf(st), st.ctxArgs()
 	st.mu.Unlock()
 	c := a.c
 	var build func() *xPage
 	build = func() *xPage {
+		// made again after each change: what changed is written first
+		saveErr := a.keepScanOpts(o)
 		flags := o.flags()
 		scan := append(append([]string{"scan"}, flags...), ctxArgs...)
 		line := commandLine(append([]string{"kubeseek"}, scan...))
 		p := &xPage{title: a.t("so_title"), refresh: func() *xPage { return build() }}
+		p.head = []string{c(cDim, a.t("so_saved"))}
 		if len(flags) == 0 {
-			p.head = []string{c(cDim, a.t("so_none"))}
+			p.head = append(p.head, c(cDim, a.t("so_none")))
+		}
+		if saveErr != nil {
+			p.head = append(p.head, c(cYellow, "▲")+" "+a.tf("e_so_save", saveErr))
 		}
 		p.items = append(p.items,
 			xItem{label: c(cBold, a.t("so_go")), cmd: line, open: func() (*xPage, error) {
@@ -335,6 +345,7 @@ func (a *app) scanOptsPage(st *homeState) *xPage {
 				return a.tf("so_set", a.t("so_cloud"), next), nil
 			}},
 			noteItem(""), groupItem(c(cBold, a.t("so_g_care"))),
+			noteItem(c(cDim, a.t("so_not_saved"))),
 			careful(a.t("so_probe"), a.t("so_d_probe"), "probe-admission", "so_probe_warn", &o.probe),
 			careful(a.t("so_insecure"), a.t("so_d_insecure"), "allow-insecure-tls", "so_insecure_warn", &o.insecure),
 			noteItem(""), groupItem(c(cBold, a.t("so_g_adv"))),

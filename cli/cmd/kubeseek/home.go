@@ -159,7 +159,7 @@ type homeState struct {
 	credOf    string     // the kubeconfig file and context cred is of
 	instErr   string
 	checkedOf string    // the kubeconfig file and context inst is of
-	opts      *scanOpts // the scan options picked in this run (scanopts.go)
+	opts      *scanOpts // the scan options of the chosen cluster (scanoptsave.go)
 }
 
 // readOnly: the context's credential is the kubeconfig for scans that
@@ -406,8 +406,16 @@ func (a *app) homePage(st *homeState) *xPage {
 	}
 	p.items = append(p.items, groupItem(c(cBold, a.t("home_g_scan"))))
 	if cluster {
-		scan := append([]string{"scan"}, st.ctxArgs()...)
-		p.items = append(p.items, xItem{label: a.t("home_scan"), desc: a.t("home_d_scan"), cmd: args("scan"), open: func() (*xPage, error) {
+		// with the options picked for this cluster (scanoptsave.go)
+		o := a.scanOptsOf(st)
+		scan := append(append([]string{"scan"}, o.flags()...), st.ctxArgs()...)
+		desc := a.t("home_d_scan")
+		o.mu.Lock()
+		if n := o.count(); n > 0 {
+			desc = a.tf("home_d_scan_n", desc, n)
+		}
+		o.mu.Unlock()
+		p.items = append(p.items, xItem{label: a.t("home_scan"), desc: desc, cmd: commandLine(append([]string{"kubeseek"}, scan...)), open: func() (*xPage, error) {
 			return a.consolePage(a.t("home_scan"), scan, a.scanResults), nil
 		}},
 			xItem{label: a.t("home_scan_opts"), desc: a.t("home_d_scan_opts"), open: func() (*xPage, error) { return a.scanOptsPage(st), nil }})

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -13,13 +14,20 @@ import (
 func TestScanOptions(t *testing.T) {
 	a, _ := homeApp(t, "ok")
 	st := &homeState{}
+	a.homePage(st) // the cluster, as from the first screen
 	m := newExplorer(a, a.scanOptsPage(st), false)
 	m.w, m.h = 120, 60
 	settle(m, m.Init())
 	v := m.render()
-	for _, w := range []string{"스캔 옵션", "옵션 없음 · 지금 스캔과 같음", "> 이대로 스캔", "결과물", "HTML 보고서도 만들기", "EKS", "주의할 옵션", "고급", "같은 명령: kubeseek scan"} {
+	for _, w := range []string{"스캔 옵션", "고른 옵션은 이 클러스터용으로 저장되어 '지금 스캔'에도 쓰입니다.", "옵션 없음 · 기본값으로 스캔합니다.", "> 이대로 스캔",
+		"이 두 옵션은 저장되지 않습니다. 켜도 KubeSeek을 끝내면 꺼집니다.", "결과물", "HTML 보고서도 만들기", "EKS", "주의할 옵션", "고급", "같은 명령: kubeseek scan"} {
 		if !strings.Contains(oneSpace(v), w) {
 			t.Errorf("lacks %q:\n%s", w, v)
+		}
+	}
+	for _, it := range m.page().items {
+		if strings.Contains(it.label, "결과 폴더") && !strings.Contains(it.desc, "같은 폴더에 다시 스캔할 수 없어 저장하지 않음") {
+			t.Errorf("result folder: %q", it.desc)
 		}
 	}
 	pick := func(label string) {
@@ -125,5 +133,40 @@ func TestScanOptions(t *testing.T) {
 	cp, err := run.open()
 	if err != nil || cp.con == nil || cp.con.cmd != run.cmd {
 		t.Errorf("run screen: %v %+v", err, cp)
+	}
+
+	// Scan now on the first screen scans with them; the careful ones and
+	// the folder stay for this run only
+	pick("인증서 검증 없는 연결 허용")
+	settle(m, press2(m, "down", "enter"))
+	scanNow := func(st *homeState) xItem {
+		t.Helper()
+		for _, it := range a.homePage(st).items {
+			if it.label == "지금 스캔" {
+				return it
+			}
+		}
+		t.Fatal("no Scan now")
+		return xItem{}
+	}
+	if it := scanNow(st); it.cmd != commandLine([]string{"kubeseek", "scan", "-o", dir, "--html", "--allow-insecure-tls"}) || !strings.Contains(it.desc, "저장된 옵션 3개 적용") {
+		t.Errorf("scan now, this run: %q %q", it.cmd, it.desc)
+	}
+	// the next run of kubeseek: only the saved one
+	st2 := &homeState{}
+	if it := scanNow(st2); it.cmd != "kubeseek scan --html" || !strings.Contains(it.desc, "저장된 옵션 1개 적용") {
+		t.Errorf("scan now, next run: %q %q", it.cmd, it.desc)
+	}
+	path, _ := a.scanOptsPath()
+	if b, err := os.ReadFile(path); err != nil || !strings.Contains(string(b), `"html": true`) || strings.Contains(string(b), "insecure") || strings.Contains(string(b), "probe") || strings.Contains(string(b), "out") {
+		t.Errorf("saved file: %v\n%s", err, b)
+	}
+	// cleared: the cluster's entry goes, Scan now has no options
+	m2 := newExplorer(a, a.scanOptsPage(st2), false)
+	m2.w, m2.h = 120, 60
+	m = m2
+	pick("옵션 모두 끄기")
+	if it := scanNow(&homeState{}); it.cmd != "kubeseek scan" || strings.Contains(it.desc, "저장된 옵션") {
+		t.Errorf("cleared, next run: %q %q", it.cmd, it.desc)
 	}
 }
