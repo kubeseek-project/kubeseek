@@ -162,9 +162,11 @@
     "snapshot_sha256": "aa7f4b1ec83042e7bb0e76eda9c9e5584ab6fa57d85bdd029086ad853cac454f"
   },
   "identity_chains": {
-    "complete": true,
+    "complete": false,
     "edges": [],
-    "incomplete_reasons": [],
+    "incomplete_reasons": [
+      "self_grant_unresolved"
+    ],
     "reach": [],
     "states": []
   },
@@ -361,7 +363,7 @@
   },
   "integrity": {
     "algorithm": "sha256",
-    "value": "f72cd0b82427773ac9307763524622288794fd0354951550b05d562643043f55"
+    "value": "9956aa45c72b93980e2ab71201fd270fd13067482d5c1b93de5db4d88bd592f9"
   },
   "path_summary": {
     "FALSE": 1,

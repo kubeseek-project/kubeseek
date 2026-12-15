@@ -25,8 +25,8 @@ user:CUSTOM-900:user / p001: 성립
 권장: PSA 면제 판정이 모델 가정에 의존합니다. probe-admission으로 dry-run 탐침을 수집해 run --admission-probes로 넣으면 관측값으로 판정합니다.
 
 상세 근거: 연결된 JSON 보고서
-JSON 저장 파일 SHA-256: 1478be422263c7f30583835210b6e42e946e360c3331fbf50731275293d0a3a1
-보고서 무결성 SHA-256 (canonical 본문): f72cd0b82427773ac9307763524622288794fd0354951550b05d562643043f55
+JSON 저장 파일 SHA-256: e1a5cfeaa16e62e2c725c94a4729d10de91ba89eec9ff75778303fa9a48e8671
+보고서 무결성 SHA-256 (canonical 본문): 9956aa45c72b93980e2ab71201fd270fd13067482d5c1b93de5db4d88bd592f9
 스냅샷 SHA-256: aa7f4b1ec83042e7bb0e76eda9c9e5584ab6fa57d85bdd029086ad853cac454f
 보고서 분석 요약 SHA-256: 974dc4ca17e8ead7d9fa4c387e3dc4cd1b6ec50a379fa0ca91ca38f5bacee6e6
 모델 계획 SHA-256: 
