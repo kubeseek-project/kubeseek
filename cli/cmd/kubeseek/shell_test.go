@@ -107,6 +107,13 @@ func TestShell(t *testing.T) {
 		t.Errorf("lang fr: not an error\n%s", r.stderr)
 	}
 
+	// flags with no command (only --lang is kubeseek's own, and fr is no language to switch to): the shell's list, not kubeseek's start screen
+	r = runAppWith(t, "", "", shellApp(strings.NewReader("--lang fr\n--help\nexit\n")))
+	if !strings.Contains(r.stderr, "the line has no command") || strings.Count(r.stderr, "Back to the first screen") != 0 || strings.Count(r.stderr, "Switch the language") != 2 ||
+		strings.Contains(r.stdout+r.stderr, "Get started:") || !strings.Contains(r.stdout, "Usage:") {
+		t.Errorf("no command:\n%s%s", r.stderr, r.stdout)
+	}
+
 	// not at a terminal: the start screen, as before
 	r = runAppWith(t, "", "", func(a *app) { a.stdin = strings.NewReader("version\n"); a.in, a.tty = true, true })
 	if strings.Contains(r.stderr, "kubeseek> ") || !strings.Contains(r.stdout, "Get started:") {

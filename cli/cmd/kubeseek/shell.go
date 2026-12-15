@@ -28,15 +28,16 @@ func init() {
 var shellMessages = map[string][2]string{
 	"shell_intro": {"Type a command without kubeseek. help lists them all; exit or Ctrl+C quits. Ctrl+C while a command runs stops only that command.",
 		"kubeseek 없이 명령을 입력하세요. help는 전체 명령, exit 또는 Ctrl+C는 끝내기입니다. 명령이 도는 중에 Ctrl+C를 누르면 그 명령만 멈춥니다."},
-	"shell_report":  {"The last scan's results again", "마지막 scan 결과 다시 보기"},
-	"shell_help":    {"All commands and flags (help scan: one command)", "전체 명령과 플래그(help scan: 명령 하나)"},
-	"shell_exit":    {"Quit (or Ctrl+C at the prompt)", "끝내기(입력을 기다릴 때 Ctrl+C도 같음)"},
-	"shell_tui":     {"Back to the first screen (TUI)", "첫 화면(TUI)으로 돌아가기"},
-	"shell_lang":    {"Switch the language (lang ko · lang en); kept for the next start", "언어 바꾸기(lang ko · lang en), 다음에 켤 때도 이 언어"},
-	"shell_stopped": {"Stopped.", "멈췄습니다."},
-	"e_shell_quote": {"a quote is not closed", "따옴표가 닫히지 않았습니다"},
-	"e_report_none": {"no results to show: no scan in this session and none in %s", "보일 결과가 없습니다: 이 세션에서 한 scan도, %s에 저장된 결과도 없습니다"},
-	"report_using":  {"Results: %s", "결과: %s"},
+	"shell_report":   {"The last scan's results again", "마지막 scan 결과 다시 보기"},
+	"shell_help":     {"All commands and flags (help scan: one command)", "전체 명령과 플래그(help scan: 명령 하나)"},
+	"shell_exit":     {"Quit (or Ctrl+C at the prompt)", "끝내기(입력을 기다릴 때 Ctrl+C도 같음)"},
+	"shell_tui":      {"Back to the first screen (TUI)", "첫 화면(TUI)으로 돌아가기"},
+	"shell_lang":     {"Switch the language (lang ko · lang en); kept for the next start", "언어 바꾸기(lang ko · lang en), 다음에 켤 때도 이 언어"},
+	"shell_stopped":  {"Stopped.", "멈췄습니다."},
+	"e_shell_no_cmd": {"the line has no command. Start it with one of these, without kubeseek:", "줄에 명령이 없습니다. kubeseek 없이 아래 명령 중 하나로 시작하세요."},
+	"e_shell_quote":  {"a quote is not closed", "따옴표가 닫히지 않았습니다"},
+	"e_report_none":  {"no results to show: no scan in this session and none in %s", "보일 결과가 없습니다: 이 세션에서 한 scan도, %s에 저장된 결과도 없습니다"},
+	"report_using":   {"Results: %s", "결과: %s"},
 }
 
 // interrupts routes Ctrl+C to what it does now: stop the command, or the
@@ -174,6 +175,19 @@ func (a *app) shellIntro() {
 	}
 	fmt.Fprintln(w, a.t("shell_intro"))
 	fmt.Fprintln(w)
+	a.shellCommands(w)
+}
+
+// shellNoCommand: a line of flags only (kubeseek's own start screen is
+// for outside the shell, with kubeseek before each command).
+func (a *app) shellNoCommand() {
+	w := a.stderr
+	fmt.Fprintf(w, "%s %s\n\n", a.e(cRed, a.t("error")+":"), a.t("e_shell_no_cmd"))
+	a.shellCommands(w)
+}
+
+// shellCommands lists the commands to begin with, as typed in the shell.
+func (a *app) shellCommands(w io.Writer) {
 	t := &table{}
 	t.add(a.e(cCyan, "scan"), a.t("start_scan"))
 	t.add(a.e(cCyan, "report"), a.t("shell_report"))

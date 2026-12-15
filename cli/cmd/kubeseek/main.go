@@ -187,10 +187,15 @@ func (a *app) newRoot() *cobra.Command {
 		SilenceUsage:  true,
 		// kubeseek alone: at a terminal the first screen (home.go), or the
 		// shell (shell.go) where the cursor cannot move; else the short
-		// start screen; --help has the rest.
+		// start screen; --help has the rest. In the shell a line of flags
+		// with no command gets the shell's own list instead.
 		// Other words still fail as unknown commands (cobra checks the
 		// root's arguments against its subcommands).
 		RunE: func(c *cobra.Command, _ []string) error {
+			if a.inShell {
+				a.shellNoCommand()
+				return nil
+			}
 			if !a.inShell && !a.inHome && a.interactive() && a.outTTY {
 				if a.cursorScreen() && a.getenv("CI") == "" {
 					return a.home()
