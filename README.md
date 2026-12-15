@@ -1,5 +1,7 @@
 # KubeSeek
 
+**한국어** | [English](README.en.md)
+
 **Kubernetes 클러스터의 설정을 읽어, 실제로 성립하는 공격 경로와 먼저 고칠 지점을 찾아 주는 도구입니다.**
 
 취약한 설정을 하나씩 나열하지 않습니다. 설정들이 이어져 공격자가 어디까지 갈 수 있는지를 경로 단위로 판정합니다.
@@ -187,7 +189,7 @@ kubeseek install --agentless --dry-run   # kubeseek을 쓰지 않는 관리자�
 - 만료 7일 전부터 `scan`과 첫 화면이 알려 줍니다. 이미 만료됐으면 `scan`은 수집 전에 멈추고 새로 받는 명령을 보여 줍니다. 만료 시각은 토큰과 인증서에 적힌 값을 읽을 뿐 클러스터에 묻지 않습니다.
 - 권한 내용은 [`deploy/rbac`](deploy/rbac)에 있습니다. 클러스터 오브젝트의 get·list와, 따로 묻는 Secret 목록(list) 권한입니다.
 - Kubernetes 기본 역할 `view`로는 부족합니다. RBAC 오브젝트와 노드 같은 클러스터 범위 리소스를 읽지 못해 경로 대부분이 판단 불가가 됩니다. 한 네임스페이스만 보는 계정도 보이지 않는 부분은 판단 불가입니다.
-- EKS에서 `aws eks get-token`으로 로그인한 context는 kubeconfig 파일을 쓰지 않고 그룹과 IAM 역할로 연결합니다: [EKS에서 밖에서 스캔하기](#eks에서-밖에서-스캔하기-에이전트리스-미검증)
+- EKS에서 `aws eks get-token`으로 로그인한 context는 kubeconfig 파일을 만들지 않고 그룹과 IAM 역할로 연결합니다: [EKS에서 밖에서 스캔하기](#eks에서-밖에서-스캔하기-에이전트리스-미검증)
 - 스캔할 컴퓨터가 API 서버에 바로 닿지 않을 때(SSH 터널 등)는 [`deploy/README.md`](deploy/README.md#온프레미스에서-읽기-전용-kubeconfig-만들기)를 봅니다.
 
 ## 처음 실행하기
@@ -331,7 +333,7 @@ kubeseek scan --html
 
 - 클러스터 인증 모드가 `CONFIG_MAP`이면 `create-access-entry` 대신 `kube-system/aws-auth`의 `mapRoles`에 `kubeseek-readers` 그룹을 넣습니다.
 - API 엔드포인트가 public이면 실행 환경의 IP가 `publicAccessCidrs`에 허용되어 있어야 하고, private 전용이면 VPC 내부·VPN 등 엔드포인트에 닿는 위치에서 실행합니다.
-- `aws eks get-token`으로 로그인한 context에서는 스캔용 kubeconfig 파일을 쓰지 않습니다. 서비스 계정 토큰이 필요하면 `--output` 같은 플래그를 주거나 `kubeseek access`를 실행합니다.
+- `aws eks get-token`으로 로그인한 context에서는 스캔용 kubeconfig 파일을 만들지 않습니다. 서비스 계정 토큰이 필요하면 `--output` 같은 플래그를 주거나 `kubeseek access`를 실행합니다.
 - 그룹 바인딩 제거는 `kubeseek uninstall --agentless`로 합니다. 자세한 절차는 [`deploy/README.md`](deploy/README.md#eks에서-밖에서-스캔하기-에이전트리스-미검증)에 있습니다.
 
 ### 인클러스터 정기 스캔과 대시보드
