@@ -412,6 +412,16 @@ func (b *builder) nodeFor(ref map[string]any) *node {
 		return b.get("ci|"+prov+"|"+cid, func() *node {
 			return &node{Kind: kind, KindLabel: "클라우드 신원", Label: cid, Sub: sub, Group: "external"}
 		})
+	case "User":
+		// a user start has no uid: it is named by its username
+		user := str(ref, "username")
+		return b.get("user|"+user, func() *node {
+			n := &node{Kind: kind, KindLabel: "사용자", Label: user, Group: "identity"}
+			if user == "system:anonymous" {
+				n.Sub = "인증 없는 요청"
+			}
+			return n
+		})
 	case "NodeClientStart":
 		nodeUID := str(sub(ref, "node_ref"), "uid")
 		user := str(sub(ref, "identity"), "username")

@@ -120,6 +120,32 @@ func TestRenderProjectVocabulary(t *testing.T) {
 	}
 }
 
+// TestRenderUserStart: a user start has no uid and is named by its
+// username, not as an object missing from the snapshot.
+func TestRenderUserStart(t *testing.T) {
+	proj := map[string]any{"snapshot_sha256": "aa", "report_sha256": "bb", "paths": map[string]any{
+		"KubeSeek-015/p001": map[string]any{"effect_key": "SECRET_READ", "models": map[string]any{"general-v1": map[string]any{
+			"witnesses": 2, "objects": map[string]any{
+				"c1": map[string]any{"effect": "SECRET_READ", "source": map[string]any{"kind": "User", "username": "system:anonymous"},
+					"target": map[string]any{"kind": "Secret", "uid": "s1"}},
+				"c2": map[string]any{"effect": "SECRET_READ", "source": map[string]any{"kind": "User", "username": "alice@example.com"},
+					"target": map[string]any{"kind": "Secret", "uid": "s1"}}}}}}}}
+	var buf bytes.Buffer
+	st, err := Render(&buf, Input{Projection: proj})
+	if err != nil || st.Connections != 2 {
+		t.Fatalf("%v %+v", err, st)
+	}
+	page := buf.String()
+	for _, want := range []string{"사용자", "system:anonymous", "인증 없는 요청", "alice@example.com"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	if strings.Count(page, "uid: (스냅샷에 없음)") != 0 {
+		t.Error("a user start is named as a missing object")
+	}
+}
+
 func TestRenderEmptyAndMismatch(t *testing.T) {
 	proj := map[string]any{"paths": map[string]any{}, "snapshot_sha256": "aa", "report_sha256": "bb"}
 	var buf bytes.Buffer
