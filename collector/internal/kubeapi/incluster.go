@@ -45,6 +45,9 @@ func inCluster(getenv func(string) string, dir string) (r *resolved, ok bool, er
 		return nil, true, fmt.Errorf("in-cluster: service account CA: %v", err)
 	}
 	r = &resolved{context: inClusterContext, caPEM: ca, token: token, tokenFile: tokenPath}
+	if ns, err := os.ReadFile(filepath.Join(dir, "namespace")); err == nil {
+		r.namespace = strings.TrimSpace(string(ns))
+	}
 	// JoinHostPort brackets an IPv6 service address
 	r.cluster.Server = "https://" + net.JoinHostPort(host, port)
 	return r, true, nil

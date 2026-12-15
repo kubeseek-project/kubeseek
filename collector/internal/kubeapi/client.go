@@ -53,14 +53,15 @@ func (e *StatusError) Error() string {
 
 // Client issues GET requests to one API server.
 type Client struct {
-	context  string
-	server   string
-	http     *http.Client
-	timeout  time.Duration
-	maxBytes int64
-	cluster  clusterInfo
-	caPEM    []byte
-	cred     Credential // what the credential says of itself
+	context   string
+	namespace string // the context's default namespace
+	server    string
+	http      *http.Client
+	timeout   time.Duration
+	maxBytes  int64
+	cluster   clusterInfo
+	caPEM     []byte
+	cred      Credential // what the credential says of itself
 
 	mu         sync.Mutex
 	token      string
@@ -69,6 +70,15 @@ type Client struct {
 	execExpiry time.Time // zero: the plugin gave no expiry
 	execCert   *tls.Certificate
 	staticCert *tls.Certificate
+}
+
+// Namespace is the context's default namespace, or the service account's
+// own in a Pod; "" when there is none.
+func (c *Client) Namespace() string {
+	if c == nil {
+		return ""
+	}
+	return c.namespace
 }
 
 // New builds a client for the kubeconfig context, or for the Pod's own
@@ -89,7 +99,7 @@ func New(o Options) (*Client, error) {
 		return nil, errors.New("kubeconfig: insecure-skip-tls-verify is set; refusing to send credentials without server verification (pass --allow-insecure-tls to override)")
 	}
 	c := &Client{
-		context: r.context, server: strings.TrimRight(r.cluster.Server, "/"), timeout: o.Timeout, maxBytes: o.MaxResponseBytes,
+		context: r.context, namespace: r.namespace, server: strings.TrimRight(r.cluster.Server, "/"), timeout: o.Timeout, maxBytes: o.MaxResponseBytes,
 		cluster: r.cluster, caPEM: r.caPEM, cred: describeCredential(r), token: r.token, tokenFile: r.tokenFile, execCfg: r.user.Exec,
 	}
 	if c.timeout <= 0 {

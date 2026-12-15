@@ -37,8 +37,9 @@ type kubeconfig struct {
 	Contexts []struct {
 		Name    string `yaml:"name"`
 		Context struct {
-			Cluster string `yaml:"cluster"`
-			User    string `yaml:"user"`
+			Cluster   string `yaml:"cluster"`
+			User      string `yaml:"user"`
+			Namespace string `yaml:"namespace"`
 		} `yaml:"context"`
 	} `yaml:"contexts"`
 }
@@ -80,12 +81,15 @@ type execConfig struct {
 // resolved is one kubeconfig context with file references read.
 type resolved struct {
 	context string
-	cluster clusterInfo
-	caPEM   []byte
-	user    userInfo
-	certPEM []byte
-	keyPEM  []byte
-	token   string
+	// namespace is the context's default namespace ("" when it names none;
+	// the service account's own namespace in a Pod)
+	namespace string
+	cluster   clusterInfo
+	caPEM     []byte
+	user      userInfo
+	certPEM   []byte
+	keyPEM    []byte
+	token     string
 	// tokenFile is read again when the server rejects token
 	tokenFile string
 }
@@ -169,7 +173,11 @@ func loadContext(path, name string, getenv func(string) string) (*resolved, erro
 		}
 		for _, c := range kc.Contexts {
 			if c.Name == want {
-				return resolveIn(&kc, f, want, c.Context.Cluster, c.Context.User)
+				r, err := resolveIn(&kc, f, want, c.Context.Cluster, c.Context.User)
+				if r != nil {
+					r.namespace = c.Context.Namespace
+				}
+				return r, err
 			}
 		}
 	}
