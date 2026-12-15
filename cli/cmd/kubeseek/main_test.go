@@ -477,12 +477,12 @@ func TestRecommend(t *testing.T) {
 		"KubeSeek-015/p001  Secret read  risk not graded",
 		"KubeSeek-014/p001  Host file access",
 		"Highest risk first", "Remove RBAC binding  RoleBinding shop/edit-binding  and 1 tied",
-		"undecided (a metric is unknown)",
+		"undetermined (a metric is unknown)",
 		"Easiest first", "Narrow RBAC rule  Role shop/edit",
 		"Least change (user)",
 		"Change node kubelet setting  Node n1  assumes the node setting",
 		"KubeSeek-015/p001", "(no candidate: no fix point was found)",
-		"whether a path is cut after the fix is not evaluated again")
+		"scan again after the fix to know whether the path is really cut")
 	if i, j, k := strings.Index(r.stdout, "Attack paths that hold"), strings.Index(r.stdout, "Action recommendations"), strings.Index(r.stdout, "Notes"); !(i < j && j < k) {
 		t.Errorf("the recommendation is not between the paths that hold and the notes:\n%s", r.stdout)
 	}

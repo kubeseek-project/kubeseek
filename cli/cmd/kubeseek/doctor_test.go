@@ -67,7 +67,7 @@ func TestDoctor(t *testing.T) {
 			"ok    Context", "test (https://127.0.0.1:6443)", "client certificate, user kubernetes-admin, expires 2027-06-01",
 			"ok    API server   v1.31.2", "all 2 kinds a scan reads", "0 problems, 3 notes"}, []string{"kubeseek access"}},
 		{collectorExpiring, exitOK, []string{"note  Credential", "token, service account kubeseek/kubeseek-reader, expires 2026-12-08 (2 days left)",
-			"New kubeconfig (on the computer with the admin kubeconfig):  kubeseek access", "2 of 3 kinds; not allowed: Deployment",
+			"Get a new kubeconfig (on the computer with the admin kubeconfig):  kubeseek access", "2 of 3 kinds; not allowed: Deployment",
 			"kubeseek install --agentless"}, nil},
 		{collectorExpired, exitRuntime, []string{"problem  Credential", "expired 2026-12-01", "the credential was refused", "kubeseek access"}, []string{"Read access"}},
 		{collectorFails, exitRuntime, []string{"the kubeconfig cannot be used: collection failed: connection refused", "kubectl config get-contexts"}, nil},
@@ -91,7 +91,7 @@ func TestDoctor(t *testing.T) {
 
 	// with kubectl: its version against the server's, what is installed
 	r, _ := runKubectl(t, "existing", "", false, "doctor")
-	for _, w := range []string{"note kubectl", "v1.28.4, the server v1.31.2: more than one minor version apart", "Installed scheduled scan · dashboard"} {
+	for _, w := range []string{"note kubectl", "v1.28.4, the server v1.31.2: more than one minor version apart", "Install scheduled scan · dashboard"} {
 		if !strings.Contains(oneSpace(r.stdout), w) {
 			t.Errorf("kubectl: lacks %q:\n%s", w, r.stdout)
 		}

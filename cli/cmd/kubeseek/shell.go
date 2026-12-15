@@ -31,7 +31,7 @@ var shellMessages = map[string][2]string{
 	"shell_report":  {"The last scan's results again", "마지막 scan 결과 다시 보기"},
 	"shell_help":    {"All commands and flags (help scan: one command)", "전체 명령과 플래그(help scan: 명령 하나)"},
 	"shell_exit":    {"Quit (or Ctrl+C at the prompt)", "끝내기(입력을 기다릴 때 Ctrl+C도 같음)"},
-	"shell_tui":     {"Back to the first screen", "첫 화면(TUI)으로 돌아가기"},
+	"shell_tui":     {"Back to the first screen (TUI)", "첫 화면(TUI)으로 돌아가기"},
 	"shell_stopped": {"Stopped.", "멈췄습니다."},
 	"e_shell_quote": {"a quote is not closed", "따옴표가 닫히지 않았습니다"},
 	"e_report_none": {"no results to show: no scan in this session and none in %s", "보일 결과가 없습니다: 이 세션에서 한 scan도, %s에 저장된 결과도 없습니다"},

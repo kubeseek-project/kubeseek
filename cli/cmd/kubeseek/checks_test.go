@@ -170,7 +170,7 @@ func TestChecksExceptions(t *testing.T) {
 	if r.code != exitOK {
 		t.Fatalf("checks --exceptions: exit %d\n%s", r.code, r.stderr)
 	}
-	wantIn(t, "list", r.stdout, "2 fail · 1 unknown · 2 pass · 1 not applicable · 1 accepted",
+	wantIn(t, "list", r.stdout, "2 fail · 1 undetermined · 2 pass · 1 not applicable · 1 accepted",
 		"pass rate 50% (2/4) · coverage 83% (5/6)", "pass rate 66% (6/9) · coverage 78% (11/14)",
 		"(1 accepted)", "1 accepted are hidden: --result accepted", "2 exceptions cover a whole check: nonroot-all, unused",
 		"Check exceptions that cover no failing object (to clean up): unused")
@@ -231,7 +231,7 @@ func TestChecksList(t *testing.T) {
 	if r.code != exitOK {
 		t.Fatalf("checks DIR: exit %d\n%s", r.code, r.stderr)
 	}
-	wantIn(t, "list", r.stdout, "Posture checks  "+dir+" · PSS v1.33 · 7 checks", "3 fail · 1 unknown · 2 pass · 1 not applicable",
+	wantIn(t, "list", r.stdout, "Posture checks  "+dir+" · PSS v1.33 · 7 checks", "3 fail · 1 undetermined · 2 pass · 1 not applicable",
 		"pass rate 40% (2/5) · coverage 83% (5/6)", "pass rate 54% (6/11) · coverage 78% (11/14)",
 		"pod.privileged", "path holds", "pod.host-ports", "2 passed and 1 not applicable are hidden: --result all",
 		"1 failing objects of node infrastructure components (1 checks)", "kubeseek checks "+dir+" pod.privileged")
@@ -244,7 +244,7 @@ func TestChecksList(t *testing.T) {
 	// --namespace decides the checks again from that namespace's objects;
 	// cluster-scoped ones are left out
 	r = runApp(t, "", "checks", dir, "-n", "batch", "--result", "all")
-	wantIn(t, "-n batch", r.stdout, "1 fail · 0 unknown · 1 pass · 4 not applicable", "1 cluster-scoped checks are left out by --namespace")
+	wantIn(t, "-n batch", r.stdout, "1 fail · 0 undetermined · 1 pass · 4 not applicable", "1 cluster-scoped checks are left out by --namespace")
 
 	r = runApp(t, "", "checks", dir, "--group", "rbac", "--level", "baseline")
 	wantIn(t, "two filters", r.stdout, "No check to show.")
@@ -281,7 +281,7 @@ func TestChecksDetail(t *testing.T) {
 
 	// an alias finds the check and says its new id
 	r = runApp(t, "", "checks", dir, "pod.run-as-nonroot")
-	if r.code != exitOK || !strings.Contains(r.stderr, "pod.run-as-nonroot is now pod.run-as-non-root") || !strings.Contains(r.stdout, "Unknown objects (1)") {
+	if r.code != exitOK || !strings.Contains(r.stderr, "pod.run-as-nonroot is now pod.run-as-non-root") || !strings.Contains(r.stdout, "Undetermined objects (1)") {
 		t.Errorf("checks by alias: exit %d\n%s\n%s", r.code, r.stdout, r.stderr)
 	}
 	r = runApp(t, "", "checks", dir, "pod.privilegd")
@@ -290,7 +290,7 @@ func TestChecksDetail(t *testing.T) {
 	}
 	// one argument that is an id: the last scan's results
 	r = runAppWith(t, "", "", func(a *app) { a.lastDir = dir }, "checks", "pod.host-ports")
-	if r.code != exitOK || !strings.Contains(r.stderr, "Results: "+dir) || !strings.Contains(r.stdout, "Why unknown: Not collected") {
+	if r.code != exitOK || !strings.Contains(r.stderr, "Results: "+dir) || !strings.Contains(r.stdout, "Why undetermined: Not collected") {
 		t.Errorf("checks ID after a scan: exit %d\n%s\n%s", r.code, r.stdout, r.stderr)
 	}
 }
@@ -423,7 +423,7 @@ func TestChecksScan(t *testing.T) {
 	rate := pct(s.Pass, s.Pass+s.Fail)
 	cov := pct(s.Pass+s.Fail, s.Pass+s.Fail+s.Unknown)
 	wantIn(t, "scan stderr", r.stderr, "[3/4] Check", "checks · "+strconv.Itoa(s.Fail)+" fail")
-	wantIn(t, "scan summary", r.stdout, "Posture checks\n", strconv.Itoa(s.Fail)+" fail · "+strconv.Itoa(s.Unknown)+" unknown · pass rate "+rate+" (coverage "+cov+")",
+	wantIn(t, "scan summary", r.stdout, "Posture checks\n", strconv.Itoa(s.Fail)+" fail · "+strconv.Itoa(s.Unknown)+" undetermined · pass rate "+rate+" (coverage "+cov+")",
 		"kubeseek checks "+out)
 	page, _ := os.ReadFile(filepath.Join(out, htmlFile))
 	if !bytes.Contains(page, []byte(res.Checks[0].ID)) {

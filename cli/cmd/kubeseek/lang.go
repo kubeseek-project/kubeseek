@@ -80,7 +80,7 @@ var messages = map[string][2]string{
 		"With --dashboard (asked when not given) the dashboard server runs in the cluster too, as the same\n" +
 		"service account, with its own data volume; kubeseek dashboard opens it. It needs about 2 GB of memory.\n\n" +
 		"KubeSeek publishes no image: build it from the repository's Dockerfile and push it to your registry.\n" +
-		"With --agentless, install only read access for scans from another computer (no image or workloads): the\n" +
+		"With --agentless, install only read access for outside scans (no image or workloads): the\n" +
 		"read-only ClusterRoles bound to a group and to the service account kubeseek-reader, and write a kubeconfig\n" +
 		"with an expiring token of it (asked at a terminal; not for an EKS sign-in, which uses the group).\n" +
 		"Before anything is written, kubeseek checks your permissions, shows what it will create and asks.",
@@ -94,13 +94,13 @@ var messages = map[string][2]string{
 			"ClusterRole을 그룹과 서비스 계정 kubeseek-reader에 연결하고, 그 계정의 만료 있는 토큰으로 kubeconfig\n" +
 			"파일을 씁니다(터미널에서는 물어봄. EKS 로그인이면 그룹을 쓰므로 쓰지 않음).\n" +
 			"쓰기 전에 권한을 확인하고, 무엇을 만들지 보여 준 뒤 묻습니다."},
-	"ex_install": {"  # Build the image and install\n  docker build -t registry.example.com/kubeseek:1 .\n  docker push registry.example.com/kubeseek:1\n  kubeseek install --image registry.example.com/kubeseek:1\n\n  # Agentless: install read-only RBAC for a group (for remote scan, e.g. EKS)\n  kubeseek install --agentless\n\n  # Only print the YAML (review, GitOps)\n  kubeseek install --image registry.example.com/kubeseek:1 --dry-run > kubeseek.yaml\n\n  # No questions (CI), with the Secret list, first scan right away\n  kubeseek install --image registry.example.com/kubeseek:1 --yes --secrets --scan-now\n\n  # With the dashboard, on a cluster without a default StorageClass\n  kubeseek install --image registry.example.com/kubeseek:1 --dashboard --storage-class local-path",
+	"ex_install": {"  # Build the image and install\n  docker build -t registry.example.com/kubeseek:1 .\n  docker push registry.example.com/kubeseek:1\n  kubeseek install --image registry.example.com/kubeseek:1\n\n  # Agentless: install only read access for a group, for outside scans (e.g. EKS)\n  kubeseek install --agentless\n\n  # Only print the YAML (review, GitOps)\n  kubeseek install --image registry.example.com/kubeseek:1 --dry-run > kubeseek.yaml\n\n  # No questions (CI), with the Secret list, first scan right away\n  kubeseek install --image registry.example.com/kubeseek:1 --yes --secrets --scan-now\n\n  # With the dashboard, on a cluster without a default StorageClass\n  kubeseek install --image registry.example.com/kubeseek:1 --dashboard --storage-class local-path",
 		"  # 이미지 빌드 후 설치\n  docker build -t registry.example.com/kubeseek:1 .\n  docker push registry.example.com/kubeseek:1\n  kubeseek install --image registry.example.com/kubeseek:1\n\n  # 에이전트리스: 외부 스캔(EKS 등)을 위한 그룹 읽기 권한만 설치\n  kubeseek install --agentless\n\n  # YAML만 출력(검토, GitOps)\n  kubeseek install --image registry.example.com/kubeseek:1 --dry-run > kubeseek.yaml\n\n  # 묻지 않고 Secret 목록 권한과 함께 설치하고 첫 스캔 바로 실행(CI)\n  kubeseek install --image registry.example.com/kubeseek:1 --yes --secrets --scan-now\n\n  # 대시보드와 함께, 기본 StorageClass가 없는 클러스터\n  kubeseek install --image registry.example.com/kubeseek:1 --dashboard --storage-class local-path"},
 	"uninstall_short": {"Remove what kubeseek install created (with kubectl)", "kubeseek install이 만든 것 삭제(kubectl 사용)"},
 	"uninstall_long": {"Delete what kubeseek install made. At a terminal it shows what of KubeSeek is in the cluster and asks\n" +
 		"first whether to delete all of it, back to before the install (scan results and the kubeseek namespace\n" +
-		"included); else it asks part by part: the scheduled scan, the dashboard, the read access for other\n" +
-		"computers, the scan results volume, the dashboard data volume, then the namespace once nothing stays in it.\n" +
+		"included); else it asks part by part: the scheduled scan, the dashboard, the read access for outside\n" +
+		"scans, the scan results volume, the dashboard data volume, then the namespace once nothing stays in it.\n" +
 		"ClusterRoles go when nothing that stays uses them.\n\n" +
 		"With flags (or --yes) nothing is asked part by part: --yes deletes the in-cluster install and keeps the\n" +
 		"volumes and the namespace, --delete-results deletes them too, --agentless deletes only the read access\n" +
@@ -112,10 +112,10 @@ var messages = map[string][2]string{
 			"플래그(또는 --yes)를 주면 하나씩 묻지 않습니다. --yes는 클러스터 안 설치를 지우고 볼륨과 네임스페이스는\n" +
 			"남기며, --delete-results는 그것까지, --agentless는 읽기 권한만(kubeseek access로 준 토큰도 모두 끊김),\n" +
 			"--all은 전부 지웁니다."},
-	"ex_uninstall": {"  # Asked part by part (at a terminal)\n  kubeseek uninstall\n\n  # Everything, back to before the install, without questions\n  kubeseek uninstall --all --yes\n\n  # Only the read access for other computers\n  kubeseek uninstall --agentless\n\n  # The in-cluster install and its results\n  kubeseek uninstall --delete-results",
+	"ex_uninstall": {"  # Asked part by part (at a terminal)\n  kubeseek uninstall\n\n  # Everything, back to before the install, without questions\n  kubeseek uninstall --all --yes\n\n  # Only the read access for outside scans\n  kubeseek uninstall --agentless\n\n  # The in-cluster install and its results\n  kubeseek uninstall --delete-results",
 		"  # 하나씩 물어보며(터미널)\n  kubeseek uninstall\n\n  # 묻지 않고 전부, 설치 전 상태로\n  kubeseek uninstall --all --yes\n\n  # 외부 스캔용 읽기 권한만\n  kubeseek uninstall --agentless\n\n  # 클러스터 안 설치와 그 결과까지\n  kubeseek uninstall --delete-results"},
-	"f_agentless":           {"install only read access for scans from another computer and write a kubeconfig for it (no workloads)", "외부 스캔용 읽기 권한만 설치하고 그 kubeconfig를 저장(워크로드 없음)"},
-	"f_agentless_uninstall": {"remove only the read access for other computers (bindings, service account), ending its tokens; the namespace too when nothing else is in it", "외부 스캔용 읽기 권한(바인딩, 서비스 계정)만 삭제, 나눠 준 토큰도 못 쓰게 됨. 안에 다른 것이 없으면 네임스페이스도"},
+	"f_agentless":           {"install only read access for outside scans and save its kubeconfig (no workloads)", "외부 스캔용 읽기 권한만 설치하고 그 kubeconfig를 저장(워크로드 없음)"},
+	"f_agentless_uninstall": {"remove only the read access for outside scans (bindings, service account), ending its tokens; the namespace too when nothing else is in it", "외부 스캔용 읽기 권한(바인딩, 서비스 계정)만 삭제, 나눠 준 토큰도 못 쓰게 됨. 안에 다른 것이 없으면 네임스페이스도"},
 	"f_group":               {"Kubernetes group bound by --agentless", "--agentless로 바인딩할 Kubernetes 그룹 이름"},
 	"f_node_selector":       {"schedule scan and dashboard Pods on nodes with this label (KEY=VALUE, repeatable)", "스캔·대시보드 Pod를 이 라벨이 있는 노드에 고정(KEY=VALUE, 반복 가능)"},
 	"f_image":               {"image holding kubeseek, scenario-engine and kubeseek-collector (built from the Dockerfile); required unless --agentless (at a terminal it is asked)", "kubeseek, scenario-engine, kubeseek-collector가 든 이미지(Dockerfile로 빌드); --agentless가 아니면 필수(터미널에서는 없으면 물음)"},
@@ -126,14 +126,14 @@ var messages = map[string][2]string{
 	"f_kubectl_context":     {"kubeconfig context (default: current context)", "kubeconfig context(기본: 현재 context)"},
 	"f_schedule":            {"when the scan runs: cron, UTC", "스캔 시각: cron, UTC"},
 	"f_secrets":             {"grant the Secret list permission (with neither this nor --no-secrets, it is asked, even with --yes)", "Secret 목록 권한 주기(이것과 --no-secrets가 모두 없으면 --yes여도 물음)"},
-	"f_no_secrets":          {"leave out the Secret list permission: most attack paths stay U, and paths that hold may go undetected", "Secret 목록 권한 빼기: 공격 경로 대부분이 판단 불가로 남아 성립하는 경로도 탐지하지 못할 수 있음"},
+	"f_no_secrets":          {"leave out the Secret list permission: most attack paths stay undetermined, so paths that hold may go undetected", "Secret 목록 권한 빼기: 공격 경로 대부분이 판단 불가로 남아 성립하는 경로도 탐지하지 못할 수 있음"},
 	"f_network_policy":      {"add a NetworkPolicy that lets the scan reach the API server only", "스캔이 API 서버에만 나가게 하는 NetworkPolicy 추가"},
 	"f_delete_results":      {"also delete the results volume and the kubeseek namespace", "결과 볼륨과 kubeseek 네임스페이스까지 삭제"},
 	"inst_target":           {"Cluster: %s", "대상 클러스터: %s"},
 	"inst_mode_agentless":   {"Mode: agentless (read-only ClusterRoles, group and service account bindings only)", "방식: 에이전트리스(읽기 전용 ClusterRole, 그룹·서비스 계정 바인딩만)"},
 	"inst_group":            {"Group: %s", "그룹: %s"},
 	"inst_image":            {"Image: %s", "이미지: %s"},
-	"inst_schedule":         {"Scan: %s (cron, UTC)", "정기 스캔: %s (cron, UTC)"},
+	"inst_schedule":         {"Scheduled scan: %s (cron, UTC)", "정기 스캔: %s (cron, UTC)"},
 	"inst_node_selector":    {"Node selector: %s", "노드 선택기: %s"},
 	"warn_ebs_csi_missing": {"Warning: the StorageClass uses AWS EBS, but CSIDriver ebs.csi.aws.com is missing. Volumes will stay Pending until the Amazon EBS CSI driver add-on (aws-ebs-csi-driver) and its IAM role are installed.",
 		"경고: StorageClass가 AWS EBS를 쓰지만 CSIDriver ebs.csi.aws.com이 없습니다. Amazon EBS CSI 드라이버 애드온(aws-ebs-csi-driver)과 IAM 역할이 없으면 볼륨이 Pending으로 남습니다."},
@@ -147,10 +147,10 @@ var messages = map[string][2]string{
 	"inst_grants_group":           {"Permissions of group %s and service account kubeseek/kubeseek-reader:", "그룹 %s와 서비스 계정 kubeseek/kubeseek-reader에 주는 권한:"},
 	"grant_read":                  {"kubeseek-read: get and list of the cluster's objects, Secrets excepted", "kubeseek-read: 클러스터 오브젝트 get·list (Secret 제외)"},
 	"grant_secrets":               {"kubeseek-secrets-list: list Secrets in every namespace. It asks for metadata only, but this permission can read their values", "kubeseek-secrets-list: 모든 네임스페이스의 Secret 목록. 메타데이터만 요청하지만, 이 권한으로는 값도 읽을 수 있습니다"},
-	"grant_no_secrets":            {"No Secret list: most attack paths stay U (undecided), so paths that hold may go undetected", "Secret 목록 권한 없음: 공격 경로 대부분이 판단 불가로 남아, 성립하는 경로도 탐지하지 못할 수 있습니다"},
-	"warn_no_secrets":             {"Warning: if you answer no, most attack paths stay U (undecided) and KubeSeek may not detect paths that hold.", "경고: 아니요를 고르면 공격 경로 대부분이 판단 불가로 남아, 성립하는 경로도 탐지하지 못할 수 있습니다."},
+	"grant_no_secrets":            {"No Secret list: most attack paths stay undetermined, so paths that hold may go undetected", "Secret 목록 권한 없음: 공격 경로 대부분이 판단 불가로 남아, 성립하는 경로도 탐지하지 못할 수 있습니다"},
+	"warn_no_secrets":             {"Warning: if you answer no, most attack paths stay undetermined and KubeSeek may not detect paths that hold.", "경고: 아니요를 고르면 공격 경로 대부분이 판단 불가로 남아, 성립하는 경로도 탐지하지 못할 수 있습니다."},
 	"q_secrets":                   {"Let KubeSeek list Secrets? (no default: answer y or n)", "Secret 목록 권한을 줄까요? (기본값 없음: y나 n으로 답하세요)"},
-	"warn_secrets_dry_run":        {"Note: this YAML grants the Secret list. Give --no-secrets to leave it out (then most attack paths stay U).", "참고: 이 YAML에는 Secret 목록 권한이 들어 있습니다. 빼려면 --no-secrets를 주세요(그러면 공격 경로 대부분이 U로 남습니다)."},
+	"warn_secrets_dry_run":        {"Note: this YAML grants the Secret list. Give --no-secrets to leave it out (then most attack paths stay undetermined).", "참고: 이 YAML에는 Secret 목록 권한이 들어 있습니다. 빼려면 --no-secrets를 주세요(그러면 공격 경로 대부분이 판단 불가로 남습니다)."},
 	"q_schedule":                  {"Scan schedule (cron, UTC) [%s]:", "정기 스캔 시각(cron, UTC) [%s]:"},
 	"q_scan_now":                  {"Run the first scan right after installing?", "설치가 끝나면 첫 스캔을 바로 돌릴까요?"},
 	"f_scan_now":                  {"run the first scan right after installing (asked when not given)", "설치가 끝나면 첫 스캔을 바로 실행(주지 않으면 물음)"},
@@ -164,7 +164,7 @@ var messages = map[string][2]string{
 	"next_steps":                  {"Next:", "다음 단계:"},
 	"next_first":                  {"First scan now", "첫 스캔 바로 실행"},
 	"next_logs":                   {"Watch it", "진행 보기"},
-	"next_results":                {"Results", "결과 가져오기"},
+	"next_results":                {"Get the results", "결과 가져오기"},
 	"next_remove":                 {"Remove", "삭제"},
 	"next_eks_auth_mode":          {"Check EKS auth mode", "EKS 인증 모드 확인"},
 	"next_eks_access_entry":       {"Map IAM role (API mode)", "IAM 역할 연결(API 모드)"},
@@ -192,7 +192,7 @@ var messages = map[string][2]string{
 	"e_secrets_choice":        {"choose whether to grant the Secret list: give --secrets or --no-secrets (it cannot be asked here: not a terminal)", "Secret 목록 권한을 줄지 정하세요: --secrets나 --no-secrets를 주세요(여기서는 물을 수 없습니다: 터미널이 아님)"},
 	"e_secrets_both":          {"--secrets and --no-secrets cannot be combined", "--secrets와 --no-secrets는 함께 쓸 수 없습니다"},
 	"h_secrets_yes":           {"With the Secret list:\t%s --yes --secrets", "Secret 목록 권한과 함께:\t%s --yes --secrets"},
-	"h_secrets_no":            {"Without it (most attack paths stay U):\t%s --yes --no-secrets", "빼고(공격 경로 대부분이 U로 남음):\t%s --yes --no-secrets"},
+	"h_secrets_no":            {"Without it (most attack paths stay undetermined):\t%s --yes --no-secrets", "빼고(공격 경로 대부분이 판단 불가로 남음):\t%s --yes --no-secrets"},
 	"e_no_context":            {"kubectl has no cluster to use: %v", "kubectl이 쓸 클러스터가 없습니다: %v"},
 	"e_cluster":               {"cannot check permissions in the cluster: %v", "클러스터에서 권한을 확인할 수 없습니다: %v"},
 	"e_permissions":           {"you lack permissions install needs: %s", "설치에 필요한 권한이 없습니다: %s"},
@@ -219,29 +219,29 @@ var messages = map[string][2]string{
 	"start_more":        {"All commands and flags: %s", "전체 명령과 플래그: %s"},
 	"root_long": {"KubeSeek finds the Kubernetes attack paths that a cluster's configuration allows.\nIt collects with GET requests only and evaluates offline.",
 		"KubeSeek은 클러스터 구성이 허용하는 Kubernetes 공격 경로를 찾습니다.\n수집은 GET 요청만 쓰고, 판정은 오프라인으로 합니다."},
-	"ex_root": {"  # Scan the cluster of the current context\n  kubeseek scan\n\n  # Collect here, evaluate elsewhere\n  kubeseek collect -o snap/\n  kubeseek scan snap/\n\n  # Make an HTML report from saved results\n  kubeseek report kubeseek-results/<dir> --format html",
+	"ex_root": {"  # Scan the cluster of the current context\n  kubeseek scan\n\n  # Collect and scan separately\n  kubeseek collect -o snap/\n  kubeseek scan snap/\n\n  # Make an HTML report from saved results\n  kubeseek report kubeseek-results/<dir> --format html",
 		"  # 현재 context의 클러스터 스캔\n  kubeseek scan\n\n  # 수집과 스캔을 따로\n  kubeseek collect -o snap/\n  kubeseek scan snap/\n\n  # 저장한 결과로 HTML 보고서 만들기\n  kubeseek report kubeseek-results/<디렉터리> --format html"},
 	"scan_short": {"Scan a cluster (or a saved collection) and print a summary", "클러스터(또는 저장한 수집본)를 스캔하고 요약 출력"},
-	"scan_long": {"Without DIR: collect the cluster through the API (GET only), evaluate the scenarios offline and write the results to a new directory.\nWith DIR: evaluate the collection saved in DIR (kubeseek collect), without the cluster; the report goes into DIR, or into -o DIR.\n\nWrites into the results directory:\n  snapshot.json, supplement.json   what was collected\n  report.json                      the verdicts\n  action-recommendations.json      what to fix first, per path that holds (not with --no-recommend)\n  report.html                      with --html\n  admission-probes.json            with --probe-admission\n\nA directory that already holds report.json is not overwritten.\n\nThe action recommendation ranks, for every path that holds, the fixes of its fix points by four criteria (risk, service impact, blocking effect, ease) and those of --criteria. The summary shows the first by each criterion; --criterion shows one criterion with its ranks. When action-recommendation fails, the report is kept and a warning is printed.",
+	"scan_long": {"Without DIR: collect the cluster through the API (GET only), evaluate the scenarios offline and write the results to a new directory.\nWith DIR: scan the collection saved in DIR (kubeseek collect), without the cluster; the report goes into DIR, or into -o DIR.\n\nWrites into the results directory:\n  snapshot.json, supplement.json   what was collected\n  report.json                      the verdicts\n  action-recommendations.json      what to fix first, per path that holds (not with --no-recommend)\n  report.html                      with --html\n  admission-probes.json            with --probe-admission\n\nA directory that already holds report.json is not overwritten.\n\nThe action recommendation ranks, for every path that holds, the fixes of its fix points by four criteria (risk, service impact, blocking effect, ease) and those of --criteria. The summary shows the first by each criterion; --criterion shows one criterion with its ranks. When action-recommendation fails, the report is kept and a warning is printed.",
 		"DIR이 없으면 API로 클러스터를 수집하고(GET만 사용) 시나리오를 오프라인으로 판정해 결과를 새 디렉터리에 씁니다.\nDIR을 주면 클러스터 없이 DIR에 저장한 수집본(kubeseek collect)을 스캔하고, 보고서는 DIR이나 -o DIR에 씁니다.\n\n결과 디렉터리에 쓰는 파일:\n  snapshot.json, supplement.json   수집한 내용\n  report.json                      판정 결과\n  action-recommendations.json      성립 경로마다 먼저 고칠 조치 (--no-recommend이면 안 만듦)\n  report.html                      --html을 주면\n  admission-probes.json            --probe-admission을 주면\n\nreport.json이 이미 있는 디렉터리에는 덮어쓰지 않습니다.\n\n조치 추천은 성립한 경로마다 고칠 지점의 조치를 네 기준(위험도, 서비스 영향, 차단 효과, 조치 용이성)과 --criteria의 기준으로 순위를 매깁니다. 요약에는 기준별 1순위를, --criterion을 주면 그 기준 하나를 순위까지 보여 줍니다. action-recommendation이 실패해도 보고서는 남기고 경고만 냅니다."},
-	"collect_long": {"Read the cluster through the API with GET requests only and write snapshot.json and supplement.json into a new results directory (or -o DIR). Secret values, ConfigMap data and Pod logs are not collected.\n\nThe directory can be evaluated later, on another machine: kubeseek scan DIR.",
+	"collect_long": {"Read the cluster through the API with GET requests only and write snapshot.json and supplement.json into a new results directory (or -o DIR). Secret values, ConfigMap data and Pod logs are not collected.\n\nThe directory can be scanned later, on another machine too: kubeseek scan DIR.",
 		"GET 요청만으로 API에서 클러스터를 읽어 snapshot.json과 supplement.json을 새 결과 디렉터리(또는 -o DIR)에 씁니다. Secret 값, ConfigMap 데이터, Pod 로그는 수집하지 않습니다.\n\n이 디렉터리는 나중에 다른 컴퓨터에서도 스캔할 수 있습니다: kubeseek scan DIR."},
 	"ex_collect": {"  # Collect the cluster of the current context\n  kubeseek collect\n\n  # Choose the context and the directory\n  kubeseek collect --context prod -o snap/",
 		"  # 현재 context의 클러스터 수집\n  kubeseek collect\n\n  # context와 디렉터리 지정\n  kubeseek collect --context prod -o snap/"},
 	"analyze_long": {"Same as kubeseek scan DIR (kept for older scripts).",
 		"kubeseek scan DIR과 같습니다(예전 스크립트용)."},
-	"report_long": {"Show or convert the results of scan without evaluating again.\n\nReads DIR/report.json (or the report.json given), and for --format html also snapshot.json next to it, to show object names. Without DIR: the results of the last scan in this kubeseek session, else the newest in " + resultsBase + ".",
+	"report_long": {"Show or convert the results of scan without computing them again.\n\nReads DIR/report.json (or the report.json given), and for --format html also snapshot.json next to it, to show object names. Without DIR: the results of the last scan in this kubeseek session, else the newest in " + resultsBase + ".",
 		"scan의 결과를 다시 계산하지 않고 보여 주거나 변환합니다.\n\nDIR/report.json(또는 주어진 report.json)을 읽고, --format html이면 오브젝트 이름을 보이려고 옆의 snapshot.json도 읽습니다. DIR이 없으면 이 kubeseek 세션에서 마지막으로 한 scan의 결과를, 없으면 " + resultsBase + "에서 가장 최근 결과를 읽습니다."},
-	"scenarios_long": {"The scenarios are the attack paths KubeSeek evaluates. Without ID: the list. With ID: that scenario's paths and steps.\n\nBuilt-in scenarios ship with the binary; your own go in a directory given with --scenarios-dir.",
+	"scenarios_long": {"The scenarios are the attack paths KubeSeek looks for. Without ID: the list. With ID: that scenario's paths and steps.\n\nBuilt-in scenarios ship with the binary; your own go in a directory given with --scenarios-dir.",
 		"시나리오는 KubeSeek이 찾는 공격 경로입니다. ID가 없으면 목록을, 있으면 그 시나리오의 경로와 단계를 보입니다.\n\n기본 시나리오는 바이너리에 들어 있고, 직접 만든 정의는 --scenarios-dir로 준 디렉터리에 둡니다."},
 	"ex_scenarios": {"  # The list\n  kubeseek scenarios\n\n  # One scenario\n  kubeseek scenarios KubeSeek-014",
 		"  # 목록\n  kubeseek scenarios\n\n  # 시나리오 하나\n  kubeseek scenarios KubeSeek-014"},
-	"ex_scan": {"  # Scan the cluster of the current context\n  kubeseek scan\n\n  # Choose the context and the results directory\n  kubeseek scan --context prod -o out/prod\n\n  # Evaluate a saved collection (kubeseek collect -o snap/)\n  kubeseek scan snap/\n\n  # One scenario, with an HTML report\n  kubeseek scan --scenario KubeSeek-014 --html\n\n  # In CI: exit 1 when an attack path holds\n  kubeseek scan --fail-on-paths\n\n  # What to fix first on each path, by ease\n  kubeseek scan --criterion ease",
+	"ex_scan": {"  # Scan the cluster of the current context\n  kubeseek scan\n\n  # Choose the context and the results directory\n  kubeseek scan --context prod -o out/prod\n\n  # Scan a saved collection (kubeseek collect -o snap/)\n  kubeseek scan snap/\n\n  # One scenario, with an HTML report\n  kubeseek scan --scenario KubeSeek-014 --html\n\n  # In CI: exit 1 when an attack path holds\n  kubeseek scan --fail-on-paths\n\n  # What to fix first on each path, by ease\n  kubeseek scan --criterion ease",
 		"  # 현재 context의 클러스터 스캔\n  kubeseek scan\n\n  # context와 결과 디렉터리 지정\n  kubeseek scan --context prod -o out/prod\n\n  # 저장한 수집본 스캔 (kubeseek collect -o snap/)\n  kubeseek scan snap/\n\n  # 시나리오 하나만, HTML 보고서도 같이\n  kubeseek scan --scenario KubeSeek-014 --html\n\n  # CI에서: 성립한 공격 경로가 있으면 exit 1\n  kubeseek scan --fail-on-paths\n\n  # 경로마다 먼저 고칠 조치를 조치 용이성 기준으로\n  kubeseek scan --criterion ease"},
-	"collect_short":  {"Collect a cluster only (evaluate later with scan DIR)", "클러스터 수집만 (나중에 scan DIR로 스캔)"},
+	"collect_short":  {"Collect a cluster only (scan it later with scan DIR)", "클러스터 수집만 (나중에 scan DIR로 스캔)"},
 	"analyze_short":  {"Same as scan DIR", "scan DIR과 같음"},
-	"e_offline_flag": {"%s is for collecting a cluster; with DIR kubeseek scan evaluates the saved collection and collects nothing", "%s는 클러스터를 수집할 때 쓰는 플래그입니다. DIR을 주면 저장한 수집본을 스캔하고 수집은 하지 않습니다"},
-	"report_short":   {"Show or convert saved results (no re-evaluation)", "저장한 결과 보기·변환 (다시 계산하지 않음)"},
+	"e_offline_flag": {"%s is for collecting a cluster; with DIR kubeseek scan scans the saved collection and collects nothing", "%s는 클러스터를 수집할 때 쓰는 플래그입니다. DIR을 주면 저장한 수집본을 스캔하고 수집은 하지 않습니다"},
+	"report_short":   {"Show or convert saved results (nothing computed again)", "저장한 결과 보기·변환 (다시 계산하지 않음)"},
 	"ex_report": {"  # Summary\n  kubeseek report out/prod\n\n  # HTML report (out/prod/report.html)\n  kubeseek report out/prod --format html\n\n  # Detail of one scenario as JSON\n  kubeseek report out/prod --format json --scenario KubeSeek-014\n\n  # Action recommendation by risk, every path\n  kubeseek report out/prod --criterion risk\n\n  # Every path as CSV, the paths that hold as OCSF findings\n  kubeseek report out/prod --format csv -o paths.csv\n  kubeseek report out/prod --format ocsf -o findings.json\n\n  # AWS Security Hub (ASFF)\n  kubeseek report out/prod --format asff --aws-account-id 123456789012 \\\n    --aws-region ap-northeast-2 --aws-product-arn arn:aws:securityhub:ap-northeast-2:123456789012:product/123456789012/default",
 		"  # 요약\n  kubeseek report out/prod\n\n  # HTML 보고서 (out/prod/report.html)\n  kubeseek report out/prod --format html\n\n  # 시나리오 하나의 상세 JSON\n  kubeseek report out/prod --format json --scenario KubeSeek-014\n\n  # 모든 경로의 조치 추천을 위험도 기준으로\n  kubeseek report out/prod --criterion risk\n\n  # 모든 경로를 CSV로, 성립 경로를 OCSF 결과로\n  kubeseek report out/prod --format csv -o paths.csv\n  kubeseek report out/prod --format ocsf -o findings.json\n\n  # AWS Security Hub (ASFF)\n  kubeseek report out/prod --format asff --aws-account-id 123456789012 \\\n    --aws-region ap-northeast-2 --aws-product-arn arn:aws:securityhub:ap-northeast-2:123456789012:product/123456789012/default"},
 	"scenarios_short": {"List the scenarios, or show one", "시나리오 목록 보기, ID를 주면 내용 보기"},
@@ -260,7 +260,7 @@ var messages = map[string][2]string{
 	// flags of kubeseek itself
 	"f_output_scan":    {"results directory (default: DIR, or a new ./kubeseek-results/<cluster>-<time>)", "결과 디렉터리(기본: DIR, 없으면 새 ./kubeseek-results/<cluster>-<시각>)"},
 	"f_output_collect": {"results directory (default: ./kubeseek-results/<cluster>-<time>)", "결과 디렉터리(기본: ./kubeseek-results/<cluster>-<시각>)"},
-	"f_scenario":       {"evaluate only these scenarios (repeatable, comma-separated)", "이 시나리오만 스캔(반복, 쉼표 구분 가능)"},
+	"f_scenario":       {"scan only these scenarios (repeatable, comma-separated)", "이 시나리오만 스캔(반복, 쉼표 구분 가능)"},
 	"f_scenario_rep":   {"only these scenarios (repeatable, comma-separated)", "이 시나리오만(반복, 쉼표 구분 가능)"},
 	"f_html":           {"also write report.html", "report.html도 만듦"},
 	"f_fail_on_paths":  {"exit 1 when an attack path holds", "성립한 공격 경로가 있으면 exit 1"},
@@ -281,7 +281,7 @@ var messages = map[string][2]string{
 	"f_new_name":       {"scenario name", "시나리오 이름"},
 	"f_new_output":     {"output file (default: stdout; never overwritten)", "출력 파일(기본: stdout, 있으면 덮어쓰지 않음)"},
 	// options passed to scenario-engine and kubeseek-collector (opts.go)
-	"f_timeout":            {"stop the evaluation after this long (default: no limit)", "이 시간이 지나면 스캔을 멈춤(기본: 제한 없음)"},
+	"f_timeout":            {"stop the scan after this long (default: no limit)", "이 시간이 지나면 스캔을 멈춤(기본: 제한 없음)"},
 	"f_models":             {"models to evaluate: AUTO (general and vulnerable), GENERAL, VULNERABLE or NONE", "판정에 쓸 모델: AUTO(general과 vulnerable), GENERAL, VULNERABLE, NONE"},
 	"f_selection":          {"selection file (paths to evaluate)", "선택 파일(판정할 경로)"},
 	"f_cloud_paths":        {"cloud identity paths: auto (from cluster evidence), on, or off", "클라우드 신원 경로: auto(클러스터 근거 기준), on, off"},
@@ -290,7 +290,7 @@ var messages = map[string][2]string{
 	"f_aws_collect_region": {"AWS region override for AWS supplement collection", "AWS 보충 수집에 쓸 AWS 리전 덮어쓰기"},
 	"f_aws_profile":        {"AWS CLI profile override for AWS supplement collection", "AWS 보충 수집에 쓸 AWS CLI 프로필 덮어쓰기"},
 	"f_aws_input_dir":      {"directory of saved AWS CLI JSON outputs to build aws-supplement.json offline", "오프라인으로 aws-supplement.json을 만들 저장된 AWS CLI JSON 출력 디렉터리"},
-	"f_aws_supplement":     {"pre-built aws-supplement.json file to attach during evaluation", "스캔에 연결할 기존 aws-supplement.json 파일"},
+	"f_aws_supplement":     {"pre-built aws-supplement.json file to attach to the scan", "스캔에 연결할 기존 aws-supplement.json 파일"},
 	"f_detail":             {"report detail: findings or full", "보고서 상세 수준: findings 또는 full"},
 	"f_workers":            {"definitions evaluated at a time: 0 (auto), 1, 2 or 4", "동시에 판정할 정의 수: 0(자동), 1, 2, 4"},
 	"f_max_candidates":     {"candidate budget per path and model (1..10000)", "경로·모델당 후보 한도(1..10000)"},
@@ -375,7 +375,7 @@ var messages = map[string][2]string{
 	"rec_title":        {"Action recommendations", "조치 추천"},
 	"rec_counts":       {"%d paths that hold · first by each criterion", "성립 경로 %d개 · 기준별 1순위"},
 	"rec_counts_one":   {"%d paths that hold · by %s", "성립 경로 %d개 · 기준: %s"},
-	"rec_note":         {"Estimated from the observed cases: whether a path is cut after the fix is not evaluated again.", "관측 사례로 계산한 추정입니다. 고친 뒤 실제로 끊기는지는 다시 스캔해야 알 수 있습니다."},
+	"rec_note":         {"Estimated from the observed cases: scan again after the fix to know whether the path is really cut.", "관측 사례로 계산한 추정입니다. 고친 뒤 실제로 끊기는지는 다시 스캔해야 알 수 있습니다."},
 	"rec_no_candidate": {"(no candidate: no fix point was found)", "(조치 후보 없음: 고칠 지점을 찾지 못함)"},
 	"rec_tied":         {"and %d tied", "외 동순위 %d개"},
 	"rec_more_cands":   {"... and %d more candidates", "... 외 후보 %d개"},
@@ -412,7 +412,7 @@ var messages = map[string][2]string{
 	"met_ease.resources":           {"objects changed", "바꾸는 객체 수"},
 	"met_ease.steps":               {"apply, verify and recover steps", "적용·확인·복구 단계 수"},
 	"met_ease.changes":             {"separate tasks a person does", "사람이 하는 작업 수"},
-	"rec_unknown":                  {"undecided (a metric is unknown)", "판단 불가 (지표 미상)"},
+	"rec_unknown":                  {"undetermined (a metric is unknown)", "판단 불가 (지표 미상)"},
 	"rec_unclassified":             {"not graded (its settings are not in the setting impact table)", "등급 없음 (미분류 설정)"},
 	"rec_unclassified_n":           {"%d more not graded (settings not in the setting impact table)", "등급 없는 후보 %d개 (미분류 설정)"},
 	"rec_user":                     {"user", "사용자"},
@@ -519,13 +519,13 @@ var messages = map[string][2]string{
 	"e_why_range":               {"out of range", "범위를 벗어남"},
 
 	// next-step hints: label, a tab, then the command
-	"e_eval_timeout": {"the evaluation did not finish within --timeout %s (%d of %d paths); no report was written", "스캔이 --timeout %s 안에 끝나지 않았습니다(경로 %d/%d). 보고서는 쓰지 않았습니다"},
+	"e_eval_timeout": {"the scan did not finish within --timeout %s (%d of %d paths); no report was written", "스캔이 --timeout %s 안에 끝나지 않았습니다(경로 %d/%d). 보고서는 쓰지 않았습니다"},
 	"h_timeout":      {"Allow more time:\t--timeout %s", "시간 늘리기:\t--timeout %s"},
 	"h_view":         {"View the results:\tkubeseek report %s", "결과 보기:\tkubeseek report %s"},
 	"h_other_dir":    {"Write elsewhere:\t-o <another DIR>", "다른 곳에 쓰기:\t-o <다른 디렉터리>"},
-	"h_analyze_to":   {"Evaluate again elsewhere:\tkubeseek scan %s -o <DIR>", "다른 폴더로 다시 스캔:\tkubeseek scan %s -o <DIR>"},
+	"h_analyze_to":   {"Scan again into another folder:\tkubeseek scan %s -o <DIR>", "다른 폴더로 다시 스캔:\tkubeseek scan %s -o <DIR>"},
 	"h_collect":      {"Collect first:\tkubeseek collect -o %s", "먼저 수집:\tkubeseek collect -o %s"},
-	"h_analyze":      {"Evaluate first:\tkubeseek scan %s", "먼저 스캔:\tkubeseek scan %s"},
+	"h_analyze":      {"Scan first:\tkubeseek scan %s", "먼저 스캔:\tkubeseek scan %s"},
 	"h_scan":         {"Scan a cluster:\tkubeseek scan", "클러스터 스캔:\tkubeseek scan"},
 	"h_results_dirs": {"Results of scan:\t%s/<cluster>-<time>", "scan 결과 위치:\t%s/<cluster>-<시각>"},
 	"h_list":         {"Scenario ids:\tkubeseek scenarios", "시나리오 id 보기:\tkubeseek scenarios"}, "h_values": {"Values:\t%s", "가능한 값:\t%s"},

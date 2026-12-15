@@ -19,12 +19,12 @@ func init() {
 }
 
 var permMessages = map[string][2]string{
-	"home_perm":       {"Permissions of this kubeconfig", "스캔 권한 보기"},
-	"home_d_perm":     {"Read only: what it may read, when it ends, where a new one comes from", "이 kubeconfig로 읽을 수 있는 것, 만료일, 새로 받는 방법"},
-	"perm_where":      {"%s · opened with a kubeconfig for scans", "%s · 스캔용 kubeconfig"},
+	"home_perm":       {"Scan permissions", "스캔 권한 보기"},
+	"home_d_perm":     {"What this kubeconfig may read, when it expires, how to get a new one", "이 kubeconfig로 읽을 수 있는 것, 만료일, 새로 받는 방법"},
+	"perm_where":      {"%s · kubeconfig for scans", "%s · 스캔용 kubeconfig"},
 	"perm_ro":         {"This kubeconfig only reads: it cannot install KubeSeek or change its settings.", "이 kubeconfig는 읽기 전용이라 설치나 설정을 바꿀 수 없습니다."},
 	"perm_ro_admin":   {"To change them, open kubeseek on a computer with an admin kubeconfig.", "바꾸려면 관리자 kubeconfig가 있는 컴퓨터에서 kubeseek을 실행하세요."},
-	"perm_g":          {"What it may do", "스캔 권한"},
+	"perm_g":          {"Scan permissions", "스캔 권한"},
 	"perm_account":    {"Account", "계정"},
 	"perm_kind_token": {"service account token", "서비스 계정 토큰"},
 	"perm_expires":    {"Expires", "만료"},
@@ -36,7 +36,7 @@ var permMessages = map[string][2]string{
 	"perm_unknown":    {"could not check: see the permission check", "확인하지 못함 · 권한 점검에서 확인하세요"},
 	"perm_renew":      {"How to get a new kubeconfig", "새 kubeconfig 받는 방법"},
 	"perm_doctor":     {"Check the permissions (kubeseek doctor)", "권한 점검 (kubeseek doctor)"},
-	"perm_renew_text": {"On the computer with the admin kubeconfig, run:\n  kubeseek access\nIt writes a new kubeconfig file (the token's expiry is asked). Move the file to this computer, then choose it here in Change the cluster, or point KUBECONFIG at it.\n\nThe old file keeps working until its token expires.",
+	"perm_renew_text": {"On the computer with the admin kubeconfig, run:\n  kubeseek access\nIt writes a new kubeconfig file (the token's expiry is asked). Move the file to this computer, then choose it here in Change cluster, or point KUBECONFIG at it.\n\nThe old file keeps working until its token expires.",
 		"관리자 kubeconfig가 있는 컴퓨터에서 다음 명령을 실행합니다.\n  kubeseek access\n새 kubeconfig 파일이 만들어집니다(토큰 만료 기한은 실행할 때 묻습니다). 그 파일을 이 컴퓨터로 옮긴 뒤 \"클러스터 바꾸기\"에서 고르거나, KUBECONFIG 환경 변수에 지정하세요.\n\n기존 파일은 토큰이 만료될 때까지 계속 쓸 수 있습니다."},
 }
 

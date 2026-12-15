@@ -681,7 +681,7 @@ func TestInstallAskHow(t *testing.T) {
 	if apply[0].Stdin != mustRender(t, installSpec{image: "k:1", schedule: defaultSchedule}) {
 		t.Errorf("answers not applied:\n%s", apply[0].Stdin)
 	}
-	for _, s := range []string{"How to install?", "1) Scheduled scans in the cluster", "2) Agentless", "KubeSeek publishes no image", "docker push", "Scanner image", `"not an image!"`, "Also run the dashboard"} {
+	for _, s := range []string{"How to install?", "1) In-cluster", "2) Agentless", "KubeSeek publishes no image", "docker push", "Scanner image", `"not an image!"`, "Also run the dashboard"} {
 		if !strings.Contains(r.stderr, s) {
 			t.Errorf("stderr lacks %q: %s", s, r.stderr)
 		}
@@ -746,10 +746,10 @@ func TestInstallAsk(t *testing.T) {
 			t.Errorf("stderr lacks %q: %s", s, r.stderr)
 		}
 	}
-	if w, q := strings.Index(r.stderr, "Warning: if you answer no, most attack paths stay U"), strings.Index(r.stderr, "Let KubeSeek list Secrets?"); w < 0 || w > q {
+	if w, q := strings.Index(r.stderr, "Warning: if you answer no, most attack paths stay undetermined"), strings.Index(r.stderr, "Let KubeSeek list Secrets?"); w < 0 || w > q {
 		t.Errorf("no warning before the Secret question: %s", r.stderr)
 	}
-	if !strings.Contains(r.stdout, "No Secret list: most attack paths stay U") {
+	if !strings.Contains(r.stdout, "No Secret list: most attack paths stay undetermined") {
 		t.Errorf("plan does not say there is no Secret list:\n%s", r.stdout)
 	}
 	if slices.ContainsFunc(callsOf(calls, "auth"), func(c kubectlCall) bool { return slices.Contains(c.Args, "secrets") }) {

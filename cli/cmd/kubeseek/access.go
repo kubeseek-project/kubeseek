@@ -34,7 +34,7 @@ func init() {
 }
 
 var accessMessages = map[string][2]string{
-	"access_short": {"Write a kubeconfig with a new read-only token for scans from another computer", "외부 스캔용 읽기 전용 토큰을 새로 받아 kubeconfig 파일로 저장"},
+	"access_short": {"Write a kubeconfig with a new read-only token for outside scans", "외부 스캔용 읽기 전용 토큰을 새로 받아 kubeconfig 파일로 저장"},
 	"access_long": {"Ask the cluster for a new expiring token of the kubeseek-reader service account (made by kubeseek install --agentless)\n" +
 		"and write it, with the API server address and CA of the current context, into a kubeconfig file for\n" +
 		"kubeseek scan --kubeconfig FILE on another computer. Nothing is installed again; kubectl does the request.\n" +

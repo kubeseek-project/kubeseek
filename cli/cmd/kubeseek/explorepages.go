@@ -67,7 +67,7 @@ var explorePageMessages = map[string][2]string{
 	"x_assets":        {"Assets", "자산 목록"},
 	"x_html":          {"Open the HTML report", "HTML 보고서 열기"},
 	"x_export":        {"Export (CSV · OCSF · ASFF)", "내보내기 (CSV · OCSF · ASFF)"},
-	"x_compare":       {"Compare with the result before (%s)", "지난 결과와 비교 (%s)"},
+	"x_compare":       {"Compare with an earlier result (%s)", "지난 결과와 비교 (%s)"},
 	"x_fix_cuts":      {"cuts %d paths that hold on its own · estimated from the observed cases", "이것만 고쳐도 끊기는 성립 경로 %d개 · 관측 사례 기준 추정"},
 	"x_fix_how":       {"What to change: kubectl commands and the official basis", "바꿀 것: kubectl 명령과 공식 근거"},
 	"x_fix_paths":     {"Paths it cuts", "끊는 경로"},

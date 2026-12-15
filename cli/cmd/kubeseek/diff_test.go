@@ -144,7 +144,7 @@ func TestCompareResults(t *testing.T) {
 	a := &app{lang: "en"}
 	var b strings.Builder
 	a.writeDiff(&b, doc, false)
-	for _, s := range []string{"KubeSeek comparison", "Resolved", "New", "Still holds, connections changed", "Became undetermined",
+	for _, s := range []string{"KubeSeek scan comparison", "Cut", "Newly holds", "Still holds, connections changed", "Became undetermined",
 		"Pod a/web → Secret a/new", "changed objects: changed Pod a/web (labels, spec.serviceAccountName)", "added 1 · removed 1 · changed 1 · recreated 1",
 		"The NEW snapshot was not collected completely"} {
 		if !strings.Contains(b.String(), s) {
@@ -193,7 +193,7 @@ func TestDiff(t *testing.T) {
 	}
 
 	r := runApp(t, "", "diff", old, cur)
-	if r.code != exitOK || !strings.Contains(r.stdout, "KubeSeek comparison") || !strings.Contains(r.stdout, "added 0 · removed 0 · changed 0 · recreated 0") ||
+	if r.code != exitOK || !strings.Contains(r.stdout, "KubeSeek scan comparison") || !strings.Contains(r.stdout, "added 0 · removed 0 · changed 0 · recreated 0") ||
 		!strings.Contains(r.stdout, "Still holds") || !strings.Contains(r.stdout, "Posture check changes  Newly failing 0 · Resolved 0") ||
 		!strings.Contains(r.stdout, "No object's check result changed.") {
 		t.Errorf("diff: exit %d\n%s\n%s", r.code, r.stdout, r.stderr)
@@ -302,7 +302,7 @@ func TestDiffChecks(t *testing.T) {
 	var b bytes.Buffer
 	a := &app{lang: "en"}
 	a.writeDiffChecks(&b, doc, func(_, s string) string { return s })
-	wantIn(t, "check changes", b.String(), "Newly failing 1 · Resolved 1 · Decided 0 · Became unknown 0 · Gone 0",
+	wantIn(t, "check changes", b.String(), "Newly failing 1 · Resolved 1 · Decided 0 · Became undetermined 0 · Gone 0",
 		"Newly failing  pod.privileged  Deployment shop/web  Pass → Fail", "Resolved       pod.privileged  Deployment shop/api  Fail → Pass")
 	if !doc.Checks.CatalogChanged {
 		t.Error("catalog change not seen")

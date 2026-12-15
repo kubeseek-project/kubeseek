@@ -43,7 +43,7 @@ func TestUninstallAsk(t *testing.T) {
 	if strings.Contains(r.stderr, ": delete?") {
 		t.Errorf("all asked part by part: %s", r.stderr)
 	}
-	for _, s := range []string{"KubeSeek in this cluster:", "Scheduled scan", "Read access for other computers", "Scan results volume", "Namespace kubeseek", "Removed."} {
+	for _, s := range []string{"KubeSeek in this cluster:", "Scheduled scan", "Read access for outside scans", "Scan results volume", "Namespace kubeseek", "Removed."} {
 		if !strings.Contains(r.stdout, s) {
 			t.Errorf("stdout lacks %q:\n%s", s, r.stdout)
 		}

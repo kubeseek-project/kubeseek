@@ -23,12 +23,12 @@ func init() {
 }
 
 var dashOpenMessages = map[string][2]string{
-	"dash_opened":     {"The dashboard is open in the browser: %s · the forward ends with this screen", "브라우저로 대시보드를 열었습니다: %s · KubeSeek을 끝내면 연결도 끊깁니다"},
-	"dash_open_self":  {"Could not open a browser: open %s yourself · the forward ends with this screen", "브라우저를 열지 못했습니다. %s를 직접 여세요 · KubeSeek을 끝내면 연결도 끊깁니다"},
+	"dash_opened":     {"The dashboard is open in the browser: %s · the forward ends when KubeSeek quits", "브라우저로 대시보드를 열었습니다: %s · KubeSeek을 끝내면 연결도 끊깁니다"},
+	"dash_open_self":  {"Could not open a browser: open %s yourself · the forward ends when KubeSeek quits", "브라우저를 열지 못했습니다. %s를 직접 여세요 · KubeSeek을 끝내면 연결도 끊깁니다"},
 	"e_dash_ended":    {"the port forward ended: %s", "포트 포워딩이 끊겼습니다: %s"},
 	"e_dash_slow":     {"the port forward was not ready in 20 seconds", "포트 포워딩이 20초 안에 준비되지 않았습니다"},
-	"serve_opened":    {"The dashboard on this computer is open in the browser: %s · the server stops with this screen", "이 컴퓨터에서 띄운 대시보드를 브라우저로 열었습니다: %s · KubeSeek을 끝내면 서버도 꺼집니다"},
-	"serve_open_self": {"Could not open a browser: open %s yourself · the server stops with this screen", "브라우저를 열지 못했습니다. %s를 직접 여세요 · KubeSeek을 끝내면 서버도 꺼집니다"},
+	"serve_opened":    {"The dashboard on this computer is open in the browser: %s · the server stops when KubeSeek quits", "이 컴퓨터에서 띄운 대시보드를 브라우저로 열었습니다: %s · KubeSeek을 끝내면 서버도 꺼집니다"},
+	"serve_open_self": {"Could not open a browser: open %s yourself · the server stops when KubeSeek quits", "브라우저를 열지 못했습니다. %s를 직접 여세요 · KubeSeek을 끝내면 서버도 꺼집니다"},
 	"e_serve_ended":   {"the server ended: %s", "서버가 멈췄습니다: %s"},
 	"e_serve_slow":    {"the server did not listen in 30 seconds", "서버가 30초 안에 뜨지 않았습니다"},
 }

@@ -32,7 +32,7 @@ func TestSettingsShow(t *testing.T) {
 	if r.code != exitOK {
 		t.Fatalf("exit %d: %s", r.code, r.stderr)
 	}
-	for _, s := range []string{"Settings now:", "Image", "k:1", "Scan schedule (UTC)", "0 3 * * *", "Dashboard", "on",
+	for _, s := range []string{"Settings now:", "Image", "k:1", "Scan time (UTC)", "0 3 * * *", "Dashboard", "on",
 		"Node selector", "workload=security", "StorageClass", "local-path", "kubeseek settings --no-secrets"} {
 		if !strings.Contains(r.stdout, s) {
 			t.Errorf("stdout lacks %q:\n%s", s, r.stdout)
@@ -100,7 +100,7 @@ func TestSettingsSecretsOff(t *testing.T) {
 		t.Errorf("order: %v", verbOrder(calls))
 	}
 	for _, s := range []string{"Settings to change:", "Secret list permission", "on", "→", "off", "Objects to delete:",
-		"No Secret list: most attack paths stay U", "Settings changed.", "from its next run"} {
+		"No Secret list: most attack paths stay undetermined", "Settings changed.", "from its next run"} {
 		if !strings.Contains(r.stdout, s) {
 			t.Errorf("stdout lacks %q:\n%s", s, r.stdout)
 		}

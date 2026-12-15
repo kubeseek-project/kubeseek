@@ -28,7 +28,7 @@ var consoleMessages = map[string][2]string{
 	"con_keys":    {"Enter send the answer · Ctrl+C stop · PgUp PgDn scroll", "Enter 입력 보내기 · Ctrl+C 멈추기 · PgUp PgDn 스크롤"},
 	"con_running": {"running: %s", "실행 중: %s"},
 	"con_ok":      {"done", "끝났습니다"},
-	"con_failed":  {"ended with exit code %d", "실패했습니다 (종료 코드 %d)"},
+	"con_failed":  {"failed (exit code %d)", "실패했습니다 (종료 코드 %d)"},
 	"con_stopped": {"stopped", "멈췄습니다"},
 	"con_esc":     {"Still running: Ctrl+C stops it.", "아직 실행 중입니다. 멈추려면 Ctrl+C를 누르세요."},
 }
