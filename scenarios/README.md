@@ -1,6 +1,8 @@
-# scenarios/ — 시나리오 단일 원본
+# scenarios/ — 내장 시나리오 단일 원본
 
-Go 모듈. 코드는 `embed.go` 하나이며 아래 파일을 `fs.FS`(`Files()`)로 제공한다. `go:embed` 는 모듈 밖 파일을 읽지 못하므로 이 디렉터리 자체가 모듈이어야 한다.
+이 디렉터리는 KubeSeek 바이너리에 들어가는 **내장 카탈로그**의 단일 원본이다. Go 모듈이며, 코드는 `embed.go` 하나로 아래 파일을 `fs.FS`(`Files()`)로 제공한다. `go:embed`는 모듈 밖 파일을 읽지 못하므로 이 디렉터리 자체가 모듈이어야 한다.
+
+조직별 사용자 시나리오는 이 디렉터리에 넣지 않는다. [kubeseek-scenario-template](https://github.com/kubeseek-project/kubeseek-scenario-template)에서 별도 저장소를 만든 뒤 `kubeseek scan --scenarios-dir ./scenarios`로 불러온다.
 
 | 하위 | 내용 |
 | --- | --- |

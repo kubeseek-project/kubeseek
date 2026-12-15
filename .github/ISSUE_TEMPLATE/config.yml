@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability privately
+    url: https://github.com/kubeseek-project/kubeseek/security/advisories/new
+    about: Do not disclose suspected vulnerabilities in a public issue.
+  - name: Contribution guide
+    url: https://github.com/kubeseek-project/kubeseek/blob/main/CONTRIBUTING.md
+    about: Read the contribution process, requirements, and test commands.

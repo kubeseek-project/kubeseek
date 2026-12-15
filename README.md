@@ -1,10 +1,33 @@
-# KubeSeek
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/kubeseek-logo-dark.png">
+    <img alt="KubeSeek" src=".github/assets/kubeseek-logo-light.png" width="560">
+  </picture>
+  <p><b>Kubernetes 공격 경로 분석과 우선순위 조치</b></p>
+</div>
 
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18193/badge)](https://www.bestpractices.dev/projects/18193)
+<p align="center">
+  <a href="LICENSE"><img alt="Apache-2.0 라이선스" src="https://img.shields.io/badge/license-Apache--2.0-3B82F6?style=flat-square"></a>
+  <a href="https://github.com/kubeseek-project/kubeseek/releases"><img alt="최신 릴리스" src="https://img.shields.io/github/v/release/kubeseek-project/kubeseek?style=flat-square"></a>
+  <a href="https://github.com/kubeseek-project/kubeseek/actions/workflows/ci.yml"><img alt="CI 상태" src="https://github.com/kubeseek-project/kubeseek/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/kubeseek-project/kubeseek/actions/workflows/codeql.yml"><img alt="CodeQL 상태" src="https://github.com/kubeseek-project/kubeseek/actions/workflows/codeql.yml/badge.svg?branch=main"></a>
+  <img alt="Go 1.27.4" src="https://img.shields.io/badge/Go-1.27.4-00ADD8?style=flat-square&logo=go&logoColor=white">
+  <img alt="Kubernetes 1.33부터 1.37" src="https://img.shields.io/badge/Kubernetes-1.33--1.37-326CE5?style=flat-square&logo=kubernetes&logoColor=white">
+  <a href="https://www.bestpractices.dev/projects/18193"><img alt="OpenSSF Best Practices" src="https://www.bestpractices.dev/projects/18193/badge"></a>
+</p>
 
-[English documentation](README.en.md)
+<p align="center">
+  <a href="#처음-실행하기">시작하기</a> &nbsp;|&nbsp;
+  <a href="#주요-기능">주요 기능</a> &nbsp;|&nbsp;
+  <a href="#동작-구조">동작 구조</a> &nbsp;|&nbsp;
+  <a href="#활용">활용</a> &nbsp;|&nbsp;
+  <a href="#사용자-시나리오">사용자 시나리오</a> &nbsp;|&nbsp;
+  <a href="CONTRIBUTING.md">기여하기</a> &nbsp;|&nbsp;
+  <a href="SECURITY.md">보안 제보</a> &nbsp;|&nbsp;
+  <a href="README.en.md">English</a>
+</p>
 
-**Kubernetes 클러스터의 설정을 읽어, 실제로 성립하는 공격 경로와 먼저 고칠 지점을 찾아 주는 도구입니다.**
+KubeSeek은 Kubernetes 클러스터의 설정을 읽어, 실제로 성립하는 공격 경로와 먼저 고칠 지점을 찾아 주는 도구입니다.
 
 취약한 설정을 하나씩 나열하지 않습니다. 설정들이 이어져 공격자가 어디까지 갈 수 있는지를 경로 단위로 판정합니다.
 
@@ -12,14 +35,31 @@
 
 ## 주요 기능
 
-- **공격 경로 평가:** 내장 시나리오 60개(경로 382개)를 클러스터 설정에 대입합니다. 경로마다 성립 / 미확정 / 불성립을 판정하고 근거를 남깁니다.
-- **조치 추천:** 성립한 경로마다 어디를 고치면 경로가 끊기는지 순위로 알려 줍니다. 기준은 위험도, 서비스 영향, 차단 효과, 조치 용이성입니다.
-- **설정 점검:** Pod 보안, RBAC, 네트워크 설정 37개를 PSS(Pod Security Standards)와 NSA/CISA Kubernetes Hardening Guide 기준으로 점검합니다. 결과를 ISMS-P와 NIST SP 800-53 통제 항목에 연결해 볼 수 있습니다.
-- **보고서:** 브라우저로 여는 HTML 보고서를 만듭니다. 결과는 JSON, CSV, OCSF, AWS Security Hub(ASFF)로도 내보냅니다.
-- **결과 비교:** 두 번의 검사 결과를 비교해 끊긴 경로, 새로 성립한 경로, 새로 실패하거나 해결된 점검을 보여 줍니다.
-- **클러스터 안 정기 검사와 대시보드:** `kubeseek install`로 매일 도는 검사를 클러스터에 설치합니다. 웹 대시보드도 함께 띄울 수 있습니다.
-- **탐지 룰과 MCP:** 공격 경로를 Sigma 룰, Splunk·Elastic·Sentinel 쿼리, Falco 룰로 바꿉니다. MCP 클라이언트(Claude Desktop 등)에서 도구로 쓸 수 있습니다.
-- **CI 연동:** 성립한 경로나 실패한 점검이 있으면 실패하게 할 수 있습니다. 받아들인 위험은 만료일이 있는 예외로 관리합니다.
+| 기능 | 설명 |
+|---|---|
+| 🧭 공격 경로 평가 | 내장 시나리오 60개(경로 382개)를 클러스터 설정에 대입하고 성립·미확정·불성립과 근거를 기록 |
+| 🛠️ 조치 추천 | 위험도, 서비스 영향, 차단 효과, 조치 용이성에 따라 공격 경로를 끊을 지점을 정렬 |
+| 🛡️ 설정 점검 | Pod 보안, RBAC, 네트워크 설정 37개를 PSS와 NSA/CISA 가이드 기준으로 점검하고 ISMS-P·NIST SP 800-53에 연결 |
+| 📄 보고서와 표준 형식 | HTML, JSON, CSV, OCSF, AWS Security Hub(ASFF) 결과 생성 |
+| 🔄 결과 비교 | 두 검사 사이에서 끊긴 경로, 새 경로, 새로 실패하거나 해결된 점검 표시 |
+| ☸️ 정기 검사와 대시보드 | `kubeseek install`로 매일 검사하는 CronJob과 웹 대시보드 설치 |
+| 📡 탐지 룰과 MCP | Sigma, Splunk, Elastic, Sentinel, Falco 룰 생성과 MCP 도구 제공 |
+| 🚦 CI 정책 게이트 | 성립한 경로나 실패한 점검에서 CI를 실패시키고, 만료일 있는 예외로 수용 위험 관리 |
+
+## 동작 구조
+
+```mermaid
+flowchart LR
+    K["Kubernetes API"] -->|GET only| C["Collector"]
+    C --> S["snapshot.json<br/>supplement.json"]
+    S --> E["Scenario Engine"]
+    E --> R["report.json<br/>checks.json"]
+    R --> A["Action Recommendation"]
+    R --> X["HTML · CSV · OCSF · ASFF"]
+    R --> D["Server · Dashboard"]
+```
+
+`kubeseek` CLI가 수집기, 엔진, 조치 추천을 순서대로 실행합니다. 수집과 평가는 분리할 수 있고, 서버와 대시보드는 같은 결과 계약을 사용합니다. 세부 모듈 경계는 [`docs/development.md`](docs/development.md)에 있습니다.
 
 ## 클러스터를 읽기만 합니다
 
@@ -225,6 +265,17 @@ kubeseek collect -o snap/
 kubeseek scan snap/ --html
 ~~~
 
+## 사용자 시나리오
+
+기본 시나리오는 실행 파일에 포함되어 있습니다. 팀에서 만든 시나리오는 별도 디렉터리에 두고 `--scenarios-dir`로 추가합니다.
+
+[KubeSeek Scenario Template](https://github.com/kubeseek-project/kubeseek-scenario-template)은 예제 시나리오, 편집기용 JSON Schema, 자동 검증 workflow가 들어 있는 GitHub Template repository입니다. **Use this template**로 저장소를 만든 뒤 `scenarios/`의 YAML을 고치면 됩니다.
+
+~~~sh
+kubeseek scenarios --scenarios-dir ./scenarios
+kubeseek scan --scenarios-dir ./scenarios --html
+~~~
+
 ### CI에서 차단과 위험 수용
 
 ~~~sh
@@ -298,8 +349,20 @@ MCP 클라이언트에 같은 기능을 도구로 제공합니다.
 
 저장소 구조, 모듈 간 의존 규칙, 시험·검증 명령은 [`docs/development.md`](docs/development.md)에 있습니다.
 
+## CI와 릴리스
+
+- 모든 pull request와 `main` push에서 Go 포맷, workspace 동기화, 모듈 경계, 각 Go 모듈의 build·vet·test, CLI 빠른 시작, 대시보드 시험·빌드, GoReleaser 설정, 컨테이너 빌드와 스모크 테스트를 검사합니다.
+- CodeQL은 Go와 JavaScript/TypeScript를 pull request, `main` push, 주간 일정에서 분석합니다.
+- `v*` 태그를 push하면 [릴리스 workflow](.github/workflows/release.yml)가 운영체제·아키텍처별 압축 파일과 `checksums.txt`를 GitHub Releases에 게시합니다. Actions 화면에서 수동 실행하면 게시하지 않는 snapshot artifact를 만듭니다.
+
 ## 라이선스
 
 [Apache License 2.0](LICENSE)
 
-Team LGTM
+---
+
+<p align="center">
+  <sub>Copyright Ⓒ 2026 Team LGTM</sub><br>
+  <sub>본 소스는 한국인터넷진흥원(KISA)이 주관하는 「차세대 보안리더 양성 프로그램(Best of the Best, BoB)」의 지원을 받아 수행된 결과물입니다.</sub><br>
+  <sub>Developed with support from the Best of the Best (BoB) Program administered by the Korea Internet &amp; Security Agency (KISA).</sub>
+</p>
