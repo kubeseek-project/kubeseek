@@ -39,8 +39,8 @@ type Basis struct {
 
 // RBACRow is one RBAC row of the setting table.
 type RBACRow struct {
-	ID          string          `yaml:"id"`
-	Doc         string          `yaml:"doc"`
+	ID          string `yaml:"id"`
+	Doc         string `yaml:"doc"`
 	Basis       `yaml:",inline"`
 	Requests    []RequestSpec   `yaml:"requests"`
 	AllOf       [][]RequestSpec `yaml:"all_of"`
@@ -63,8 +63,8 @@ type HostPathSpec struct {
 
 // SettingRow is one host access or node setting row.
 type SettingRow struct {
-	ID                string        `yaml:"id"`
-	Doc               string        `yaml:"doc"`
+	ID                string `yaml:"id"`
+	Doc               string `yaml:"doc"`
 	Basis             `yaml:",inline"`
 	Settings          []string      `yaml:"settings"`
 	Capabilities      []string      `yaml:"capabilities"`

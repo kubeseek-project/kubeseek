@@ -1,0 +1,57 @@
+name: Bug report
+description: Report reproducible incorrect behavior in KubeSeek
+title: "bug: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve KubeSeek. Do not include credentials, real cluster snapshots, or other sensitive data. Report suspected vulnerabilities through the private security link below instead.
+  - type: input
+    id: version
+    attributes:
+      label: KubeSeek version
+      description: Release version or commit SHA
+      placeholder: v1.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, CPU architecture, Kubernetes version, and deployment mode
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: Commands and synthetic inputs that reproduce the problem
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Sanitized logs, screenshots, or related links
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Data safety
+      options:
+        - label: I removed credentials, cluster names, object names, customer data, and other sensitive information.
+          required: true
+        - label: This is not a suspected security vulnerability.
+          required: true

@@ -1,8 +1,31 @@
-# KubeSeek
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/kubeseek-logo-dark.png">
+    <img alt="KubeSeek" src=".github/assets/kubeseek-logo-light.png" width="560">
+  </picture>
+  <p><b>Kubernetes attack-path analysis and prioritized remediation</b></p>
+</div>
 
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18193/badge)](https://www.bestpractices.dev/projects/18193)
+<p align="center">
+  <a href="LICENSE"><img alt="Apache-2.0 license" src="https://img.shields.io/badge/license-Apache--2.0-3B82F6?style=flat-square"></a>
+  <a href="https://github.com/kubeseek-project/kubeseek/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/kubeseek-project/kubeseek?style=flat-square"></a>
+  <a href="https://github.com/kubeseek-project/kubeseek/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/kubeseek-project/kubeseek/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/kubeseek-project/kubeseek/actions/workflows/codeql.yml"><img alt="CodeQL status" src="https://github.com/kubeseek-project/kubeseek/actions/workflows/codeql.yml/badge.svg?branch=main"></a>
+  <img alt="Go 1.27.4" src="https://img.shields.io/badge/Go-1.27.4-00ADD8?style=flat-square&logo=go&logoColor=white">
+  <img alt="Kubernetes 1.33 through 1.37" src="https://img.shields.io/badge/Kubernetes-1.33--1.37-326CE5?style=flat-square&logo=kubernetes&logoColor=white">
+  <a href="https://www.bestpractices.dev/projects/18193"><img alt="OpenSSF Best Practices" src="https://www.bestpractices.dev/projects/18193/badge"></a>
+</p>
 
-[한국어 문서](README.md)
+<p align="center">
+  <a href="#first-scan">Quick start</a> &nbsp;|&nbsp;
+  <a href="#features">Features</a> &nbsp;|&nbsp;
+  <a href="#architecture">Architecture</a> &nbsp;|&nbsp;
+  <a href="#common-workflows">Workflows</a> &nbsp;|&nbsp;
+  <a href="#custom-scenarios">Custom scenarios</a> &nbsp;|&nbsp;
+  <a href="CONTRIBUTING.md">Contributing</a> &nbsp;|&nbsp;
+  <a href="SECURITY.md">Security</a> &nbsp;|&nbsp;
+  <a href="README.md">한국어</a>
+</p>
 
 KubeSeek reads Kubernetes cluster configuration to find attack paths that are
 actually possible and the changes that will break those paths. Instead of
@@ -12,21 +35,31 @@ be able to obtain root access on a node.
 
 ## Features
 
-- Evaluates 60 built-in scenarios containing 382 attack paths and records why
-  each path is established, unresolved, or blocked.
-- Ranks remediation points by risk, service impact, blocking effect, and ease
-  of change.
-- Runs 37 Pod security, RBAC, and network posture checks derived from the
-  Kubernetes Pod Security Standards and the NSA/CISA Kubernetes Hardening
-  Guide, with optional ISMS-P and NIST SP 800-53 mappings.
-- Produces HTML, JSON, CSV, OCSF, and AWS Security Finding Format reports.
-- Compares two scans to show paths and posture findings that appeared or were
-  resolved.
-- Supports scheduled in-cluster scans and a web dashboard.
-- Generates Sigma, Splunk, Elastic, Microsoft Sentinel, and Falco detection
-  content and exposes the same functionality through an MCP server.
-- Can fail CI when established paths or posture findings exceed policy, while
-  keeping accepted risks visible through expiring exceptions.
+| Capability | What it does |
+|---|---|
+| 🧭 Attack-path evaluation | Evaluates 60 built-in scenarios containing 382 paths and records why each path is established, unresolved, or blocked |
+| 🛠️ Prioritized remediation | Ranks path-breaking changes by risk, service impact, blocking effect, and ease of change |
+| 🛡️ Posture checks | Runs 37 Pod security, RBAC, and network checks derived from PSS and the NSA/CISA guide, with ISMS-P and NIST SP 800-53 mappings |
+| 📄 Reports and standard formats | Produces HTML, JSON, CSV, OCSF, and AWS Security Finding Format results |
+| 🔄 Result comparison | Shows paths and posture findings that appeared, disappeared, or changed between two scans |
+| ☸️ Scheduled scans and dashboard | Installs a daily in-cluster scan and an optional web dashboard |
+| 📡 Detection content and MCP | Generates Sigma, Splunk, Elastic, Sentinel, and Falco content and exposes MCP tools |
+| 🚦 CI policy gates | Fails CI on established paths or posture findings while keeping accepted risk visible through expiring exceptions |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    K["Kubernetes API"] -->|GET only| C["Collector"]
+    C --> S["snapshot.json<br/>supplement.json"]
+    S --> E["Scenario Engine"]
+    E --> R["report.json<br/>checks.json"]
+    R --> A["Action Recommendation"]
+    R --> X["HTML · CSV · OCSF · ASFF"]
+    R --> D["Server · Dashboard"]
+```
+
+The `kubeseek` CLI orchestrates the collector, engine, and recommendation tool. Collection and evaluation can run separately, while the server and dashboard consume the same result contracts. See [docs/development.md](docs/development.md) for module boundaries.
 
 ## Security model and safe use
 
@@ -152,6 +185,17 @@ kubeseek collect -o snap/
 kubeseek scan snap/ --html
 ```
 
+## Custom scenarios
+
+Built-in scenarios ship in the executables. Put organization-specific scenario YAML in a separate directory and add it with `--scenarios-dir`.
+
+The [KubeSeek Scenario Template](https://github.com/kubeseek-project/kubeseek-scenario-template) is a GitHub Template repository with an example scenario, editor JSON Schema, and automatic validation workflow. Select **Use this template**, then edit the YAML under `scenarios/`.
+
+```sh
+kubeseek scenarios --scenarios-dir ./scenarios
+kubeseek scan --scenarios-dir ./scenarios --html
+```
+
 Enforce policy in CI:
 
 ```sh
@@ -210,6 +254,20 @@ welcome.
 
 See [CHANGELOG.md](CHANGELOG.md) for human-readable release notes.
 
+## CI and releases
+
+- Every pull request and push to `main` checks Go formatting and workspace metadata, module boundaries, build/vet/test for each Go module, the CLI quick start, dashboard tests and build, GoReleaser configuration, and a container build and smoke test.
+- CodeQL analyzes Go and JavaScript/TypeScript on pull requests, pushes to `main`, and a weekly schedule.
+- Pushing a `v*` tag runs the [release workflow](.github/workflows/release.yml), which publishes archives for each supported operating system and architecture plus `checksums.txt` to GitHub Releases. A manual run creates an unpublished snapshot artifact instead.
+
 ## License
 
 KubeSeek is released under the [Apache License 2.0](LICENSE).
+
+---
+
+<p align="center">
+  <sub>Copyright Ⓒ 2026 Team LGTM</sub><br>
+  <sub>본 소스는 한국인터넷진흥원(KISA)이 주관하는 「차세대 보안리더 양성 프로그램(Best of the Best, BoB)」의 지원을 받아 수행된 결과물입니다.</sub><br>
+  <sub>Developed with support from the Best of the Best (BoB) Program administered by the Korea Internet &amp; Security Agency (KISA).</sub>
+</p>

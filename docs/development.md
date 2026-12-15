@@ -28,6 +28,8 @@
 
 실행 컴포넌트끼리는 Go import 하지 않는다. 공용 import 대상은 `contracts`, `scenarios` 뿐이며 `tools/importcheck.sh`가 CI에서 강제한다. 모듈별 허용 목록은 그 스크립트의 `ALLOW`에 있다.
 
+`scenarios/`는 제품에 임베드되는 내장 카탈로그만 관리한다. 조직별 사용자 시나리오는 [KubeSeek Scenario Template](https://github.com/kubeseek-project/kubeseek-scenario-template)에서 별도 저장소로 관리하고 `--scenarios-dir`로 불러온다.
+
 `kubeseek`도 엔진·수집기·추천을 import 하지 않고 프로세스로 실행한다. 실행 파일을 찾는 순서는 `KUBESEEK_ENGINE`·`KUBESEEK_COLLECTOR`·`KUBESEEK_RECOMMEND` → `kubeseek`와 같은 폴더 → PATH다([`cli/README.md`](../cli/README.md)).
 
 ## 빌드
@@ -62,6 +64,8 @@ go -C engine test ./internal/catalog -run '^TestBuiltinCounts$' -count=1
 - 시나리오를 고친 뒤에는 `python3 -I tools/source-lock.py`로 잠금을 다시 계산한다.
 - 내장 정의를 고치면 그 시나리오의 위험도 등급을 다시 검토하고 [`recommend/policy/impact.yaml`](../recommend/policy/impact.yaml)의 해시 두 개(`scenario_sha256`, `scenario_file_sha256`)를 새 값으로 바꾼다. 바꾸지 않으면 추천 결과에서 그 시나리오의 위험도가 매겨지지 않는다. `go -C engine test ./internal/catalog -run '^TestImpactTablePinsBuiltinDefinitions$'`가 어긋난 정의와 새 해시를 알려 준다.
 - 대시보드 시험과 빌드는 [`dashboard/README.md`](../dashboard/README.md)에 있다.
-- CI는 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)이다. push와 pull request마다 import 검사, 모듈별 build·vet·test, README 빠른 시작 빌드, 대시보드 시험과 빌드를 돌린다.
+- CI는 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)이다. push와 pull request마다 Go 포맷과 workspace 동기화, import 검사, 모듈별 build·vet·test, README 빠른 시작 빌드, 대시보드 시험·빌드, GoReleaser 설정, 컨테이너 빌드와 스모크 테스트를 돌린다. 같은 workflow는 Actions 화면에서 수동으로도 실행할 수 있다.
+- [CodeQL workflow](../.github/workflows/codeql.yml)는 Go와 JavaScript/TypeScript를 pull request, `main` push, 주간 일정에서 분석한다.
+- [릴리스 workflow](../.github/workflows/release.yml)는 `v*` 태그에서 GoReleaser로 배포 파일과 `checksums.txt`를 게시한다. 수동 실행은 게시하지 않는 snapshot artifact를 만든다.
 
 단위 검사와 빌드가 실제 클러스터 판정 정확도를 뜻하지는 않는다.
