@@ -161,6 +161,8 @@ export const RELATION_REASONS: Record<string, string> = {
  */
 export type Relation = {
   source?: string; target?: string; models: string[]; witnesses?: number; points: number[]; sourceInfra?: string; targetInfra?: string;
+  /** a folded target (Pods the attacker makes, a host file on every node): the concrete targets it stands for, counted up to 4,096 */
+  targetVariants?: number;
   /** one witness of the pair step by step (example_path); absent when the report has none for it */
   example?: ExamplePath;
 };
@@ -213,6 +215,10 @@ export function relations(path: DigestPath): Relations | undefined {
   if (typeof total !== "number") return undefined;
   const label = (v: unknown) => (v && typeof v === "object" ? str((v as Record<string, unknown>).label) : undefined);
   const infra = (v: unknown) => (v && typeof v === "object" ? str((v as Record<string, unknown>).infrastructure) : undefined);
+  const variants = (v: unknown) => {
+    const n = v && typeof v === "object" ? (v as Record<string, unknown>).variants : undefined;
+    return typeof n === "number" && n >= 1 ? n : undefined;
+  };
   const items: Relation[] = [];
   for (const raw of Array.isArray(rel.items) ? rel.items : []) {
     if (!raw || typeof raw !== "object") continue;
@@ -226,6 +232,7 @@ export function relations(path: DigestPath): Relations | undefined {
       points: (Array.isArray(r.points) ? r.points : []).filter((n): n is number => typeof n === "number"),
       ...(infra(r.source) ? {sourceInfra: infra(r.source)} : {}),
       ...(infra(r.target) ? {targetInfra: infra(r.target)} : {}),
+      ...(variants(r.target) ? {targetVariants: variants(r.target)} : {}),
       ...(example ? {example} : {}),
     });
   }

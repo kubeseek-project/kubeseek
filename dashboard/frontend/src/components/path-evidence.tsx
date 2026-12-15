@@ -114,6 +114,7 @@ function PathRelations({rel}: {rel: Relations | undefined}) {
     return (
       <li key={i}>
         {r.source ?? <span className="ks-muted">시작 선택 없음</span>} → <b>{r.target ?? <span className="ks-muted">목표를 정하지 못함</span>}</b>{r.targetInfra && <span className="ks-muted"> (노드 인프라)</span>}
+        {r.targetVariants && <span className="ks-muted" title="엔진이 이름 끝(노드·생성 이름)만 다른 목표를 한 줄로 묶었습니다"> (실제 목표 {r.targetVariants.toLocaleString("ko-KR")}개{r.targetVariants >= 4096 ? " 이상" : ""})</span>}
         {tail && <span className="ks-detail">{tail}</span>}
         {r.example && <RelationExample example={r.example} />}
       </li>

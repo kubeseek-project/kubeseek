@@ -187,6 +187,13 @@ test("paths: starts and targets", () => {
   const split = splitRelations(marked.items);
   assert.deepEqual(split.open.map(r => r.source), ["Deployment lab-shop/shop-platform"]);
   assert.deepEqual(split.infra.map(r => r.source), ["DaemonSet kube-system/calico-node", "Pod kube-system/kube-apiserver-cp"]);
+  // a folded target carries how many concrete targets it stands for; others carry nothing
+  const folded = relations(p("KubeSeek-017", "p001", "TRUE", {relations: {complete: true, total: 3, listed: 3, items: [
+    {source: {label: "ServiceAccount lab/a"}, target: {label: "Pod lab/kubeseek-cronjob-a-*", uid: null, variants: 12}, models: [], points: []},
+    {source: {label: "ServiceAccount lab/a"}, target: {label: "HostFile *:/etc/kubernetes/admin.conf", uid: null, variants: 0}, models: [], points: []},
+    {source: {label: "ServiceAccount lab/a"}, target: {label: "Secret lab/s", uid: "s"}, models: [], points: []},
+  ]}}))!;
+  assert.deepEqual(folded.items.map(r => r.targetVariants), [12, undefined, undefined]);
 });
 
 test("assumptions: path list, sentences, supplied ends in the graph", () => {
