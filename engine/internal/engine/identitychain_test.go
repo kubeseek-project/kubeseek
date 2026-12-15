@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/kubeseek-project/kubeseek/engine/internal/catalog"
+	"github.com/kubeseek-project/kubeseek/engine/internal/operators"
 )
 
 // Identity chains (identity-chain-design.md 4, 5, 8).
@@ -169,6 +170,65 @@ func TestIdentityChainDepth(t *testing.T) {
 	}
 	if r := reachOf(g, stateOf(t, g, "sa:app/s1"), "general-v1"); r == nil || r.Admin || r.Reached != 6 {
 		t.Errorf("s1 (7 edges to the admin): %+v", r)
+	}
+}
+
+// A self grant joins a ServiceAccount to its virtual identity, where the
+// chain ends (what it reaches is not evaluated), or to the admin for a
+// grant of the cluster admin; each counts one edge. The virtual identity
+// is reached but is not a start.
+func TestIdentityChainVirtual(t *testing.T) {
+	f := chainCluster(t)
+	both := []string{"general-v1", "vulnerable-v1"}
+	// quiet gets web's token; quiet may make itself admin of app; web may
+	// make itself the cluster admin under vulnerable-v1
+	f.path("KubeSeek-028", "p001", catalog.SourceIdentity,
+		[]ChainEdge{{From: "sa:app/quiet", To: "sa:app/web", Models: both}}, map[string][]string{"sa:app/quiet": both})
+	f.run.Virtual = []*VirtualIdentity{{
+		Grant:  operators.SelfGrant{SANamespace: "app", SAName: "quiet", Namespace: "app", RoleKind: "ClusterRole", RoleName: "cluster-admin", NamespaceAdmin: true},
+		Models: both,
+	}, {
+		Grant:  operators.SelfGrant{SANamespace: "app", SAName: "web", RoleKind: "ClusterRole", RoleName: "cluster-admin", Admin: true},
+		Models: []string{"vulnerable-v1"},
+	}}
+	f.run.VirtualUnresolved = true
+	g := BuildChains(f.run)
+	if !slices.Contains(g.Reasons, "self_grant_not_followed") || !slices.Contains(g.Reasons, "self_grant_unresolved") || g.Complete {
+		t.Errorf("reasons: %v", g.Reasons)
+	}
+	v := stateOf(t, g, "virtual:app/quiet:app:ClusterRole/cluster-admin")
+	if s := g.States[v]; s.Kind != StateVirtual || s.Grant == nil || !s.Grant.NamespaceAdmin || s.Label != "ServiceAccount app/quiet as admin of namespace app" {
+		t.Fatalf("virtual state: %+v", s)
+	}
+	for _, e := range g.Edges {
+		if e.From == v {
+			t.Errorf("an edge leaves the virtual identity: %+v", e)
+		}
+	}
+	quiet := stateOf(t, g, "sa:app/quiet")
+	// general-v1: the virtual identity and web's token, no admin
+	if r := reachOf(g, quiet, "general-v1"); r == nil || r.Admin || r.Reached != 2 || slices.Contains(r.Models, "vulnerable-v1") {
+		t.Errorf("quiet under general-v1: %+v", r)
+	}
+	// vulnerable-v1: web's token, then web's grant of the admin
+	r := reachOf(g, quiet, "vulnerable-v1")
+	if r == nil || !r.Admin || r.AdminDepth != 2 {
+		t.Fatalf("quiet under vulnerable-v1: %+v", r)
+	}
+	kinds := []string{}
+	for _, e := range r.AdminChain {
+		kinds = append(kinds, g.Edges[e].Via.Kind)
+	}
+	if !slices.Equal(kinds, []string{ViaRelation, ViaSelfGrant}) {
+		t.Errorf("chain: %v", kinds)
+	}
+	if r := reachOf(g, stateOf(t, g, "sa:app/web"), "vulnerable-v1"); r == nil || !r.Admin || r.AdminDepth != 1 {
+		t.Errorf("web under vulnerable-v1: %+v", r)
+	}
+	for _, x := range g.Reach {
+		if g.States[x.Start].Kind == StateVirtual {
+			t.Errorf("a virtual identity is a start: %+v", x)
+		}
 	}
 }
 

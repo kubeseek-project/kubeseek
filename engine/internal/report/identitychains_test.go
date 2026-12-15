@@ -56,3 +56,43 @@ func TestIdentityChainsWire(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A virtual identity carries its grant; a self grant names it and lists
+// models.
+func TestIdentityChainsWireVirtual(t *testing.T) {
+	cg := &engine.ChainGrant{Namespace: "app", RoleKind: "ClusterRole", RoleName: "cluster-admin", NamespaceAdmin: true}
+	g := &engine.ChainGraph{Complete: false, Reasons: []string{"self_grant_not_followed", "self_grant_unresolved"},
+		States: []engine.ChainState{
+			{ID: "admin", Kind: engine.StateAdmin, Label: "cluster admin"},
+			{ID: "sa:app/quiet", Kind: engine.StateServiceAccount, Label: "ServiceAccount app/quiet"},
+			{ID: "sa:app/web", Kind: engine.StateServiceAccount, Label: "ServiceAccount app/web"},
+			{ID: "virtual:app/quiet:app:ClusterRole/cluster-admin", Kind: engine.StateVirtual, Label: "ServiceAccount app/quiet as admin of namespace app", Grant: cg},
+		},
+		Edges: []engine.ChainGraphEdge{
+			{From: 1, To: 3, Via: engine.ChainVia{Kind: engine.ViaSelfGrant, Grant: cg}, Models: []string{"general-v1"}},
+			{From: 2, To: 0, Via: engine.ChainVia{Kind: engine.ViaSelfGrant, Grant: &engine.ChainGrant{RoleKind: "ClusterRole", RoleName: "cluster-admin"}}, Models: []string{"general-v1"}},
+		},
+	}
+	w := chainsWire(g)
+	if err := schema.Validate(schema.SchemaIdentityChains, w); err != nil {
+		t.Fatal(err)
+	}
+	st := w["states"].([]any)[3].(map[string]any)
+	if gr := st["grant"].(map[string]any); gr["namespace"] != "app" || gr["namespace_admin"] != true {
+		t.Errorf("grant: %v", gr)
+	}
+	if gr := w["edges"].([]any)[1].(map[string]any)["via"].(map[string]any)["grant"].(map[string]any); gr["namespace"] != nil {
+		t.Errorf("a cluster-wide grant: %v", gr)
+	}
+	// a virtual identity's state without its grant, a self grant without
+	// models: refused
+	delete(st, "grant")
+	if err := schema.Validate(schema.SchemaIdentityChains, w); err == nil {
+		t.Error("a virtual identity without its grant passes")
+	}
+	st["grant"] = grantWire(cg)
+	delete(w["edges"].([]any)[0].(map[string]any), "models")
+	if err := schema.Validate(schema.SchemaIdentityChains, w); err == nil {
+		t.Error("a self grant without models passes")
+	}
+}

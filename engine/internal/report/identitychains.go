@@ -21,11 +21,17 @@ func chainsWire(g *engine.ChainGraph) map[string]any {
 		if s.Kind == engine.StatePod && s.Node != "" {
 			w["node"] = s.Node
 		}
+		if s.Grant != nil {
+			w["grant"] = grantWire(s.Grant)
+		}
 		states = append(states, w)
 	}
 	edges := []any{}
 	for _, e := range g.Edges {
 		via := map[string]any{"kind": e.Via.Kind}
+		if e.Via.Grant != nil {
+			via["grant"] = grantWire(e.Via.Grant)
+		}
 		if e.Via.Kind == engine.ViaRelation {
 			var target any
 			if e.Via.RelTarget != "" {
@@ -59,6 +65,16 @@ func chainsWire(g *engine.ChainGraph) map[string]any {
 		})
 	}
 	return map[string]any{"complete": g.Complete, "incomplete_reasons": reasons, "states": states, "edges": edges, "reach": reach}
+}
+
+// grantWire is a self grant's binding: its namespace (null cluster-wide),
+// the role and whether it makes the ServiceAccount that namespace's admin.
+func grantWire(g *engine.ChainGrant) map[string]any {
+	var ns any
+	if g.Namespace != "" {
+		ns = g.Namespace
+	}
+	return map[string]any{"namespace": ns, "role": map[string]any{"kind": g.RoleKind, "name": g.RoleName}, "namespace_admin": g.NamespaceAdmin}
 }
 
 func anyStrings(ss []string) []any {

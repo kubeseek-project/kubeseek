@@ -286,6 +286,10 @@ type Run struct {
 	Context     *observation.Context
 	Definitions []*DefinitionRun
 	TotalPaths  int
+	// Virtual: the self grants of the identity chains (identityvirtual.go);
+	// VirtualUnresolved: some could not be decided
+	Virtual           []*VirtualIdentity
+	VirtualUnresolved bool
 }
 
 // ErrCanceled is returned when the context ends before completion.
@@ -325,15 +329,21 @@ func Execute(ctx context.Context, oc *observation.Context, cat *catalog.Catalog,
 	opt.examples = &exampleRoom{}
 	selected := sel.Selected(cat)
 	if opt.Workers > 1 && len(selected) > 1 {
-		return executeParallel(ctx, oc, selected, opt, run, guard, pool, stamp, deliver)
-	}
-	for _, sd := range selected {
-		dr, err := runDefinition(ctx, oc, sd, opt, sequentialEnv(opt, guard, pool, emit))
-		if err != nil {
+		if _, err := executeParallel(ctx, oc, selected, opt, run, guard, pool, stamp, deliver); err != nil {
 			return nil, err
 		}
-		opt.examples.admit(dr)
-		run.Definitions = append(run.Definitions, dr)
+	} else {
+		for _, sd := range selected {
+			dr, err := runDefinition(ctx, oc, sd, opt, sequentialEnv(opt, guard, pool, emit))
+			if err != nil {
+				return nil, err
+			}
+			opt.examples.admit(dr)
+			run.Definitions = append(run.Definitions, dr)
+		}
+	}
+	if err := evaluateVirtual(ctx, run, selected, opt); err != nil {
+		return nil, err
 	}
 	return run, nil
 }

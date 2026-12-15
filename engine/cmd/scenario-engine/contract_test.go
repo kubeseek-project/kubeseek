@@ -347,7 +347,19 @@ func checkChains(t *testing.T, path string) {
 			t.Errorf("%s: edge %d names a state not listed: %v", filepath.Base(path), i, em)
 		}
 		via := em["via"].(map[string]any)
-		if via["kind"] != "RELATION" {
+		from := em["from"].(string)
+		if strings.HasPrefix(from, "virtual:") {
+			t.Errorf("%s: edge %d leaves a virtual identity, which is not followed", filepath.Base(path), i)
+		}
+		switch via["kind"] {
+		case "SELF_GRANT":
+			// a ServiceAccount to its virtual identity, or to the admin
+			if !strings.HasPrefix(from, "sa:") || (em["to"] != "admin" && !strings.HasPrefix(em["to"].(string), "virtual:"+strings.TrimPrefix(from, "sa:")+":")) {
+				t.Errorf("%s: edge %d: self grant %s -> %s", filepath.Base(path), i, from, em["to"])
+			}
+			continue
+		case "RELATION":
+		default:
 			continue
 		}
 		rel := via["relation"].(map[string]any)

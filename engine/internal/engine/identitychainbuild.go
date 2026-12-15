@@ -7,6 +7,7 @@ import (
 
 	"github.com/kubeseek-project/kubeseek/contracts/observation"
 	"github.com/kubeseek-project/kubeseek/engine/internal/facts"
+	"github.com/kubeseek-project/kubeseek/engine/internal/operators"
 )
 
 // Identity chain graph (identity-chain-design.md 8, 9).
@@ -16,8 +17,10 @@ import (
 // of a node its root reaches (NODE_CONTAINS) and the node's kubelet
 // credential (NODE_KUBELET). Each start (an observed Pod, or a
 // ServiceAccount the graph holds) is searched per model, breadth first by
-// relation edges (a fixed rule costs nothing), down to maxChainDepth
-// relation edges; the cluster admin ends a chain.
+// relation edges (a fixed rule costs nothing; a self grant costs one),
+// down to maxChainDepth of them; the cluster admin ends a chain. A virtual
+// identity (a self grant of a role short of the admin) ends a chain too:
+// what it reaches is not evaluated.
 
 // maxChainDepth bounds the relation edges of a chain.
 const maxChainDepth = 6
@@ -32,6 +35,7 @@ const (
 	StateNode           = "Node"
 	StateNodeRoot       = "NodeRoot"
 	StateAdmin          = "Admin"
+	StateVirtual        = "VirtualIdentity"
 )
 
 // Chain edge kinds (via).
@@ -40,23 +44,41 @@ const (
 	ViaTokenMount  = "TOKEN_MOUNT"
 	ViaNodeContain = "NODE_CONTAINS"
 	ViaNodeKubelet = "NODE_KUBELET"
+	// ViaSelfGrant: a ServiceAccount binds a role to itself (to a virtual
+	// identity, or to the admin)
+	ViaSelfGrant = "SELF_GRANT"
 )
+
+// fixedVia: a fixed rule (costs no relation edge in a chain).
+func fixedVia(kind string) bool {
+	return kind == ViaTokenMount || kind == ViaNodeContain || kind == ViaNodeKubelet
+}
+
+// ChainGrant is the binding a self grant creates: the role, and the
+// namespace ("" cluster-wide).
+type ChainGrant struct {
+	Namespace          string
+	RoleKind, RoleName string
+	NamespaceAdmin     bool
+}
 
 // ChainState is one attacker state.
 type ChainState struct {
 	ID, Kind, Label, UID string
-	Node                 string // the node of a Pod
+	Node                 string      // the node of a Pod
+	Grant                *ChainGrant // a virtual identity's grant
 }
 
-// ChainVia is where an edge comes from: a fixed rule, or the paths of one
-// definition with the same source use (sorted), with the relation of the
-// first of them that showed it.
+// ChainVia is where an edge comes from: a fixed rule, a self grant, or the
+// paths of one definition with the same source use (sorted), with the
+// relation of the first of them that showed it.
 type ChainVia struct {
 	Kind                 string
 	DefinitionRef        string
 	Paths                []string
 	SourceUse            string
 	RelSource, RelTarget string
+	Grant                *ChainGrant
 }
 
 // ChainGraphEdge is one edge of the graph (states by index).
@@ -154,6 +176,22 @@ func BuildChains(run *Run) *ChainGraph {
 				}
 			}
 		}
+	}
+	if run.VirtualUnresolved {
+		reasons["self_grant_unresolved"] = true
+	}
+	// self grants: to the admin, or to a virtual identity whose own reach
+	// is not followed
+	for _, vi := range run.Virtual {
+		g := vi.Grant
+		from := b.saState(g.SANamespace, g.SAName)
+		cg := &ChainGrant{Namespace: g.Namespace, RoleKind: g.RoleKind, RoleName: g.RoleName, NamespaceAdmin: g.NamespaceAdmin}
+		if g.Admin {
+			b.edge(from, b.resolve("admin")[0], ChainVia{Kind: ViaSelfGrant, Grant: cg}, vi.Models)
+			continue
+		}
+		reasons["self_grant_not_followed"] = true
+		b.edge(from, b.virtualState(g, cg), ChainVia{Kind: ViaSelfGrant, Grant: cg}, vi.Models)
 	}
 	b.fixedRules()
 	if b.bound {
@@ -388,6 +426,25 @@ func (b *chainBuilder) kubeletState(name string) int {
 	return b.state(s)
 }
 
+// virtualState is a ServiceAccount with a role it bound to itself.
+func (b *chainBuilder) virtualState(g operators.SelfGrant, cg *ChainGrant) int {
+	sa := g.SANamespace + "/" + g.SAName
+	scope := g.Namespace
+	if scope == "" {
+		scope = "*"
+	}
+	label := "ServiceAccount " + sa + " + " + g.RoleKind + " " + g.RoleName
+	switch {
+	case g.NamespaceAdmin:
+		label = "ServiceAccount " + sa + " as admin of namespace " + g.Namespace
+	case g.Namespace == "":
+		label += " cluster-wide"
+	default:
+		label += " in namespace " + g.Namespace
+	}
+	return b.state(ChainState{ID: "virtual:" + sa + ":" + scope + ":" + g.RoleKind + "/" + g.RoleName, Kind: StateVirtual, Label: label, Grant: cg})
+}
+
 func (b *chainBuilder) rootState(n *observation.Resource) int {
 	return b.state(ChainState{ID: "noderoot:" + n.Ref.Name, Kind: StateNodeRoot, Label: "NodeRoot " + n.Ref.Name, UID: n.Ref.UID})
 }
@@ -572,7 +629,7 @@ func (b *chainBuilder) search(out [][]int, start int, model string) (map[int]int
 				if _, seen := dist[e.To]; seen {
 					continue
 				}
-				if e.Via.Kind != ViaRelation {
+				if fixedVia(e.Via.Kind) {
 					dist[e.To], par[e.To] = d, ei
 					stack = append(stack, e.To)
 				} else if d < maxChainDepth {

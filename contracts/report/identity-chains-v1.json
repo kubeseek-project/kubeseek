@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "KubeSeek identity chains v1",
-  "description": "identity_chains of a scenario-engine report (engine/docs/identity-chain-design.md): the attacker states the true paths connect. A state is an identity (a ServiceAccount token, a node's kubelet credential), a position (code running in a Pod, root on a node) or the cluster admin. An edge is a fixed Kubernetes rule (a Pod holds the tokens mounted in it; a node's root reaches its Pods and its kubelet credential) or a true path whose scenario declares the state it gives (info.final_effect_state): from the state its start acts from (the Pod for a path that acts from inside the start, the ServiceAccount or kubelet identity whose credential it calls the API with) to the states its targets give. Edges are taken from the true witnesses and lineages before the relations fold their ends. Path results are not changed by chains. reach lists, per start (a Pod or a ServiceAccount the graph holds), what it reaches through at least one relation edge, depth counted in relation edges up to 6; the admin ends a chain. A chain holds under a model when every edge of it does (the models of a reach row are those under which the start reaches the same). One edge stands for the paths of one definition with the same source use between the same two states. States are sorted by id, edges by their ends' positions, kind, definition_ref and source_use, reach by start then model. The engine contract tests validate every report against this file.",
+  "description": "identity_chains of a scenario-engine report (engine/docs/identity-chain-design.md): the attacker states the true paths connect. A state is an identity (a ServiceAccount token, a node's kubelet credential), a position (code running in a Pod, root on a node), a virtual identity (a ServiceAccount with a role it may bind to itself) or the cluster admin. An edge is a fixed Kubernetes rule (a Pod holds the tokens mounted in it; a node's root reaches its Pods and its kubelet credential), a true path whose scenario declares the state it gives (info.final_effect_state): from the state its start acts from (the Pod for a path that acts from inside the start, the ServiceAccount or kubelet identity whose credential it calls the API with) to the states its targets give, or a self grant (a ServiceAccount binds a role to itself: to the admin for a role with every permission cluster-wide, otherwise to the virtual identity). What a virtual identity reaches is not evaluated: a chain ends there. Edges are taken from the true witnesses and lineages before the relations fold their ends. Path results are not changed by chains. reach lists, per start (a Pod or a ServiceAccount the graph holds), what it reaches through at least one relation edge, depth counted in relation edges (RELATION and SELF_GRANT each count one) up to 6; the admin ends a chain. A chain holds under a model when every edge of it does (the models of a reach row are those under which the start reaches the same). One edge stands for the paths of one definition with the same source use between the same two states. States are sorted by id, edges by their ends' positions, kind, definition_ref and source_use, reach by start then model. The engine contract tests validate every report against this file.",
   "type": "object",
   "required": ["complete", "incomplete_reasons", "states", "edges", "reach"],
   "additionalProperties": false,
   "properties": {
-    "complete": {"description": "every true path that gives a state left all its edges here: when false, a chain that is not listed says nothing", "type": "boolean"},
+    "complete": {"description": "every true path that gives a state left all its edges here and every chain is followed to its end: when false, a chain that is not listed says nothing", "type": "boolean"},
     "incomplete_reasons": {
-      "description": "why complete is false, sorted: chain_bound (state edges past the engine's bounds: 8,192 per model run of a path and per report, 4,096 reach rows), relations_incomplete (a path's relations are not complete, so its edges may not all be recorded), state_target_unresolved (a true witness whose targets name no state its scenario gives: a target not determined or not observed)",
+      "description": "why complete is false, sorted: chain_bound (state edges past the engine's bounds: 8,192 per model run of a path and per report, 4,096 reach rows), relations_incomplete (a path's relations are not complete, so its edges may not all be recorded), self_grant_not_followed (a ServiceAccount may bind itself a role short of the admin: what that virtual identity reaches is not evaluated), self_grant_unresolved (whether a ServiceAccount may bind a role to itself could not be decided: RBAC not collected completely, or admission of the binding undecided), state_target_unresolved (a true witness whose targets name no state its scenario gives: a target not determined or not observed)",
       "type": "array",
       "uniqueItems": true,
-      "items": {"enum": ["chain_bound", "relations_incomplete", "state_target_unresolved"]}
+      "items": {"enum": ["chain_bound", "relations_incomplete", "self_grant_not_followed", "self_grant_unresolved", "state_target_unresolved"]}
     },
     "states": {"type": "array", "items": {"$ref": "#/$defs/state"}},
     "edges": {"type": "array", "items": {"$ref": "#/$defs/edge"}},
@@ -22,17 +22,40 @@
     {"if": {"properties": {"complete": {"const": false}}}, "then": {"properties": {"incomplete_reasons": {"minItems": 1}}}}
   ],
   "$defs": {
+    "grant": {
+      "description": "the binding a self grant creates: its namespace (null for a ClusterRoleBinding), the role, and whether the role gives every permission in that namespace",
+      "type": "object",
+      "required": ["namespace", "role", "namespace_admin"],
+      "additionalProperties": false,
+      "properties": {
+        "namespace": {"type": ["string", "null"], "minLength": 1},
+        "role": {
+          "type": "object",
+          "required": ["kind", "name"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {"enum": ["Role", "ClusterRole"]},
+            "name": {"type": "string", "minLength": 1}
+          }
+        },
+        "namespace_admin": {"type": "boolean"}
+      }
+    },
     "state": {
       "type": "object",
       "required": ["id", "kind", "label", "uid"],
       "additionalProperties": false,
       "properties": {
-        "id": {"description": "pod:<namespace>/<name>, sa:<namespace>/<name>, node:<name> (the kubelet identity system:node:<name>), noderoot:<name>, admin", "type": "string", "minLength": 1},
-        "kind": {"enum": ["Pod", "ServiceAccount", "Node", "NodeRoot", "Admin"]},
+        "id": {"description": "pod:<namespace>/<name>, sa:<namespace>/<name>, node:<name> (the kubelet identity system:node:<name>), noderoot:<name>, virtual:<namespace>/<name>:<binding namespace or *>:<role kind>/<role name>, admin", "type": "string", "minLength": 1},
+        "kind": {"enum": ["Pod", "ServiceAccount", "Node", "NodeRoot", "VirtualIdentity", "Admin"]},
         "label": {"type": "string", "minLength": 1},
         "uid": {"description": "the observed object's uid (the Node's for Node and NodeRoot); null when there is none", "type": ["string", "null"], "minLength": 1},
-        "node": {"description": "a Pod's node (spec.nodeName), when scheduled", "type": "string", "minLength": 1}
-      }
+        "node": {"description": "a Pod's node (spec.nodeName), when scheduled", "type": "string", "minLength": 1},
+        "grant": {"$ref": "#/$defs/grant"}
+      },
+      "if": {"properties": {"kind": {"const": "VirtualIdentity"}}},
+      "then": {"required": ["grant"]},
+      "else": {"not": {"required": ["grant"]}}
     },
     "edge": {
       "type": "object",
@@ -42,9 +65,9 @@
         "from": {"description": "a state id", "type": "string", "minLength": 1},
         "to": {"description": "a state id", "type": "string", "minLength": 1},
         "via": {"$ref": "#/$defs/via"},
-        "models": {"description": "the models with a true witness or lineage of the edge (a RELATION edge only; a fixed rule holds under every model)", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}}
+        "models": {"description": "the models with a true witness or lineage of the edge, or under which admission allows a self grant's binding (not on a fixed rule, which holds under every model)", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}}
       },
-      "if": {"properties": {"via": {"properties": {"kind": {"const": "RELATION"}}}}},
+      "if": {"properties": {"via": {"properties": {"kind": {"enum": ["RELATION", "SELF_GRANT"]}}}}},
       "then": {"required": ["models"]},
       "else": {"not": {"required": ["models"]}}
     },
@@ -53,7 +76,7 @@
       "required": ["kind"],
       "additionalProperties": false,
       "properties": {
-        "kind": {"description": "TOKEN_MOUNT: the Pod mounts the ServiceAccount's token (its projected token volume, or a ServiceAccount token Secret it mounts); NODE_CONTAINS: root on the node reaches the Pod scheduled there; NODE_KUBELET: root on the node holds its kubelet credential; RELATION: a true path", "enum": ["TOKEN_MOUNT", "NODE_CONTAINS", "NODE_KUBELET", "RELATION"]},
+        "kind": {"description": "TOKEN_MOUNT: the Pod mounts the ServiceAccount's token (its projected token volume, or a ServiceAccount token Secret it mounts); NODE_CONTAINS: root on the node reaches the Pod scheduled there; NODE_KUBELET: root on the node holds its kubelet credential; RELATION: a true path; SELF_GRANT: the ServiceAccount may create the binding (create on the binding kind and bind on the role, in the binding's namespace) and admission allows it", "enum": ["TOKEN_MOUNT", "NODE_CONTAINS", "NODE_KUBELET", "RELATION", "SELF_GRANT"]},
         "definition_ref": {"type": "string", "minLength": 1},
         "path_ids": {"description": "the definition's true paths with this source use that show the edge, sorted", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
         "source_use": {"description": "how the paths' start acts: POSITION from inside it, IDENTITY with its credential", "enum": ["POSITION", "IDENTITY"]},
@@ -66,11 +89,23 @@
             "source": {"type": "string"},
             "target": {"type": ["string", "null"]}
           }
-        }
+        },
+        "grant": {"$ref": "#/$defs/grant"}
       },
-      "if": {"properties": {"kind": {"const": "RELATION"}}},
-      "then": {"required": ["definition_ref", "path_ids", "source_use", "relation"]},
-      "else": {"maxProperties": 1}
+      "allOf": [
+        {
+          "if": {"properties": {"kind": {"const": "RELATION"}}},
+          "then": {"required": ["definition_ref", "path_ids", "source_use", "relation"], "not": {"required": ["grant"]}}
+        },
+        {
+          "if": {"properties": {"kind": {"const": "SELF_GRANT"}}},
+          "then": {"required": ["grant"], "maxProperties": 2}
+        },
+        {
+          "if": {"properties": {"kind": {"enum": ["TOKEN_MOUNT", "NODE_CONTAINS", "NODE_KUBELET"]}}},
+          "then": {"maxProperties": 1}
+        }
+      ]
     },
     "reach": {
       "type": "object",
@@ -82,7 +117,7 @@
         "admin": {"description": "the start reaches the cluster admin", "type": "boolean"},
         "admin_depth": {"description": "relation edges of the shortest chain to the admin; null when admin is false", "type": ["integer", "null"], "minimum": 1, "maximum": 6},
         "admin_chain": {"description": "positions in edges of that chain, in order (fixed rules included); empty when admin is false", "type": "array", "items": {"type": "integer", "minimum": 0}},
-        "reached_states": {"description": "states reached through at least one relation edge", "type": "integer", "minimum": 1},
+        "reached_states": {"description": "states reached through at least one relation edge (virtual identities included)", "type": "integer", "minimum": 1},
         "chain_only_paths": {"description": "true paths (<definition_ref>/<path_id>) a reached state starts that the start's own states (itself and the tokens it holds) do not", "type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
         "complete": {"description": "the chains of the start are all listed (as complete above)", "type": "boolean"}
       },
