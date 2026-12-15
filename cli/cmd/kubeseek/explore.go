@@ -103,8 +103,10 @@ type xInput struct {
 	check         func(string) string // "": fine; else what is wrong
 	done          func(string) (*xPage, error)
 	run           func(string) bool
-	// or an action: its result line, then back to the page before
-	act func(string) (string, error)
+	// or an action: its result line, then back to the page before (or
+	// further, to the page of the anchor upTo)
+	act  func(string) (string, error)
+	upTo string
 }
 
 func textPage(title string, text string) *xPage {
@@ -412,7 +414,7 @@ func (m *explorer) inputKey(p *xPage, k tea.KeyPressMsg) tea.Cmd {
 		}
 		if in.act != nil {
 			act := in.act
-			return m.open(&xItem{act: func() (string, error) { return act(v) }, back: true})
+			return m.open(&xItem{act: func() (string, error) { return act(v) }, back: true, upTo: in.upTo})
 		}
 		done := in.done
 		return m.open(&xItem{open: func() (*xPage, error) { return done(v) }})
@@ -896,6 +898,16 @@ func (a *app) exploreLines(root *xPage) error {
 	w := a.stdout
 	c := a.c
 	stack := []*xPage{root}
+	// back after an action: one page, or to the page of the anchor upTo
+	backTo := func(upTo string) {
+		if upTo == "" {
+			stack = stack[:len(stack)-1]
+			return
+		}
+		for len(stack) > 1 && stack[len(stack)-1].anchor != upTo {
+			stack = stack[:len(stack)-1]
+		}
+	}
 	for len(stack) > 0 {
 		p := stack[len(stack)-1]
 		// its slow work here and now, then the page made again
@@ -975,7 +987,7 @@ func (a *app) exploreLines(root *xPage) error {
 				msg, err := p.input.act(v)
 				a.linesResult(&stack, nil, msg, err)
 				if err == nil {
-					stack = stack[:len(stack)-1]
+					backTo(p.input.upTo)
 				}
 				continue
 			}
@@ -1011,8 +1023,8 @@ func (a *app) exploreLines(root *xPage) error {
 			case it.act != nil:
 				msg, err := it.act()
 				a.linesResult(&stack, nil, msg, err)
-				if err == nil && it.back {
-					stack = stack[:len(stack)-1]
+				if err == nil && (it.back || it.upTo != "") {
+					backTo(it.upTo)
 				}
 			}
 		}

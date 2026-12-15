@@ -276,10 +276,16 @@ func (a *app) homePage(st *homeState) *xPage {
 	if st.kc == nil && st.kcErr == "" {
 		st.kc, st.kcErr, st.noKubectl = a.readKubeConf(st.file)
 	}
-	p := &xPage{title: "KubeSeek", logo: a.logo()}
+	p := &xPage{title: "KubeSeek", logo: a.logo(), anchor: homeAnchor}
 	p.refresh = func() *xPage { return a.homePage(st) }
 	cur := st.current()
-	cluster := st.kcErr != "" || (st.kc != nil && len(st.kc.Contexts) > 0)
+	// no kubeconfig at all (right after unpacking or building): looked for
+	// as a scan does, since kubectl may be missing or find none either
+	var noConf []string
+	if st.noKubectl || (st.kc != nil && len(st.kc.Contexts) == 0) {
+		noConf = a.missingKubeconfig(st.file)
+	}
+	cluster := len(noConf) == 0 && (st.kcErr != "" || (st.kc != nil && len(st.kc.Contexts) > 0))
 	server := st.kc.server(cur)
 	// the status: a mark, a name and its value on each line
 	t := &table{}
@@ -289,6 +295,8 @@ func (a *app) homePage(st *homeState) *xPage {
 		t.add(name, value)
 	}
 	switch {
+	case len(noConf) > 0:
+		row(c(cYellow, "▲"), a.t("home_l_cluster"), c(cYellow, a.tf("kc_none", strings.Join(noConf, ", "))))
 	case st.kcErr != "":
 		row(c(cYellow, "▲"), a.t("home_l_cluster"), c(cYellow, st.kcErr))
 		if st.file != "" {
@@ -389,6 +397,12 @@ func (a *app) homePage(st *homeState) *xPage {
 
 	args := func(cmd ...string) string {
 		return commandLine(append(append([]string{"kubeseek"}, cmd...), st.ctxArgs()...))
+	}
+	if !cluster {
+		// nothing to scan yet: the kubeconfig first
+		p.items = append(p.items, groupItem(c(cBold, a.t("home_g_start"))),
+			xItem{label: a.t("kc_prep"), desc: a.t("kc_d_prep"), open: func() (*xPage, error) { return a.kcPrepPage(st), nil }},
+			noteItem(""))
 	}
 	p.items = append(p.items, groupItem(c(cBold, a.t("home_g_scan"))))
 	if cluster {

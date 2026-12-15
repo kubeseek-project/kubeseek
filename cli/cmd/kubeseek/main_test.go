@@ -243,8 +243,13 @@ func runAppWith(t *testing.T, collector, recommend string, setup func(*app), arg
 	if err != nil {
 		t.Fatal(err)
 	}
-	// KUBESEEK_CONFIG_DIR: never the saved values of the user running the tests
-	env := map[string]string{toolEnv[engineTool]: enginePath, toolEnv[collectorTool]: self, "KUBESEEK_CONFIG_DIR": t.TempDir()}
+	// KUBESEEK_CONFIG_DIR: never the saved values of the user running the
+	// tests; KUBECONFIG: a file there, as the fake collector reads none
+	conf := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(conf, []byte("apiVersion: v1\nkind: Config\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{toolEnv[engineTool]: enginePath, toolEnv[collectorTool]: self, "KUBESEEK_CONFIG_DIR": t.TempDir(), "KUBECONFIG": conf}
 	fake := []string{fakeCollectorEnv + "=" + collector, fakeDataEnv + "=" + testdata}
 	switch {
 	case recommend == "":

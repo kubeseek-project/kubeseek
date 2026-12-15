@@ -257,9 +257,16 @@ func TestHomeStates(t *testing.T) {
 	// no kubectl: the scan still runs on the kubeconfig's context
 	a, _ := homeApp(t, "ok")
 	get := a.getenv
+	conf := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(conf, []byte("apiVersion: v1\nkind: Config\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	a.getenv = func(k string) string {
-		if k == toolEnv[kubectlTool] {
+		switch k {
+		case toolEnv[kubectlTool]:
 			return filepath.Join(t.TempDir(), "missing", kubectlTool)
+		case "KUBECONFIG":
+			return conf
 		}
 		return get(k)
 	}

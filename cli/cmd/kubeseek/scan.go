@@ -409,6 +409,14 @@ func (a *app) collectInto(fs *pflag.FlagSet, output string, needServer bool, st 
 	tr := &toolRun{tool: collectorTool, args: append([]string{"target"}, toolArgs(fs, collectorCollect, "kubeconfig", "context", "allow-insecure-tls")...)}
 	doctor := append([]string{"kubeseek", "doctor"}, toolArgs(fs, collectorCollect, "kubeconfig", "context")...)
 	if err := a.runTool(tr); err != nil {
+		// no kubeconfig at all: said so, with where one comes from
+		kc := ""
+		if f := fs.Lookup("kubeconfig"); f != nil {
+			kc = f.Value.String()
+		}
+		if look := a.missingKubeconfig(kc); len(look) > 0 {
+			return "", "", a.noKubeconfigErr(look)
+		}
 		return "", "", withHints(toolFailed(err, collectorCollect), a.hint("h_doctor", commandLine(doctor)))
 	}
 	var t struct {

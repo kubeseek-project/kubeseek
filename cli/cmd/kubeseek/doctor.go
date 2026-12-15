@@ -251,6 +251,9 @@ func (a *app) doctorCluster(kubeconfig, kctx string, kubectl bool) []doctorLine 
 	}
 	r := &toolRun{tool: collectorTool, args: args}
 	if err := a.runTool(r); err != nil {
+		if look := a.missingKubeconfig(kubeconfig); len(look) > 0 {
+			return []doctorLine{{level: docFail, label: a.t("doc_target"), text: a.tf("e_no_kubeconfig", strings.Join(look, ", ")), hints: a.kcHints()}}
+		}
 		return []doctorLine{{level: docFail, label: a.t("doc_target"), text: a.tf("doc_kubeconfig_fail", firstLine(err.Error())), hints: [][2]string{a.hint("h_context")}}}
 	}
 	var ck collectorCheck
