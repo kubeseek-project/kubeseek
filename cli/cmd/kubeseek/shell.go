@@ -28,14 +28,14 @@ func init() {
 var shellMessages = map[string][2]string{
 	"shell_intro": {"Type a command without kubeseek. help lists them all; exit or Ctrl+C quits. Ctrl+C while a command runs stops only that command.",
 		"kubeseek 없이 명령을 입력하세요. help는 전체 명령, exit 또는 Ctrl+C는 끝내기입니다. 명령이 도는 중에 Ctrl+C를 누르면 그 명령만 멈춥니다."},
-	"shell_report":    {"The last scan's results again", "마지막 scan 결과 다시 보기"},
-	"shell_help":      {"All commands and flags (help scan: one command)", "전체 명령과 플래그(help scan: 명령 하나)"},
-	"shell_exit":      {"Quit (or Ctrl+C at the prompt)", "끝내기(입력을 기다릴 때 Ctrl+C도 같음)"},
-	"shell_exit_home": {"Back to the first screen (Ctrl+C at the prompt quits)", "첫 화면으로 돌아가기(입력을 기다릴 때 Ctrl+C는 끝내기)"},
-	"shell_stopped":   {"Stopped.", "멈췄습니다."},
-	"e_shell_quote":   {"a quote is not closed", "따옴표가 닫히지 않았습니다"},
-	"e_report_none":   {"no results to show: no scan in this session and none in %s", "보일 결과가 없습니다: 이 세션에서 한 scan도, %s에 저장된 결과도 없습니다"},
-	"report_using":    {"Results: %s", "결과: %s"},
+	"shell_report":  {"The last scan's results again", "마지막 scan 결과 다시 보기"},
+	"shell_help":    {"All commands and flags (help scan: one command)", "전체 명령과 플래그(help scan: 명령 하나)"},
+	"shell_exit":    {"Quit (or Ctrl+C at the prompt)", "끝내기(입력을 기다릴 때 Ctrl+C도 같음)"},
+	"shell_tui":     {"Back to the first screen", "첫 화면(TUI)으로 돌아가기"},
+	"shell_stopped": {"Stopped.", "멈췄습니다."},
+	"e_shell_quote": {"a quote is not closed", "따옴표가 닫히지 않았습니다"},
+	"e_report_none": {"no results to show: no scan in this session and none in %s", "보일 결과가 없습니다: 이 세션에서 한 scan도, %s에 저장된 결과도 없습니다"},
+	"report_using":  {"Results: %s", "결과: %s"},
 }
 
 // interrupts routes Ctrl+C to what it does now: stop the command, or the
@@ -69,8 +69,9 @@ func (a *app) interrupt() {
 }
 
 // shell reads and runs commands until exit, the end of input or Ctrl+C at
-// the prompt. ended: by the end of input or Ctrl+C (not exit).
-func (a *app) shell() (ended bool) {
+// the prompt, or tui from the first screen. quit: not by tui (kubeseek
+// ends; tui goes back to the first screen).
+func (a *app) shell() (quit bool) {
 	base, stdin, getenv, lang := a.ctx, a.stdin, a.getenv, a.lang
 	feed := newLineFeed(stdin)
 	defer feed.close()
@@ -130,8 +131,10 @@ func (a *app) shell() (ended bool) {
 		if len(args) == 0 {
 			continue
 		}
-		switch args[0] {
-		case "exit", "quit":
+		switch {
+		case args[0] == "exit" || args[0] == "quit":
+			return true
+		case args[0] == "tui" && a.inHome:
 			return false
 		}
 		cancel = running(base)
@@ -164,10 +167,9 @@ func (a *app) shellIntro() {
 	t.add(a.e(cCyan, "install"), a.t("start_install"))
 	t.add(a.e(cCyan, "help"), a.t("shell_help"))
 	if a.inHome {
-		t.add(a.e(cCyan, "exit"), a.t("shell_exit_home"))
-	} else {
-		t.add(a.e(cCyan, "exit"), a.t("shell_exit"))
+		t.add(a.e(cCyan, "tui"), a.t("shell_tui"))
 	}
+	t.add(a.e(cCyan, "exit"), a.t("shell_exit"))
 	t.print(w, "  ")
 	fmt.Fprintln(w)
 }

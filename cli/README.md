@@ -9,12 +9,12 @@ Go 모듈 `github.com/kubeseek-project/kubeseek/cli`.
 - `scan`은 보고서 뒤에 `action-recommendations.json`도 만든다(`--no-recommend`로 끔). 추천 실행파일이 없거나 실패하면 보고서는 남기고 경고만 낸다. 사용자가 준 `--criteria` 파일이나 `--criterion`이 잘못됐으면 종료 코드 2로 끝난다. 기준 파일은 수집 전에 `action-recommendation --check-criteria`로 검사한다.
 - `scan`·`report`의 `--exceptions FILE`은 위험 수용 파일(`kubeseek.exceptions.v1`)을 판정 뒤에 적용한다. 경로는 숨기지 않고 수용으로 표시하며, `--fail-on-paths`는 수용되지 않은 경로만 센다. `scan`은 결과 폴더에 `exceptions.yaml` 사본을 남기고 `report DIR`은 그 사본을 쓴다. 형식은 아래 [위험 수용 파일](#위험-수용-파일-exceptionsyaml)에 있다.
 - `report DIR --path 시나리오/경로`는 경로 하나를 대시보드의 경로 요약·분석 근거처럼 보인다: 무엇인지, 시작에서 도달까지, 성립 근거, 끊을 수 있는 지점, 기준별 조치 추천과 위험한 이유. 성립 관계(시작 → 목표)는 처음 3쌍에 엔진이 담은 가는 길 예시(관측 사례 하나를 단계마다 고른 객체로)를 붙인다. 요약의 위험도 기준 1순위에도 위험한 이유 한 줄이 붙는다.
-- 요약의 성립 경로 목록과 조치 추천은 노드 인프라 구성 요소(호스트 접근 DaemonSet, 컨트롤 플레인 Pod)에서만 시작하는 경로를 빼고 그 개수·등급을 한 줄로 보인다. `--include-infra`면 따로 묶어 보인다. 점수, 평가 개수, `--fail-on-paths`는 그대로다.
-- `scan`은 평가 뒤에 `scenario-engine check`로 설정 점검(`checks.json`)도 만든다(`--no-checks`로 끔). 판정은 엔진이 하고 CLI는 세어 보여 준다. 요약에 "설정 점검" 묶음(실패·판단 불가 개수, 통과율과 판정 범위, 실패 점검 5개)이 붙고, `--fail-on-checks high|medium|low`는 그 등급 이상 점검에 실패한 객체가 있으면 exit 1이다(판단 불가는 세지 않음). `kubeseek checks [DIR] [ID]`는 목록·걸러 보기(`--result`, `--group`, `--level`, `-n`, `--severity`)·항목 상세·`--framework isms-p|nist-800-53`(관련 근거, 준수 판정 아님)·`--format csv|json`과 표준 결과 `--format ocsf|asff`를(csv·ocsf·asff는 점검×객체 한 줄·한 건이고 `--result`로 고름, 기본 실패·수용·판단 불가, 전부는 `--result all`. 노드 인프라 객체는 기본으로 함께 나가고 `--exclude-infra`면 결과와 관계없이 빠짐), `checks DIR --run`은 점검 없는 옛 결과에 점검을 더한다. HTML 보고서에는 엔진이 "설정 점검" 장을 넣는다. 예외 파일의 `check` 항목(아래)은 요약·`checks`·게이트에서 수용으로 빠진다.
+- 요약의 성립 경로 목록과 조치 추천은 노드 인프라 구성 요소(호스트 접근 DaemonSet, 컨트롤 플레인 Pod)에서만 시작하는 경로를 빼고 그 개수·등급을 한 줄로 보인다. `--include-infra`면 따로 묶어 보인다. 점수, 판정 개수, `--fail-on-paths`는 그대로다.
+- `scan`은 경로 판정 뒤에 `scenario-engine check`로 설정 점검(`checks.json`)도 만든다(`--no-checks`로 끔). 판정은 엔진이 하고 CLI는 세어 보여 준다. 요약에 "설정 점검" 묶음(취약·판단 불가 개수, 양호율과 판정 범위, 취약 점검 5개)이 붙고, `--fail-on-checks high|medium|low`는 그 등급 이상 점검에 취약한 객체가 있으면 exit 1이다(판단 불가는 세지 않음). `kubeseek checks [DIR] [ID]`는 목록·걸러 보기(`--result`, `--group`, `--level`, `-n`, `--severity`)·항목 상세·`--framework isms-p|nist-800-53`(관련 근거, 준수 판정 아님)·`--format csv|json`과 표준 결과 `--format ocsf|asff`를(csv·ocsf·asff는 점검×객체 한 줄·한 건이고 `--result`로 고름, 기본 실패·수용·판단 불가, 전부는 `--result all`. 노드 인프라 객체는 기본으로 함께 나가고 `--exclude-infra`면 결과와 관계없이 빠짐), `checks DIR --run`은 점검 없는 옛 결과에 점검을 더한다. HTML 보고서에는 엔진이 "설정 점검" 장을 넣는다. 예외 파일의 `check` 항목(아래)은 요약·`checks`·게이트에서 수용으로 빠진다.
 - `mcp serve`는 AI 클라이언트(Claude Desktop, Claude Code 등)를 위해 `kubeseek-mcp`를 stdio로 실행한다. `--source auto`(기본)면 클러스터에 대시보드 서버가 있을 때 사용자 kubeconfig·context로 127.0.0.1에 kubectl port-forward를 열어 서버 API를 GET으로 읽고(끊기면 다시 연다), 없으면 이 컴퓨터의 `kubeseek-results/`(`--results`)를 읽는다. 기본 도구는 결과 조회뿐이고 `--siem`이면 탐지 룰 도구도 켠다. stdout은 프로토콜 전용이라 메시지는 stderr로 낸다. `mcp install --client claude-code|claude-desktop|print`는 그 serve 명령을 절대 경로로 클라이언트에 등록한다(claude-code는 `claude mcp add --scope user`, claude-desktop은 `claude_desktop_config.json`을 고치고 이전 파일을 `.bak`으로 남김, 같은 이름의 다른 항목은 `--force`로만 바꿈).
 - `results`는 `install`로 깐 정기 스캔이 클러스터 결과 볼륨에 쌓은 결과 목록을, `results pull`은 그것을 `kubeseek-results/`로 가져온다(kubectl로 임시 Pod를 띄웠다 지움).
-- `diff [OLD NEW]`는 두 결과 폴더(인자가 없으면 같은 클러스터의 최근 둘)를 대시보드의 재평가 비교와 같은 규칙으로 비교한다. 경로 판정 변화(끊김, 새로 성립 등)와 두 스냅샷 사이에 바뀐 객체를 보이고, 두 쪽 모두 `checks.json`이 있으면 점검 결과가 바뀐 객체(새로 실패, 해결됨, 판정됨, 판단 불가가 됨, 사라짐)도 보인다(json의 `checks`, 한쪽에 없으면 `null`). `--fail-on-new`는 새로 성립한 경로가 있으면 exit 1이다(점검의 새로 실패는 세지 않는다).
-- `kubeseek`만 실행하면 터미널에서는 `kubeseek> ` 프롬프트로 명령을 계속 받는다. `exit`나 프롬프트에서 Ctrl+C로 끝나고, 명령이 도는 중의 Ctrl+C는 그 명령만 멈춘다. 파이프·파일로 실행하면 짧은 첫 화면만 쓴다. `report`에 DIR이 없으면 그 세션의 마지막 scan 결과, 없으면 `kubeseek-results/`의 가장 최근 결과를 보인다.
+- `diff [OLD NEW]`는 두 결과 폴더(인자가 없으면 같은 클러스터의 최근 둘)를 대시보드의 재평가 비교와 같은 규칙으로 비교한다. 경로 판정 변화(끊김, 새로 성립 등)와 두 스냅샷 사이에 바뀐 객체를 보이고, 두 쪽 모두 `checks.json`이 있으면 점검 결과가 바뀐 객체(새로 취약, 해결됨, 판정됨, 판단 불가가 됨, 사라짐)도 보인다(json의 `checks`, 한쪽에 없으면 `null`). `--fail-on-new`는 새로 성립한 경로가 있으면 exit 1이다(점검의 새로 실패는 세지 않는다).
+- `kubeseek`만 실행하면 터미널에서는 `kubeseek> ` 프롬프트로 명령을 계속 받는다. `exit`나 프롬프트에서 Ctrl+C로 끝나고(첫 화면의 "명령 직접 입력"에서 연 셸은 `tui`로 첫 화면에 돌아간다), 명령이 도는 중의 Ctrl+C는 그 명령만 멈춘다. 파이프·파일로 실행하면 짧은 첫 화면만 쓴다. `report`에 DIR이 없으면 그 세션의 마지막 scan 결과, 없으면 `kubeseek-results/`의 가장 최근 결과를 보인다.
 
 ## 위험 수용 파일 (`exceptions.yaml`)
 
@@ -59,7 +59,7 @@ exceptions:
 
 ### 설정 점검 예외 (`check`)
 
-같은 파일에 `scenario` 대신 `check`를 쓴 항목은 설정 점검(`checks.json`)의 실패 객체를 수용으로 표시한다.
+같은 파일에 `scenario` 대신 `check`를 쓴 항목은 설정 점검(`checks.json`)의 취약 객체를 수용으로 표시한다.
 
 ```yaml
   - id: agent-privileged
@@ -71,10 +71,10 @@ exceptions:
 
 - 항목마다 `scenario`와 `check` 중 하나만 쓴다. `check` 항목에는 `path`가 없고, `match`는 점검 결과의 객체 행(최상위 소유자, 예: Pod가 아니라 Deployment) 하나를 `kind`·`namespace`·`name` 중 적은 것으로 비교한다.
 - 모르는 점검 ID는 exit 2다. `scan`은 수집 전에 엔진의 점검 목록(`scenario-engine check --list`)으로, `report DIR`·`checks DIR`은 그 폴더 `checks.json`으로 검사한다.
-- 실패 객체에만 걸린다. 실패 객체가 모두 수용이면 점검은 `수용됨`, 일부면 `실패`에 `(수용 n)`이 붙는다. `checks.json`은 바뀌지 않는다.
-- 요약 `· 수용 N개`, 통과율·판정 범위(수용은 판정된 것으로 셈), `--fail-on-checks`는 수용을 뺀다. `checks --result accepted`로 수용만 보고, 상세는 객체마다 `수용: id (만료일까지)`, CSV는 `exception` 칸이 붙는다. `--framework`의 통제 결과와 HTML에는 반영하지 않는다.
+- 취약 객체에만 걸린다. 취약 객체가 모두 수용이면 점검은 `수용됨`, 일부면 `취약`에 `(수용 n)`이 붙는다. `checks.json`은 바뀌지 않는다.
+- 요약 `· 수용 N개`, 양호율·판정 범위(수용은 판정된 것으로 셈), `--fail-on-checks`는 수용을 뺀다. `checks --result accepted`로 수용만 보고, 상세는 객체마다 `수용: id (만료일까지)`, CSV는 `exception` 칸이 붙는다. `--framework`의 통제 결과와 HTML에는 반영하지 않는다.
 - `checks`는 `--exceptions FILE`, 없으면 결과 폴더의 `exceptions.yaml` 사본을 쓴다. `--format json`(파일 그대로)과 `--exceptions`는 함께 쓸 수 없다.
-- 점검 전체 예외, 만료된 예외, 다른 클러스터용, 결과에 없는 점검, 아무 실패 객체도 덮지 않은 예외는 참고에 적는다.
+- 점검 전체 예외, 만료된 예외, 다른 클러스터용, 결과에 없는 점검, 아무 취약 객체도 덮지 않은 예외는 참고에 적는다.
 
 ## 빌드·시험
 

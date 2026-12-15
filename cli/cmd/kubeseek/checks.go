@@ -359,6 +359,19 @@ func (a *app) resultLabel(r string) string {
 	return r
 }
 
+// resultMark is the mark of a result, shown before its word: ! needs a
+// look, ? undetermined, ✓ passing.
+func resultMark(r string) string {
+	switch r {
+	case checks.Fail:
+		return "!"
+	case checks.Unknown:
+		return "?"
+	case checks.Pass, resAccepted:
+		return "✓"
+	}
+	return "-"
+}
 func resultColor(r string) string {
 	switch r {
 	case checks.Fail:

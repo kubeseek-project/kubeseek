@@ -63,7 +63,9 @@ type app struct {
 	// whether the work a screen ran asked to quit (explore.go)
 	explores int
 	runQuit  bool
-	inHome   bool // the first screen is open (home.go)
+	inHome   bool         // the first screen is open (home.go)
+	dashFwd  *dashForward // the dashboard the first screen opened (dashopen.go)
+	serveFwd *dashForward // and the server on this computer
 }
 
 func main() {

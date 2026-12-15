@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -109,7 +110,7 @@ func fakeKubectl(mode string, args []string, log string) int {
 			case "existing":
 				fmt.Println("cronjob.batch/kubeseek-scan")
 				fmt.Println("deployment.apps/kubeseek-dashboard")
-			case "home-agentless":
+			case "home-agentless", "reader":
 				fmt.Println("serviceaccount/kubeseek-reader")
 			case "down":
 				fmt.Fprintln(os.Stderr, "Unable to connect to the server: dial tcp 127.0.0.1:6443: connect: connection refused")
@@ -121,6 +122,10 @@ func fakeKubectl(mode string, args []string, log string) int {
 			if mode == "existing" {
 				fmt.Println("cronjob.batch/kubeseek-scan")
 			}
+		case slices.Contains(args, "storageclass") && strings.Contains(strings.Join(args, " "), `{.provisioner}{" "}{.metadata.annotations`):
+			// the settings screen's list: name, provisioner, default
+			fmt.Println("local-path rancher.io/local-path true")
+			fmt.Println("gp3 ebs.csi.aws.com")
 		case slices.Contains(args, "storageclass"):
 			switch {
 			case mode == "nostorage":
@@ -188,6 +193,26 @@ func fakeKubectl(mode string, args []string, log string) int {
 		}
 		fmt.Println(`deployment "kubeseek-dashboard" successfully rolled out`)
 	case "port-forward":
+		if mode == "fwdhold" { // listens on the local port until killed
+			local, _, _ := strings.Cut(args[len(args)-1], ":")
+			l, err := net.Listen("tcp", "127.0.0.1:"+local)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			fmt.Println("Forwarding from 127.0.0.1:" + local + " -> 8080")
+			go func() {
+				for {
+					c, err := l.Accept()
+					if err != nil {
+						return
+					}
+					c.Close()
+				}
+			}()
+			time.Sleep(time.Minute)
+			return 0
+		}
 		if mode == "fwdfail" {
 			fmt.Fprintln(os.Stderr, "Unable to listen on port 8080: address already in use")
 			return 1

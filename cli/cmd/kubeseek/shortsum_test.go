@@ -88,7 +88,7 @@ func TestShortSummary(t *testing.T) {
 		t.Errorf("paths that hold for --fail-on-paths = %d, want 5", n)
 	}
 	for _, want := range []string{
-		"성립 경로 5개 · 판단 불가 1개 · 불성립 2개",
+		"! 성립한 공격 경로 5개   ? 판단 불가 1개 · 불성립 2개",
 		"성립 경로 중 1개는 노드 인프라에서만 시작해",
 		"성립 관계(시작 → 목표) 5쌍 (성립 경로 2개) · 그중 1개 경로는 목록이 빠졌을 수 있음 (이유는 경로 상세)",
 		"먼저 고칠 것",
@@ -101,7 +101,7 @@ func TestShortSummary(t *testing.T) {
 			t.Errorf("lacks %q:\n%s", want, out)
 		}
 	}
-	for _, not := range []string{"Node n1", "DaemonSet", "2.", "RoleBinding ns/other", "판단 불가 경로", "구성 평가 결과"} {
+	for _, not := range []string{"Node n1", "DaemonSet", "2.", "RoleBinding ns/other", "판단 불가 경로", "설정만 보고 판정한 결과"} {
 		if strings.Contains(out, not) {
 			t.Errorf("has %q:\n%s", not, out)
 		}
@@ -120,7 +120,7 @@ func TestShortSummary(t *testing.T) {
 
 	// no recommendation: the counts and the next steps only
 	out, _ = run("en", summaryIn{})
-	if !strings.Contains(out, "paths that hold: 5 · undetermined: 1 · do not hold: 2") || strings.Contains(out, "Fix first") || !strings.Contains(out, "kubeseek report r --full") {
+	if !strings.Contains(out, "! attack paths hold: 5   ? undetermined: 1 · do not hold: 2") || strings.Contains(out, "Fix first") || !strings.Contains(out, "kubeseek report r --full") {
 		t.Errorf("without a recommendation:\n%s", out)
 	}
 

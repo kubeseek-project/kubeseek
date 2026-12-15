@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -52,12 +53,12 @@ var pathMessages = map[string][2]string{
 	"pd_false":              {"does not hold", "불성립"},
 	"pd_this_effect":        {"this effect", "이 효과"},
 	"pd_how":                {" through “%s”", "「%s」 단계를 거쳐 "},
-	"pd_lead_true":          {"A path to “%[1]s”%[2]s holds with the settings and permissions of this evaluation.", "%[2]s「%[1]s」에 이르는 경로가 이 평가의 설정과 권한으로 성립합니다."},
-	"pd_lead_unknown":       {"Whether a path to “%[1]s”%[2]s holds was not determined: data it needs was not collected, or the engine cannot evaluate a condition.", "%[2]s「%[1]s」에 이르는 경로인지 판단하지 못했습니다. 필요한 자료가 수집되지 않았거나 엔진이 평가하지 못하는 조건입니다."},
-	"pd_lead_false":         {"A path to “%[1]s”%[2]s does not hold with the input of this evaluation.", "%[2]s「%[1]s」에 이르는 경로가 이 평가의 입력에서는 성립하지 않습니다."},
-	"pd_impact":             {"The risk model grades its final impact as “%[2]s” (%[1]s).", "위험도 평가에서는 이 경로의 최종 영향을 %[1]s 등급의 「%[2]s」로 분류합니다."},
+	"pd_lead_true":          {"A path to “%[1]s”%[2]s holds with the settings and permissions of this evaluation.", "%[2]s「%[1]s」에 이르는 경로가 이 클러스터의 설정과 권한으로 성립합니다."},
+	"pd_lead_unknown":       {"Whether a path to “%[1]s”%[2]s holds was not determined: data it needs was not collected, or the engine cannot evaluate a condition.", "%[2]s「%[1]s」에 이르는 경로가 성립하는지 판단하지 못했습니다. 필요한 정보를 수집하지 못했거나 엔진이 판정할 수 없는 조건입니다."},
+	"pd_lead_false":         {"A path to “%[1]s”%[2]s does not hold with the input of this evaluation.", "%[2]s「%[1]s」에 이르는 경로가 이번 스캔 결과로는 성립하지 않습니다."},
+	"pd_impact":             {"The risk model grades its final impact as “%[2]s” (%[1]s).", "이 경로의 최종 영향은 %[1]s 등급 「%[2]s」입니다."},
 	"pd_accepted":           {"Risk accepted: %s (until %s)", "위험 수용: %s (%s까지)"},
-	"pd_partial":            {"Partially accepted: %s; counts as open", "일부 수용: %s. 열린 경로로 셈"},
+	"pd_partial":            {"Partially accepted: %s; counts as open", "일부 수용: %s · 아직 열린 경로로 셉니다"},
 	"pd_route":              {"Route", "경로"},
 	"pd_start":              {"start", "시작"},
 	"pd_via":                {"through", "경유"},
@@ -71,7 +72,7 @@ var pathMessages = map[string][2]string{
 	"pd_witnesses":          {"%d observed cases", "관측 사례 %d개"},
 	"pd_more_conns":         {"... and %d more connections: kubeseek report %s --path %s --format json", "... 외 연결 %d개: kubeseek report %s --path %s --format json"},
 	"pd_fixes":              {"Where it can be cut", "끊을 수 있는 지점"},
-	"pd_fixes_note":         {"From the observed cases%s. Any one alternative of a point cuts the cases through it.", "관측 사례 기준입니다%s. 각 지점의 대안 중 하나를 적용하면 그 지점을 지나는 사례가 끊깁니다."},
+	"pd_fixes_note":         {"From the observed cases%s. Any one alternative of a point cuts the cases through it.", "관측 사례 기준입니다%s. 지점마다 대안 하나만 적용해도 그 지점을 지나는 사례가 끊깁니다."},
 	"pd_fixes_basis":        {" (%d observed cases)", " (관측 사례 %d개)"},
 	"pd_no_fix":             {"No fix point was found.", "찾은 지점이 없습니다."},
 	"pd_point":              {"Point %d", "지점 %d"},
@@ -92,18 +93,18 @@ var pathMessages = map[string][2]string{
 	"pd_rel_points":         {"cut at point %s", "지점 %s에서 끊김"},
 	"pd_rel_models":         {"models %s", "모델 %s"},
 	"pd_more_rels":          {"... and %d more pairs: kubeseek report %s --path %s --format json", "... 외 %d쌍: kubeseek report %s --path %s --format json"},
-	"pd_ex":                 {"Example route (one witness, model %s)", "가는 길 예시 (관측 사례 하나, 모델 %s)"},
+	"pd_ex":                 {"Example route (one witness, model %s)", "경로 예시 (관측 사례 하나, 모델 %s)"},
 	"pd_ex_entry":           {"start", "시작"},
 	"pd_ex_path":            {"on the path", "경로 대상"},
 	"pd_ex_step":            {"step %d", "%d단계"},
-	"pd_ex_omitted":         {"%d choices that name no object are left out", "객체를 고르지 않은 선택 %d개는 뺐습니다"},
-	"pd_ex_more":            {"route examples for the first %d pairs only: kubeseek report %s --path %s --format json", "가는 길 예시는 위 %d쌍만 보였습니다: kubeseek report %s --path %s --format json"},
-	"pd_ex_bound":           {"%d pairs have no route example (the engine keeps a limited amount)", "%d쌍은 가는 길 예시가 없습니다 (엔진이 담는 양에 한도가 있음)"},
+	"pd_ex_omitted":         {"%d choices that name no object are left out", "대상 객체가 없는 선택 %d개는 뺐습니다"},
+	"pd_ex_more":            {"route examples for the first %d pairs only: kubeseek report %s --path %s --format json", "경로 예시는 위 %d쌍만 보였습니다: kubeseek report %s --path %s --format json"},
+	"pd_ex_bound":           {"%d pairs have no route example (the engine keeps a limited amount)", "%d쌍은 경로 예시가 없습니다 (엔진이 저장하는 양에 한도가 있음)"},
 	"pd_rel_infra_folded":   {"%d pairs that start from node infrastructure are folded: kubeseek report %s --path %s --include-infra", "노드 인프라에서 출발하는 %d쌍은 접었습니다: kubeseek report %s --path %s --include-infra"},
 	"pd_rel_infra":          {"start: node infrastructure", "시작이 노드 인프라"},
 	"pd_rec":                {"Action recommendation", "조치 추천"},
 	"pd_no_rec":             {"This result has no action recommendation.", "이 결과에는 조치 추천이 없습니다."},
-	"pd_no_rec_path":        {"The action recommendation has no result for this path.", "조치 추천에 이 경로의 결과가 없습니다."},
+	"pd_no_rec_path":        {"The action recommendation has no result for this path.", "이 경로에 대한 조치 추천이 없습니다."},
 	"pd_risk":               {"risk", "위험도"},
 	"pd_impact_k":           {"impact", "영향"},
 	"pd_likelihood":         {"likelihood", "가능성"},
@@ -113,9 +114,10 @@ var pathMessages = map[string][2]string{
 	"pd_status_UNIQUE_TOP":  {"single first", "단독 1순위"},
 	"pd_status_TIED_TOP":    {"tied first", "동순위"},
 	"pd_status_ONLY_RANKED": {"the only comparable candidate", "비교 가능한 단일 후보"},
+	"pd_rec_same":           {"All %d criteria pick the same fix", "기준 %d개 모두 같은 조치"},
 	"pd_status_UNKNOWN":     {"no grounds to decide", "판정할 근거 없음"},
 	"pd_why_unknown":        {"Why it is undetermined", "판단하지 못한 이유"},
-	"pd_no_reason":          {"The engine gave no reason.", "사유가 없습니다."},
+	"pd_no_reason":          {"The engine gave no reason.", "기록된 이유가 없습니다."},
 	"pd_definition":         {"definition %s", "정의 %s"},
 	"pd_codes":              {"engine codes: %s", "엔진 코드: %s"},
 }
@@ -915,6 +917,26 @@ func (a *app) writePathRec(w io.Writer, rd *recDoc, rp *recPath, only string, c 
 	for i, x := range rd.Candidates {
 		idx[x.Key] = i
 	}
+	// every criterion picks the same fix: it is written once
+	if keys, names, ok := sameTop(rp.Criteria); ok && only == "" {
+		var labels []string
+		for _, n := range names {
+			labels = append(labels, a.criterionLabel(rd, n))
+		}
+		fmt.Fprintln(w)
+		fmt.Fprintln(w, "  "+c(cBold, a.tf("pd_rec_same", len(names)))+"  "+c(cDim, strings.Join(labels, " · ")))
+		for _, k := range keys {
+			i, ok := idx[k]
+			if !ok {
+				fmt.Fprintln(w, "    "+k)
+				continue
+			}
+			fmt.Fprintln(w, "    "+a.candName(rd, i, c))
+			a.writeRiskBases(w, rd, i, c)
+			a.writeCandCommands(w, rd.Candidates[i].Targets, c)
+		}
+		return
+	}
 	for _, cr := range rp.Criteria {
 		if only != "" && cr.Criterion != only {
 			continue
@@ -957,6 +979,26 @@ func (a *app) writePathRec(w io.Writer, rd *recDoc, rp *recPath, only string, c 
 			a.writeCandCommands(w, rd.Candidates[i].Targets, c)
 		}
 	}
+}
+
+// sameTop: two or more criteria, each with a decided top, all the same
+// candidates; keys are those, names the criteria.
+func sameTop(crs []recCriterion) (keys, names []string, ok bool) {
+	if len(crs) < 2 {
+		return nil, nil, false
+	}
+	for _, cr := range crs {
+		if cr.Reason.Status == "UNKNOWN" || len(cr.Top) == 0 {
+			return nil, nil, false
+		}
+		if keys == nil {
+			keys = cr.Top
+		} else if !slices.Equal(keys, cr.Top) {
+			return nil, nil, false
+		}
+		names = append(names, cr.Criterion)
+	}
+	return keys, names, true
 }
 
 var (

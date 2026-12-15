@@ -81,34 +81,34 @@ func TestHomeScreen(t *testing.T) {
 		t.Helper()
 		v := m.render()
 		for _, w := range wants {
-			if !strings.Contains(v, w) {
+			if !strings.Contains(oneSpace(v), oneSpace(w)) {
 				t.Errorf("%s: lacks %q:\n%s", what, w, v)
 			}
 		}
 	}
-	want("before the check", "클러스터 설치  확인 중...")
+	want("before the check", "설치  확인 중...")
 	settle(m, m.Init())
 	want("home", "KubeSeek", "클러스터  test-ctx  (https://127.0.0.1:6443)",
-		"마지막 검사  25시간 전 · k8s-ns-ks-20261207-090000", "클러스터 설치  정기 검사 · 대시보드",
-		"> 지금 검사", "결과 보기", "지난 결과와 비교", "클러스터 바꾸기", "대시보드 열기", "클러스터에 설치·설정",
+		"마지막 스캔  어제 09:00 · k8s-ns-ks-20261207-090000", "인클러스터  정기 스캔 · 대시보드",
+		"> 지금 스캔", "옵션 골라 스캔", "결과 보기", "지난 결과와 비교", "클러스터 바꾸기", "대시보드 열기", "클러스터에 설치·설정",
 		"AI 클라이언트 연결", "명령 직접 입력", "끝내기")
 
 	// the saved results, newest first, one of this cluster; one opens
-	settle(m, press2(m, "down", "enter"))
+	settle(m, press2(m, "down", "down", "enter"))
 	want("results", "결과 보기", "결과 2개", "클러스터에서 새 결과 가져오기", "k8s-ns-ks-20261207-090000", "이 클러스터", "k8s-ns-ks-20261206-101500", "다른 폴더 열기")
 	settle(m, press2(m, "down", "enter"))
 	want("a result", "KubeSeek 결과", "지난 결과와 비교 (k8s-ns-ks-20261206-101500)")
 	settle(m, press2(m, "end", "enter"))
-	want("its comparison", "같은 일을 하는 명령: kubeseek diff", "이전  "+older, "최신  "+newer, "경로 판정 변화")
+	want("its comparison", "같은 명령: kubeseek diff", "이전  "+older, "최신  "+newer, "경로 판정 변화")
 	settle(m, press2(m, "esc", "esc", "esc"))
 	want("back home", "> 결과 보기")
 
 	// another context: used by this run, the install asked again
 	settle(m, press2(m, "down", "down", "enter"))
-	want("contexts", "고른 context는 이번 실행에서만", "test-ctx", "지금", "other-ctx", "https://10.9.9.9:6443")
+	want("contexts", "고른 context는 이번에만", "test-ctx", "지금", "other-ctx", "https://10.9.9.9:6443")
 	settle(m, press2(m, "down", "enter"))
-	want("other context", "클러스터  other-ctx  (https://10.9.9.9:6443)  이번 실행에서 고름",
-		"가장 최근 결과", "이번 실행에서 other-ctx를 씁니다.")
+	want("other context", "클러스터  other-ctx  (https://10.9.9.9:6443)  이번만 사용",
+		"가장 최근 결과", "이번에는 other-ctx를 씁니다.")
 	b, _ := os.ReadFile(log)
 	if !strings.Contains(string(b), `"--context","other-ctx","-n","kubeseek","get","cronjob/kubeseek-scan"`) {
 		t.Errorf("the install of the other context was not asked:\n%s", b)
@@ -132,13 +132,13 @@ func TestHomeKubeconfigFile(t *testing.T) {
 	m := newExplorer(a, a.homePage(st), false)
 	m.w, m.h = 110, 30
 	settle(m, m.Init())
-	settle(m, press2(m, "down", "down", "enter"))
+	settle(m, press2(m, "down", "down", "down", "enter"))
 	if v := m.render(); !strings.Contains(v, "kubeconfig 파일 kubeseek-reader-prod.kubeconfig 쓰기") || !strings.Contains(v, "다른 kubeconfig 파일 열기") || strings.Contains(v, "원래 kubeconfig로") {
 		t.Fatalf("contexts:\n%s", v)
 	}
 	settle(m, press2(m, "down", "down", "enter"))
 	v := m.render()
-	for _, w := range []string{"이번 실행에서 kubeseek-reader-prod.kubeconfig 파일(context kubeseek-reader@prod)을 씁니다.",
+	for _, w := range []string{"이번에는 kubeseek-reader-prod.kubeconfig 파일(context kubeseek-reader@prod)을 씁니다.",
 		"kubeseek-reader-prod.kubeconfig 파일의 context", "kubeseek-reader@prod", "https://10.0.0.1:6443", "원래 kubeconfig로 돌아가기"} {
 		if !strings.Contains(v, w) {
 			t.Errorf("file chosen: lacks %q:\n%s", w, v)
@@ -148,7 +148,7 @@ func TestHomeKubeconfigFile(t *testing.T) {
 		t.Errorf("file chosen: the usual contexts or the file again:\n%s", v)
 	}
 	settle(m, press2(m, "esc"))
-	if v := m.render(); !strings.Contains(v, "클러스터  kubeseek-reader@prod  (https://10.0.0.1:6443)  파일 kubeseek-reader-prod.kubeconfig") {
+	if v := m.render(); !strings.Contains(oneSpace(v), "클러스터 kubeseek-reader@prod (https://10.0.0.1:6443) 파일 kubeseek-reader-prod.kubeconfig") {
 		t.Errorf("home with the file:\n%s", v)
 	}
 	if got := st.ctxArgs(); !slices.Equal(got, []string{"--kubeconfig", f}) {
@@ -167,7 +167,7 @@ func TestHomeKubeconfigFile(t *testing.T) {
 	if _, err := a.useKubeconfig(st, filepath.Join(dir, "missing.kubeconfig")); err == nil || st.file != f {
 		t.Errorf("missing file: %v, file %q", err, st.file)
 	}
-	if msg, err := a.useKubeconfig(st, ""); err != nil || st.file != "" || st.current() != "test-ctx" || msg != "원래 kubeconfig를 다시 씁니다." {
+	if msg, err := a.useKubeconfig(st, ""); err != nil || st.file != "" || st.current() != "test-ctx" || msg != "원래 kubeconfig로 돌아왔습니다." {
 		t.Errorf("usual: %q %v, file %q, ctx %q", msg, err, st.file, st.current())
 	}
 
@@ -209,7 +209,7 @@ func TestHomeKubeconfigFile(t *testing.T) {
 	if msg, err := a3.useKubeconfig(st3, f); err != nil || st3.file != f || !strings.Contains(msg, "kubectl이 없어") {
 		t.Errorf("no kubectl: %q %v", msg, err)
 	}
-	if v := newExplorer(a3, a3.homePage(st3), false).render(); !strings.Contains(v, "kubeconfig 파일  kubeseek-reader-prod.kubeconfig (이번 실행에서 고름)") || !strings.Contains(v, "> 지금 검사") {
+	if v := newExplorer(a3, a3.homePage(st3), false).render(); !strings.Contains(oneSpace(v), "kubeconfig 파일 kubeseek-reader-prod.kubeconfig (이번만 사용)") || !strings.Contains(v, "> 지금 스캔") {
 		t.Errorf("no kubectl, file:\n%s", v)
 	}
 }
@@ -233,8 +233,8 @@ func TestHomeStates(t *testing.T) {
 		mode        string
 		wants, nots []string
 	}{
-		{"ok", []string{"클러스터 설치  없음", "마지막 검사  아직 없음", "> 지금 검사", "대시보드 열기"}, []string{"지난 결과와 비교"}},
-		{"down", []string{"클러스터 설치  확인하지 못함: Unable to connect"}, nil},
+		{"ok", []string{"설치  없음", "마지막 스캔  아직 없음", "> 지금 스캔", "대시보드 열기"}, []string{"지난 결과와 비교"}},
+		{"down", []string{"설치  확인하지 못함: Unable to connect"}, nil},
 		{"nocontext", []string{"kubeconfig를 읽지 못했습니다", "클러스터에 설치·설정"}, []string{"클러스터 설치  "}},
 	} {
 		a, _ := homeApp(t, c.mode)
@@ -243,12 +243,12 @@ func TestHomeStates(t *testing.T) {
 		settle(m, m.Init())
 		v := m.render()
 		for _, w := range c.wants {
-			if !strings.Contains(v, w) {
+			if !strings.Contains(oneSpace(v), oneSpace(w)) {
 				t.Errorf("%s: lacks %q:\n%s", c.mode, w, v)
 			}
 		}
 		for _, w := range c.nots {
-			if strings.Contains(v, w) {
+			if strings.Contains(oneSpace(v), oneSpace(w)) {
 				t.Errorf("%s: has %q:\n%s", c.mode, w, v)
 			}
 		}
@@ -265,7 +265,7 @@ func TestHomeStates(t *testing.T) {
 	}
 	st := &homeState{}
 	v := newExplorer(a, a.homePage(st), false).render()
-	for _, w := range []string{"kubectl을 찾지 못해", "> 지금 검사", "클러스터에 설치·설정"} {
+	for _, w := range []string{"kubectl이 없어 context 목록을", "> 지금 스캔", "클러스터에 설치·설정"} {
 		if !strings.Contains(v, w) {
 			t.Errorf("no kubectl: lacks %q:\n%s", w, v)
 		}
@@ -273,7 +273,7 @@ func TestHomeStates(t *testing.T) {
 	// what is installed is not known: the settings are there to try
 	m := newExplorer(a, a.installPage(st), false)
 	v = m.render()
-	for _, w := range []string{"kubectl을 찾지 못해", "설치하기", "설정 보기·바꾸기", "지우기"} {
+	for _, w := range []string{"kubectl이 없어 context 목록을", "설치하기", "인클러스터 설정", "지우기"} {
 		if !strings.Contains(v, w) {
 			t.Errorf("no kubectl, install page: lacks %q:\n%s", w, v)
 		}
@@ -284,10 +284,10 @@ func TestHomeStates(t *testing.T) {
 	m3 := newExplorer(a3, a3.homePage(st3), false)
 	m3.w, m3.h = 110, 30
 	settle(m3, m3.Init())
-	if v := m3.render(); !strings.Contains(v, "클러스터 설치  다른 컴퓨터용 읽기 권한") {
-		t.Errorf("read access not shown:\n%s", v)
+	if v := m3.render(); !strings.Contains(oneSpace(v), "✓ 에이전트리스 외부 스캔용 읽기 권한") || strings.Contains(v, "인클러스터") || strings.Contains(v, "읽기 전용") {
+		t.Errorf("read access not shown by its kind:\n%s", v)
 	}
-	if v := newExplorer(a3, a3.installPage(st3), false).render(); !strings.Contains(v, "설정 보기·바꾸기") || !strings.Contains(v, "검사용 kubeconfig 새로 받기 (kubeseek access)") || !strings.Contains(v, "지우기") {
+	if v := newExplorer(a3, a3.installPage(st3), false).render(); !strings.Contains(v, "에이전트리스 설정") || strings.Contains(v, "인클러스터 설정") || !strings.Contains(v, "스캔용 kubeconfig 새로 받기") || !strings.Contains(v, "지우기") {
 		t.Errorf("read access, install page:\n%s", v)
 	}
 	// the in-cluster install only: no access item
@@ -295,8 +295,40 @@ func TestHomeStates(t *testing.T) {
 	st4 := &homeState{}
 	m4 := newExplorer(a4, a4.homePage(st4), false)
 	settle(m4, m4.Init())
+	if v := m4.render(); !strings.Contains(oneSpace(v), "✓ 인클러스터 정기 스캔 · 대시보드") || strings.Contains(v, "에이전트리스") {
+		t.Errorf("in-cluster only, by its kind:\n%s", v)
+	}
 	if v := newExplorer(a4, a4.installPage(st4), false).render(); strings.Contains(v, "kubeseek access") || !strings.Contains(v, "지우기") {
 		t.Errorf("in-cluster only, install page:\n%s", v)
+	}
+	// a kubeconfig for scans (read only): its permissions in place of install
+	a5, _ := homeApp(t, "reader")
+	st5 := &homeState{}
+	st5.credOf, st5.cred = "\x00test-ctx", targetCred{Kind: "token", Identity: "kubeseek/kubeseek-reader", Expires: "2026-12-11T09:00:00+09:00"}
+	m5 := newExplorer(a5, a5.homePage(st5), false)
+	m5.w, m5.h = 110, 34
+	settle(m5, m5.Init())
+	v5 := m5.render()
+	for _, w := range []string{"✓ 에이전트리스 외부 스캔용 읽기 권한", "▲ 권한 읽기 전용이라 스캔만 할 수 있음 (설치·설정은 관리자 kubeconfig로)", "스캔 권한 보기"} {
+		if !strings.Contains(oneSpace(v5), w) {
+			t.Errorf("reader: lacks %q:\n%s", w, v5)
+		}
+	}
+	if strings.Contains(v5, "클러스터에 설치·설정") {
+		t.Errorf("reader: install offered:\n%s", v5)
+	}
+	v5 = newExplorer(a5, a5.permPage(st5), false).render()
+	for _, w := range []string{"이 kubeconfig는 읽기 전용이라 설치나 설정을 바꿀 수 없습니다.", "관리자 kubeconfig가 있는 컴퓨터", "kubeseek/kubeseek-reader (서비스 계정 토큰)", "▲ 2026-12-11 만료 (3일 남음)", "Secret 목록", "새 kubeconfig 받는 방법", "권한 점검 (kubeseek doctor)"} {
+		if !strings.Contains(oneSpace(v5), w) {
+			t.Errorf("reader page: lacks %q:\n%s", w, v5)
+		}
+	}
+	// known not installed: nothing of either kind
+	a6, _ := homeApp(t, "ok")
+	m6 := newExplorer(a6, a6.homePage(&homeState{}), false)
+	settle(m6, m6.Init())
+	if v := m6.render(); !strings.Contains(oneSpace(v), "설치 없음") || strings.Contains(v, "에이전트리스") {
+		t.Errorf("not installed:\n%s", v)
 	}
 	// known not installed: install only
 	a2, _ := homeApp(t, "ok")

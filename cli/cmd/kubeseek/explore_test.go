@@ -35,6 +35,10 @@ func keyOf(s string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: tea.KeyBackspace}
 	case "end":
 		return tea.KeyPressMsg{Code: tea.KeyEnd}
+	case "tab":
+		return tea.KeyPressMsg{Code: tea.KeyTab}
+	case "shift+tab":
+		return tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
 	}
 	r := []rune(s)[0]
 	return tea.KeyPressMsg{Code: r, Text: s}
@@ -72,11 +76,12 @@ func TestExploreScreen(t *testing.T) {
 			}
 		}
 	}
-	want("root", "KubeSeek 결과", "성립 경로 5개 · 판단 불가 1개 · 불성립 2개", "먼저 고칠 것",
+	want("root", "KubeSeek 결과", "! 성립한 공격 경로 5개   ? 판단 불가 1개 · 불성립 2개", "먼저 고칠 것",
 		"> 1.  RBAC 바인딩 제거 또는 RBAC 규칙 축소  RoleBinding ns/rb  경로 3개",
-		"조치 하나로 끊기지 않는 성립 경로 1개", "성립 경로 4개 보기", "노드 인프라에서만 시작하는 성립 경로 1개",
-		"판단 불가 1개: 왜 판정하지 못했나", "HTML 보고서 열기", "내보내기 (CSV · OCSF · ASFF)", "↑↓ 이동")
-	if v := m.render(); strings.Contains(v, "자산 목록") || strings.Contains(v, "설정 점검 실패") {
+		"조치 하나로 끊기지 않는 성립 경로 1개", "살펴보기", "! 성립 경로", "4개  위험도 높은 순", "▲ 노드 인프라에서만 시작",
+		"? 판단 불가", "1개  이유 1가지", "내보내기·비교", "HTML 보고서 열기", "내보내기 (CSV · OCSF · ASFF)",
+		"Enter: 바꿀 것, kubectl 명령, 끊는 경로", "↑↓ 이동")
+	if v := m.render(); strings.Contains(v, "자산 목록") || strings.Contains(v, "설정 점검 취약") {
 		t.Errorf("root: assets or checks without their files:\n%s", v)
 	}
 	// the starts and targets, as the summary counts them; none in a
@@ -92,15 +97,15 @@ func TestExploreScreen(t *testing.T) {
 
 	// the fix: what it changes, the paths it cuts
 	press(m, "enter")
-	want("fix", "RBAC 바인딩 제거 또는 RBAC 규칙 축소  RoleBinding ns/rb", "혼자 끊는 성립 경로 3개",
+	want("fix", "RBAC 바인딩 제거 또는 RBAC 규칙 축소  RoleBinding ns/rb", "이것만 고쳐도 끊기는 성립 경로 3개",
 		"> 바꿀 것: kubectl 명령과 공식 근거", "끊는 경로", "KubeSeek-001/p001", "KubeSeek-001/p002", "KubeSeek-002/p001", "위험 56")
 	if v := m.render(); strings.Contains(v, "KubeSeek-003") {
 		t.Errorf("fix: a path it does not cut:\n%s", v)
 	}
 	press(m, "enter")
-	want("how", "kubectl get rolebinding rb -n ns -o yaml", "다시 검사한 뒤에")
+	want("how", "kubectl get rolebinding rb -n ns -o yaml", "다시 스캔해야")
 	press(m, "esc", "down")
-	want("fix, down", "> KubeSeek-001/p001")
+	want("fix, down", "> ! KubeSeek-001/p001")
 	press(m, "enter")
 	want("path", "KubeSeek-001/p001  n", "↑↓ PgUp PgDn 스크롤")
 	press(m, "esc", "esc")
@@ -108,14 +113,14 @@ func TestExploreScreen(t *testing.T) {
 
 	// / finds among the items; Enter keeps the query, Esc clears it
 	press(m, "/", "판", "단", "enter")
-	want("found", "> 판단 불가 1개", "1개 찾음 · /판단")
+	want("found", "> ? 판단 불가", "1개 찾음 · /판단")
 	if v := m.render(); strings.Contains(v, "HTML") {
 		t.Errorf("found: items the query drops:\n%s", v)
 	}
 	press(m, "enter")
-	want("why", "판단 불가 경로: 판정에 모자랐던 것", "경로 1개")
+	want("why", "판단 불가 경로: 판정하지 못한 이유", "경로 1개")
 	press(m, "enter")
-	want("why paths", "> KubeSeek-004/p001")
+	want("why paths", "> ? KubeSeek-004/p001")
 	press(m, "esc", "esc", "esc")
 	want("query cleared", "HTML 보고서 열기")
 
@@ -211,10 +216,10 @@ func TestExploreLines(t *testing.T) {
 	}
 	for _, w := range []string{
 		"   1 1.  RBAC 바인딩 제거", "     조치 하나로 끊기지 않는", // root, a note unnumbered
-		"혼자 끊는 성립 경로 3개",         // the fix
-		"   1 판단 불가 1개",          // found
-		"판단 불가 경로: 판정에 모자랐던 것",   // why
-		"   1 KubeSeek-004/p001", // its paths
+		"이것만 고쳐도 끊기는 성립 경로 3개",     // the fix
+		"   1 ? 판단 불가",             // found
+		"판단 불가 경로: 판정하지 못한 이유",     // why
+		"   1 ? KubeSeek-004/p001", // its paths
 	} {
 		if !strings.Contains(out.String(), w) {
 			t.Errorf("lacks %q:\n%s", w, out.String())
@@ -248,7 +253,7 @@ func TestOfferExplore(t *testing.T) {
 	}
 	// the lines typed ahead reach the screen: one reader for both
 	run("\n1\nq\n", nil)
-	if opened != 1 || !strings.Contains(out.String(), "혼자 끊는 성립 경로 3개") {
+	if opened != 1 || !strings.Contains(out.String(), "이것만 고쳐도 끊기는 성립 경로 3개") {
 		t.Errorf("Enter: opened %d:\n%s", opened, out.String())
 	}
 	if s := run("\n", map[string]string{"CI": "true"}); s != "" || opened != 1 {
@@ -270,5 +275,38 @@ func TestCommandLine(t *testing.T) {
 	got := commandLine([]string{"kubeseek", "report", `C:\내 결과\r1`, "--format", "csv", "-o", "out/paths.csv"})
 	if want := `kubeseek report "C:\내 결과\r1" --format csv -o out/paths.csv`; got != want {
 		t.Errorf("got %s, want %s", got, want)
+	}
+}
+
+// TestExploreTextParts: a text with parts names them over it, Tab and
+// Shift+Tab move between them, and a folded line keeps its indent.
+func TestExploreTextParts(t *testing.T) {
+	long := strings.TrimSpace(strings.Repeat("긴 ", 40))
+	text := "제목  설명\n  요약 줄\n\n첫째\n  a\n\n둘째\n  " + long + "\n\n셋째\n  c"
+	p := textPage("t", text)
+	m := newExplorer(&app{lang: "ko"}, p, false)
+	m.w, m.h = 40, 30
+	if v := m.render(); !strings.Contains(v, "요약 · 첫째 · 둘째 · 셋째") || !strings.Contains(v, "Tab 다음 묶음") {
+		t.Errorf("no part names:\n%s", v)
+	}
+	press(m, "tab")
+	if p.top != 3 {
+		t.Errorf("tab: top %d, want 3", p.top)
+	}
+	press(m, "tab", "shift+tab")
+	if p.top != 3 {
+		t.Errorf("tab, shift+tab: top %d, want 3", p.top)
+	}
+	for i, l := range m.wrapped(p) {
+		if i > 7 && i < 10 && !strings.HasPrefix(l, "  긴") {
+			t.Errorf("folded line %d %q lost its indent", i, l)
+		}
+	}
+	// a text without parts enough: no names, Tab does nothing
+	q := textPage("t", "a\n  b")
+	m = newExplorer(&app{lang: "ko"}, q, false)
+	press(m, "tab")
+	if v := m.render(); q.top != 0 || strings.Contains(v, "Tab") {
+		t.Errorf("a short text: top %d\n%s", q.top, v)
 	}
 }

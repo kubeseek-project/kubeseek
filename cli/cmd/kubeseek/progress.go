@@ -15,7 +15,7 @@ import (
 // steps prints one line per step of a command on stderr:
 //
 //	[1/3] 수집    수집 항목 52개, 미완료 0개 (12s)
-//	[2/3] 평가    경로 382개 (1m31s)
+//	[2/3] 판정    경로 382개 (1m31s)
 //	[3/3] 보고서  report.json, report.html
 //
 // On a terminal the running step is drawn in place and redrawn every

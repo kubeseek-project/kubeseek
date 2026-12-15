@@ -33,9 +33,9 @@ var doctorMessages = map[string][2]string{
 		"whether the API server answers and which kinds a scan may read (one object each, GET only, as a scan reads),\n" +
 		"and, with kubectl, its version and what KubeSeek installed in the cluster. Each problem comes with what to do.\n" +
 		"Exit code 3 when a scan could not run as it is.",
-		"kubeseek이 쓰는 프로그램, kubeconfig context와 자격 증명(만료일 포함), API 서버 응답, 검사가 읽을 종류마다\n" +
-			"읽을 수 있는지(종류마다 1개, 검사처럼 GET만), kubectl이 있으면 그 버전과 클러스터에 설치된 KubeSeek을 점검합니다.\n" +
-			"문제마다 할 일을 함께 보여 줍니다. 이대로는 검사를 못 하면 종료 코드 3입니다."},
+		"kubeseek이 쓰는 프로그램, kubeconfig context와 자격 증명(만료일 포함), API 서버 응답, 스캔이 읽을 종류마다\n" +
+			"읽을 수 있는지(종류마다 1개, 스캔처럼 GET만), kubectl이 있으면 그 버전과 클러스터에 설치된 KubeSeek을 점검합니다.\n" +
+			"문제마다 할 일을 함께 보여 줍니다. 이대로는 스캔을 못 하면 종료 코드 3입니다."},
 	"ex_doctor": {"  kubeseek doctor\n  kubeseek doctor --kubeconfig scanner.kubeconfig", "  kubeseek doctor\n  kubeseek doctor --kubeconfig scanner.kubeconfig"},
 
 	"doc_title":    {"KubeSeek environment check", "KubeSeek 환경 점검"},
@@ -45,12 +45,12 @@ var doctorMessages = map[string][2]string{
 	"doc_warn":     {"note", "주의"},
 	"doc_fail":     {"problem", "문제"},
 	"doc_sum":      {"%d problems, %d notes", "문제 %d개, 주의 %d개"},
-	"doc_sum_ok":   {"Nothing to fix: a scan can run.", "고칠 것이 없습니다. 검사할 수 있습니다."},
+	"doc_sum_ok":   {"Nothing to fix: a scan can run.", "고칠 것이 없습니다. 스캔할 수 있습니다."},
 
 	"doc_missing":         {"not found", "없음"},
-	"doc_need_engine":     {"not found: nothing can be evaluated", "없음: 평가를 할 수 없습니다"},
+	"doc_need_engine":     {"not found: nothing can be evaluated", "없음: 스캔할 수 없습니다"},
 	"doc_need_collector":  {"not found: a cluster cannot be read", "없음: 클러스터를 읽을 수 없습니다"},
-	"doc_need_recommend":  {"not found: scans make no action recommendations", "없음: 검사가 조치 추천을 만들지 않습니다"},
+	"doc_need_recommend":  {"not found: scans make no action recommendations", "없음: 스캔이 조치 추천을 만들지 않습니다"},
 	"doc_need_server":     {"not found: no dashboard on this computer (kubeseek serve)", "없음: 내 컴퓨터에서 대시보드를 띄우지 못합니다(kubeseek serve)"},
 	"doc_need_kubectl":    {"not found: needed only to install, open the cluster's dashboard and copy results", "없음: 설치, 클러스터 대시보드, 결과 가져오기에만 필요합니다"},
 	"doc_target":          {"Context", "context"},
@@ -60,7 +60,7 @@ var doctorMessages = map[string][2]string{
 	"doc_api":             {"API server", "API 서버"},
 	"doc_read":            {"Read access", "읽기 권한"},
 	"doc_kubectl":         {"kubectl", "kubectl"},
-	"doc_install":         {"Installed", "클러스터 설치"},
+	"doc_install":         {"Installed", "설치 상태"},
 
 	"cred_token":       {"token", "토큰"},
 	"cred_token_file":  {"token file", "토큰 파일"},
@@ -82,7 +82,7 @@ var doctorMessages = map[string][2]string{
 	"api_failed":       {"could not be read: %s", "읽지 못했습니다: %s"},
 	"h_api_cert":       {"The certificate does not name this address: give a name it holds\tkubeseek access --tls-server-name kubernetes", "인증서에 이 주소가 없습니다. 인증서에 든 이름을 적어 새로 받기:\tkubeseek access --tls-server-name kubernetes"},
 	"h_api_reach":      {"Check the address, the tunnel or the firewall:\t%s", "주소, 터널, 방화벽을 확인하세요:\t%s"},
-	"read_all":         {"all %d kinds a scan reads", "검사가 읽는 %d종 모두"},
+	"read_all":         {"all %d kinds a scan reads", "스캔이 읽는 %d종 모두"},
 	"read_some":        {"%d of %d kinds; not allowed: %s", "%[2]d종 중 %[1]d종, 못 읽음: %[3]s"},
 	"read_failed":      {"%d kinds could not be read: %s", "%d종을 읽지 못함: %s"},
 	"read_secret_only": {"Secrets are not listed (optional: paths through Secrets stay unknown)", "Secret 목록은 못 읽음(선택 사항: Secret을 거치는 경로는 판단 불가로 남음)"},
@@ -90,7 +90,7 @@ var doctorMessages = map[string][2]string{
 	"kubectl_skew":     {"%s, the server %s: more than one minor version apart (kubectl supports ±1)", "%s, 서버 %s: 마이너 버전이 1보다 많이 차이 납니다(kubectl은 ±1까지 지원)"},
 	"kubectl_ok":       {"%s (server %s)", "%s (서버 %s)"},
 	"install_none":     {"not installed", "없음"},
-	"e_cred_expired":   {"the credential of the context has expired, a scan cannot sign in: %s", "context의 자격 증명이 만료돼 검사가 접속할 수 없습니다: %s"},
+	"e_cred_expired":   {"the credential of the context has expired, a scan cannot sign in: %s", "context의 자격 증명이 만료돼 스캔이 접속할 수 없습니다: %s"},
 	"w_cred_expiring":  {"the credential of the context expires soon: %s", "context의 자격 증명이 곧 만료됩니다: %s"},
 	"h_doctor":         {"Find the cause:\t%s", "원인 찾기:\t%s"},
 }
@@ -222,7 +222,9 @@ func (a *app) doctorSection(w io.Writer, title string, lines []doctorLine) {
 	t := &table{}
 	var after [][][2]string
 	for _, l := range lines {
-		mark := map[int]string{docOK: a.c(cGreen, a.t("doc_ok")), docWarn: a.c(cYellow, a.t("doc_warn")), docFail: a.c(cRed, a.t("doc_fail"))}[l.level]
+		// the mark in color, the word as it is (and without colors, the mark still says it)
+		mark := map[int]string{docOK: a.c(cGreen, "✓") + " " + a.t("doc_ok"), docWarn: a.c(cYellow, "▲") + " " + a.t("doc_warn"),
+			docFail: a.c(cRed, "!") + " " + a.t("doc_fail")}[l.level]
 		t.add(mark, l.label, l.text)
 		after = append(after, l.hints)
 	}

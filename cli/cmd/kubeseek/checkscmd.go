@@ -437,7 +437,7 @@ func (a *app) checksList(w io.Writer, v *chkView, dir string, o *chkFlags, rows 
 		if r.accepted > 0 && r.shown() != resAccepted {
 			name += "  " + c(cDim, a.tf("chk_accepted_n", r.accepted))
 		}
-		tb.add(r.c.ID, strings.ToUpper(r.c.Severity), c(resultColor(r.shown()), a.resultLabel(r.shown())), objs, path, name)
+		tb.add(r.c.ID, c(sevColor(r.c.Severity), a.sevLabel(r.c.Severity)), c(resultColor(r.shown()), resultMark(r.shown()))+" "+a.resultLabel(r.shown()), objs, path, name)
 	}
 	if len(shown) > 0 {
 		tb.print(w, "")

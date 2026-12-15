@@ -34,7 +34,7 @@ func init() {
 }
 
 var accessMessages = map[string][2]string{
-	"access_short": {"Write a kubeconfig with a new read-only token for scans from another computer", "다른 컴퓨터에서 검사할 읽기 전용 토큰을 새로 받아 kubeconfig 파일로 쓰기"},
+	"access_short": {"Write a kubeconfig with a new read-only token for scans from another computer", "외부 스캔용 읽기 전용 토큰을 새로 받아 kubeconfig 파일로 저장"},
 	"access_long": {"Ask the cluster for a new expiring token of the kubeseek-reader service account (made by kubeseek install --agentless)\n" +
 		"and write it, with the API server address and CA of the current context, into a kubeconfig file for\n" +
 		"kubeseek scan --kubeconfig FILE on another computer. Nothing is installed again; kubectl does the request.\n" +
@@ -42,18 +42,18 @@ var accessMessages = map[string][2]string{
 		"and the file; the flags answer them. Tokens already given cannot be taken back one by one:\n" +
 		"kubeseek uninstall --agentless ends them all.",
 		"kubeseek install --agentless가 만든 서비스 계정 kubeseek-reader의 만료 있는 토큰을 새로 받아, 지금 context의\n" +
-			"API 서버 주소·CA와 함께 kubeconfig 파일로 씁니다. 다른 컴퓨터에서 kubeseek scan --kubeconfig FILE로 씁니다.\n" +
-			"다시 설치하지 않으며 요청은 kubectl이 합니다. 터미널에서는 검사할 컴퓨터가 API 서버에 닿는 주소, 토큰\n" +
+			"API 서버 주소·CA와 함께 kubeconfig 파일로 씁니다. 스캔할 컴퓨터에서 kubeseek scan --kubeconfig FILE로 씁니다.\n" +
+			"다시 설치하지 않으며 요청은 kubectl이 합니다. 터미널에서는 스캔할 컴퓨터가 API 서버에 닿는 주소, 토큰\n" +
 			"유효기간, 파일 위치를 묻고, 플래그로 주면 묻지 않습니다. 이미 준 토큰은 하나씩 취소할 수 없습니다.\n" +
 			"모두 끊으려면 kubeseek uninstall --agentless를 실행합니다."},
 	"ex_access": {"  # Asked at a terminal\n  kubeseek access\n\n  # Through an SSH tunnel, one week, without questions\n  kubeseek access --server https://127.0.0.1:16443 --token-duration 7d --output scanner.kubeconfig",
 		"  # 터미널에서 물어보며\n  kubeseek access\n\n  # SSH 터널 주소로, 일주일짜리, 묻지 않고\n  kubeseek access --server https://127.0.0.1:16443 --token-duration 7d --output scanner.kubeconfig"},
-	"f_access_server":   {"the API server address the scanning computer reaches (default: the current context's)", "검사할 컴퓨터가 API 서버에 닿는 주소(기본: 지금 context의 주소)"},
+	"f_access_server":   {"the API server address the scanning computer reaches (default: the current context's)", "스캔할 컴퓨터가 API 서버에 닿는 주소(기본: 지금 context의 주소)"},
 	"f_access_tls_name": {"the name in the API server certificate to check it by, when --server is another address (default: the current context's host)", "--server가 다른 주소일 때 API 서버 인증서를 확인할 이름(기본: 지금 context의 호스트)"},
 	"f_access_duration": {"the token's lifetime, e.g. 30d, 12h (default 30d; the API server may shorten it)", "토큰 유효기간(예: 30d, 12h; 기본 30d, API 서버가 줄일 수 있음)"},
 	"f_access_output":   {"the kubeconfig file to write (default ./kubeseek-reader-CONTEXT.kubeconfig)", "쓸 kubeconfig 파일(기본 ./kubeseek-reader-CONTEXT.kubeconfig)"},
 
-	"q_access_server":          {"Address the scanning computer reaches the API server at", "검사할 컴퓨터에서 API 서버에 닿는 주소"},
+	"q_access_server":          {"Address the scanning computer reaches the API server at", "스캔할 컴퓨터에서 API 서버에 닿는 주소"},
 	"q_access_server_ex":       {"(e.g. https://10.0.0.1:6443, an SSH tunnel https://127.0.0.1:16443)", "(예: https://10.0.0.1:6443, SSH 터널이면 https://127.0.0.1:16443)"},
 	"access_tls_why":           {"Another address may be missing from the API server certificate, so the certificate is checked by a name it holds (- for none).", "주소가 바뀌면 API 서버 인증서에 그 주소가 없을 수 있어, 인증서에 든 이름으로 확인합니다(없으면 -)."},
 	"q_access_tls_name":        {"Name in the API server certificate", "API 서버 인증서에 든 이름"},
@@ -61,7 +61,7 @@ var accessMessages = map[string][2]string{
 	"q_access_output":          {"kubeconfig file to write", "kubeconfig를 쓸 곳"},
 	"q_access_overwrite":       {"%s exists. Replace it?", "%s 파일이 있습니다. 바꿔 쓸까요?"},
 	"e_access_server":          {"%q is not an https:// address with a host", "%q는 호스트가 있는 https:// 주소가 아닙니다"},
-	"e_access_loopback":        {"the current context's API server is %s, which another computer does not reach: give the address it does with --server", "지금 context의 API 서버가 %s라 다른 컴퓨터에서는 닿지 않습니다. 닿는 주소를 --server로 주세요"},
+	"e_access_loopback":        {"the current context's API server is %s, which another computer does not reach: give the address it does with --server", "지금 context의 API 서버가 %s라 다른 컴퓨터에서는 접속할 수 없습니다. 닿는 주소를 --server로 주세요"},
 	"e_access_duration":        {"%q is not a lifetime of 10m or more (e.g. 30d, 12h, 90m)", "%q는 10m 이상의 기간이 아닙니다(예: 30d, 12h, 90m)"},
 	"e_access_exists":          {"%s exists: give another --output or remove it", "%s 파일이 이미 있습니다. 다른 --output을 주거나 지우세요"},
 	"e_access_insecure":        {"the current context skips the API server certificate check (insecure-skip-tls-verify): no token is written for it", "지금 context가 API 서버 인증서를 확인하지 않습니다(insecure-skip-tls-verify). 이런 연결에는 토큰을 쓰지 않습니다"},
@@ -74,15 +74,15 @@ var accessMessages = map[string][2]string{
 	"e_access_needs_agentless": {"%s goes with --agentless only", "%s는 --agentless와 함께만 씁니다"},
 	"h_access_server":          {"Address:\t--server https://ADDRESS:6443", "주소:\t--server https://주소:6443"},
 
-	"inst_access":        {"kubeconfig for scans: %s (token %s, server %s)", "검사용 kubeconfig: %s (토큰 %s, 서버 %s)"},
+	"inst_access":        {"kubeconfig for scans: %s (token %s, server %s)", "스캔용 kubeconfig: %s (토큰 %s, 서버 %s)"},
 	"inst_access_tls":    {"  checked by the certificate name %s", "  인증서 이름 %s로 확인"},
 	"access_target":      {"Cluster: %s", "클러스터: %s"},
 	"access_written":     {"Wrote %s: a read-only token until %s.", "%s 파일을 썼습니다. 읽기 전용 토큰이며 %s까지 쓸 수 있습니다."},
 	"access_shortened":   {"The API server gave %s instead of the %s asked (its --service-account-max-token-expiration).", "요청한 %s 대신 API 서버가 %s를 줬습니다(서버의 --service-account-max-token-expiration)."},
-	"access_private":     {"Only you can read this file. It is the key to read the cluster: move it to the scanning computer only, not by chat or mail.", "이 파일은 나만 읽을 수 있게 해 두었습니다. 클러스터를 읽는 열쇠이니 검사할 컴퓨터로만 옮기고, 메신저나 메일로 돌리지 마세요."},
+	"access_private":     {"Only you can read this file. It is the key to read the cluster: move it to the scanning computer only, not by chat or mail.", "이 파일은 나만 읽을 수 있게 해 두었습니다. 클러스터를 읽는 열쇠이니 스캔할 컴퓨터로만 옮기고, 메신저나 메일로 돌리지 마세요."},
 	"access_not_private": {"Others on this computer may read this file (%v). Restrict it yourself:", "이 컴퓨터의 다른 사용자도 이 파일을 읽을 수 있습니다(%v). 직접 막으세요:"},
-	"access_next":        {"On the scanning computer:", "검사할 컴퓨터에서:"},
-	"next_access_scan":   {"Scan:", "검사:"},
+	"access_next":        {"On the scanning computer:", "스캔할 컴퓨터에서:"},
+	"next_access_scan":   {"Scan:", "스캔:"},
 	"next_access_renew":  {"A new token:", "새 토큰 받기:"},
 	"next_access_remove": {"End all tokens:", "토큰 모두 끊기:"},
 	"access_cancelled":   {"Cancelled: no token was issued.", "취소했습니다. 토큰을 받지 않았습니다."},

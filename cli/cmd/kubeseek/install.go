@@ -32,14 +32,14 @@ func init() {
 // neither --image nor --agentless says how to install.
 var installAskMessages = map[string][2]string{
 	"q_mode":          {"How to install?", "어떻게 설치할까요?"},
-	"mode_incluster":  {"1) Scheduled scans in the cluster: a CronJob runs the scanner image you built (the dashboard can come too)", "1) 클러스터 안에서 정기 검사: 직접 빌드한 스캐너 이미지로 CronJob이 검사합니다(대시보드도 고를 수 있음)"},
-	"mode_agentless":  {"2) Agentless: read-only ClusterRoles and group bindings for scans from outside, nothing running in the cluster", "2) 에이전트 없이: 바깥에서 검사할 읽기 전용 권한만 설치합니다(클러스터에서 도는 것 없음)"},
+	"mode_incluster":  {"1) Scheduled scans in the cluster: a CronJob runs the scanner image you built (the dashboard can come too)", "1) 인클러스터: 직접 빌드한 스캐너 이미지로 CronJob이 정기 스캔합니다(대시보드도 고를 수 있음)"},
+	"mode_agentless":  {"2) Agentless: read-only ClusterRoles and group bindings for scans from outside, nothing running in the cluster", "2) 에이전트리스: 밖에서 스캔할 읽기 전용 권한만 설치합니다(클러스터에서 도는 것 없음)"},
 	"q_mode_pick":     {"Number [1]:", "번호 [1]:"},
 	"e_mode_pick":     {"Answer 1 or 2.", "1이나 2로 답하세요."},
 	"image_none":      {"KubeSeek publishes no image: build it and push it to a registry the cluster can pull from.", "KubeSeek은 이미지를 배포하지 않습니다. 직접 빌드해서 클러스터가 받을 수 있는 레지스트리에 올리세요."},
 	"image_push":      {"Push:\tdocker push REGISTRY/kubeseek:TAG", "올리기:\tdocker push REGISTRY/kubeseek:TAG"},
 	"h_dry_incluster": {"YAML only (1, in the cluster):\tkubeseek install --image IMAGE --dry-run", "YAML만 받기(1, 클러스터 안):\tkubeseek install --image IMAGE --dry-run"},
-	"h_dry_agentless": {"YAML only (2, agentless):\tkubeseek install --agentless --dry-run", "YAML만 받기(2, 에이전트 없이):\tkubeseek install --agentless --dry-run"},
+	"h_dry_agentless": {"YAML only (2, agentless):\tkubeseek install --agentless --dry-run", "YAML만 받기(2, 에이전트리스):\tkubeseek install --agentless --dry-run"},
 	"q_image":         {"Scanner image (e.g. registry.example.com/kubeseek:1.0):", "스캐너 이미지 주소(예: registry.example.com/kubeseek:1.0):"},
 }
 

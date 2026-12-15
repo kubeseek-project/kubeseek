@@ -11,12 +11,15 @@ import (
 // color.
 
 const (
-	cBold   = "1"
-	cDim    = "2"
-	cRed    = "1;31"
-	cYellow = "33"
-	cGreen  = "32"
-	cCyan   = "36"
+	cBold = "1"
+	cDim  = "2"
+	// 256-color tones a little softer than the bright basic ones: the same
+	// on every terminal theme, and a page of them stays readable
+	cRed    = "38;5;167"
+	cYellow = "38;5;179"
+	cGreen  = "38;5;108"
+	cCyan   = "38;5;73"
+	cBlue   = "38;5;110"
 )
 
 // colorOn reports whether f gets colors.

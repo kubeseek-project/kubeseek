@@ -34,9 +34,13 @@ var exploreMessages = map[string][2]string{
 	"x_offer_lines": {"Enter: explore the results · q Enter: quit > ", "Enter: 결과 살펴보기 · q Enter: 끝내기 > "},
 	"x_keys_list":   {"↑↓ move · Enter open · / find · Esc back · q quit", "↑↓ 이동 · Enter 열기 · / 찾기 · Esc 뒤로 · q 끝내기"},
 	"x_keys_text":   {"↑↓ PgUp PgDn scroll · Esc back · q quit", "↑↓ PgUp PgDn 스크롤 · Esc 뒤로 · q 끝내기"},
+	"x_keys_parts":  {"↑↓ PgUp PgDn scroll · Tab next part · Esc back · q quit", "↑↓ PgUp PgDn 스크롤 · Tab 다음 묶음 · Esc 뒤로 · q 끝내기"},
 	"x_keys_input":  {"Enter OK · Esc cancel", "Enter 확인 · Esc 취소"},
+	"x_part_first":  {"summary", "요약"},
 	"x_keys_find":   {"Enter keep · Esc clear", "Enter 유지 · Esc 지우기"},
+	"x_quit_hint":   {"This is the first page: q quits.", "첫 화면입니다. 끝내려면 q를 누르세요."},
 	"x_busy":        {"Working...", "처리 중..."},
+	"x_same_cmd":    {"same as:", "같은 명령:"},
 	"x_none_found":  {"Nothing matches.", "찾은 항목이 없습니다."},
 	"x_find":        {"find: ", "찾기: "},
 	"x_found":       {"found %d · /%s", "%d개 찾음 · /%s"},
@@ -56,12 +60,18 @@ type xItem struct {
 	open  func() (*xPage, error) // a page
 	act   func() (string, error) // or an action: its result line
 	back  bool                   // after act: back to the page before
+	upTo  string                 // or further back, to the page of this anchor
 	// or work in the terminal itself (a scan, a server): the screen gives
 	// way while it runs and comes back after it; true: quit instead
 	run    func() bool
 	direct bool // after run: back at once (else Enter first)
 	quit   bool // the item ends the screen
 	note   bool
+	// group: a note that heads the items under it (drawn at the left edge)
+	group bool
+	// desc says what the item does, cmd the command that does the same; the
+	// chosen item's are drawn under the list
+	desc, cmd string
 }
 
 // xPage is one screen: a list (items), a text (text) or a question
@@ -80,6 +90,10 @@ type xPage struct {
 	// an action; load is slow work to do apart once it is shown
 	refresh func() *xPage
 	load    func()
+	// anchor names the page for an action that goes back to it (upTo)
+	anchor string
+	// con: the page is a run screen (console.go)
+	con *xConsole
 }
 
 // xInput is a question: a value with a default, its check and what comes
@@ -98,6 +112,20 @@ func textPage(title string, text string) *xPage {
 }
 
 func noteItem(label string) xItem { return xItem{label: label, note: true} }
+
+// groupItem heads a group of items; label is drawn as it is (the caller
+// makes its title bold).
+func groupItem(label string) xItem { return xItem{label: label, note: true, group: true} }
+
+// described: some item of the page has a description line.
+func (p *xPage) described() bool {
+	for _, it := range p.items {
+		if it.desc != "" || it.cmd != "" {
+			return true
+		}
+	}
+	return false
+}
 
 // shown are the items of the page the query keeps, by index.
 func (p *xPage) shown() []int {
@@ -163,6 +191,7 @@ type xDone struct {
 	page *xPage
 	msg  string
 	back bool
+	upTo string
 	err  error
 }
 
@@ -188,10 +217,14 @@ func (m *explorer) loadTop() tea.Cmd {
 		return nil
 	}
 	p.load = nil
-	return func() tea.Msg {
+	run := func() tea.Msg {
 		load()
 		return xLoaded{}
 	}
+	if p.con != nil {
+		return tea.Batch(run, conTick())
+	}
+	return run
 }
 
 // refreshTop makes the page on top again, where it was.
@@ -215,6 +248,10 @@ func (m *explorer) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.w, m.h = msg.Width, msg.Height
 	case xLoaded:
 		return m, m.refreshTop()
+	case xTick:
+		if p := m.page(); p.con != nil && p.con.running() {
+			return m, conTick()
+		}
 	case xDone:
 		m.busy = false
 		switch {
@@ -224,6 +261,12 @@ func (m *explorer) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			msg.page.firstPick()
 			m.stack = append(m.stack, msg.page)
 			return m, m.loadTop()
+		case msg.back && msg.upTo != "":
+			m.status = msg.msg
+			for len(m.stack) > 1 && m.page().anchor != msg.upTo {
+				m.stack = m.stack[:len(m.stack)-1]
+			}
+			return m, m.refreshTop()
 		case msg.back:
 			m.status = msg.msg
 			return m, m.back()
@@ -244,6 +287,9 @@ func firstLine(s string) string {
 
 func (m *explorer) key(k tea.KeyPressMsg) tea.Cmd {
 	s := k.String()
+	if p := m.page(); p.con != nil && p.con.running() {
+		return m.conKey(p, k)
+	}
 	if s == "ctrl+c" {
 		return tea.Quit
 	}
@@ -268,6 +314,13 @@ func (m *explorer) key(k tea.KeyPressMsg) tea.Cmd {
 			p.firstPick()
 			return nil
 		}
+		// the first page: a key for going back does not end the screen
+		// (an arrow pressed once too often); Esc ends a results screen
+		// opened alone, not the first screen
+		if len(m.stack) == 1 && (s != "esc" || m.a.inHome) {
+			m.status = m.c(cDim, m.a.t("x_quit_hint"))
+			return nil
+		}
 		return m.back()
 	case "up", "k":
 		m.move(p, -1)
@@ -284,6 +337,14 @@ func (m *explorer) key(k tea.KeyPressMsg) tea.Cmd {
 	case "/":
 		if p.text == nil {
 			m.find = true
+		}
+	case "tab":
+		if p.text != nil {
+			m.jump(p, 1)
+		}
+	case "shift+tab":
+		if p.text != nil {
+			m.jump(p, -1)
 		}
 	case "enter", "right", "l":
 		if p.text != nil {
@@ -321,14 +382,14 @@ func (m *explorer) open(it *xItem) tea.Cmd {
 		return nil
 	}
 	m.busy = true
-	open, act, back := it.open, it.act, it.back
+	open, act, back, upTo := it.open, it.act, it.back, it.upTo
 	return func() tea.Msg {
 		if open != nil {
 			p, err := open()
 			return xDone{page: p, err: err}
 		}
 		s, err := act()
-		return xDone{msg: s, back: back && err == nil, err: err}
+		return xDone{msg: s, back: (back || upTo != "") && err == nil, upTo: upTo, err: err}
 	}
 }
 
@@ -432,6 +493,14 @@ func (m *explorer) room(p *xPage) int {
 	if len(head) > 0 {
 		used++
 	}
+	if p.text == nil && p.input == nil && p.described() {
+		used++ // the chosen item's description
+	}
+	if p.text != nil {
+		if starts, _ := sections(m.wrapped(p)); tabbed(starts) {
+			used++ // the names of the parts
+		}
+	}
 	return max(3, m.h-used)
 }
 
@@ -454,13 +523,93 @@ func (m *explorer) top(p *xPage) []string {
 	return []string{m.c(cBold, p.title)}
 }
 
-// wrapped is the text of a text page folded to the width.
+// wrapped is the text of a text page folded to the width; a folded line
+// goes on at its first line's indent.
 func (m *explorer) wrapped(p *xPage) []string {
+	w := max(20, m.w-1)
 	var out []string
 	for _, l := range p.text {
-		out = append(out, strings.Split(ansi.Wrap(l, max(20, m.w-1), ""), "\n")...)
+		if ansi.StringWidth(l) <= w {
+			out = append(out, l)
+			continue
+		}
+		plain := ansi.Strip(l)
+		indent := len(plain) - len(strings.TrimLeft(plain, " "))
+		if indent > w/2 {
+			indent = 0
+		}
+		for i, part := range strings.Split(ansi.Wrap(l, w-indent, ""), "\n") {
+			if i > 0 {
+				part = strings.Repeat(" ", indent) + strings.TrimLeft(part, " ")
+			}
+			out = append(out, part)
+		}
 	}
 	return out
+}
+
+// sections are where the parts of a text start: a line at the left edge
+// after an empty one (the first line too); names are those lines.
+func sections(text []string) (starts []int, names []string) {
+	for i, l := range text {
+		plain := ansi.Strip(l)
+		if plain == "" || plain[0] == ' ' || (i > 0 && strings.TrimSpace(ansi.Strip(text[i-1])) != "") {
+			continue
+		}
+		name, _, _ := strings.Cut(strings.TrimSpace(plain), "  ")
+		starts, names = append(starts, i), append(names, name)
+	}
+	return starts, names
+}
+
+// tabbed: the text has parts enough to move between with Tab.
+func tabbed(starts []int) bool { return len(starts) >= 3 }
+
+// sectionBar names the parts of a text, the one at the top in color.
+func (m *explorer) sectionBar(starts []int, names []string, top int) string {
+	cur := 0
+	for i, s := range starts {
+		if s <= top {
+			cur = i
+		}
+	}
+	parts := make([]string, len(names))
+	for i, n := range names {
+		if i == 0 && starts[0] == 0 {
+			n = m.a.t("x_part_first") // the title and what it says
+		}
+		parts[i] = m.c(cDim, n)
+		if i == cur {
+			parts[i] = m.c(cCyan, m.c(cBold, n))
+		}
+	}
+	return strings.Join(parts, m.c(cDim, " · "))
+}
+
+// jump moves a text to its next (dir 1) or previous (-1) part.
+func (m *explorer) jump(p *xPage, dir int) {
+	starts, _ := sections(m.wrapped(p))
+	if !tabbed(starts) {
+		return
+	}
+	next := p.top
+	if dir > 0 {
+		for _, s := range starts {
+			if s > p.top {
+				next = s
+				break
+			}
+		}
+	} else {
+		for i := len(starts) - 1; i >= 0; i-- {
+			if starts[i] < p.top {
+				next = starts[i]
+				break
+			}
+		}
+	}
+	// the part at the top, even the last one (the rest of the screen empty)
+	p.top = next
 }
 
 func (m *explorer) View() tea.View {
@@ -478,6 +627,13 @@ func (m *explorer) render() string {
 	for _, l := range m.top(p) {
 		add(l)
 	}
+	var starts []int
+	if p.text != nil {
+		var names []string
+		if starts, names = sections(m.wrapped(p)); tabbed(starts) {
+			add(m.sectionBar(starts, names, p.top))
+		}
+	}
 	if head := m.head(p); len(head) > 0 {
 		lines = append(lines, "")
 		for _, h := range head {
@@ -488,6 +644,12 @@ func (m *explorer) render() string {
 	room := m.room(p)
 	keys := m.a.t("x_keys_list")
 	switch {
+	case p.con != nil:
+		for _, l := range m.conLines(p, room) {
+			add(l)
+		}
+		room = 0
+		keys = m.a.t("con_keys")
 	case p.input != nil:
 		add(p.input.prompt)
 		add("  " + p.input.value + m.c(cCyan, "▏"))
@@ -495,13 +657,18 @@ func (m *explorer) render() string {
 		room -= 2
 	case p.text != nil:
 		text := m.wrapped(p)
-		p.top = clamp(p.top, 0, max(0, len(text)-room))
+		if !tabbed(starts) || p.top >= len(text) {
+			p.top = clamp(p.top, 0, max(0, len(text)-room))
+		}
 		end := min(len(text), p.top+room)
 		for _, l := range text[p.top:end] {
 			add(l)
 		}
 		room -= end - p.top
 		keys = m.a.t("x_keys_text")
+		if tabbed(starts) {
+			keys = m.a.t("x_keys_parts")
+		}
 		if len(text) > end || p.top > 0 {
 			keys += "  " + fmt.Sprintf("%d-%d/%d", p.top+1, end, len(text))
 		}
@@ -518,6 +685,8 @@ func (m *explorer) render() string {
 		for i := p.top; i < end; i++ {
 			it := p.items[vis[i]]
 			switch {
+			case it.group:
+				add(it.label)
 			case it.note:
 				add("  " + it.label)
 			case i == p.cur:
@@ -543,6 +712,8 @@ func (m *explorer) render() string {
 	}
 	status := m.status
 	switch {
+	case status == "" && p.con != nil && p.con.running():
+		status = m.c(cDim, m.a.tf("con_running", p.con.cmd))
 	case m.busy:
 		status = m.c(cDim, m.a.t("x_busy"))
 	case m.find:
@@ -551,9 +722,29 @@ func (m *explorer) render() string {
 		status = m.c(cDim, m.a.tf("x_found", len(p.shown()), p.query))
 	}
 	lines = append(lines, "")
+	if p.text == nil && p.input == nil && p.described() {
+		add(m.descLine(p))
+	}
 	add(status)
 	add(m.c(cDim, keys))
 	return strings.Join(lines, "\n")
+}
+
+// descLine is what the chosen item does and the command that does the
+// same.
+func (m *explorer) descLine(p *xPage) string {
+	it := p.chosen()
+	if it == nil || m.find {
+		return ""
+	}
+	l := it.desc
+	if it.cmd != "" {
+		if l != "" {
+			l += "  "
+		}
+		l += m.c(cDim, m.a.t("x_same_cmd")) + " " + m.c(cCyan, it.cmd)
+	}
+	return l
 }
 
 // ---- running it ----

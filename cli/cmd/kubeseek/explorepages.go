@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/charmbracelet/x/ansi"
+	"github.com/kubeseek-project/kubeseek/contracts/checks"
 	"github.com/kubeseek-project/kubeseek/contracts/exceptions"
 )
 
@@ -26,27 +28,58 @@ func init() {
 
 var explorePageMessages = map[string][2]string{
 	"x_title":         {"KubeSeek results", "KubeSeek 결과"},
+	"x_head_hold":     {"attack paths hold: %d", "성립한 공격 경로 %d개"},
+	"x_chk_fail":      {"failing %d", "취약 %d"},
+	"x_chk_unknown":   {"undetermined %d", "판단 불가 %d"},
+	"x_chk_pass":      {"passing %d", "양호 %d"},
+	"x_chk_na":        {"not applicable %d", "해당 없음 %d"},
+	"x_sev_first":     {"highest severity first · failing/all objects", "등급 높은 순 · 취약 객체/전체"},
+	"x_by_reason":     {"by reason", "이유별"},
+	"x_chk_no_reason": {"reason not given", "이유 없음"},
+	"x_d_check":       {"Enter: the failing objects and how to fix them", "Enter: 취약한 객체와 조치"},
+	"x_d_why_checks":  {"Enter: the checks it left undetermined", "Enter: 이 이유로 판단 불가인 점검"},
+	"sev_critical":    {"CRITICAL", "심각"},
+	"sev_high":        {"HIGH", "높음"},
+	"sev_medium":      {"MEDIUM", "중간"},
+	"sev_low":         {"LOW", "낮음"},
+	"x_head_none":     {"no attack path holds", "성립한 공격 경로 없음"},
+	"x_g_look":        {"Explore", "살펴보기"},
+	"x_g_out":         {"Export · compare", "내보내기·비교"},
+	"x_l_paths":       {"Paths that hold", "성립 경로"},
+	"x_l_infra":       {"From node infrastructure only", "노드 인프라에서만 시작"},
+	"x_l_unknown":     {"Undetermined", "판단 불가"},
+	"x_l_checks":      {"Failing posture checks", "설정 점검 취약"},
+	"x_n":             {"%d", "%d개"},
+	"x_risk_first":    {"riskiest first", "위험도 높은 순"},
+	"x_reasons":       {"%d reasons", "이유 %d가지"},
+	"x_d_fix":         {"Enter: what to change, the kubectl commands and the paths it cuts", "Enter: 바꿀 것, kubectl 명령, 끊는 경로"},
+	"x_d_paths":       {"Each path: from where to what, its evidence and fixes", "경로별 시작점과 도달 대상, 근거, 조치"},
+	"x_d_unknown":     {"Grouped by what was missing to decide", "판정하지 못한 이유별로 묶어 봅니다"},
+	"x_d_checks":      {"Pod Security Standards and NSA/CISA checks, failing ones first", "Pod Security Standards·NSA/CISA 기준 점검, 취약한 것부터"},
+	"x_d_assets":      {"The objects collected, by kind", "수집한 객체를 종류별로 봅니다"},
+	"x_d_html":        {"report.html in the results folder, opened in the browser", "결과 폴더의 report.html을 브라우저로 엽니다"},
+	"x_d_export":      {"Paths or checks to a file for a spreadsheet, a SIEM or Security Hub", "경로나 점검 결과를 CSV·SIEM·Security Hub용 파일로 저장합니다"},
 	"x_paths":         {"Paths that hold: %d", "성립 경로 %d개 보기"},
 	"x_infra_paths":   {"Paths that hold from node infrastructure only: %d", "노드 인프라에서만 시작하는 성립 경로 %d개"},
-	"x_unknown":       {"Undetermined: %d, and why", "판단 불가 %d개: 왜 판정하지 못했나"},
-	"x_checks":        {"Failing posture checks: %d", "설정 점검 실패 %d개"},
+	"x_unknown":       {"Undetermined: %d, and why", "판단 불가 %d개 · 이유 보기"},
+	"x_checks":        {"Failing posture checks: %d", "설정 점검 취약 %d개"},
 	"x_checks_none":   {"Posture checks", "설정 점검"},
 	"x_assets":        {"Assets", "자산 목록"},
 	"x_html":          {"Open the HTML report", "HTML 보고서 열기"},
 	"x_export":        {"Export (CSV · OCSF · ASFF)", "내보내기 (CSV · OCSF · ASFF)"},
 	"x_compare":       {"Compare with the result before (%s)", "지난 결과와 비교 (%s)"},
-	"x_fix_cuts":      {"cuts %d paths that hold on its own · estimated from the observed cases", "혼자 끊는 성립 경로 %d개 · 관측 사례 기준 추정"},
+	"x_fix_cuts":      {"cuts %d paths that hold on its own · estimated from the observed cases", "이것만 고쳐도 끊기는 성립 경로 %d개 · 관측 사례 기준 추정"},
 	"x_fix_how":       {"What to change: kubectl commands and the official basis", "바꿀 것: kubectl 명령과 공식 근거"},
 	"x_fix_paths":     {"Paths it cuts", "끊는 경로"},
-	"x_fix_check":     {"Whether they are cut shows only after a new scan.", "실제로 끊겼는지는 다시 검사한 뒤에 확인됩니다."},
+	"x_fix_check":     {"Whether they are cut shows only after a new scan.", "실제로 끊겼는지는 다시 스캔해야 알 수 있습니다."},
 	"x_risk":          {"risk %d", "위험 %d"},
 	"x_accepted":      {"accepted", "위험 수용"},
 	"x_part_acc":      {"partly accepted", "일부 수용"},
-	"x_why_title":     {"Undetermined paths by what was missing", "판단 불가 경로: 판정에 모자랐던 것"},
+	"x_why_title":     {"Undetermined paths by what was missing", "판단 불가 경로: 판정하지 못한 이유"},
 	"x_why_head":      {"A path can miss more than one thing.", "경로 하나에 이유가 여럿일 수 있습니다."},
 	"x_assets_head":   {"%d kinds · %d objects", "종류 %d개 · 객체 %d개"},
 	"x_html_opened":   {"Opened %s", "열었습니다: %s"},
-	"x_html_noopen":   {"Written, but it could not be opened here: %s", "만들었지만 여기서 열 수 없습니다: %s"},
+	"x_html_noopen":   {"Written, but it could not be opened here: %s", "만들었지만 이 컴퓨터에서 열지 못했습니다: %s"},
 	"x_exp_what":      {"Export what?", "무엇을 내보낼까요?"},
 	"x_exp_paths":     {"Attack paths", "공격 경로"},
 	"x_exp_checks":    {"Posture checks", "설정 점검"},
@@ -59,10 +92,10 @@ var explorePageMessages = map[string][2]string{
 	"x_exp_file":      {"File to write", "저장할 파일"},
 	"x_exp_done":      {"Written: %s", "저장했습니다: %s"},
 	"x_exp_failed":    {"Not exported.", "내보내지 못했습니다."},
-	"x_exp_script":    {"The same as a command:", "같은 일을 하는 명령:"},
+	"x_exp_script":    {"The same as a command:", "같은 명령:"},
 	"x_bad_account":   {"An account id is 12 digits.", "계정 ID는 숫자 12자리입니다."},
 	"x_bad_region":    {"Not a region (e.g. ap-northeast-2).", "리전 형식이 아닙니다(예: ap-northeast-2)."},
-	"x_bad_file":      {"Give a file name.", "파일 이름을 주세요."},
+	"x_bad_file":      {"Give a file name.", "파일 이름을 입력하세요."},
 	"x_no_check_file": {"This result has no posture checks.", "이 결과에는 설정 점검이 없습니다."},
 }
 
@@ -171,7 +204,7 @@ func (a *app) rootPage(x *xData) *xPage {
 	if d.Mismatch {
 		p.head = append(p.head, c(cYellow, a.t("sum_mismatch")))
 	}
-	p.head = append(p.head, a.countLine(nTrue, nUnknown, nFalse, x.chk, c))
+	p.head = append(p.head, a.headLine(nTrue, nUnknown, nFalse, x.chk, c))
 	if x.er != nil {
 		nAcc, nPart := 0, 0
 		for _, h := range d.Paths {
@@ -187,22 +220,22 @@ func (a *app) rootPage(x *xData) *xPage {
 				}
 			}
 		}
-		p.head = append(p.head, a.tf("sum_exc", nAcc, nPart, nTrue-nAcc-nPart, filepath.Base(x.exc.file)))
+		p.head = append(p.head, "  "+a.tf("sum_exc", nAcc, nPart, nTrue-nAcc-nPart, filepath.Base(x.exc.file)))
 	}
 	if l := a.relLine(rels); l != "" {
-		p.head = append(p.head, c(cDim, l))
+		p.head = append(p.head, "  "+c(cDim, l))
 	}
 
 	fixes, uncut := a.fixGroups(d, x.rd, x.er, x.infra)
 	if x.rd != nil && len(hold) > 0 {
-		p.head = append(p.head, "", c(cBold, a.t("short_fix_title"))+"  "+c(cDim, a.t("short_fix_note")))
+		p.items = append(p.items, groupItem(c(cBold, a.t("short_fix_title"))+"  "+a.t("short_fix_note")))
 		t := &table{right: map[int]bool{3: true}}
 		for i, f := range fixes {
 			t.add(a.fixRow(i, f, c)...)
 		}
 		for i, l := range t.lines() {
 			f := fixes[i]
-			p.items = append(p.items, xItem{label: l, open: func() (*xPage, error) { return a.fixPage(x, f), nil }})
+			p.items = append(p.items, xItem{label: l, desc: a.t("x_d_fix"), open: func() (*xPage, error) { return a.fixPage(x, f), nil }})
 		}
 		switch {
 		case len(fixes) == 0:
@@ -213,54 +246,131 @@ func (a *app) rootPage(x *xData) *xPage {
 		p.items = append(p.items, noteItem(""))
 	}
 
+	// where to go: a mark, a name, a count and what it is
+	p.items = append(p.items, groupItem(c(cBold, a.t("x_g_look"))))
+	type goTo struct {
+		mark, name, n, note, desc string
+		open                      func() (*xPage, error)
+	}
+	var gos []goTo
 	if len(hold) > 0 {
-		p.items = append(p.items, xItem{label: c(cRed, a.tf("x_paths", len(hold))), open: func() (*xPage, error) {
+		gos = append(gos, goTo{c(cRed, "!"), c(cRed, a.t("x_l_paths")), a.tf("x_n", len(hold)), c(cDim, a.t("x_risk_first")), a.t("x_d_paths"), func() (*xPage, error) {
 			return a.pathsPage(x, a.tf("x_paths", len(hold)), nil, hold), nil
 		}})
 	}
 	if len(infraHold) > 0 {
-		p.items = append(p.items, xItem{label: c(cYellow, a.tf("x_infra_paths", len(infraHold))), open: func() (*xPage, error) {
+		gos = append(gos, goTo{c(cYellow, "▲"), a.t("x_l_infra"), a.tf("x_n", len(infraHold)), "", a.t("infra_why"), func() (*xPage, error) {
 			return a.pathsPage(x, a.tf("x_infra_paths", len(infraHold)), []string{c(cDim, a.t("infra_why"))}, infraHold), nil
 		}})
 	}
 	if len(unknown) > 0 {
-		p.items = append(p.items, xItem{label: c(cYellow, a.tf("x_unknown", len(unknown))), open: func() (*xPage, error) {
+		gos = append(gos, goTo{c(cYellow, "?"), a.t("x_l_unknown"), a.tf("x_n", len(unknown)), c(cDim, a.tf("x_reasons", a.whyCount(unknown))), a.t("x_d_unknown"), func() (*xPage, error) {
 			return a.whyPage(x, unknown), nil
 		}})
 	}
 	if x.chk != nil {
 		t, _ := exceptions.Tallies(x.chk.res, x.chk.exc)
-		p.items = append(p.items, xItem{label: a.tf("x_checks", t.Fail), open: func() (*xPage, error) { return a.checksPage(x), nil }})
+		mark, name := c(cGreen, "✓"), a.t("x_l_checks")
+		if t.Fail > 0 {
+			mark, name = c(cRed, "!"), c(cRed, name)
+		}
+		gos = append(gos, goTo{mark, name, a.tf("x_n", t.Fail), a.sevCounts(x), a.t("x_d_checks"), func() (*xPage, error) { return a.checksPage(x), nil }})
 	}
 	if exists(x.snapshot) {
-		p.items = append(p.items, xItem{label: a.t("x_assets"), open: func() (*xPage, error) { return a.assetsPage(x) }})
+		gos = append(gos, goTo{" ", a.t("x_assets"), "", "", a.t("x_d_assets"), func() (*xPage, error) { return a.assetsPage(x) }})
 	}
-	p.items = append(p.items,
-		xItem{label: a.t("x_html"), act: func() (string, error) { return a.openHTML(x) }},
-		xItem{label: a.t("x_export"), open: func() (*xPage, error) { return a.exportPage(x), nil }})
+	t := &table{right: map[int]bool{1: true}}
+	for _, g := range gos {
+		t.add(g.name, g.n, g.note)
+	}
+	for i, l := range t.lines() {
+		g := gos[i]
+		p.items = append(p.items, xItem{label: g.mark + " " + l, find: ansi.Strip(g.name), desc: g.desc, open: g.open})
+	}
+
+	p.items = append(p.items, noteItem(""), groupItem(c(cBold, a.t("x_g_out"))),
+		xItem{label: "  " + a.t("x_html"), desc: a.t("x_d_html"), act: func() (string, error) { return a.openHTML(x) }},
+		xItem{label: "  " + a.t("x_export"), desc: a.t("x_d_export"), open: func() (*xPage, error) { return a.exportPage(x), nil }})
 	if prev := previousResult(x.dir); prev != "" {
-		p.items = append(p.items, xItem{label: a.tf("x_compare", filepath.Base(prev)), open: func() (*xPage, error) { return a.diffPage(prev, x.dir) }})
+		p.items = append(p.items, xItem{label: "  " + a.tf("x_compare", filepath.Base(prev)), cmd: commandLine([]string{"kubeseek", "diff", prev, x.dir}),
+			open: func() (*xPage, error) { return a.diffPage(prev, x.dir) }})
 	}
 	return p
 }
 
-// countLine is the one count line of the short summary and the result
-// screen; v's exceptions are applied.
-func (a *app) countLine(nTrue, nUnknown, nFalse int, v *chkView, c func(string, string) string) string {
-	parts := []string{c(cRed, c(cBold, a.tf("short_hold", nTrue)))}
+// headLine is the result screen's first line: whether attack paths hold,
+// then the other counts.
+func (a *app) headLine(nTrue, nUnknown, nFalse int, v *chkView, c func(string, string) string) string {
+	head := c(cRed, c(cBold, "! "+a.tf("x_head_hold", nTrue)))
 	if nTrue == 0 {
-		parts[0] = c(cGreen, a.t("sum_none"))
+		head = c(cGreen, "✓ "+a.t("x_head_none"))
 	}
-	parts = append(parts, c(cYellow, a.tf("short_unknown", nUnknown)), c(cDim, a.tf("short_false", nFalse)))
+	parts := []string{c(cYellow, "? "+a.tf("short_unknown", nUnknown)), a.tf("short_false", nFalse)}
 	if v != nil {
 		t, _ := exceptions.Tallies(v.res, v.exc)
-		chk := c(cRed, a.tf("short_chk_fail", t.Fail))
+		chk := c(cGreen, "✓ "+a.tf("short_chk_fail", t.Fail))
+		if t.Fail > 0 {
+			chk = c(cRed, "! "+a.tf("short_chk_fail", t.Fail))
+		}
 		if t.Accepted > 0 {
-			chk += " " + c(cDim, a.tf("chk_accepted", t.Accepted))
+			chk += " " + a.tf("chk_accepted", t.Accepted)
 		}
 		parts = append(parts, chk)
 	}
-	return "  " + strings.Join(parts, " · ")
+	return "  " + head + "   " + strings.Join(parts, " · ")
+}
+
+// whyCount is how many reasons the undetermined paths have, as whyPage
+// groups them.
+func (a *app) whyCount(paths []digestPath) int {
+	seen := map[string]bool{}
+	for _, p := range paths {
+		if len(p.Reasons) == 0 {
+			seen[a.whyLabel("incomplete_any")] = true
+		}
+		for _, r := range p.Reasons {
+			seen[a.whyLabel(r)] = true
+		}
+	}
+	return len(seen)
+}
+
+// sevCounts are the failing checks by severity: 높음 1 · 중간 4 · 낮음 3.
+func (a *app) sevCounts(x *xData) string {
+	rows, _ := a.filterRows(x.chk, &chkFlags{includeInfra: x.infra})
+	n := map[string]int{}
+	for _, r := range rows {
+		if r.shown() == checks.Fail {
+			n[strings.ToLower(r.c.Severity)]++
+		}
+	}
+	var parts []string
+	for _, s := range []string{"high", "medium", "low"} {
+		if n[s] > 0 {
+			parts = append(parts, paint(x.color, sevColor(s), a.sevLabel(s)+" "+fmt.Sprint(n[s])))
+		}
+	}
+	return strings.Join(parts, " · ")
+}
+
+// sevLabel is a check's severity in words; sevColor its color.
+func (a *app) sevLabel(s string) string {
+	if k := "sev_" + strings.ToLower(s); messages[k][0] != "" {
+		return a.t(k)
+	}
+	return strings.ToUpper(s)
+}
+
+func sevColor(s string) string {
+	switch strings.ToLower(s) {
+	case "high", "critical":
+		return cRed
+	case "medium":
+		return cYellow
+	case "low":
+		return cBlue
+	}
+	return cDim
 }
 
 // ---- a fix ----
@@ -324,9 +434,10 @@ func (a *app) pathItems(x *xData, paths []digestPath) []xItem {
 	t := &table{}
 	for _, p := range paths {
 		id := p.Scenario + "/" + p.Path
-		color := map[string]string{"TRUE": cRed, "FALSE": cGreen}[p.Value]
-		if color == "" {
-			color = cYellow
+		// the mark in color, the rest as it is: a page of one color is hard to read
+		mark := map[string]string{"TRUE": c(cRed, "!"), "FALSE": c(cGreen, "✓")}[p.Value]
+		if mark == "" {
+			mark = c(cYellow, "?")
 		}
 		route := ""
 		if len(p.Connections) > 0 {
@@ -351,7 +462,7 @@ func (a *app) pathItems(x *xData, paths []digestPath) []xItem {
 			}
 		}
 		// the route last: on a narrow screen it is what is cut
-		t.add(c(color, id), p.Name, strings.TrimSpace(tail), c(cDim, route))
+		t.add(mark+" "+id, p.Name, strings.TrimSpace(tail), c(cDim, route))
 	}
 	var items []xItem
 	for i, l := range t.lines() {
@@ -408,7 +519,7 @@ func (a *app) whyPage(x *xData, paths []digestPath) *xPage {
 	})
 	t := &table{right: map[int]bool{1: true}}
 	for _, w := range list {
-		t.add(c(cYellow, w.label), c(cDim, a.tf("sum_paths", len(w.paths))))
+		t.add(c(cYellow, "?")+" "+w.label, c(cDim, a.tf("sum_paths", len(w.paths))))
 	}
 	p := &xPage{title: a.t("x_why_title"), head: []string{c(cDim, a.t("x_why_head"))}}
 	for i, l := range t.lines() {
@@ -422,8 +533,9 @@ func (a *app) whyPage(x *xData, paths []digestPath) *xPage {
 
 // ---- checks ----
 
-// checksPage lists the checks that fail or are undetermined, as `kubeseek
-// checks` does; Enter opens a check's detail.
+// checksPage lists the checks that fail, riskiest first with their failing
+// objects, then the undetermined ones by reason, as `kubeseek checks` keeps
+// them; Enter opens a check's detail.
 func (a *app) checksPage(x *xData) *xPage {
 	c, v := x.c, x.chk
 	rows, _ := a.filterRows(v, &chkFlags{includeInfra: x.infra})
@@ -431,37 +543,117 @@ func (a *app) checksPage(x *xData) *xPage {
 	byCheck, _ := exceptions.Tallies(v.res, v.exc)
 	_, _, na := tally(rows)
 	p := &xPage{title: a.t("x_checks_none")}
-	counts := a.tf("chk_counts", byCheck.Fail, byCheck.Unknown, byCheck.Pass, na)
+	head := []string{c(cRed, "! "+a.tf("x_chk_fail", byCheck.Fail)), c(cYellow, "? "+a.tf("x_chk_unknown", byCheck.Unknown)),
+		c(cGreen, "✓ "+a.tf("x_chk_pass", byCheck.Pass)), a.tf("x_chk_na", na)}
+	if byCheck.Fail == 0 {
+		head[0] = c(cGreen, "✓ "+a.tf("x_chk_fail", 0))
+	}
+	counts := "  " + strings.Join(head, " · ")
 	if byCheck.Accepted > 0 {
 		counts += " " + a.tf("chk_accepted", byCheck.Accepted)
 	}
-	p.head = append(p.head, counts)
-	if hidPass+hidNA > 0 {
-		p.head = append(p.head, c(cDim, a.tf("chk_hidden", hidPass, hidNA)))
-	}
+	p.head = append(p.head, counts, "  "+a.rateLine(byCheck))
 	if hidAcc > 0 {
-		p.head = append(p.head, c(cDim, a.tf("chk_hidden_acc", hidAcc)))
+		p.head = append(p.head, "  "+c(cDim, a.tf("chk_hidden_acc", hidAcc)))
 	}
-	t := &table{}
-	for _, r := range shown {
-		path := ""
-		if r.hasPath {
-			path = c(cRed, a.t("chk_path_tag"))
-		}
-		t.add(r.c.ID, strings.ToUpper(r.c.Severity), c(resultColor(r.shown()), a.resultLabel(r.shown())), path, a.title(r.c))
-	}
-	for i, l := range t.lines() {
-		id := shown[i].c.ID
-		p.items = append(p.items, xItem{label: l, open: func() (*xPage, error) {
+	detail := func(id string) func() (*xPage, error) {
+		return func() (*xPage, error) {
 			var b bytes.Buffer
 			if err := a.checkDetail(&b, v, x.dir, id, x.infra, x.color); err != nil {
 				return nil, err
 			}
 			return textPage(id, b.String()), nil
-		}})
+		}
 	}
-	if len(shown) == 0 {
-		p.items = append(p.items, noteItem(c(cGreen, a.t("chk_none_shown"))))
+	var fails, unknowns []*chkRow
+	for _, r := range shown {
+		if r.shown() == checks.Unknown {
+			unknowns = append(unknowns, r)
+		} else {
+			fails = append(fails, r)
+		}
+	}
+	sort.SliceStable(fails, func(i, j int) bool { return sevRank(fails[i].c.Severity) > sevRank(fails[j].c.Severity) })
+	if len(fails) > 0 {
+		p.items = append(p.items, groupItem(c(cRed, c(cBold, "! "+a.tf("x_chk_fail", len(fails))))+"  "+c(cDim, a.t("x_sev_first"))))
+		t := &table{right: map[int]bool{2: true}}
+		for _, r := range fails {
+			total := len(r.objects)
+			if !x.infra {
+				for _, ob := range r.objects {
+					if ob.Infrastructure != nil {
+						total--
+					}
+				}
+			}
+			name := a.title(r.c)
+			if r.hasPath {
+				name += "  " + c(cRed, a.t("chk_path_tag"))
+			}
+			if r.infraFail > 0 && !x.infra {
+				name += "  " + c(cDim, a.tf("chk_infra_n", r.infraFail))
+			}
+			if r.accepted > 0 && r.shown() != resAccepted {
+				name += "  " + c(cDim, a.tf("chk_accepted_n", r.accepted))
+			}
+			res := ""
+			if r.shown() != checks.Fail {
+				res = c(resultColor(r.shown()), a.resultLabel(r.shown())) + " "
+			}
+			t.add(paint(x.color, sevColor(r.c.Severity), a.sevLabel(r.c.Severity)), r.c.ID, fmt.Sprintf("%d/%d", r.failShown, total), res+name)
+		}
+		for i, l := range t.lines() {
+			r := fails[i]
+			p.items = append(p.items, xItem{label: "  " + l, find: r.c.ID + " " + a.title(r.c), desc: a.t("x_d_check"), open: detail(r.c.ID)})
+		}
+	} else {
+		p.items = append(p.items, noteItem(c(cGreen, a.t("chk_none_fail"))))
+	}
+
+	// the undetermined: one line for each reason, the checks under it
+	if len(unknowns) > 0 {
+		type why struct {
+			label string
+			rows  []*chkRow
+		}
+		by := map[string]*why{}
+		var list []*why
+		for _, r := range unknowns {
+			label := a.reasonLabel(v, r.c.Reason)
+			if label == "" {
+				label = a.t("x_chk_no_reason")
+			}
+			w := by[label]
+			if w == nil {
+				w = &why{label: label}
+				by[label] = w
+				list = append(list, w)
+			}
+			w.rows = append(w.rows, r)
+		}
+		sort.SliceStable(list, func(i, j int) bool { return len(list[i].rows) > len(list[j].rows) })
+		p.items = append(p.items, noteItem(""), groupItem(c(cYellow, c(cBold, "? "+a.tf("x_chk_unknown", len(unknowns))))+"  "+c(cDim, a.t("x_by_reason"))))
+		t := &table{right: map[int]bool{1: true}}
+		for _, w := range list {
+			t.add(w.label, a.tf("x_n", len(w.rows)))
+		}
+		for i, l := range t.lines() {
+			w := list[i]
+			p.items = append(p.items, xItem{label: "  " + l, desc: a.t("x_d_why_checks"), open: func() (*xPage, error) {
+				q := &xPage{title: a.t("x_l_unknown") + "  " + w.label}
+				tt := &table{}
+				for _, r := range w.rows {
+					tt.add(paint(x.color, sevColor(r.c.Severity), a.sevLabel(r.c.Severity)), r.c.ID, a.title(r.c))
+				}
+				for k, l := range tt.lines() {
+					q.items = append(q.items, xItem{label: l, find: w.rows[k].c.ID, open: detail(w.rows[k].c.ID)})
+				}
+				return q, nil
+			}})
+		}
+	}
+	if hidPass+hidNA > 0 {
+		p.items = append(p.items, noteItem(""), noteItem(c(cDim, a.tf("chk_hidden", hidPass, hidNA))))
 	}
 	return p
 }

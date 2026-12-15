@@ -140,8 +140,8 @@ func TestHomeCredential(t *testing.T) {
 	m.w, m.h = 140, 30
 	settle(m, m.Init())
 	v := m.render()
-	for _, w := range []string{"자격 증명  2026-12-08 만료 (", "→ 새 kubeconfig 받기", "kubeseek access", "환경 점검 (kubeseek doctor)"} {
-		if !strings.Contains(v, w) {
+	for _, w := range []string{"자격 증명 2026-12-08 만료 (", "→ 새 kubeconfig 받기", "kubeseek access", "환경 점검"} {
+		if !strings.Contains(oneSpace(v), w) {
 			t.Errorf("lacks %q:\n%s", w, v)
 		}
 	}

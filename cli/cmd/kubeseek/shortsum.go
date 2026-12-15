@@ -25,14 +25,14 @@ var shortMessages = map[string][2]string{
 	"short_hold":      {"paths that hold: %d", "성립 경로 %d개"},
 	"short_unknown":   {"undetermined: %d", "판단 불가 %d개"},
 	"short_false":     {"do not hold: %d", "불성립 %d개"},
-	"short_chk_fail":  {"failing posture checks: %d", "설정 점검 실패 %d개"},
+	"short_chk_fail":  {"failing posture checks: %d", "설정 점검 취약 %d개"},
 	"short_infra":     {"%d of the paths that hold start only from node infrastructure and are left out of the fixes (--include-infra shows them).", "성립 경로 중 %d개는 노드 인프라에서만 시작해 조치 목록에서 뺐습니다(--include-infra로 보기)."},
 	"short_fix_title": {"Fix first", "먼저 고칠 것"},
-	"short_fix_note":  {"paths that hold each fix cuts on its own, estimated from the observed cases", "고치면 혼자 끊는 성립 경로 수 · 관측 사례 기준 추정"},
+	"short_fix_note":  {"paths that hold each fix cuts on its own, estimated from the observed cases", "이것만 고쳐도 끊기는 성립 경로 수 · 관측 사례 기준 추정"},
 	"short_or":        {" or ", " 또는 "},
 	"short_fix_more":  {"... and %d more fixes", "... 외 조치 %d개"},
 	"short_uncut":     {"%d paths that hold are not cut by any single fix: their points are in the full summary and the path detail.", "조치 하나로 끊기지 않는 성립 경로 %d개: 끊을 지점은 전체 요약과 경로 상세에 있습니다."},
-	"short_no_cut":    {"No single fix cuts a path that holds: the points are in the full summary and the path detail.", "혼자 성립 경로를 끊는 조치가 없습니다. 끊을 지점은 전체 요약과 경로 상세에 있습니다."},
+	"short_no_cut":    {"No single fix cuts a path that holds: the points are in the full summary and the path detail.", "하나만으로 성립 경로를 끊는 조치가 없습니다. 끊을 지점은 전체 요약과 경로 상세에 있습니다."},
 	"short_more":      {"More", "자세히 보기"},
 	"f_full_summary":  {"print the whole summary (every path that holds, why paths are undetermined, the posture checks, notes) instead of the short one", "짧은 요약 대신 전체 요약 출력(성립 경로 전부, 판단 불가 이유, 설정 점검, 참고)"},
 	"short_full":      {"full summary: paths, why undetermined, posture checks, notes", "전체 요약: 경로, 판단 불가 이유, 설정 점검, 참고"},
@@ -141,7 +141,7 @@ func (a *app) writeShort(w io.Writer, d *digestDoc, in summaryIn, s shortIn, c f
 	if v := in.chk.view; v != nil {
 		a.accept(v, in.exc, d.ClusterID)
 	}
-	fmt.Fprintln(w, a.countLine(s.nTrue, s.nUnknown, s.nFalse, in.chk.view, c))
+	fmt.Fprintln(w, a.headLine(s.nTrue, s.nUnknown, s.nFalse, in.chk.view, c))
 	if s.exc != nil && in.exc != nil {
 		fmt.Fprintln(w, "  "+a.tf("sum_exc", s.nAcc, s.nPart, s.nTrue-s.nAcc-s.nPart, filepath.Base(in.exc.file)))
 		// exceptions that do nothing here are worth a look now

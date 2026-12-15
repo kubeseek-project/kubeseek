@@ -486,7 +486,7 @@ func TestRecommend(t *testing.T) {
 	}
 	// without --full: the short summary, its fixes from the same file
 	r, short := scan("ok")
-	contains("scan stdout (short)", r.stdout, "paths that hold: 1 · ", "Fix first", "kubeseek report "+short+" --full")
+	contains("scan stdout (short)", r.stdout, "! attack paths hold: 1   ", "Fix first", "kubeseek report "+short+" --full")
 	if strings.Contains(r.stdout, "Action recommendations") || strings.Count(r.stdout, "\n") > 22 {
 		t.Errorf("the short summary has the whole recommendation or is long:\n%s", r.stdout)
 	}
@@ -1269,7 +1269,7 @@ func TestProgress(t *testing.T) {
 	st.done("경로 40개 (12s)")
 	out := errb.String()
 	final := out[strings.LastIndex(out, "\r\x1b[1A"):]
-	if !strings.Contains(final, "평가    경로 40개 (12s)\n\x1b[2K") || !strings.HasSuffix(out, "\n") {
+	if !strings.Contains(final, "판정    경로 40개 (12s)\n\x1b[2K") || !strings.HasSuffix(out, "\n") {
 		t.Errorf("drawing:\n%q", out)
 	}
 

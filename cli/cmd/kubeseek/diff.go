@@ -36,7 +36,7 @@ func init() {
 var diffMessages = map[string][2]string{
 	"diff_short": {"Compare two results: paths resolved, new and changed", "두 결과 비교: 끊긴 경로·새로 성립한 경로·바뀐 자산"},
 	"diff_long": {"Compares two results directories of one cluster, OLD then NEW: each path's verdict before and after (resolved, new, still holds, decided, became undetermined) and the objects that changed between the two snapshots. Nothing is evaluated again.\n\nWithout arguments: the two newest results of one cluster in " + resultsBase + ".\n\nAfter fixing something, evaluate again and compare: a path that held and no longer does is resolved. Marking a fix as done is not proof of it; this is.",
-		"같은 클러스터의 결과 폴더 두 개(OLD, NEW 순서)를 비교합니다. 경로마다 이전·최신 판정(끊김, 새로 성립, 계속 성립, 판정됨, 판단 불가가 됨)과 두 스냅샷 사이에 바뀐 객체를 보여 줍니다. 다시 평가하지 않습니다.\n\n인자가 없으면 " + resultsBase + "에서 한 클러스터의 가장 최근 결과 두 개를 비교합니다.\n\n조치한 뒤 다시 평가하고 비교하세요. 성립하던 경로가 더는 성립하지 않으면 '끊김'입니다. 조치 완료 표시만으로는 증명이 되지 않고, 이 비교가 증거입니다."},
+		"같은 클러스터의 결과 폴더 두 개(OLD, NEW 순서)를 비교합니다. 경로마다 이전·최신 판정(끊김, 새로 성립, 계속 성립, 판정됨, 판단 불가가 됨)과 두 스냅샷 사이에 바뀐 객체를 보여 줍니다. 다시 스캔하지 않습니다.\n\n인자가 없으면 " + resultsBase + "에서 한 클러스터의 가장 최근 결과 두 개를 비교합니다.\n\n조치한 뒤 다시 스캔하고 비교하세요. 성립하던 경로가 더는 성립하지 않으면 '끊김'입니다. 조치 완료 표시만으로는 증명이 되지 않고, 이 비교가 증거입니다."},
 	"ex_diff": {"  # the two newest results of one cluster\n  kubeseek diff\n\n  # two results directories, older first\n  kubeseek diff kubeseek-results/prod-20261208-030000 kubeseek-results/prod-20261209-030000\n\n  # every change as JSON\n  kubeseek diff OLD NEW --format json -o diff.json\n\n  # in CI: exit 1 when a path holds that did not before\n  kubeseek diff OLD NEW --fail-on-new",
 		"  # 한 클러스터의 가장 최근 결과 두 개\n  kubeseek diff\n\n  # 결과 폴더 두 개, 이전 것 먼저\n  kubeseek diff kubeseek-results/prod-20261208-030000 kubeseek-results/prod-20261209-030000\n\n  # 모든 변화를 JSON으로\n  kubeseek diff OLD NEW --format json -o diff.json\n\n  # CI에서: 전에 없던 성립 경로가 생기면 exit 1\n  kubeseek diff OLD NEW --fail-on-new"},
 	"f_format_diff":      {"output format: text or json (every path that changed)", "출력 형식: text 또는 json(바뀐 경로 전부)"},
@@ -49,7 +49,7 @@ var diffMessages = map[string][2]string{
 	"e_snapshot":         {"snapshot %s: %v", "스냅샷 %s: %v"},
 	"h_diff_two":         {"Compare two results:\tkubeseek diff OLD NEW", "결과 두 개 비교:\tkubeseek diff OLD NEW"},
 	"w_diff_order":       {"OLD was collected after NEW (%s, %s): did you mean the other order?", "OLD가 NEW보다 나중에 수집됐습니다(%s, %s). 순서를 바꿔야 하지 않나요?"},
-	"diff_title":         {"KubeSeek comparison", "KubeSeek 재평가 비교"},
+	"diff_title":         {"KubeSeek comparison", "KubeSeek 스캔 비교"},
 	"diff_old":           {"OLD", "이전"},
 	"diff_new":           {"NEW", "최신"},
 	"diff_cluster":       {"cluster %s", "클러스터 %s"},
@@ -86,7 +86,7 @@ var diffMessages = map[string][2]string{
 	"diff_note_proof":    {"A fix is confirmed by Resolved here, not by marking it done.", "조치 확인은 완료 표시가 아니라 여기의 '끊김'으로 합니다."},
 	"diff_checks":        {"Posture check changes", "설정 점검 변화"},
 	"diff_checks_skip":   {"not compared: %s has no %s", "비교하지 않음: %s에 %s가 없습니다"},
-	"diff_chk_new":       {"Newly failing", "새로 실패"},
+	"diff_chk_new":       {"Newly failing", "새로 취약"},
 	"diff_chk_resolved":  {"Resolved", "해결됨"},
 	"diff_chk_decided":   {"Decided", "판정됨"},
 	"diff_chk_unknown":   {"Became unknown", "판단 불가가 됨"},
@@ -772,7 +772,7 @@ func later(x, y string) bool {
 
 // writeDiff prints the comparison:
 //
-//	KubeSeek 재평가 비교
+//	KubeSeek 스캔 비교
 //	  이전  kubeseek-results/prod-20261208-030000  수집 2026-12-08 03:00
 //	  최신  kubeseek-results/prod-20261209-030000  수집 2026-12-09 03:00
 //

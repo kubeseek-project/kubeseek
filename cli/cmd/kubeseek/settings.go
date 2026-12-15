@@ -43,6 +43,7 @@ var settingsMessages = map[string][2]string{
 		"  # 지금 설정 보기\n  kubeseek settings\n\n  # Secret 목록 권한 빼기\n  kubeseek settings --no-secrets\n\n  # 스캔 시각과 이미지를 묻지 않고 바꾸기\n  kubeseek settings --schedule \"0 2 * * *\" --image registry.example.com/kubeseek:2 --yes\n\n  # 에이전트리스 그룹 바인딩\n  kubeseek settings --agentless --group sec-readers"},
 	"f_set_agentless":         {"the agentless install (group bindings)", "에이전트리스 설치(그룹 바인딩)"},
 	"f_yes_settings":          {"do not ask before changing", "묻지 않고 바꾸기"},
+	"f_set_dry_run":           {"show what would change and stop (nothing is applied)", "바뀔 내용만 보이고 멈추기(적용하지 않음)"},
 	"f_set_image":             {"another image for the scan and the dashboard", "스캔과 대시보드의 이미지 바꾸기"},
 	"f_set_schedule":          {"another scan schedule: cron, UTC", "스캔 시각 바꾸기: cron, UTC"},
 	"f_set_dashboard":         {"run the dashboard server in the cluster", "대시보드 서버를 클러스터에 띄우기"},
@@ -231,8 +232,12 @@ func (a *app) settingValues(s installSpec) [][2]string {
 	if s.storageClass != "" {
 		class = s.storageClass
 	}
+	schedule := s.schedule
+	if when := a.describeCron(s.schedule, localZone(a.clock()).off); when != "" {
+		schedule += " · " + when
+	}
 	return [][2]string{
-		{a.t("set_image"), s.image}, {a.t("set_schedule"), s.schedule}, {a.t("set_dashboard"), onOff(s.dashboard)},
+		{a.t("set_image"), s.image}, {a.t("set_schedule"), schedule}, {a.t("set_dashboard"), onOff(s.dashboard)},
 		{a.t("set_secrets"), onOff(s.secrets)}, {a.t("set_network_policy"), onOff(s.networkPolicy)},
 		{a.t("set_exclude_self"), onOff(s.excludeSelf)}, {a.t("set_node_selector"), ns}, {a.t("set_storage_class"), class},
 	}
@@ -259,7 +264,7 @@ func deletePermission(target string) permission {
 
 func (a *app) settingsCmd() *cobra.Command {
 	var kubeconfig, context, image, schedule, storageClass, group string
-	var agentless, yes, recreate bool
+	var agentless, yes, recreate, dryRun bool
 	var nodeSelectors []string
 	// on/off pairs: the flag that turns a setting on, the one that turns it off
 	pairs := [][2]string{{"dashboard", "no-dashboard"}, {"secrets", "no-secrets"}, {"network-policy", "no-network-policy"},
@@ -322,7 +327,10 @@ func (a *app) settingsCmd() *cobra.Command {
 				cmd += " --agentless"
 			}
 			ask := a.interactive() && !yes
-			if edit && !ask && !yes {
+			if dryRun {
+				ask = false
+			}
+			if edit && !ask && !yes && !dryRun {
 				return withHints(usageErr(errors.New(a.t("e_confirm"))), a.hint("h_yes", cmd+" ..."))
 			}
 			k, err := a.newKube(kubeconfig, context)
@@ -506,6 +514,9 @@ func (a *app) settingsCmd() *cobra.Command {
 					fmt.Fprintln(a.stdout, a.c(cYellow, note))
 				}
 			}
+			if dryRun {
+				return nil
+			}
 			if ask && !a.prompter().yes(a.t("q_continue"), false) {
 				fmt.Fprintln(a.stdout, a.t("cancelled"))
 				return nil
@@ -549,6 +560,7 @@ func (a *app) settingsCmd() *cobra.Command {
 	fs := c.Flags()
 	a.own(fs, basic, "agentless", "", "f_set_agentless", &agentless)
 	a.own(fs, basic, "yes", "y", "f_yes_settings", &yes)
+	a.own(fs, basic, "dry-run", "", "f_set_dry_run", &dryRun)
 	a.own(fs, basic, "kubeconfig", "", "f_kubectl_config", &kubeconfig)
 	a.own(fs, basic, "context", "", "f_kubectl_context", &context)
 	a.own(fs, basic, "secrets", "", "f_set_secrets", toggles["secrets"])
