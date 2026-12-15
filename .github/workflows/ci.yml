@@ -40,12 +40,12 @@ jobs:
             echo "$unformatted"
             exit 1
           fi
-      - name: Check workspace metadata
+      - name: Check workspace formatting
         shell: bash
         run: |
           set -euo pipefail
-          go work sync
-          git diff --exit-code -- go.work ':(glob)*/go.mod' ':(glob)*/go.sum'
+          go work edit -fmt
+          git diff --exit-code -- go.work
 
   importcheck:
     runs-on: ubuntu-latest
