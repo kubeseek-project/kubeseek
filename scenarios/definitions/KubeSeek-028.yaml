@@ -12,6 +12,8 @@ info:
   final_effect_state: CREDENTIAL
   final_effect_state_actions:
   - issue_sa_token
+  - read_issued_token_secret
+  - mount_issued_token_secret
 input:
   preprocessing:
   - admission

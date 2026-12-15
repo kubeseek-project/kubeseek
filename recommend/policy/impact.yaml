@@ -193,8 +193,8 @@ scenarios:
     basis: "호스트 네트워크에서 같은 노드의 평문 트래픽을 읽는다."
   - id: KubeSeek-028
     definition_ref: "builtin:KubeSeek-028"
-    scenario_sha256: 17233b7a424662485176b948e97f80431c832034130dfd98690ce8b8d8141901
-    scenario_file_sha256: 96f219c4c28a3b7f99943aae14ac8c41be72754fa81d8eccbdec4be124e10999
+    scenario_sha256: c20c3dfa50b433a595de26625b0a730c378a2ad18daee8707b159319e7e8614c
+    scenario_file_sha256: 4cb904a3332be02a2f5f20df3a3b877cba24271b15b47decf708057fd5b3d2ce
     class: limited_read
     score: 5
     basis: "대상 SA 토큰을 발급받아 Secret을 읽는다. 토큰 신원의 중요 권한은 확인하지 않는다."

@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -29,8 +30,13 @@ func TestBuiltinEffectStates(t *testing.T) {
 			t.Errorf("%s: %s", st, g)
 		}
 	}
-	for _, id := range []string{"builtin:KubeSeek-011", "builtin:KubeSeek-028"} {
-		if a := c.ByRef[id].EffectStateActions; len(a) != 1 || a[0] != "issue_sa_token" {
+	// the steps that obtain a ServiceAccount's token on the way (the paths
+	// then read Secrets with it)
+	for id, want := range map[string][]string{
+		"builtin:KubeSeek-011": {"issue_sa_token"},
+		"builtin:KubeSeek-028": {"issue_sa_token", "read_issued_token_secret", "mount_issued_token_secret"},
+	} {
+		if a := c.ByRef[id].EffectStateActions; !slices.Equal(a, want) {
 			t.Errorf("%s actions %v", id, a)
 		}
 	}
