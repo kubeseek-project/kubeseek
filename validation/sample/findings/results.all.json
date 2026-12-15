@@ -161,6 +161,13 @@
     "search_policy": "DISTINCT_RELATIONS",
     "snapshot_sha256": "aa7f4b1ec83042e7bb0e76eda9c9e5584ab6fa57d85bdd029086ad853cac454f"
   },
+  "identity_chains": {
+    "complete": true,
+    "edges": [],
+    "incomplete_reasons": [],
+    "reach": [],
+    "states": []
+  },
   "implementation": {
     "baseline_model_plan_applied": false,
     "baseline_model_plan_loaded": false,
@@ -354,7 +361,7 @@
   },
   "integrity": {
     "algorithm": "sha256",
-    "value": "990cdfb4f2dce6a7ba11dae0a2eca6cdea3466ffea0f0a58da3baaa30da88f52"
+    "value": "f72cd0b82427773ac9307763524622288794fd0354951550b05d562643043f55"
   },
   "path_summary": {
     "FALSE": 1,
