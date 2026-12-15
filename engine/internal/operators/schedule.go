@@ -99,7 +99,9 @@ func scheduleSurvives(env Env, args map[string]any) *evaluate.Result {
 	oc := ctxOf(env)
 	ix := facts.IndexOf(oc)
 	fe := &facts.Env{Ctx: oc, Index: ix, State: st}
-	deleted := func(resource, group, rns, rname string) bool { return facts.DeletedInState(fe, resource, group, rns, rname) }
+	deleted := func(resource, group, rns, rname string) bool {
+		return facts.DeletedInState(fe, resource, group, rns, rname)
+	}
 	if deleted("cronjobs", "batch", ns, name) {
 		return evaluate.Decided(false, "schedule_definition_deleted", d)
 	}
