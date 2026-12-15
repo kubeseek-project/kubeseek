@@ -13,10 +13,13 @@ func init() {
 // resourceDeletionPossible: an admitted delete request removes the
 // target object. The object must be observed in the evaluated state; the
 // request must delete exactly that object. Removal happens with the request
-// itself only when no finalizer holds the object: an observed empty
-// finalizer list proves it, observed finalizers only mark the object for
-// deletion (their controllers decide later), an unobserved list decides
-// nothing. An object already being deleted gains nothing from the request.
+// itself only when no finalizer holds the object; observed finalizers only
+// mark the object for deletion (their controllers decide later). The API
+// omits an empty finalizer list (omitempty), so in an observed object no
+// list means none: the object's collection, not the field, tells observed
+// from not collected (required-data.md 0). A value that is not a list
+// decides nothing. An object already being deleted gains nothing from the
+// request.
 func resourceDeletionPossible(env Env, args map[string]any) *evaluate.Result {
 	tgt, _ := args["target"].(map[string]any)
 	req, _ := args["request"].(map[string]any)
@@ -41,10 +44,10 @@ func resourceDeletionPossible(env Env, args map[string]any) *evaluate.Result {
 	if md["deletionTimestamp"] != nil {
 		return evaluate.Decided(false, "target_already_being_deleted", nil)
 	}
-	raw, present := md["finalizers"]
+	raw := md["finalizers"]
 	fins, isList := raw.([]any)
 	switch {
-	case !present || (raw != nil && !isList):
+	case raw != nil && !isList:
 		return evaluate.Unresolved(evaluate.StatusInputMissing, "target_finalizers_not_observed", nil)
 	case len(fins) > 0:
 		return evaluate.Unresolved(evaluate.StatusInputMissing, "finalizers_hold_object", map[string]any{"finalizers": fins})

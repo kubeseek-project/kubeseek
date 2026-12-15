@@ -34,7 +34,8 @@ func TestResourceDeletionPossible(t *testing.T) {
 	oc := eventContext(t,
 		event("free", map[string]any{"finalizers": []any{}}),
 		event("held", map[string]any{"finalizers": []any{"example.com/keep"}}),
-		event("unknown", map[string]any{}),
+		event("omitted", map[string]any{}),
+		event("odd", map[string]any{"finalizers": "example.com/keep"}),
 		event("dying", map[string]any{"finalizers": []any{}, "deletionTimestamp": "2026-01-01T00:00:00Z"}))
 	ref := func(name string) map[string]any {
 		return map[string]any{"kind": "Event", "namespace": "app", "name": name, "uid": "Event-app-" + name}
@@ -52,7 +53,9 @@ func TestResourceDeletionPossible(t *testing.T) {
 	}{
 		{"no finalizers", call("free", "delete", ref("free")), evaluate.True},
 		{"finalizer holds", call("held", "delete", ref("held")), evaluate.Unknown},
-		{"finalizers not observed", call("unknown", "delete", ref("unknown")), evaluate.Unknown},
+		// the API omits an empty list: no field in an observed object is none
+		{"finalizers omitted", call("omitted", "delete", ref("omitted")), evaluate.True},
+		{"finalizers not a list", call("odd", "delete", ref("odd")), evaluate.Unknown},
 		{"already deleting", call("dying", "delete", ref("dying")), evaluate.False},
 		{"not a delete", call("free", "patch", ref("free")), evaluate.False},
 		{"other object", call("free", "delete", ref("held")), evaluate.False},
