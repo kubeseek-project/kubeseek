@@ -1,5 +1,7 @@
 # KubeSeek
 
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18193/badge)](https://www.bestpractices.dev/projects/18193)
+
 [한국어 문서](README.md)
 
 KubeSeek reads Kubernetes cluster configuration to find attack paths that are
