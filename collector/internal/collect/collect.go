@@ -11,14 +11,16 @@
 //     CSR bodies, admission CEL expressions, webhook CA bundles and URLs.
 //     Secrets are listed as PartialObjectMetadata only.
 //   - Unobserved is not absent: a collection that is not read completely is
-//     UNKNOWN with a reason and contributes no rows.
+//     UNKNOWN with a reason and contributes no rows. A namespaced kind that
+//     the reader may list only in some namespaces is read namespace by
+//     namespace (namespaces.go): the namespaces read completely give rows
+//     and the collection is PARTIAL_SELECTOR, never COMPLETE.
 //   - No node access, no proxying to Pods or kubelets, no admission dry-run.
 package collect
 
 import (
 	"context"
 	"crypto/rand"
-	"errors"
 	"fmt"
 	"net/url"
 	"sort"
@@ -45,6 +47,12 @@ type Options struct {
 	// or fragment) so that AWS data collected later can be matched to the
 	// cluster (collect-aws).
 	APIServer string
+	// Namespaces are the namespaces to read a namespaced kind in when it may
+	// not be listed cluster-wide and the Namespace list is not readable
+	// (--namespaces); ContextNamespace is the kubeconfig context's default
+	// namespace, used when Namespaces is empty.
+	Namespaces       []string
+	ContextNamespace string
 }
 
 // Progress is how far a collection run is.
@@ -52,6 +60,9 @@ type Progress struct {
 	Done, Total int    // collections read, collections in all
 	Kind        string // the collection being read ("" at the end)
 	Objects     int    // objects read so far
+	// Namespace is the namespace being read when a kind is read namespace by
+	// namespace (after the cluster-wide lists: Done is then Total)
+	Namespace string
 }
 
 // Result holds the sealed documents.
@@ -60,7 +71,8 @@ type Result struct {
 	Supplement map[string]any
 	ClusterID  string
 	Complete   int // collections read completely
-	Incomplete int // collections not read completely (UNKNOWN)
+	Incomplete int // collections not read completely (UNKNOWN or PARTIAL_SELECTOR)
+	Partial    int // of those, the ones read in some namespaces (PARTIAL_SELECTOR)
 }
 
 const (
@@ -80,6 +92,7 @@ type collected struct {
 	lr     listResult
 	reason string // why the collection is not complete
 	at     string
+	ns     *nsCoverage // read namespace by namespace (namespaces.go)
 }
 
 // Collect reads the cluster and returns the sealed snapshot and supplement.
@@ -133,6 +146,22 @@ func Collect(ctx context.Context, g Getter, o Options) (*Result, error) {
 	if n := len(cols); n > 0 {
 		objects += len(cols[n-1].lr.Items)
 	}
+	// namespaced kinds refused cluster-wide, namespace by namespace
+	enumeration, names := namespacesToRead(cols, o)
+	for _, c := range cols {
+		if c.lr.Complete || c.lr.Reason != "forbidden" || !c.res.Namespaced || len(names) == 0 {
+			continue
+		}
+		readByNamespace(ctx, g, c, enumeration, names, o.PageSize, func(ns string) {
+			if o.Progress != nil {
+				o.Progress(Progress{Done: len(cols), Total: len(targets), Kind: c.t.Kind, Namespace: ns, Objects: objects})
+			}
+		})
+		objects += len(c.lr.Items)
+		if c.partial() {
+			c.reason = "cluster_list_forbidden"
+		}
+	}
 	progress(len(cols), "")
 
 	var self map[string]any
@@ -145,7 +174,7 @@ func Collect(ctx context.Context, g Getter, o Options) (*Result, error) {
 		}
 	}
 
-	clusterID, err := clusterIdentity(cols)
+	clusterID, idBasis, err := clusterIdentity(ctx, g, cols, names)
 	if err != nil {
 		return nil, err
 	}
@@ -159,7 +188,8 @@ func Collect(ctx context.Context, g Getter, o Options) (*Result, error) {
 	rawSHA := wire.MustDigest(map[string]any{"collection_run": run, "sources": sources})
 
 	collectedAt := stamp()
-	collector := map[string]any{"profile": collectorProfile, "scope": "api-only", "posture_fields": postureFields}
+	collector := map[string]any{"profile": collectorProfile, "scope": "api-only", "posture_fields": postureFields,
+		"cluster_id_basis": idBasis}
 	if self != nil {
 		collector["self"] = self
 	}
@@ -204,6 +234,9 @@ func Collect(ctx context.Context, g Getter, o Options) (*Result, error) {
 			r.Complete++
 		} else {
 			r.Incomplete++
+			if c.partial() {
+				r.Partial++
+			}
 		}
 	}
 	return r, nil
@@ -228,25 +261,6 @@ func readVersion(ctx context.Context, g Getter) (map[string]any, string) {
 	return out, ""
 }
 
-// clusterIdentity is k8s:<uid of the kube-system Namespace>.
-func clusterIdentity(cols []*collected) (string, error) {
-	for _, c := range cols {
-		if c.t.Group != "" || c.t.Kind != "Namespace" {
-			continue
-		}
-		if !c.lr.Complete {
-			return "", fmt.Errorf("namespaces_not_collected: %s", c.reason)
-		}
-		for _, ns := range c.lr.Items {
-			if str(get(ns, "metadata", "name")) == "kube-system" {
-				return "k8s:" + str(get(ns, "metadata", "uid")), nil
-			}
-		}
-		return "", errors.New("kube_system_namespace_not_found")
-	}
-	return "", errors.New("namespaces_not_collected")
-}
-
 type inventory struct {
 	rows        []any
 	collections map[string]any
@@ -266,7 +280,11 @@ func buildInventory(cols []*collected, clusterID, snapshotID string, sources map
 				"namespaced": c.res.Namespaced, "path": c.res.path()}
 			src["path"], src["collected_at"], src["pages"] = c.res.path(), c.at, wire.NewInt(int64(c.lr.Pages))
 		}
-		if !c.lr.Complete {
+		if c.ns != nil {
+			col["namespaces"] = c.ns.record()
+			src["namespaces"] = c.ns.source()
+		}
+		if !c.hasRows() {
 			col["reason"] = c.reason
 			src["reason"] = c.reason
 			inv.collections[key] = col
@@ -315,6 +333,13 @@ func buildInventory(cols []*collected, clusterID, snapshotID string, sources map
 		}
 		col["status"], col["count"] = "COMPLETE", wire.NewInt(int64(len(items)))
 		src["status"], src["resource_version"], src["sha256"] = "complete", c.lr.ResourceVersion, wire.MustDigest(projected)
+		if c.partial() {
+			// rows of the namespaces read completely; the others unknown
+			col["status"], col["reason"] = "PARTIAL_SELECTOR", c.reason
+			src["status"], src["reason"] = "partial", c.reason
+			delete(src, "resource_version")
+			inv.diagnostics = append(inv.diagnostics, map[string]any{"target": key, "reason": c.reason})
+		}
 		inv.collections[key] = col
 		sources[ref] = src
 	}
@@ -345,7 +370,9 @@ func find(cols []*collected, group, kind string) *collected {
 // plane mirror Pod options, plus parsed IAM mappings from kube-system/aws-auth.
 func supplementItems(cols []*collected, clusterID string) []any {
 	items := []any{}
-	if pods := find(cols, "", "Pod"); pods != nil && pods.lr.Complete {
+	// a Pod or the aws-auth ConfigMap listed in its namespace counts too:
+	// these items describe rows the snapshot holds
+	if pods := find(cols, "", "Pod"); pods != nil && pods.hasRows() {
 		for _, pod := range sortedByUID(pods.lr.Items) {
 			md, _ := pod["metadata"].(map[string]any)
 			fields := map[string]any{"scenarioQuotaComputeCharge": quotaChargeField(pod)}
@@ -360,7 +387,7 @@ func supplementItems(cols []*collected, clusterID string) []any {
 			})
 		}
 	}
-	if cms := find(cols, "", "ConfigMap"); cms != nil && cms.lr.Complete {
+	if cms := find(cols, "", "ConfigMap"); cms != nil && cms.hasRows() {
 		for _, cm := range sortedByUID(cms.lr.Items) {
 			md, _ := cm["metadata"].(map[string]any)
 			if str(md["namespace"]) != "kube-system" || str(md["name"]) != "aws-auth" {

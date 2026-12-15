@@ -81,7 +81,7 @@ func (s *Self) grantsSelfOnly(group, kind string, obj map[string]any) bool {
 func excludeSelf(s *Self, cols []*collected) map[string]any {
 	out := map[string]any{}
 	for _, c := range cols {
-		if !c.lr.Complete {
+		if !c.hasRows() {
 			continue
 		}
 		kept := c.lr.Items[:0:0]
@@ -107,7 +107,7 @@ func selfRecord(s *Self, cols []*collected) map[string]any {
 	principals := []any{}
 	var uids []string
 	for _, c := range cols {
-		if !c.lr.Complete {
+		if !c.hasRows() {
 			continue
 		}
 		for _, obj := range c.lr.Items {

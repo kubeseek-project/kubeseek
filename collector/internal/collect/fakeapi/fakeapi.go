@@ -26,6 +26,9 @@ type API struct {
 	// ChangeRV makes every page after the first report another
 	// resourceVersion
 	ChangeRV bool
+	// Forbid, when set, refuses (403) every request whose path (without its
+	// query) it returns true for: a reader with fewer rights
+	Forbid func(path string) bool
 
 	mu       sync.Mutex
 	requests []string
@@ -97,25 +100,61 @@ func (f *API) Get(_ context.Context, path, accept string) ([]byte, error) {
 			}
 			return reply(map[string]any{"kind": "APIResourceList", "groupVersion": gv, "resources": list})
 		}
-		if p != base+"/"+r.Name {
+		rest, ok := strings.CutPrefix(p, base+"/")
+		if !ok {
 			continue
+		}
+		// <resource>, <resource>/<name>, namespaces/<ns>/<resource>[/<name>]
+		segs := strings.Split(rest, "/")
+		objects, name := r.Objects, ""
+		switch {
+		case len(segs) == 1 && segs[0] == r.Name:
+		case len(segs) == 2 && segs[0] == r.Name && !r.Namespaced:
+			name = segs[1]
+		case len(segs) >= 3 && len(segs) <= 4 && segs[0] == "namespaces" && segs[2] == r.Name && r.Namespaced:
+			objects = nil
+			for _, o := range r.Objects {
+				if o["metadata"].(map[string]any)["namespace"] == segs[1] {
+					objects = append(objects, o)
+				}
+			}
+			if len(segs) == 4 {
+				name = segs[3]
+			}
+		default:
+			continue
+		}
+		if f.Forbid != nil && f.Forbid(p) {
+			return nil, &kubeapi.StatusError{Code: 403, Reason: "Forbidden"}
+		}
+		if name != "" {
+			for _, o := range objects {
+				if o["metadata"].(map[string]any)["name"] == name {
+					obj := map[string]any{"kind": r.Kind, "apiVersion": gv}
+					for k, v := range o {
+						obj[k] = v
+					}
+					return reply(obj)
+				}
+			}
+			return nil, errNotFound
 		}
 		limit, _ := strconv.Atoi(q.Get("limit"))
 		start, _ := strconv.Atoi(q.Get("continue"))
 		if limit <= 0 {
-			limit = len(r.Objects) + 1
+			limit = len(objects) + 1
 		}
-		end := min(start+limit, len(r.Objects))
+		end := min(start+limit, len(objects))
 		rv := "100"
 		if f.ChangeRV && start > 0 {
 			rv = "101"
 		}
 		md := map[string]any{"resourceVersion": rv}
-		if end < len(r.Objects) {
+		if end < len(objects) {
 			md["continue"] = strconv.Itoa(end)
 		}
 		items := []any{}
-		for _, o := range r.Objects[start:end] {
+		for _, o := range objects[start:end] {
 			if metadataOnly && !f.SecretBody {
 				items = append(items, map[string]any{"kind": "PartialObjectMetadata", "apiVersion": "meta.k8s.io/v1", "metadata": o["metadata"]})
 				continue

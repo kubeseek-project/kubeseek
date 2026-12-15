@@ -156,6 +156,7 @@ func TestUsageErrors(t *testing.T) {
 		{"collect", "--out", "a.json", "--supplement-out", "b.json", "--page-size", "0"},
 		{"collect", "--out", "a.json", "--supplement-out", "b.json", "extra"},
 		{"collect", "--out", "a.json", "--supplement-out", "b.json", "--exclude-self"}, // no self env
+		{"collect", "--out", "a.json", "--supplement-out", "b.json", "--namespaces", "default,Team_A"},
 	} {
 		var out, errb bytes.Buffer
 		if code := run(context.Background(), args, &out, &errb, fakeapi.Cluster()); code != 2 {
@@ -238,6 +239,34 @@ func TestExcludeSelf(t *testing.T) {
 	// fakeapi.Cluster runs Pod default/app as default/default
 	if s := doc.Collector.Self; s.Handling != "excluded" || s.Excluded["Pod"] != 1 || s.Excluded["ServiceAccount"] != 1 {
 		t.Errorf("collector.self %+v", s)
+	}
+}
+
+// TestNamespacesFlag: a reader allowed only in default, with neither the
+// Namespace list nor kube-system readable, is read in the namespaces
+// --namespaces names; the summary counts the partial collections and the
+// progress events name the namespace being read.
+func TestNamespacesFlag(t *testing.T) {
+	f := fakeapi.Cluster()
+	f.Forbid = func(p string) bool {
+		return p != "/api/v1/namespaces/kube-system" && !strings.Contains(p, "/namespaces/default/")
+	}
+	dir := t.TempDir()
+	args := []string{"collect", "--out", filepath.Join(dir, "s.json"), "--supplement-out", filepath.Join(dir, "p.json"),
+		"--namespaces", " default ,,", "--progress-json"}
+	var out, errb bytes.Buffer
+	if code := run(context.Background(), args, &out, &errb, f); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	var sum struct {
+		ClusterID string `json:"cluster_id"`
+		Partial   int    `json:"collections_partial"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &sum); err != nil || sum.Partial == 0 || sum.ClusterID != "k8s:ns-ks" {
+		t.Fatalf("summary %s: %v", out.String(), err)
+	}
+	if !strings.Contains(errb.String(), `"namespace":"default"`) {
+		t.Errorf("no per-namespace progress: %s", errb.String())
 	}
 }
 

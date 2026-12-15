@@ -296,10 +296,28 @@ func TestSecretBodyRefused(t *testing.T) {
 func TestInconsistentListRejected(t *testing.T) {
 	f := fakeapi.Cluster()
 	f.ChangeRV = true
-	_, err := Collect(context.Background(), f, fixedOptions())
-	// the Namespace list itself changes: the cluster cannot be identified
-	if err == nil {
-		t.Fatal("collection with a changing resourceVersion accepted")
+	r, err := Collect(context.Background(), f, fixedOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// every list of more than one page changes between pages: none of them
+	// is complete or gives rows (a refusal is not what failed, so nothing is
+	// read again by namespace); the cluster is named by a GET of kube-system
+	if r.Partial != 0 || r.ClusterID != "k8s:ns-ks" {
+		t.Fatalf("partial %d id %q", r.Partial, r.ClusterID)
+	}
+	snapDoc, _ := roundTrip(t, r.Snapshot)
+	snap, err := observation.ParseSnapshot(snapDoc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"K8S::core::Namespace", "K8S::core::Pod"} {
+		if c := snap.Collections[k]; c.Status != "UNKNOWN" || c.Reason == "" {
+			t.Fatalf("%s %+v", k, c)
+		}
+	}
+	if snap.ByUID["pod-app"] != nil || snap.ByUID["ns-ks"] != nil {
+		t.Fatal("rows from an inconsistent list")
 	}
 }
 

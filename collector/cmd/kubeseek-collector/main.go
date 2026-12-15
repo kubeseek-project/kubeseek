@@ -27,6 +27,8 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/kubeseek-project/kubeseek/collector/internal/collect"
@@ -37,7 +39,7 @@ import (
 const usage = `usage:
   kubeseek-collector collect --out SNAPSHOT --supplement-out SUPPLEMENT
       [--kubeconfig FILE] [--context NAME] [--timeout DURATION] [--page-size N]
-      [--allow-insecure-tls] [--progress-json] [--exclude-self]
+      [--allow-insecure-tls] [--progress-json] [--exclude-self] [--namespaces NS,...]
   kubeseek-collector collect-aws --snapshot SNAPSHOT --out AWS_SUPPLEMENT
       [--aws-cluster NAME] [--aws-region REGION] [--aws-profile PROFILE]
       [--aws-input-dir DIR] [--expected-endpoint URL]
@@ -60,6 +62,7 @@ type options struct {
 	allowInsecureTLS    bool
 	progressJSON        bool // one JSON line per collection on stderr
 	excludeSelf         bool // drop KubeSeek's own objects (needs the self env)
+	namespaces          string
 }
 
 func (o *options) register(fs *flag.FlagSet, withOutputs bool) {
@@ -72,6 +75,8 @@ func (o *options) register(fs *flag.FlagSet, withOutputs bool) {
 			`write {"phase":"collecting","done","total","kind","objects"} on stderr before each collection and {"phase":"collected",...} at the end`)
 		fs.BoolVar(&o.excludeSelf, "exclude-self", false,
 			"leave out KubeSeek's own ServiceAccount, the Pods, Jobs and CronJobs running as it and the bindings granting it alone (needs "+envSelfNamespace+" and "+envSelfServiceAccount+"; default: keep and mark them)")
+		fs.StringVar(&o.namespaces, "namespaces", "",
+			"comma-separated namespaces to read a kind in when the credential may not list it cluster-wide and may not list Namespaces (default: the context's namespace)")
 	}
 	fs.StringVar(&o.kubeconfig, "kubeconfig", "", "kubeconfig file (default: KUBECONFIG, else the Pod's service account in a Pod, else ~/.kube/config)")
 	fs.StringVar(&o.context, "context", "", "kubeconfig context (default: current-context)")
@@ -85,8 +90,30 @@ func (o *options) validate() error {
 	if o.timeout < time.Second {
 		return errors.New("--timeout must be at least 1s")
 	}
+	if _, err := namespaceList(o.namespaces); err != nil {
+		return err
+	}
 	return nil
 }
+
+// namespaceList splits --namespaces; every entry must be a namespace name
+// (a DNS label).
+func namespaceList(s string) ([]string, error) {
+	var out []string
+	for _, n := range strings.Split(s, ",") {
+		n = strings.TrimSpace(n)
+		if n == "" {
+			continue
+		}
+		if !dnsLabel.MatchString(n) {
+			return nil, fmt.Errorf("--namespaces: %q is not a namespace name", n)
+		}
+		out = append(out, n)
+	}
+	return out, nil
+}
+
+var dnsLabel = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
 
 func (o *options) client() (*kubeapi.Client, error) {
 	return kubeapi.New(kubeapi.Options{Kubeconfig: o.kubeconfig, Context: o.context, Timeout: o.timeout, AllowInsecureTLS: o.allowInsecureTLS})
@@ -133,7 +160,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, getter co
 		fmt.Fprintln(stderr, "kubeseek-collector: --out and --supplement-out must differ")
 		return 2
 	}
-	apiServer := ""
+	apiServer, contextNamespace := "", ""
 	if getter == nil {
 		c, err := o.client()
 		if err != nil {
@@ -141,7 +168,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, getter co
 			return 1
 		}
 		getter = c
-		apiServer = c.EKSHint().Server
+		apiServer, contextNamespace = c.EKSHint().Server, c.Namespace()
 	}
 	self, err := selfFromEnv(os.Getenv)
 	if err == nil && o.excludeSelf {
@@ -155,14 +182,19 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, getter co
 		fmt.Fprintf(stderr, "kubeseek-collector: %v\n", err)
 		return 2
 	}
-	opts := collect.Options{PageSize: o.pageSize, Self: self, APIServer: apiServer}
+	namespaces, _ := namespaceList(o.namespaces) // validated above
+	opts := collect.Options{PageSize: o.pageSize, Self: self, APIServer: apiServer, Namespaces: namespaces, ContextNamespace: contextNamespace}
 	if o.progressJSON {
 		opts.Progress = func(p collect.Progress) {
 			phase := "collecting"
 			if p.Kind == "" {
 				phase = "collected"
 			}
-			b, _ := json.Marshal(map[string]any{"phase": phase, "done": p.Done, "total": p.Total, "kind": p.Kind, "objects": p.Objects})
+			ev := map[string]any{"phase": phase, "done": p.Done, "total": p.Total, "kind": p.Kind, "objects": p.Objects}
+			if p.Namespace != "" {
+				ev["namespace"] = p.Namespace // a kind read namespace by namespace
+			}
+			b, _ := json.Marshal(ev)
 			fmt.Fprintln(stderr, string(b))
 		}
 	}
@@ -183,6 +215,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, getter co
 	summary, _ := json.Marshal(map[string]any{
 		"snapshot": o.out, "supplement": o.supplementOut, "cluster_id": res.ClusterID,
 		"collections_complete": res.Complete, "collections_incomplete": res.Incomplete,
+		"collections_partial": res.Partial,
 	})
 	fmt.Fprintln(stdout, string(summary))
 	return 0
