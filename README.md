@@ -1,5 +1,7 @@
 # KubeSeek
 
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18193/badge)](https://www.bestpractices.dev/projects/18193)
+
 [English documentation](README.en.md)
 
 **Kubernetes 클러스터의 설정을 읽어, 실제로 성립하는 공격 경로와 먼저 고칠 지점을 찾아 주는 도구입니다.**
