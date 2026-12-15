@@ -189,7 +189,11 @@ func relationWire(r *engine.Relation, pr *engine.PathRun) map[string]any {
 		source = relEndWire(r.Source)
 	}
 	if r.Target != nil {
-		target = relEndWire(*r.Target)
+		t := relEndWire(*r.Target)
+		if r.Variants > 0 {
+			t["variants"] = r.Variants // a folded target only
+		}
+		target = t
 	}
 	return map[string]any{
 		"source": source, "target": target, "target_basis": r.Basis, "models": models,

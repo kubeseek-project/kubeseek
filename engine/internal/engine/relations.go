@@ -8,6 +8,7 @@ import (
 
 	"github.com/kubeseek-project/kubeseek/contracts/observation"
 	"github.com/kubeseek-project/kubeseek/contracts/workload"
+	"github.com/kubeseek-project/kubeseek/engine/internal/facts"
 )
 
 // Relations (start -> target).
@@ -56,9 +57,65 @@ const maxSeeds = 4096
 // Infra marks node infrastructure (workload.InfraDaemonSet or
 // workload.InfraControlPlane, "" when it is not): a start whose every part
 // is, a target object that is. It does not identify the end (key).
+//
+// Variant is set on a folded target (foldTarget): the key of the concrete
+// target it stands for. It does not identify the end either.
 type RelEnd struct {
 	Label, Kind, UID string
 	Infra            string
+	Variant          string
+}
+
+// maxVariants bounds the distinct concrete targets counted per folded
+// relation.
+const maxVariants = 4096
+
+// foldTarget folds the variants of one attack into one target
+// (relations-inventory-design.md 15): a Pod the attacker makes, whose
+// generated name carries the node and the request it was made by
+// (kubeseek-<kind>-<ServiceAccount>-<8 hex digits>, a static Pod
+// kubeseek-static-<8 hex digits>-<node>), keeps its namespace, kind and
+// ServiceAccount; a host file loses its node. Other ends are kept as they
+// are.
+func (e *pathEval) foldTarget(t *RelEnd) *RelEnd {
+	if t == nil || t.Variant != "" {
+		return t
+	}
+	switch t.Kind {
+	case "Pod":
+		ref, ok := strings.CutPrefix(t.Label, "Pod ")
+		ns, name, hasNS := strings.Cut(ref, "/")
+		if !ok || !hasNS || t.UID != "" || !strings.HasPrefix(name, "kubeseek-") {
+			return t
+		}
+		folded := ""
+		if strings.HasPrefix(name, "kubeseek-static-") {
+			folded = "kubeseek-static-*"
+		} else if base, ok := podBase(name); ok {
+			folded = base + "-*"
+		} else {
+			return t
+		}
+		return &RelEnd{Label: "Pod " + ns + "/" + folded, Kind: "Pod", Variant: t.key()}
+	case "HostFile":
+		rest := strings.TrimPrefix(t.Label, "HostFile ")
+		if node, file, ok := strings.Cut(rest, ":"); ok && e.isNode(node) {
+			rest = file
+		}
+		return &RelEnd{Label: "HostFile *:" + rest, Kind: "HostFile", Variant: t.key()}
+	}
+	return t
+}
+
+// isNode reports whether s names an observed Node (by UID or name).
+func (e *pathEval) isNode(s string) bool {
+	if s == "" || e.oc == nil || e.oc.Snapshot == nil {
+		return false
+	}
+	if r := e.oc.Snapshot.ByUID[s]; r != nil {
+		return r.Ref.Kind == "Node"
+	}
+	return facts.IndexOf(e.oc).Find("Node", "", s) != nil
 }
 
 // objectInfra is the node infrastructure kind of an observed object: a Pod
@@ -112,6 +169,9 @@ type relation struct {
 	lastStep   bool    // a witness's (or seed's) last step choice named it
 	example    int     // candidate index of a retained witness; -1 when none is
 	untraced   uint64  // untraced lineages (seeds)
+	// variants: the concrete targets a folded target stands for (at most
+	// maxVariants)
+	variants map[string]struct{}
 	// path: the example path (examplepath.go) of the retained example, or
 	// of the first witness when none is retained
 	path *ExamplePath
@@ -159,7 +219,19 @@ func (rr *relRun) relationOf(source RelEnd, target *RelEnd, basis string) int32 
 	case BasisLastStep:
 		r.lastStep = true
 	}
+	if target != nil && target.Variant != "" {
+		addVariant(&r.variants, target.Variant)
+	}
 	return i
+}
+
+func addVariant(set *map[string]struct{}, v string) {
+	if *set == nil {
+		*set = map[string]struct{}{}
+	}
+	if len(*set) < maxVariants {
+		(*set)[v] = struct{}{}
+	}
 }
 
 // setOf returns the index of a relation set (sorted, distinct).
@@ -209,7 +281,7 @@ func (e *pathEval) noteRelations(mr *ModelRun, wchoices map[string]any, wc witne
 	var rels []int32
 	past := false
 	for _, t := range targets {
-		i := rr.relationOf(src, t.end, t.basis)
+		i := rr.relationOf(src, e.foldTarget(t.end), t.basis)
 		if i < 0 {
 			past = true
 			continue
@@ -731,7 +803,7 @@ func (g *graphRun) noteSeeds(n *gnode, rep *RelEnd) {
 				basis = BasisNone
 			}
 			src := g.e.relStart(sd.entry, nil)
-			if i := rr.relationOf(src, t, basis); i >= 0 {
+			if i := rr.relationOf(src, g.e.foldTarget(t), basis); i >= 0 {
 				r := rr.list[i]
 				r.untraced = sat(r.untraced, sd.n)
 			} else {
@@ -768,6 +840,9 @@ type Relation struct {
 	// (PathOmitted)
 	Path        *ExamplePath
 	PathOmitted bool
+	// Variants counts the concrete targets a folded target stands for (0:
+	// not folded; at most maxVariants)
+	Variants int
 }
 
 // RelationPlan is the relations of a path.
@@ -796,9 +871,10 @@ func planRelations(pr *PathRun, plan *FixPlan) *RelationPlan {
 	}
 	out := &RelationPlan{Untraced: plan.Untraced}
 	type merged struct {
-		r      *Relation
-		sigs   map[string]bool
-		models map[string]bool
+		r        *Relation
+		sigs     map[string]bool
+		models   map[string]bool
+		variants map[string]struct{}
 	}
 	byKey := map[string]*merged{}
 	get := func(rel *relation) *merged {
@@ -837,6 +913,9 @@ func planRelations(pr *PathRun, plan *FixPlan) *RelationPlan {
 			}
 			if apart {
 				m.r.Untraced = sat(m.r.Untraced, rel.untraced)
+			}
+			for v := range rel.variants {
+				addVariant(&m.variants, v)
 			}
 			if m.r.Example.Model < 0 && rel.example >= 0 {
 				m.r.Example = FixExample{Model: mi, Index: rel.example}
@@ -888,6 +967,7 @@ func planRelations(pr *PathRun, plan *FixPlan) *RelationPlan {
 		}
 		sort.Ints(m.r.Points)
 		m.r.PointsOmitted = len(omitted)
+		m.r.Variants = len(m.variants)
 		out.Items = append(out.Items, m.r)
 	}
 	sort.Slice(out.Items, func(i, j int) bool {

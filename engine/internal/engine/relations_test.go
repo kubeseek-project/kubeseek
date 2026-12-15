@@ -166,6 +166,62 @@ func TestRelationsConnectionTargets(t *testing.T) {
 	relItem(t, p, "Pod lab/a", "IPAddress 10.0.0.9 via Service svc-1")
 }
 
+// A Pod the attacker makes is one target whatever node and request its
+// generated name carries; a host file is one target whatever its node. The
+// concrete targets are counted; observed objects and generated names
+// without a digest stay as they are.
+func TestRelationsFoldGeneratedTargets(t *testing.T) {
+	e := relEval("s01", "s02")
+	e.oc = synSnapshot(t, []string{"Node"}, synObj("v1", "Node", "", "n1", synNodeProps("10.0.0.11"), nil),
+		synObj("v1", "Node", "", "n2", synNodeProps("10.0.0.12"), nil))
+	mr := &ModelRun{Profile: ModelProfile{ID: "general"}}
+	made := func(name string) map[string]any {
+		return map[string]any{"resource_ref": map[string]any{"kind": "Pod", "namespace": "lab", "name": name, "uid": ""}, "attacker_defined": true}
+	}
+	file := func(node, name string) map[string]any {
+		return map[string]any{"resource_ref": map[string]any{"kind": "HostFile", "name": node + ":" + name, "uid": "hf-" + node + "-" + name}}
+	}
+	a := relPod("a")
+	relWitness(e, mr, a, made("kubeseek-cronjob-ops-1a2b3c4d"), 1, witnessConn{}, "rb")
+	relWitness(e, mr, a, made("kubeseek-cronjob-ops-5e6f7a8b"), 2, witnessConn{}, "rb")
+	relWitness(e, mr, a, made("kubeseek-cronjob-ops-5e6f7a8b"), 3, witnessConn{}, "rb") // the same concrete target
+	relWitness(e, mr, a, made("kubeseek-static-0011aabb-n1"), 4, witnessConn{}, "rb")
+	relWitness(e, mr, a, made("kubeseek-static-99887766-n2"), 5, witnessConn{}, "rb")
+	relWitness(e, mr, a, made("kubeseek-pod-ops"), 6, witnessConn{}, "rb")
+	relWitness(e, mr, a, file("uid-node-n1", "kubelet_config"), 7, witnessConn{}, "rb")
+	relWitness(e, mr, a, file("n2", "kubelet_config"), 8, witnessConn{}, "rb")
+	relWitness(e, mr, a, relSecret("x"), 9, witnessConn{}, "rb")
+	relWitness(e, mr, a, relSecret("x"), 10, witnessConn{}, "rb")
+	host := witnessConn{ids: []string{"c1"}, targets: []any{map[string]any{"kind": "HostFile", "node_uid": "uid-node-n2", "path": "/etc/kubernetes/kubelet.conf"}}}
+	relWitness(e, mr, relPod("b"), relSecret("unused"), 11, host, "rb")
+	pr := &PathRun{Models: []*ModelRun{mr}}
+	finishFixes(pr)
+	p := pr.Relations
+	if len(p.Items) != 6 {
+		t.Fatalf("items %+v", p.Items)
+	}
+	for _, c := range []struct {
+		source, target string
+		witnesses      uint64
+		variants       int
+	}{
+		{"Pod lab/a", "Pod lab/kubeseek-cronjob-ops-*", 3, 2},
+		{"Pod lab/a", "Pod lab/kubeseek-static-*", 2, 2},
+		{"Pod lab/a", "Pod lab/kubeseek-pod-ops", 1, 0},
+		{"Pod lab/a", "HostFile *:kubelet_config", 2, 2},
+		{"Pod lab/a", "Secret lab/x", 2, 0},
+		{"Pod lab/b", "HostFile *:/etc/kubernetes/kubelet.conf", 1, 1},
+	} {
+		r := relItem(t, p, c.source, c.target)
+		if r.Witnesses != c.witnesses || r.Variants != c.variants {
+			t.Errorf("%s -> %s: witnesses %d variants %d", c.source, c.target, r.Witnesses, r.Variants)
+		}
+		if r.Variants > 0 && r.Target.UID != "" {
+			t.Errorf("%s: a folded target has no uid", c.target)
+		}
+	}
+}
+
 // A relation two models found names both; a witness both found counts once,
 // and a model that reuses another's run adds only its name.
 func TestRelationsAcrossModels(t *testing.T) {

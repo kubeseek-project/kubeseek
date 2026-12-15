@@ -40,6 +40,11 @@
         "infrastructure": {
           "description": "present when the end is node infrastructure, in the vocabulary of the posture checks' objects[].infrastructure: a Pod of a DaemonSet with host access settings, or a control plane static Pod (a workload judged by its Pod template). A start made of several parts carries it only when every part is node infrastructure (a credential taken from a Pod counts as that Pod), with the first part's kind",
           "enum": ["daemonset_host_access", "control_plane"]
+        },
+        "variants": {
+          "description": "present on a folded target only: the distinct concrete targets it stands for (counted up to 4,096). A Pod the attacker makes is named without the node and request digest of its generated name (Pod <namespace>/kubeseek-<kind>-<ServiceAccount>-*, a static Pod Pod <namespace>/kubeseek-static-*); a host file without its node (HostFile *:<file>). A folded target has uid null",
+          "type": "integer",
+          "minimum": 1
         }
       }
     },

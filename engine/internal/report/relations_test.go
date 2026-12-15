@@ -117,6 +117,26 @@ func TestRelationsWireInfrastructure(t *testing.T) {
 	}
 }
 
+// A folded target carries the number of concrete targets it stands for;
+// any other target has no variants field.
+func TestRelationsWireFoldedTarget(t *testing.T) {
+	p := relPlan(2)
+	p.Items[0].Target = &engine.RelEnd{Label: "Pod app/kubeseek-cronjob-web-*", Kind: "Pod"}
+	p.Items[0].Variants = 3
+	w := relationsWire(p, &engine.PathRun{}, wideBudget())
+	if err := schema.Validate(schema.SchemaRelations, w); err != nil {
+		t.Fatal(err)
+	}
+	items := w["items"].([]any)
+	folded := items[0].(map[string]any)["target"].(map[string]any)
+	if folded["variants"] != 3 || folded["uid"] != nil {
+		t.Fatalf("folded target %v", folded)
+	}
+	if _, ok := items[1].(map[string]any)["target"].(map[string]any)["variants"]; ok {
+		t.Fatalf("target %v", items[1])
+	}
+}
+
 func examplePathOf(src string) *engine.ExamplePath {
 	return &engine.ExamplePath{Model: "general-v1", Omitted: 1, Steps: []engine.ExampleStep{
 		{Step: "entry", Objects: []engine.ExampleObject{{Role: "pod", Label: src, Kind: "Pod", UID: "u-p"}}},
@@ -185,6 +205,9 @@ func TestRelationsContractIsClosed(t *testing.T) {
 			w["items"].([]any)[0].(map[string]any)["source"].(map[string]any)["infrastructure"] = "monitoring"
 		},
 		"no example path": func(w map[string]any) { delete(w["items"].([]any)[0].(map[string]any), "example_path") },
+		"no variants": func(w map[string]any) {
+			w["items"].([]any)[0].(map[string]any)["target"].(map[string]any)["variants"] = 0
+		},
 		"a step with a body": func(w map[string]any) {
 			step := w["items"].([]any)[0].(map[string]any)["example_path"].(map[string]any)["steps"].([]any)[1].(map[string]any)
 			step["body"] = map[string]any{"spec": map[string]any{}}
