@@ -77,10 +77,18 @@ function sortRows(rows: Row[], sort: Sort): Row[] {
   });
 }
 
-/** The list's mark on a path that holds only under a vulnerable-environment assumption. */
-function VulnerableMark({path}: {path: DigestPath}) {
-  const names = pathAssumptions(path).filter(a => a.category === "VULNERABLE").map(a => assumptionText(a.name));
-  return <span className="path-assumed-badge" title={`취약 환경 가정으로 성립: ${names.join(" · ")}`}>가정</span>;
+/**
+ * The list's mark on a path that rests on assumptions, as its details say: one that holds only under a
+ * vulnerable-environment assumption stands out, the rest (general environment, attacker) are muted.
+ */
+function AssumedMark({path}: {path: DigestPath}) {
+  const list = pathAssumptions(path);
+  if (!list.length) return null;
+  const vulnerable = restsOnVulnerable(path);
+  const title = vulnerable
+    ? `취약 환경 가정으로 성립: ${list.filter(a => a.category === "VULNERABLE").map(a => assumptionText(a.name)).join(" · ")}`
+    : `가정하고 판정: ${byCategory(list).map(g => `${categoryLabel(g.category)} — ${g.names.map(assumptionText).join(" · ")}`).join(" / ")}`;
+  return <span className="path-assumed-badge" data-mild={vulnerable ? undefined : true} title={title}>가정</span>;
 }
 
 /** What a decided path rests on, from the digest; nothing when it rests on none. */
@@ -238,7 +246,7 @@ function PathSheet({evaluation, row, names, recs, recsError, onClose, restoreFoc
       <SheetContent className="attack-detail-sheet" onCloseAutoFocus={event => { event.preventDefault(); restoreFocus(); }}>
         <SheetHeader className="attack-detail-header">
           <span>경로 상세</span>
-          <SheetTitle>{p && <>{p.scenario} · {p.name} <ValueBadge value={p.value} />{restsOnVulnerable(p) && <VulnerableMark path={p} />} {p.value === "TRUE" && <Risk result={row?.risk} />} <AcceptanceBadge acceptance={row?.acceptance} /></>}</SheetTitle>
+          <SheetTitle>{p && <>{p.scenario} · {p.name} <ValueBadge value={p.value} /><AssumedMark path={p} /> {p.value === "TRUE" && <Risk result={row?.risk} />} <AcceptanceBadge acceptance={row?.acceptance} /></>}</SheetTitle>
           <SheetDescription>{p && `${p.scenario}/${p.path} · ${p.definition_ref}`}</SheetDescription>
           {row && full && full.nodes.length > 0 && (
             <div className="attack-detail-meta">
@@ -707,7 +715,7 @@ function PathTable({evaluation: e, filter, open}: {evaluation: Evaluation; filte
                     <td>{end ? <><Clip text={end.name} extra={more(r.graph.ends)} /><small>{end.kind}</small></> : "—"}</td>
                     <td>{r.namespaces ? <Clip text={r.namespaces.split(", ")[0]} extra={more(r.namespaces.split(", "))} title={r.namespaces} /> : (r.graph.nodes.length ? "클러스터 범위" : "—")}</td>
                     <td>{r.graph.steps ? `${r.graph.steps}단계` : "—"}</td>
-                    <td><ValueBadge value={r.path.value} />{restsOnVulnerable(r.path) && <VulnerableMark path={r.path} />}<AcceptanceBadge acceptance={r.acceptance} /></td>
+                    <td><ValueBadge value={r.path.value} /><AssumedMark path={r.path} /><AcceptanceBadge acceptance={r.acceptance} /></td>
                   </tr>
                 );
               })}

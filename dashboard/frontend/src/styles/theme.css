@@ -1037,6 +1037,8 @@ a.ov-route:focus-visible { outline: 2px solid var(--k-accent); outline-offset: 2
 /* a path that holds only under a vulnerable-environment assumption (lib/assumptions.ts) */
 :root[data-theme] .path-assumed-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; margin-left: 6px; border-radius: 4px; font-size: 11px; font-weight: 600; white-space: nowrap; vertical-align: middle; color: var(--graph-assumed); background: color-mix(in srgb, var(--graph-assumed) 12%, var(--k-surface)); border: 1px dashed color-mix(in srgb, var(--graph-assumed) 55%, transparent); cursor: help; }
 :root[data-theme] .attack-path-table td .path-assumed-badge { display: flex; width: fit-content; margin: 4px 0 0; }
+/* resting on general-environment or attacker assumptions only: the same word, muted */
+:root[data-theme] .path-assumed-badge[data-mild] { color: var(--k-ink-2, var(--k-ink-3)); background: transparent; border-color: var(--k-line-strong); }
 :root[data-theme] .attack-assumed-key { color: var(--graph-assumed); font-weight: 700; }
 :root[data-theme] .path-assumptions { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--k-line-strong); border-radius: 5px; background: var(--k-surface); }
 :root[data-theme] .path-assumptions[data-vulnerable] { border-style: dashed; border-color: color-mix(in srgb, var(--graph-assumed) 60%, transparent); }
@@ -1044,9 +1046,11 @@ a.ov-route:focus-visible { outline: 2px solid var(--k-accent); outline-offset: 2
 :root[data-theme] .path-assumptions-lead b { margin-right: 6px; color: var(--graph-assumed); font-weight: 700; }
 :root[data-theme] .path-assumptions-group + .path-assumptions-group { margin-top: 6px; }
 :root[data-theme] .path-assumptions-group > span { color: var(--k-ink-3); font-size: 11px; }
-:root[data-theme] .path-assumptions-group ul { margin: 2px 0 0; padding-left: 16px; }
+/* no bullets here (lists are reset), so no indent either: the names line up with their category */
+:root[data-theme] .path-assumptions-group ul { margin: 2px 0 0; padding: 0; list-style: none; }
+:root[data-theme] .path-assumptions-group li + li { margin-top: 4px; }
 :root[data-theme] .path-assumptions-group li { color: var(--k-ink); overflow-wrap: anywhere; }
-:root[data-theme] .path-assumptions-group code { margin-left: 4px; color: var(--k-ink-3); font-size: 10.5px; }
+:root[data-theme] .path-assumptions-group code { display: block; width: fit-content; margin: 2px 0 0; padding-inline: 0; background: none; color: var(--k-ink-3); font-size: 10.5px; }
 :root[data-theme] .ks-acceptance-note { display: flex; align-items: baseline; gap: 6px; }
 :root[data-theme] .ks-acceptance-note .ks-acceptance { margin-left: 0; flex: none; }
 :root[data-theme] .ks-match { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; font-size: 12px; color: var(--k-ink-2); }
