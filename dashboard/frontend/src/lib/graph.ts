@@ -1,10 +1,13 @@
 // The path graph drawn in the security graph sheet: the connections of a
 // path that holds (digest kubeseek.report-digest.v1), source → the
 // ServiceAccounts of its identity chain → target, merged into one graph.
-// A connection without a target ends in a node for its effect. Codes are
-// shown as the engine gives them.
+// A connection without a target ends in a node for its effect, named in Korean
+// (lib/effects.ts) with its code kept in the label; the start kinds the
+// engine gives without an object (outside the cluster, a user) read as the
+// HTML report names them.
 import type {DigestPath, Names} from "../api/client.ts";
-import {objectLabel, uniqueConnections, type ObjectRef} from "./paths.ts";
+import {effectLabel} from "./effects.ts";
+import {objectLabel, startEnd, uniqueConnections, type ObjectRef} from "./paths.ts";
 import type {Candidate} from "./recommend.ts";
 
 export type GraphNode = {
@@ -45,6 +48,8 @@ function stable(v: unknown): string {
 function refNode(end: ObjectRef, names: Names): GraphNode {
   // the same object whether or not this connection relied on its assumption
   const {assumed, ...ref} = end;
+  const start = startEnd(ref);
+  if (start) return {id: "ref:" + stable(ref), kind: start.kind, name: start.name, label: objectLabel(ref, names), ref, assumed: str(assumed)};
   const uid = str(ref.uid);
   const known = uid ? names[uid] : undefined;
   const kind = str(ref.kind) ?? str(known?.kind) ?? "객체";
@@ -85,7 +90,7 @@ export function pathGraph(path: Pick<DigestPath, "connections" | "effect">, name
     for (const v of Array.isArray(c.via) ? c.via : []) if (typeof v === "string" && v) chain.push(add(viaNode(v, names)));
     const effect = str(c.effect) ?? str(path.effect);
     if (c.target && typeof c.target === "object") chain.push(add(refNode(c.target, names)));
-    else if (effect) chain.push(add({id: "effect:" + effect, kind: "효과", name: effect, label: `효과 ${effect}`, effect: true}));
+    else if (effect) chain.push(add({id: "effect:" + effect, kind: "효과", name: effectLabel(effect), label: effectLabel(effect) === effect ? `효과 ${effect}` : `효과 ${effectLabel(effect)} (${effect})`, effect: true}));
     witnesses += count;
     if (chain.length < 2) continue;
     steps = Math.max(steps, chain.length - 1);

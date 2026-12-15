@@ -90,6 +90,8 @@ export const START_LABEL: Record<string, {label: string; hint: string}> = {
   ServiceAccount: {label: "서비스 계정", hint: "그 계정의 권한에서 시작"},
   Pod: {label: "실행 중인 Pod", hint: "컨테이너 안에서 시작"},
   NodeClientStart: {label: "노드 클라이언트", hint: "노드 자격 증명에서 시작"},
+  ExternalNetworkStart: {label: "클러스터 외부", hint: "외부 네트워크에서 시작"},
+  User: {label: "사용자", hint: "사용자 신원에서 시작(인증 없는 요청 포함)"},
 };
 
 /** Where each path starts: the kind of its first connection's source. */

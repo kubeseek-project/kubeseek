@@ -17,6 +17,8 @@ import {acceptanceNote, acceptanceOf, connectionRefs, countAcceptance, endRef, m
 import {checksToFix, coverage as checkCoverage, filterChecks, infraChecks, infraOnly, linked, passRate, percent, pick, severityCounts, sortChecks, sortChecksBy, tally} from "./checks.ts";
 import type {CheckRow} from "../api/client.ts";
 import {DEFAULT_PREFS, parsePrefs} from "./prefs.ts";
+import {EFFECT_LABEL, effectLabel} from "./effects.ts";
+import {kindFamily} from "./kind-color.ts";
 import {periodStart, withinPeriod} from "./period.ts";
 import {CLUSTER_SCOPE, composition, concentration, coverage, gains, pathTrend, reasonLabel, remediationProgress, starts, thinTrend, unserved} from "./posture.ts";
 
@@ -297,12 +299,12 @@ test("graph: connections become nodes and edges", () => {
     {effect: "POD_EXEC", source},
   ]}, names);
   assert.deepEqual(g.nodes.map(n => `${n.kind} ${n.name} ${n.namespace ?? "-"}`), [
-    "PodContainer app/web default", "ServiceAccount deployer default", "Secret db default", "효과 POD_EXEC -",
+    "PodContainer app/web default", "ServiceAccount deployer default", "Secret db default", "효과 Pod에서 코드 실행 -",
   ]);
   assert.deepEqual(g.edges.map(e => [e.source.split(":")[0], e.target.split(":")[0], e.effects.join(","), e.identity, e.witnesses]), [
     ["ref", "uid", "", true, 2], ["uid", "ref", "SECRET_READ", false, 2], ["ref", "effect", "POD_EXEC", false, 1],
   ]);
-  assert.deepEqual([g.starts.length, g.ends.map(n => n.name), g.steps, g.witnesses], [1, ["db", "POD_EXEC"], 2, 3]);
+  assert.deepEqual([g.starts.length, g.ends.map(n => n.name), g.steps, g.witnesses], [1, ["db", "Pod에서 코드 실행"], 2, 3]);
   // the dashboard's route map: start along the first edge out to an end, the other end counted
   assert.deepEqual(routeOf(g).map(s => `${s.node.name}+${s.more}`), ["app/web+0", "deployer+0", "db+1"]);
   assert.deepEqual(routeOf(pathGraph({connections: []})), []);
@@ -881,4 +883,35 @@ test("checks: the engine's words, rates and order, no judging", () => {
   assert.deepEqual(sortChecksBy(rows, {key: "objects", direction: "asc"}).map(r => r.id), ["b", "d", "c", "e", "a", "f"]);
   assert.deepEqual(sortChecksBy(rows, {key: "paths", direction: "desc"}).map(r => r.id), ["d", "c", "b", "e", "a", "f"]);
   assert.deepEqual(sortChecksBy(rows, {key: "title", direction: "desc"}).map(r => r.id), ["f", "e", "d", "c", "b", "a"]);
+});
+
+test("effects and the start kinds without an object read in Korean", () => {
+  // every effect a connection may emit (engine connection testdata project-vocabulary.json) has a name
+  for (const code of ["HOST_FILE_READ", "INTERNAL_DISCOVERY_REACHABILITY", "NODE_SCOPED_CREDENTIAL_ACCESS", "OTHER_WORKLOAD_EXECUTION", "SCHEDULED_PERSISTENCE", "SECRET_EXFILTRATION", "SECRET_READ", "SERVICE_DENIAL", "WORKLOAD_TEMPLATE_INJECTION",
+    "CLOUD_NODE_IAM_ROLE_OBTAINED", "CLOUD_POD_IDENTITY_OBTAINED", "CLOUD_WEB_IDENTITY_TOKEN_OBTAINED",
+    "ADMIN_API_IDENTITY", "AGGREGATED_REQUEST_RESPONSE_CONTROL", "EVENT_EVIDENCE_REDUCTION", "EXTERNAL_REACH", "HOST_FILE_ACCESS", "HOST_ROOT", "MULTI_NODE_EXEC", "MULTI_NODE_RESOURCE_IMPACT", "NATIVE_ADMISSION_MUTATION", "RELOCATED_POD_CREDENTIAL_ACCESS", "SAME_POD_IMAGE_CODE_EXECUTION", "TRAFFIC_REDIRECTION", "TRAFFIC_SNIFFING"]) {
+    assert.ok(EFFECT_LABEL[code], code);
+  }
+  // and every scenario effect_key that is not one of those
+  for (const code of ["POD_EXEC", "TARGET_POD_EXEC", "SCHEDULED_EXEC", "SERVICE_REACHABLE", "SECRET_EXPORTED", "INTERNAL_SERVICE_ACCESS"]) assert.ok(EFFECT_LABEL[code], code);
+  assert.equal(effectLabel("HOST_ROOT"), "노드 root 확보");
+  assert.equal(effectLabel("SOMETHING_NEW"), "SOMETHING_NEW");
+
+  assert.equal(objectLabel({kind: "ExternalNetworkStart"}), "외부 네트워크");
+  assert.equal(objectLabel({kind: "User", username: "system:anonymous"}), "사용자 system:anonymous (인증 없는 요청)");
+  assert.equal(objectLabel({kind: "User", username: "alice@example.com"}), "사용자 alice@example.com");
+
+  const g = pathGraph({effect: "EXTERNAL_REACH", connections: [
+    {effect: "EXTERNAL_REACH", source: {kind: "ExternalNetworkStart"}},
+    {effect: "SECRET_READ", source: {kind: "User", username: "system:anonymous"}, target: {kind: "Secret", uid: "s1"}},
+  ]}, {s1: {kind: "Secret", namespace: "app", name: "db"}});
+  const ext = g.nodes.find(n => n.kind === "클러스터 외부")!;
+  assert.equal(ext.name, "외부 네트워크");
+  assert.equal(kindFamily(ext.kind), "network");
+  const user = g.nodes.find(n => n.kind === "사용자")!;
+  assert.equal(user.name, "system:anonymous");
+  assert.equal(kindFamily(user.kind), "identity");
+  const effect = g.nodes.find(n => n.effect)!;
+  assert.equal(effect.name, "외부에서 도달");
+  assert.equal(effect.label, "효과 외부에서 도달 (EXTERNAL_REACH)");
 });

@@ -7,6 +7,8 @@ import {pathReason, reasonText} from "@/lib/selection";
 import {CandidateCard, CriterionSummary, WholeNames} from "@/components/recommendation-parts";
 import type {ConnectionDraft} from "@/components/manage";
 import {connectionRefs} from "@/lib/exceptions";
+import {effectLabel} from "@/lib/effects";
+import {EffectName} from "@/components/common";
 
 /** The recommendation document of an evaluation; null when it has none. */
 export async function loadRecommendations(id: string, signal: AbortSignal): Promise<Recommendations | null> {
@@ -183,17 +185,17 @@ export function PathEvidence({path: p, names, recs, recsError, onException, chil
       <section className="attack-original-evidence">
         <div className="attack-path-detail">
           <h3>경로 성립 근거</h3>
-          <p>경로 효과 <code>{p.effect ?? "—"}</code> · 서로 다른 연결 {connections.length}개</p>
+          <p>경로 효과 <EffectName code={p.effect} /> · 서로 다른 연결 {connections.length}개</p>
           <div className="ks-connections">
           {connections.map(({connection: c, count}, i) => {
-            const title = `${objectLabel(c.source, names)} → ${c.target ? objectLabel(c.target, names) : c.effect ?? "—"}`;
+            const title = `${objectLabel(c.source, names)} → ${c.target ? objectLabel(c.target, names) : c.effect ? effectLabel(c.effect) : "—"}`;
             const refs = connectionRefs(c, names);
             const nameable = !!(refs.source || refs.target || refs.via.length);
             return (
               <details key={i}>
                 <summary>{title}{count > 1 ? ` · 증인 ${count}개` : ""}</summary>
                 <dl className="ks-kv">
-                  <dt>효과</dt><dd><code>{c.effect ?? "—"}</code></dd>
+                  <dt>효과</dt><dd><EffectName code={c.effect} /></dd>
                   <dt>시작</dt><dd>{objectLabel(c.source, names)}</dd>
                   {(c.via ?? []).length > 0 && <><dt>신원</dt><dd>{(c.via ?? []).map(v => objectLabel({uid: v}, names)).join(" → ")}</dd></>}
                   <dt>도달</dt><dd>{c.target ? objectLabel(c.target, names) : "대상 객체 없음"}</dd>

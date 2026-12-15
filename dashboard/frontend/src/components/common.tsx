@@ -6,6 +6,14 @@ import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from "@/c
 import type {Evaluation, Summary, Value} from "@/api/client";
 import {finished, PHASE_LABEL, phaseText, SHOWN_VALUES, STATE_LABEL, VALUE_LABEL} from "@/lib/format";
 import {isPeriod, PERIODS, type Period} from "@/lib/period";
+import {effectLabel} from "@/lib/effects";
+
+/** An effect by its Korean name, the engine's code beside it; the code alone when it has no name. */
+export function EffectName({code}: {code?: string}) {
+  if (!code) return <>—</>;
+  const label = effectLabel(code);
+  return label === code ? <code>{code}</code> : <span className="ks-effect-name">{label} <code>{code}</code></span>;
+}
 
 export function PageIntro({title, children, actions}: {title: string; children?: ReactNode; actions?: ReactNode}) {
   return (

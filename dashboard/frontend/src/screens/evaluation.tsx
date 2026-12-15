@@ -9,12 +9,13 @@ import {dateTime, finished, REMEDIATION_LABEL, VALUE_LABEL, VALUES} from "@/lib/
 import {pathReason, reasonText} from "@/lib/selection";
 import {InfraGroup, RiskReasons, splitDetail, WholeNames} from "@/components/recommendation-parts";
 import {countValues, searchPaths, sortPaths} from "@/lib/paths";
+import {effectLabel} from "@/lib/effects";
 import {groupGraph, groupMarks, pathGraph, recommendationMarks, type GraphNode, type Mark, type PathGraph} from "@/lib/graph";
 import {candidateIndex, criterionResult, infraPaths, pathResult, severityLine, STATUS_LABEL, targetLabel, type Candidate, type PathResult, type Recommendations} from "@/lib/recommend";
 import {RecommendationControl, RecommendationDetails} from "@/components/graph-recommendation";
 import {href, type PathFilter} from "@/lib/route";
 import {pathStory} from "@/lib/story";
-import {ErrorNote, FieldSelect, Loading, useTopOnPage, ValueBadge} from "@/components/common";
+import {EffectName, ErrorNote, FieldSelect, Loading, useTopOnPage, ValueBadge} from "@/components/common";
 import {RunDetails} from "@/screens/record";
 import {groupSpace, PathGraphCanvas} from "@/components/path-graph";
 import {loadRecommendations, PathEvidence} from "@/components/path-evidence";
@@ -344,7 +345,7 @@ function PathSheet({evaluation, row, names, recs, recsError, onClose, restoreFoc
                       </div>
                     )}
                     <PathAssumptions path={p} />
-                    <small className="path-story-foot"><span className="nowrap">효과 코드 <code>{p.effect ?? "—"}</code></span> · <span className="nowrap">수집 {dateTime(evaluation.collected_at)} 기준</span></small>
+                    <small className="path-story-foot"><span className="nowrap">효과 <EffectName code={p.effect} /></span> · <span className="nowrap">수집 {dateTime(evaluation.collected_at)} 기준</span></small>
                     {!!folded?.groups && (
                       <div className="graph-group-note">
                         <p>{grouping
@@ -697,7 +698,7 @@ function PathTable({evaluation: e, filter, open}: {evaluation: Evaluation; filte
                         {/* the scenario and path ids stay in the tooltip, the detail sheet and the CSV */}
                         {(() => {
                           const reasons = r.path.reasons ?? [];
-                          const line = r.path.value === "TRUE" ? r.path.effect : reasons.length ? `${reasons[0]}${more(reasons)}` : undefined;
+                          const line = r.path.value === "TRUE" ? (r.path.effect ? effectLabel(r.path.effect) : undefined) : reasons.length ? `${reasons[0]}${more(reasons)}` : undefined;
                           return line ? <small title={`${line} (${r.path.scenario} ${r.path.path})`}>{line}</small> : null;
                         })()}
                       </button>
@@ -763,7 +764,7 @@ function PathTable({evaluation: e, filter, open}: {evaluation: Evaluation; filte
                   <a href={href({name: "path", id: e.id, scenario: r.path.scenario, path: r.path.path, filter: keep()})}>
                     <Risk result={r.risk} />
                     <b>{r.path.name}</b>
-                    <span className="ks-infra-line">{start ? `${start.kind} ${start.name}${more(r.graph.starts)}` : ""}{r.path.effect ? ` → ${r.path.effect}` : ""}</span>
+                    <span className="ks-infra-line">{start ? `${start.kind} ${start.name}${more(r.graph.starts)}` : ""}{r.path.effect ? ` → ${effectLabel(r.path.effect)}` : ""}</span>
                   </a>
                 </li>
               );

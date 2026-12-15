@@ -2,6 +2,7 @@ import {useEffect, useId, useMemo, useRef, useState, type PointerEvent, type Rea
 import {Box, Bug, ChevronRight, Database, FileText, Globe2, HardDrive, KeyRound, Layers, LockKeyhole, Maximize, Minus, Move, Network, Plus, RotateCcw, Server, Shield, X, Zap} from "lucide-react";
 import {useGraphFullscreen} from "@/lib/use-graph-fullscreen";
 import {kindTint} from "@/lib/kind-color";
+import {effectLabel} from "@/lib/effects";
 import {KindLegend} from "@/components/kind-legend";
 import {assumptionText} from "@/lib/assumptions";
 import {containView, edgeKey, glyphScale, pathBounds, pathLayoutFor, traceThrough, type GraphNode, type PathGraph, type Point} from "@/lib/graph";
@@ -9,7 +10,7 @@ import {containView, edgeKey, glyphScale, pathBounds, pathLayoutFor, traceThroug
 export function iconFor(node: Pick<GraphNode, "kind" | "effect">) {
   const kind = node.kind;
   if (node.effect) return Zap;
-  if (/internet|external/i.test(kind)) return Globe2;
+  if (/internet|external/i.test(kind) || kind === "클러스터 외부") return Globe2;
   if (/attacker/i.test(kind)) return Bug;
   if (/^Pod/.test(kind)) return Box;
   if (/Service$|Endpoint|Receiver/.test(kind)) return Network;
@@ -18,7 +19,7 @@ export function iconFor(node: Pick<GraphNode, "kind" | "effect">) {
   if (kind === "Node") return Server;
   if (/Host|Volume|Path/i.test(kind)) return HardDrive;
   if (/File|ConfigMap/i.test(kind)) return FileText;
-  if (kind === "ServiceAccount" || kind === "CloudIdentity" || /Role|Binding|User|Group/.test(kind)) return Shield;
+  if (kind === "ServiceAccount" || kind === "CloudIdentity" || kind === "사용자" || /Role|Binding|User|Group/.test(kind)) return Shield;
   if (/DB|Database/i.test(kind)) return Database;
   return Layers;
 }
@@ -83,7 +84,7 @@ export function PathGraphCanvas({graph, selectedId, onSelect, aside, detail, too
   const starts = useMemo(() => new Set(graph.starts.map(n => n.id)), [graph]);
   const effects = useMemo(() => new Set(graph.nodes.filter(n => n.effect).map(n => n.id)), [graph]);
   // When every labelled edge says the same effect, say it once in the legend.
-  const labels = new Set(graph.edges.filter(e => !effects.has(e.target)).map(e => e.effects.join(", ")).filter(Boolean));
+  const labels = new Set(graph.edges.filter(e => !effects.has(e.target)).map(e => e.effects.map(effectLabel).join(", ")).filter(Boolean));
   const shared = labels.size === 1 ? [...labels][0] : "";
   // Pointing at or choosing a node brings out only what runs through it;
   // those edges are drawn last, over the rest.
@@ -188,12 +189,12 @@ export function PathGraphCanvas({graph, selectedId, onSelect, aside, detail, too
               const d = `M ${x1} ${a.y} C ${middle} ${a.y},${middle} ${b.y},${x2} ${b.y}`;
               const hot = starts.has(edge.source);
               // an edge into an effect node: the node already names the effect
-              const label = effects.has(edge.target) || shared ? "" : edge.effects.join(", ");
+              const label = effects.has(edge.target) || shared ? "" : edge.effects.map(effectLabel).join(", ");
               return (
                 <g key={`${edge.source}:${edge.target}`} className="attack-edge" data-dim={!on || undefined}>
                   <path d={d} fill="none" stroke={hot ? "var(--graph-danger,#ff4858)" : "var(--graph-line,#68a6df)"} strokeWidth={hot ? 5 : 3.5} strokeLinecap="round" strokeDasharray={edge.identity ? "7 4" : undefined} markerEnd={`url(#${prefix + (hot ? "redArrow" : "blueArrow")})`} />
                   {label && <text x={(x1 + x2) / 2} y={(a.y + b.y) / 2 - 10} textAnchor="middle" fill="var(--graph-muted,#9ab0c9)" fontSize="12">{short(label, 30)}</text>}
-                  <title>{`${edge.identity ? "신원 사용" : edge.effects.join(", ") || "연결"} · 증인 ${edge.witnesses}개`}</title>
+                  <title>{`${edge.identity ? "신원 사용" : edge.effects.map(effectLabel).join(", ") || "연결"} · 증인 ${edge.witnesses}개`}</title>
                 </g>
               );
             })}
@@ -247,7 +248,7 @@ export function PathGraphCanvas({graph, selectedId, onSelect, aside, detail, too
         </div>
         <div className="attack-legend">
           <span>화살표: 경로 단계 순서 · 점선은 ServiceAccount 신원 사용 · 노드를 가리키면 지나는 연결만 강조</span>
-          {shared && <span>실선 효과 <code>{shared}</code></span>}
+          {shared && <span>실선 효과 <b>{shared}</b></span>}
           {graph.nodes.some(n => n.assumed) && <span>끊긴 테두리 <b className="attack-assumed-key">가정</b>: 관측되지 않아 엔진이 있다고 가정한 자산</span>}
           <span>휠 확대 · 드래그 이동 · {Math.round(view.scale * 100)}%</span>
           {/* start (orange) and effect (red) stations take their own colour, so they are left out */}

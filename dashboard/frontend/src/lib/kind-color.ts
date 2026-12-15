@@ -21,8 +21,9 @@ export const FAMILIES = Object.keys(FAMILY_LABEL) as KindFamily[];
 export function kindFamily(kind: string): KindFamily {
   if (kind === "Namespace") return "scope";
   if (kind === "Node" || /^Host/.test(kind)) return "node";
-  if (kind === "ServiceAccount" || kind === "CloudIdentity" || /Role|Binding|User|Group/.test(kind)) return "identity";
-  if (/Service$|Endpoint|Receiver|Ingress|NetworkPolicy|Gateway/.test(kind)) return "network";
+  // 사용자 and 클러스터 외부: the start kinds the graph names in Korean (lib/paths.ts startEnd)
+  if (kind === "ServiceAccount" || kind === "CloudIdentity" || kind === "사용자" || /Role|Binding|User|Group/.test(kind)) return "identity";
+  if (kind === "클러스터 외부" || kind === "ExternalNetworkStart" || /Service$|Endpoint|Receiver|Ingress|NetworkPolicy|Gateway/.test(kind)) return "network";
   if (kind === "Secret" || kind === "ConfigMap" || /Volume|DB|Database|Token|Credential|Key/i.test(kind)) return "config";
   if (/^Pod/.test(kind)) return "pod";
   if (kind === "ReplicaSet" || kind === "ControllerRevision") return "replica";

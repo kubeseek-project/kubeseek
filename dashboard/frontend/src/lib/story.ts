@@ -5,6 +5,7 @@
 // up. Nothing here judges the path again; it only says what the result says.
 import type {DigestPath, Names} from "../api/client.ts";
 import {routeOf, type PathGraph} from "./graph.ts";
+import {effectLabel} from "./effects.ts";
 import {fixPoints} from "./paths.ts";
 
 export type StoryStop = {role: "시작" | "경유" | "도달"; kind: string; name: string; label: string; more: number};
@@ -42,7 +43,7 @@ type StoryPath = Pick<DigestPath, "name" | "value" | "effect" | "connections" | 
  */
 export function pathStory(p: StoryPath, graph: PathGraph | undefined, names: Names = {}, impact?: {label?: string; severity?: string}): PathStory {
   const {method, outcome} = scenarioParts(p.name);
-  const goal = outcome || p.effect || "이 효과";
+  const goal = outcome || (p.effect ? effectLabel(p.effect) : "") || "이 효과";
   const how = method ? `「${method}」 단계를 거쳐 ` : "";
   const lead = p.value === "TRUE" ? `${how}「${goal}」에 이르는 경로가 이 평가의 설정과 권한으로 성립합니다.`
     : p.value === "UNKNOWN" ? `${how}「${goal}」에 이르는 경로인지 판단하지 못했습니다. 필요한 자료가 수집되지 않았거나 엔진이 평가하지 못하는 조건입니다.`

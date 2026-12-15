@@ -16,6 +16,20 @@ const OWN = new Set(["kind", "uid", "name", "namespace", "container", "apiVersio
 const isRef = (v: unknown): v is ObjectRef => !!v && typeof v === "object" && !Array.isArray(v) && ("uid" in v || "name" in v);
 
 /**
+ * The start kinds the engine gives without a cluster object, named as the HTML
+ * report names them: the network outside the cluster, and a user by name
+ * (system:anonymous being a request without authentication).
+ */
+export function startEnd(ref: ObjectRef): {kind: string; name: string; note?: string} | undefined {
+  if (ref.kind === "ExternalNetworkStart") return {kind: "클러스터 외부", name: "외부 네트워크"};
+  if (ref.kind === "User" && !str(ref.uid)) {
+    const user = str(ref.username) ?? str(ref.name) ?? "이름 없음";
+    return {kind: "사용자", name: user, note: user === "system:anonymous" ? "인증 없는 요청" : undefined};
+  }
+  return undefined;
+}
+
+/**
  * "Pod default/app" from a name record or an object reference; container
  * appended when present. Other identifying fields follow in parentheses:
  * references (`*_ref` objects, `*_uid` strings) by name, scalars as
@@ -23,6 +37,9 @@ const isRef = (v: unknown): v is ObjectRef => !!v && typeof v === "object" && !A
  */
 export function objectLabel(ref: ObjectRef | undefined, names: Names = {}): string {
   if (!ref) return "—";
+  const start = startEnd(ref);
+  // "외부 네트워크" alone: "클러스터 외부 외부 네트워크" says outside twice
+  if (start) return ref.kind === "ExternalNetworkStart" ? start.name : `${start.kind} ${start.name}${start.note ? ` (${start.note})` : ""}`;
   const uid = str(ref.uid);
   const known = uid ? names[uid] : undefined;
   const kind = str(known?.kind) ?? str(ref.kind);
