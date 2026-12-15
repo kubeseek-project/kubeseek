@@ -163,6 +163,20 @@ func (e *pathEval) produce(state StateRef, requests map[string]any, source strin
 	if facts.HintFree(source) && !e.opt.NoRowSharing {
 		hints = map[string]any{} // row sharing: one row set per state
 	}
+	if state.Hypothetical && facts.StateFree(source) && !e.opt.NoRowSharing {
+		// the observed state's rows; only completeness depends on the
+		// state (Produce's safety net)
+		r := e.produce(e.currentState(), requests, source, hints)
+		if r.Complete {
+			for _, req := range state.Applied {
+				if facts.HasUnresolved(req) {
+					r.Complete, r.Status, r.Reason = false, "INPUT_MISSING", "hypothetical_request_unresolved"
+					break
+				}
+			}
+		}
+		return r
+	}
 	key := state.ID + "\x00" + source + "\x00" + wire.MustDigest(toWire(hints))
 	if !state.Hypothetical {
 		if r, ok := e.cache[key]; ok {

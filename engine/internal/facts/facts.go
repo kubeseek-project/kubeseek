@@ -159,11 +159,17 @@ func HintFree(name string) bool { return hintFree[name] }
 
 // stateFree lists sources whose producer reads the observed context only
 // (never env.State): a hypothetical state has the observed rows, and only
-// its completeness may differ (Produce's safety net).
-var stateFree = map[string]bool{"facts.host_files": true}
+// its completeness may differ (Produce's safety net). The engine then shares
+// the observed rows among hypothetical states instead of building one copy
+// per state (facts.events: every Event, per state after a role change).
+var stateFree = map[string]bool{"facts.host_files": true, "facts.events": true}
 
 // StateFree reports whether a source's rows are the same in every state.
 func StateFree(name string) bool { return stateFree[name] }
+
+// HasUnresolved reports an unresolved value inside a request (the check
+// of Produce's safety net).
+func HasUnresolved(v any) bool { return hasUnresolved(v) }
 
 // HasOverlay reports whether a source offers an overlay.
 func HasOverlay(name string) bool { return overlays[name] != nil }

@@ -306,6 +306,26 @@ func TestDeleteEventProposal(t *testing.T) {
 	}
 }
 
+// facts.events reads the observed context only: a hypothetical state (here
+// after a role binding create) has the observed rows, so the engine may
+// share them among states.
+func TestStateFreeEvents(t *testing.T) {
+	if !StateFree("facts.events") {
+		t.Fatal("facts.events reads the observed context only")
+	}
+	ev := obj("Event", "app", "e1", map[string]any{"metadata": map[string]any{}, "involvedObject": map[string]any{"kind": "Pod", "name": "p"}})
+	oc := clusterContext(t, map[string]any{}, ev)
+	obs := Produce(&Env{Ctx: oc, Index: IndexOf(oc), State: Observed(oc)}, "facts.events")
+	binding := map[string]any{"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "RoleBinding",
+		"metadata": map[string]any{"name": "grab", "namespace": "app"},
+		"roleRef":  map[string]any{"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "admin"}}
+	hyp := Observed(oc).Derive("bind", []map[string]any{{"operation": "create", "namespace": "app", "object": binding}})
+	got := Produce(&Env{Ctx: oc, Index: IndexOf(oc), State: hyp}, "facts.events")
+	if len(obs.Rows) != 1 || wire.MustDigest(rowsAny(obs.Rows)) != wire.MustDigest(rowsAny(got.Rows)) {
+		t.Fatalf("rows differ:\nobserved %v\nhypothetical %v", obs.Rows, got.Rows)
+	}
+}
+
 // Workload sets group running pods by their top-level controller.
 func TestWorkloadSets(t *testing.T) {
 	pod := func(name, node string, owners ...any) map[string]any {
