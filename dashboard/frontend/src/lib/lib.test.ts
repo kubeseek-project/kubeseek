@@ -20,6 +20,7 @@ import {DEFAULT_PREFS, parsePrefs} from "./prefs.ts";
 import {EFFECT_LABEL, effectLabel} from "./effects.ts";
 import {kindFamily} from "./kind-color.ts";
 import {periodStart, withinPeriod} from "./period.ts";
+import {buildTrend, trendChange, trendClusters, trendCSV, trendWindow, type TrendEvaluation} from "./trend.ts";
 import {CLUSTER_SCOPE, composition, concentration, coverage, gains, pathTrend, reasonLabel, remediationProgress, starts, thinTrend, unserved} from "./posture.ts";
 
 test("routes round-trip", () => {
@@ -38,8 +39,9 @@ test("routes round-trip", () => {
     {name: "assets", tab: "resources", evaluation: "20261207T080245Z-5cf991", uid: "u-1", kind: "Pod"},
     {name: "assets", tab: undefined, evaluation: undefined, uid: undefined, kind: undefined},
     {name: "reports"},
-    {name: "operations", tab: "compare"},
-    {name: "operations", tab: undefined},
+    {name: "operations", tab: "compare", base: "20261207T080245Z-5cf991", head: "20261208T080245Z-aaaaaa"},
+    {name: "operations", tab: "trend", base: undefined, head: undefined},
+    {name: "operations", tab: undefined, base: undefined, head: undefined},
   ];
   assert.equal((parseRoute("#/operations?tab=bogus") as {tab?: string}).tab, undefined);
   assert.equal((parseRoute("#/assets?tab=bogus") as {tab?: string}).tab, undefined);
@@ -921,4 +923,77 @@ test("effects and the start kinds without an object read in Korean", () => {
   const effect = g.nodes.find(n => n.effect)!;
   assert.equal(effect.name, "외부에서 도달");
   assert.equal(effect.label, "효과 외부에서 도달 (EXTERNAL_REACH)");
+});
+
+test("trend: one cluster's evaluations, bars that add up to the problems, no record is not zero", () => {
+  const ev = (id: string, at: string, cluster: string | undefined, summary: TrendEvaluation["summary"], state = "SUCCEEDED"): TrendEvaluation =>
+    ({id, state, created_at: at, finished_at: at, cluster_id: cluster, summary});
+  const checks = (fail: number, high: number) => ({checks: {pass: 10, fail, unknown: 1}, fail_by_severity: {HIGH: high, LOW: fail - high}});
+  const list = [
+    ev("e1", "2026-12-07T12:00:00Z", "c1", {paths: {TRUE: 5, FALSE: 40, UNKNOWN: 2}, assets: 100}),
+    ev("e2", "2026-12-08T12:00:00Z", "c1", {paths: {TRUE: 4, FALSE: 41, UNKNOWN: 2}, paths_by_severity: {CRITICAL: 1, HIGH: 2, MEDIUM: 0, LOW: 0, NONE: 1}, assets: 101, checks: checks(6, 2)}),
+    ev("e3", "2026-12-08T12:30:00Z", "c1", {paths: {TRUE: 3, FALSE: 42, UNKNOWN: 2}, paths_by_severity: {CRITICAL: 1, HIGH: 1, MEDIUM: 0, LOW: 0, NONE: 1}, assets: 101, checks: checks(5, 1)}),
+    ev("e4", "2026-12-09T12:00:00Z", "c2", {paths: {TRUE: 9, FALSE: 1, UNKNOWN: 0}}),
+    ev("e5", "2026-12-09T13:00:00Z", "c1", null, "FAILED"),
+    ev("old", "2026-10-01T12:00:00Z", "c1", {paths: {TRUE: 1, FALSE: 1, UNKNOWN: 0}}),
+  ];
+  const now = Date.parse("2026-12-10T12:00:00Z");
+  assert.deepEqual(trendClusters(list), ["c2", "c1"]);
+
+  const paths = buildTrend(list, {group: "paths", unit: "each", period: "7d", cluster: "c1", now});
+  assert.deepEqual(paths.columns.map(c => c.id), ["e1", "e2", "e3"]);
+  // every column reads its date and time
+  assert.match(paths.columns[1].label, /^12-08 \d\d:\d\d$/);
+  assert.match(paths.columns[0].label, /^12-07 \d\d:\d\d$/);
+  const bar = (k: string) => paths.bars.find(b => b.key === k)!.values;
+  // the first evaluation has no severities: no bar, not 0
+  assert.deepEqual(bar("CRITICAL"), [undefined, 1, 1]);
+  assert.deepEqual(bar("HIGH"), [undefined, 2, 1]);
+  for (let i = 1; i < 3; i++) assert.equal(paths.bars.reduce((n, b) => n + (b.values[i] ?? 0), 0), paths.notes.find(r => r.key === "TRUE")!.values[i]);
+  assert.deepEqual(paths.notes.map(r => r.label), ["성립 합계", "판단 불가 경로", "평가한 경로", "자산"]);
+  assert.deepEqual(paths.notes.find(r => r.key === "ALL")!.values, [47, 47, 47]);
+
+  const chk = buildTrend(list, {group: "checks", unit: "each", period: "all", cluster: "c1", now});
+  assert.deepEqual(chk.columns.map(c => c.id), ["old", "e1", "e2", "e3"]);
+  // an evaluation without checks has no record; one with checks and no failure at a severity has 0
+  assert.deepEqual(chk.bars.map(b => b.values), [[undefined, undefined, 2, 1], [undefined, undefined, 0, 0], [undefined, undefined, 4, 4]]);
+  assert.deepEqual(chk.notes.find(r => r.key === "FAIL")!.values, [undefined, undefined, 6, 5]);
+
+  // a day keeps its last evaluation's values, nothing added up
+  const days = buildTrend(list, {group: "paths", unit: "day", period: "7d", cluster: "c1", now});
+  assert.deepEqual(days.columns.map(c => c.id), ["e1", "e3"]);
+  assert.deepEqual(days.columns.map(c => c.label.slice(0, 5)), ["12-07", "12-08"]);
+  assert.match(days.columns[1].label, /^12-08 \d\d:\d\d$/);
+  assert.match(days.columns[1].title, /^마지막 평가 2026-12-08/);
+  const weeks = buildTrend(list, {group: "paths", unit: "week", period: "7d", cluster: "c1", now});
+  assert.deepEqual(weeks.columns.map(c => [c.id, c.label]), [["e3", "12-07 주"]]);
+
+  assert.equal(buildTrend(list, {group: "paths", unit: "each", period: "7d", cluster: "c2", now}).columns.length, 1);
+  assert.equal(trendChange([undefined, 3, undefined, 1]), -2);
+  assert.equal(trendChange([undefined, 3]), undefined);
+  const csvText = trendCSV(paths);
+  assert.equal(csvText.split("\n")[0], `지표,${paths.columns.map(c => `${c.label} (${c.id})`).join(",")},처음 → 끝`);
+  assert.ok(csvText.includes("\nCritical,,1,1,0\n"));
+  assert.ok(csvText.includes("\n성립 합계,5,4,3,-2\n"));
+});
+
+test("trend window: the latest columns first, every row cut alike", () => {
+  const n = 30;
+  const trend = {
+    columns: Array.from({length: n}, (_, i) => ({id: `e${i}`, label: String(i), title: String(i), at: i})),
+    bars: [{key: "HIGH", label: "High", color: "x", values: Array.from({length: n}, (_, i) => i)}],
+    notes: [{key: "TRUE", label: "성립 합계", values: Array.from({length: n}, (_, i) => (i % 2 ? i : undefined))}],
+  };
+  const latest = trendWindow(trend, undefined);
+  assert.deepEqual([latest.start, latest.end], [20, 30]);
+  assert.deepEqual(latest.trend.columns.map(c => c.id), Array.from({length: 10}, (_, i) => `e${20 + i}`));
+  assert.deepEqual(latest.trend.bars[0].values, Array.from({length: 10}, (_, i) => 20 + i));
+  assert.equal(latest.trend.notes[0].values.length, 10);
+  const earlier = trendWindow(trend, 20);
+  assert.deepEqual([earlier.start, earlier.end], [10, 20]);
+  // past the first page it stops at the first 10, past the last at the latest
+  assert.deepEqual([trendWindow(trend, 3).start, trendWindow(trend, 3).end], [0, 10]);
+  assert.deepEqual([trendWindow(trend, 99).start, trendWindow(trend, 99).end], [20, 30]);
+  const few = {...trend, columns: trend.columns.slice(0, 5), bars: [{...trend.bars[0], values: [1, 2, 3, 4, 5]}], notes: []};
+  assert.deepEqual([trendWindow(few, undefined).start, trendWindow(few, undefined).end], [0, 5]);
 });

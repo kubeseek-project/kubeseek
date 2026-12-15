@@ -922,6 +922,16 @@ components:
             UNKNOWN: {type: integer}
         scenarios: {type: integer}
         recommendations: {type: boolean}
+        paths_by_severity:
+          type: object
+          description: "TRUE paths by the impact severity the action recommendation gave them; NONE is a TRUE path it graded with none of the four. The five add up to paths.TRUE. Absent without a recommendation, or when its file could not be read; the server only counts, the severities are the recommendation's"
+          required: [CRITICAL, HIGH, MEDIUM, LOW, NONE]
+          properties:
+            CRITICAL: {type: integer}
+            HIGH: {type: integer}
+            MEDIUM: {type: integer}
+            LOW: {type: integer}
+            NONE: {type: integer}
         assets: {type: integer, description: "Objects in the snapshot, Events left out; absent for evaluations stored before it was counted"}
         checks:
           $ref: "#/components/schemas/ChecksSummary"

@@ -58,7 +58,7 @@ function Screen({route}: {route: Route}) {
     case "overview": return <Overview />;
     case "assets": return <AssetsView tab={route.tab} evaluation={route.evaluation} uid={route.uid} kind={route.kind} />;
     case "reports": return <ReportsView />;
-    case "operations": return <OperationsView tab={route.tab} />;
+    case "operations": return <OperationsView tab={route.tab} base={route.base} head={route.head} />;
     case "graph": return <Latest target="graph" />;
     case "latest-recommendations": return <Latest target="recommendations" />;
     case "evaluations": return <Evaluations />;

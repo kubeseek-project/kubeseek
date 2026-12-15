@@ -134,6 +134,15 @@ func (m *Manager) Complete(id string, mr *multipart.Reader) error {
 	if chk != nil {
 		summary.Checks = SummarizeChecks(chk)
 	}
+	// the trend's path severities; a recommendation that does not read only
+	// leaves them out (it was checked above to be bound to the report)
+	if _, ok := sums[bundle.Recommendations]; ok {
+		if b, err := readLimited(filepath.Join(tmp, bundle.Recommendations), m.limits.MaxFileBytes); err == nil {
+			if counts, err := pathsBySeverity(dg, b); err == nil {
+				summary.PathsBySeverity = counts
+			}
+		}
+	}
 	// the asset count for the dashboard's trend; a snapshot that does not
 	// read only leaves it out
 	if snap, err := snapshot.Read(filepath.Join(dir, source.SnapshotFile), m.limits.MaxFileBytes); err == nil {
@@ -305,6 +314,9 @@ type Summary struct {
 	Paths           map[string]int `json:"paths"` // TRUE, FALSE, UNKNOWN
 	Scenarios       int            `json:"scenarios"`
 	Recommendations bool           `json:"recommendations"`
+	// TRUE paths by the recommendation's impact severity (PathSeverities);
+	// absent without a recommendation
+	PathsBySeverity map[string]int `json:"paths_by_severity,omitempty"`
 	Assets          *int           `json:"assets,omitempty"` // objects in the snapshot, Events left out
 	Checks          *ChecksSummary `json:"checks,omitempty"` // posture checks, when checks.json came
 }

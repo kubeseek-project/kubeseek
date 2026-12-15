@@ -1711,6 +1711,14 @@ export interface components {
             };
             scenarios: number;
             recommendations: boolean;
+            /** @description TRUE paths by the impact severity the action recommendation gave them; NONE is a TRUE path it graded with none of the four. The five add up to paths.TRUE. Absent without a recommendation, or when its file could not be read; the server only counts, the severities are the recommendation's */
+            paths_by_severity?: {
+                CRITICAL: number;
+                HIGH: number;
+                MEDIUM: number;
+                LOW: number;
+                NONE: number;
+            };
             /** @description Objects in the snapshot, Events left out; absent for evaluations stored before it was counted */
             assets?: number;
             /** @description Absent when the evaluation has no posture checks */

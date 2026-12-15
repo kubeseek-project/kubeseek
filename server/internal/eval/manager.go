@@ -142,6 +142,7 @@ func New(c Config) (*Manager, error) {
 		}
 	}
 	m.fillFailObjects()
+	m.fillPathsBySeverity()
 	m.sched.m = m
 	return m, nil
 }

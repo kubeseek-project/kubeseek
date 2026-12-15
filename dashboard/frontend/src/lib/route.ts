@@ -15,7 +15,7 @@
 //   #/settings                              automatic evaluation and audit
 //   #/assets?tab=&evaluation=&uid=&kind=    asset structure and inventory
 //   #/reports                               reports and exports
-//   #/operations?tab=                       projects, exceptions, comparison, audit
+//   #/operations?tab=&base=&head=           projects, exceptions, trend, comparison (base/head: the two evaluations it opens with), audit
 
 /**
  * accepted: "show" lists the paths an approved exception fully accepts; they are left out by default.
@@ -23,7 +23,7 @@
  */
 export type PathFilter = {value?: string; scenario?: string; q?: string; project?: string; ns?: string; accepted?: string; infra?: string};
 export type AssetTab = "overview" | "resources";
-export type OperationsTab = "projects" | "exceptions" | "compare" | "schedules" | "audit" | "exposure";
+export type OperationsTab = "projects" | "exceptions" | "trend" | "compare" | "schedules" | "audit" | "exposure";
 export type RecommendationsTab = "candidates" | "paths" | "unranked";
 /**
  * linked: "1" keeps the checks with a failing object on a TRUE path. accepted: "show" lists the checks
@@ -35,7 +35,7 @@ export type Route =
   | {name: "overview"}
   | {name: "assets"; tab?: AssetTab; evaluation?: string; uid?: string; kind?: string}
   | {name: "reports"}
-  | {name: "operations"; tab?: OperationsTab}
+  | {name: "operations"; tab?: OperationsTab; base?: string; head?: string}
   | {name: "graph"}
   | {name: "latest-recommendations"}
   | {name: "evaluations"}
@@ -48,7 +48,7 @@ export type Route =
   | {name: "settings"}
   | {name: "not-found"; hash: string};
 
-export const OPERATIONS_TABS: OperationsTab[] = ["projects", "exceptions", "compare", "schedules", "audit", "exposure"];
+export const OPERATIONS_TABS: OperationsTab[] = ["projects", "exceptions", "trend", "compare", "schedules", "audit", "exposure"];
 export const RECOMMENDATIONS_TABS: RecommendationsTab[] = ["candidates", "paths", "unranked"];
 
 function decode(s: string): string | null {
@@ -77,7 +77,7 @@ export function parseRoute(hash: string): Route {
   if (p.length === 1 && p[0] === "reports") return {name: "reports"};
   if (p.length === 1 && p[0] === "operations") {
     const tab = opt("tab");
-    return {name: "operations", tab: OPERATIONS_TABS.includes(tab as OperationsTab) ? (tab as OperationsTab) : undefined};
+    return {name: "operations", tab: OPERATIONS_TABS.includes(tab as OperationsTab) ? (tab as OperationsTab) : undefined, base: opt("base"), head: opt("head")};
   }
   if (p.length === 1 && p[0] === "graph") return {name: "graph"};
   if (p.length === 1 && p[0] === "recommendations") return {name: "latest-recommendations"};
@@ -119,7 +119,7 @@ export function href(route: Route): string {
     case "settings": return "#/settings";
     case "assets": return withQuery("#/assets", {tab: route.tab, evaluation: route.evaluation, uid: route.uid, kind: route.kind});
     case "reports": return "#/reports";
-    case "operations": return withQuery("#/operations", {tab: route.tab});
+    case "operations": return withQuery("#/operations", {tab: route.tab, base: route.base, head: route.head});
     case "not-found": return route.hash || "#/";
   }
 }

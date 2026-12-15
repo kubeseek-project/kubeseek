@@ -295,6 +295,44 @@ html body[data-scroll-locked] { margin-right: 0 !important; }
 .ks-row-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; }
 /* an evaluation's HTML · 보고서 · 경로 · 점검 buttons, all on one line */
 .ks-report-buttons { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 6px; }
+/* operations · 평가 추이: the 공격 경로 / 설정 점검 switch, the bars, the pick line and the table */
+.ks-trend-toolbar { flex-wrap: wrap; }
+:root[data-theme] .ks-trend-toolbar .field-select { width: auto; min-width: 128px; }
+:root[data-theme] .workflow-page .ks-trend-toolbar > .ex-button { height: 36px; gap: 6px; padding: 0 12px; }
+.ks-trend-groups { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--k-line-strong); border-radius: 10px; background: var(--k-surface, transparent); }
+/* the operations page paints every button as a bordered surface (!important); the switch's two halves are not */
+:root[data-theme] .workflow-page .ks-trend-groups > button:not([data-slot]) { height: 28px; padding: 0 12px; border: 0 !important; border-radius: 7px; background: transparent !important; color: var(--k-ink-2) !important; font-size: 13px; font-weight: 500; cursor: pointer; }
+:root[data-theme] .workflow-page .ks-trend-groups > button:not([data-slot]):hover { background: var(--k-hover) !important; color: var(--k-ink) !important; }
+:root[data-theme] .workflow-page .ks-trend-groups > button[aria-pressed="true"]:not([data-slot]) { background: var(--k-accent-soft) !important; color: var(--k-accent-ink) !important; font-weight: 600; }
+.ks-bars .ks-trend-legend i { width: 10px; height: 10px; border-radius: 3px; }
+.ks-bars-scroll { overflow-x: auto; }
+.ks-trend.ks-bars { overflow: visible; }
+.ks-bars .ks-trend-tip.ks-bars-tip { right: auto; z-index: 2; white-space: nowrap; }
+.ks-trend-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 34px; margin: 10px 0 14px; font-size: 13px; color: var(--k-ink-2); }
+.ks-trend-table th, .ks-trend-table td { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ks-trend-table th:first-child, .ks-trend-table td:first-child { text-align: left; }
+.ks-trend-spacer { flex: 1 1 0; }
+/* the bars and the numbers under them are one window the hand drags sideways; the axis, the 지표
+   column and the 처음 → 끝 column stay put over it */
+.ks-trend-panel { --ks-trend-bg: var(--k-surface); }
+:root[data-theme="light"] .ks-trend-panel { --ks-trend-bg: var(--ks-surface); }
+.ks-bars-window { cursor: grab; user-select: none; touch-action: pan-y; scrollbar-width: thin; }
+.ks-bars-window.dragging { cursor: grabbing; }
+.ks-bars-pin { position: sticky; z-index: 2; background: var(--ks-trend-bg); pointer-events: none; }
+.ks-bars-window .ks-trend-table.aligned :is(th, td):first-child { position: sticky; left: 0; z-index: 1; background: var(--ks-trend-bg); }
+.ks-bars-window .ks-trend-table.aligned :is(th, td):last-child { position: sticky; right: 0; z-index: 1; background: var(--ks-trend-bg); }
+.ks-trend-pager { margin-left: auto; color: var(--k-ink-3); font-variant-numeric: tabular-nums; }
+/* under the bars: one column per bar group, the numbers centred under it */
+.ks-trend-table.aligned { table-layout: fixed; margin-top: 0; }
+/* a column head reads its date over its time (or the week word) */
+.ks-trend-head { display: block; line-height: 1.35; }
+.ks-trend-head + .ks-trend-head { color: var(--k-ink-3); font-weight: 400; }
+.ks-trend-table.aligned th:not(:first-child):not(:last-child), .ks-trend-table.aligned td:not(:first-child):not(:last-child) { text-align: center; overflow: hidden; text-overflow: ellipsis; }
+.ks-trend-table th.picked { color: var(--k-accent-ink); }
+.ks-trend-table :is(th, td).picked { background: color-mix(in srgb, var(--k-accent-soft) 70%, transparent); }
+.ks-trend-table tr.ks-trend-note td { color: var(--k-ink-3); }
+.ks-trend-table tr.ks-trend-note.first td { border-top: 1px solid var(--k-line-strong); }
+.ks-trend-swatch { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 3px; vertical-align: -1px; }
 /* the buttons that open those menus (and HTML beside them) round to match */
 :root[data-theme] .ks-round-button { border-radius: 10px !important; }
 /* the report and export menus: a soft rounded sheet, each entry a rounded pill inside it */

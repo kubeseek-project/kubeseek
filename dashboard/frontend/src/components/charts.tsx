@@ -1,6 +1,6 @@
 // Small SVG charts (donut and area), drawn by hand to keep the dependency
 // list short.
-import {useEffect, useId, useRef, useState, type RefObject} from "react";
+import {useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject} from "react";
 
 export const CHART_COLORS = ["var(--chart-cyan,#36b5d4)", "var(--chart-purple,#797dd0)", "var(--chart-amber,#d1a462)", "var(--chart-slate,#607c96)"];
 
@@ -133,6 +133,156 @@ export function LineTrend({labels, titles, series, height = 200, unit = "개", o
         <div className="ks-trend-tip">
           <span>{titles?.[hover] ?? labels[hover]}</span>
           {series.map(s => <b key={s.name}><i style={{background: s.color}} />{s.name} {valueText(s.values[hover], unit)}</b>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A bar series: undefined where its column has no record (no bar is drawn, the tip says so). */
+export type BarSeries = {name: string; color: string; values: (number | undefined)[]};
+const barText = (v: number | undefined, unit: string) => (v === undefined ? "기록 없음" : `${v.toLocaleString()}${unit}`);
+/** A bar from the baseline up to y, its top corners rounded. */
+const barPath = (x: number, w: number, y: number, base: number) => {
+  const r = Math.min(3, w / 2, base - y);
+  return `M ${x} ${base} V ${y + r} Q ${x} ${y} ${x + r} ${y} H ${x + w - r} Q ${x + w} ${y} ${x + w} ${y + r} V ${base} Z`;
+};
+
+/**
+ * Grouped bars, one group per column (oldest first), one bar per series; hovering a group shows
+ * every series' value there, beside the pointer. picked: the columns marked as chosen; onPick: a click on a group.
+ * Too many groups for the box and the chart scrolls sideways instead of thinning the bars away.
+ * gutter: the room left of the first group and right of the last; below: drawn under the bars in the
+ * same scroll, given the groups' layout, so a table can put one column under each group.
+ * visible: show that many groups at a time in a window the hand drags sideways (the gutters stay put,
+ * the latest groups show first); onView tells which group is first in it. A drag picks nothing.
+ */
+export type BarsLayout = {width: number; left: number; right: number; slot: number};
+export function GroupedBars({columns, series, picked = [], onPick, height = 240, unit = "개", gutter = {left: 40, right: 12}, below, visible, onView}: {columns: {id?: string; label: string; title?: string}[]; series: BarSeries[]; picked?: number[]; onPick?: (i: number) => void; height?: number; unit?: string; gutter?: {left: number; right: number}; below?: (layout: BarsLayout) => ReactNode; visible?: number; onView?: (start: number) => void}) {
+  const [hover, setHover] = useState<number | null>(null);
+  const [dragging, setDragging] = useState(false);
+  // set once a press moved far enough to be a drag; the click that ends it is then ignored
+  const dragged = useRef(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  // where the pointer is in the chart's box; the tip sits beside it, on its left past the middle
+  const [pointer, setPointer] = useState<{x: number; y: number} | null>(null);
+  const [box, boxWidth] = useBoxWidth();
+  const {left, right} = gutter;
+  const top = 14;
+  // with a table below, its header names the groups: no labels under the bars
+  const bottom = below ? 4 : 26;
+  const n = columns.length;
+  const k = Math.max(1, series.length);
+  const minSlot = k * 7 + 16;
+  const windowed = visible !== undefined && n > visible;
+  const slot = windowed
+    ? Math.max(minSlot, (boxWidth - left - right) / visible)
+    : (Math.max(boxWidth, left + right + n * minSlot) - left - right) / Math.max(1, n);
+  const width = left + right + n * slot;
+  const bar = Math.max(3, Math.min(22, (slot - 14 - (k - 1) * 2) / k));
+  const groupWidth = k * bar + (k - 1) * 2;
+  const max = Math.max(1, ...series.flatMap(s => s.values.filter((v): v is number => v !== undefined)));
+  const step = max <= 10 ? 5 : 10 ** Math.floor(Math.log10(max)) / 2;
+  const hi = Math.ceil((max * 1.1) / step) * step;
+  const base = height - bottom;
+  const y = (v: number) => top + (1 - v / hi) * (base - top);
+  const ticks = [0, hi / 4, hi / 2, (hi * 3) / 4, hi].filter(t => Number.isInteger(t));
+  const every = Math.max(1, Math.ceil((n * 64) / (width - left - right)));
+  const x0 = (i: number) => left + i * slot;
+  // the first group in the window; a new set of columns opens on the latest ones
+  const first = useRef(0);
+  const columnsKey = `${n}:${columns[0]?.id ?? columns[0]?.label}:${columns[n - 1]?.id ?? columns[n - 1]?.label}`;
+  const shownKey = useRef("");
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el || !windowed || !boxWidth) return;
+    if (shownKey.current !== columnsKey) { shownKey.current = columnsKey; first.current = n - visible; }
+    el.scrollLeft = first.current * slot;
+    onView?.(first.current);
+  }, [columnsKey, slot, windowed, boxWidth]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onScroll = () => {
+    const el = scroller.current;
+    if (!el || !windowed) return;
+    const at = Math.max(0, Math.min(n - visible, Math.round(el.scrollLeft / slot)));
+    if (at !== first.current) { first.current = at; onView?.(at); }
+  };
+  const startDrag = (ev: ReactPointerEvent) => {
+    const el = scroller.current;
+    if (!el || !windowed || ev.button !== 0 || (ev.target as Element).closest("a, button, input, select")) return;
+    const from = ev.clientX;
+    const at = el.scrollLeft;
+    dragged.current = false;
+    const move = (e: PointerEvent) => {
+      const dx = e.clientX - from;
+      if (!dragged.current && Math.abs(dx) < 5) return;
+      if (!dragged.current) { dragged.current = true; setDragging(true); setHover(null); }
+      el.scrollLeft = at - dx;
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      // the window stays where the hand left it
+      if (dragged.current) setDragging(false);
+      setTimeout(() => { dragged.current = false; }, 0);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+  const axis = (
+    <svg width={left} height={height} aria-hidden="true">
+      {ticks.map(t => <text key={t} x={left - 8} y={y(t) + 4} textAnchor="end" fontSize={12} fill="var(--k-ink-3)">{t.toLocaleString()}</text>)}
+    </svg>
+  );
+  return (
+    <div className="ks-trend ks-bars" ref={box}>
+      <div className="ks-trend-legend">
+        {series.map(s => <span key={s.name}><i style={{background: s.color}} />{s.name}</span>)}
+      </div>
+      <div ref={scroller} className={windowed ? (dragging ? "ks-bars-scroll ks-bars-window dragging" : "ks-bars-scroll ks-bars-window") : "ks-bars-scroll"}
+        onPointerDown={startDrag} onScroll={onScroll}>
+        <div style={{width}}>
+          {windowed && (
+            <>
+              {/* the axis and the right gutter stay put while the groups pass under them */}
+              <div className="ks-bars-pin" style={{width: left, height, marginBottom: -height, left: 0}}>{axis}</div>
+              <div className="ks-bars-pin" style={{width: right, height, marginBottom: -height, left: Math.max(0, boxWidth - right)}} />
+            </>
+          )}
+          <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" onMouseLeave={() => { setHover(null); setPointer(null); }}
+            onMouseMove={ev => { const r = box.current?.getBoundingClientRect(); if (r) setPointer({x: ev.clientX - r.left, y: ev.clientY - r.top}); }}
+            aria-label={columns.map((c, i) => `${c.title ?? c.label}: ${series.map(s => `${s.name} ${barText(s.values[i], unit)}`).join(", ")}`).join("; ")}>
+            {picked.map(i => <rect key={`p${i}`} x={x0(i) + 2} y={top - 6} width={slot - 4} height={base - top + 6} rx={6} fill="var(--k-accent-soft, rgba(80,140,255,.14))" />)}
+            {hover !== null && !picked.includes(hover) && <rect x={x0(hover) + 2} y={top - 6} width={slot - 4} height={base - top + 6} rx={6} fill="var(--k-hover)" />}
+            {ticks.map(t => (
+              <g key={t}>
+                <line x1={left} x2={width - right} y1={y(t)} y2={y(t)} stroke="var(--chart-grid)" />
+                {!windowed && <text x={left - 8} y={y(t) + 4} textAnchor="end" fontSize={12} fill="var(--k-ink-3)">{t.toLocaleString()}</text>}
+              </g>
+            ))}
+            {columns.map((c, i) => {
+              const gx = x0(i) + (slot - groupWidth) / 2;
+              return (
+                <g key={i}>
+                  {series.map((s, j) => {
+                    const v = s.values[i];
+                    return v !== undefined && v > 0 && <path key={s.name} d={barPath(gx + j * (bar + 2), bar, y(v), base)} fill={s.color} />;
+                  })}
+                  {!below && i % every === 0 && <text x={x0(i) + slot / 2} y={height - 7} textAnchor="middle" fontSize={12} fill={picked.includes(i) ? "var(--k-ink)" : "var(--k-ink-3)"}>{c.label}</text>}
+                  <rect x={x0(i)} y={top - 6} width={slot} height={height - top + 6} fill="transparent" style={onPick && !windowed ? {cursor: "pointer"} : undefined}
+                    onMouseEnter={() => { if (!dragging) setHover(i); }} onClick={onPick ? () => { if (!dragged.current) onPick(i); } : undefined} />
+                </g>
+              );
+            })}
+            <line x1={left} x2={width - right} y1={base} y2={base} stroke="var(--k-line-strong)" />
+          </svg>
+          {below?.({width, left, right, slot})}
+        </div>
+      </div>
+      {hover !== null && pointer && !dragging && (
+        <div className="ks-trend-tip ks-bars-tip" style={{left: pointer.x + (pointer.x > boxWidth / 2 ? -14 : 14), top: Math.max(0, pointer.y - 40),
+          transform: pointer.x > boxWidth / 2 ? "translateX(-100%)" : undefined}}>
+          <span>{columns[hover].title ?? columns[hover].label}</span>
+          {series.map(s => <b key={s.name}><i style={{background: s.color}} />{s.name} {barText(s.values[hover], unit)}</b>)}
         </div>
       )}
     </div>

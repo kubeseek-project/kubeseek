@@ -281,7 +281,12 @@ func fake(mode string, args []string) int {
 			rep = strings.Repeat("1", 64)
 		}
 		return code(writeJSON(flagValue(args, "--out"), map[string]any{"format": "kubeseek.action-recommendations.v1",
-			"report_sha256": rep, "snapshot_sha256": snap, "supplement_sha256": sup, "candidates": []any{}}))
+			"report_sha256": rep, "snapshot_sha256": snap, "supplement_sha256": sup, "candidates": []any{},
+			// the TRUE path graded (case as written), the UNKNOWN one too: only TRUE paths count
+			"path_results": []any{
+				map[string]any{"path_id": "KubeSeek-001/1", "impact": map[string]any{"severity": "high"}},
+				map[string]any{"path_id": "KubeSeek-002/1", "impact": map[string]any{"severity": "CRITICAL"}},
+			}}))
 	}
 	fmt.Fprintln(os.Stderr, "error: unknown command", args[0])
 	return 2

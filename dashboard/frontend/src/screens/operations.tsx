@@ -10,17 +10,21 @@ import {pick, RESULT_LABEL} from "@/lib/checks";
 import {latestSucceeded} from "@/lib/latest";
 import {href, type OperationsTab} from "@/lib/route";
 import {useLoad} from "@/lib/use-load";
-import {CompareWarnings, ErrorNote, FieldSelect, Loading, PageIntro} from "@/components/common";
+import {CompareWarnings, ErrorNote, FieldSelect, Loading, PageIntro, PeriodPicker} from "@/components/common";
+import {GroupedBars} from "@/components/charts";
+import {evaluatedAt, periodStart, type Period} from "@/lib/period";
+import {buildTrend, trendChange, trendClusters, trendCSV, trendWindow, TREND_GROUPS, TREND_UNITS, TREND_WINDOW, type Trend, type TrendGroup, type TrendUnit} from "@/lib/trend";
 import {CheckTarget, MatchList} from "@/components/manage";
 import {EXCEPTIONS_CHANGED} from "@/lib/exceptions";
 import {Audit} from "@/screens/settings";
 
-const TABS: [OperationsTab, string][] = [["projects", "프로젝트"], ["exceptions", "예외 관리"], ["compare", "재평가 비교"], ["schedules", "주기 평가"], ["audit", "감사 이력"], ["exposure", "노출 후보"]];
+const TABS: [OperationsTab, string][] = [["projects", "프로젝트"], ["exceptions", "예외 관리"], ["trend", "평가 추이"], ["compare", "재평가 비교"], ["schedules", "주기 평가"], ["audit", "감사 이력"], ["exposure", "노출 후보"]];
 
 /** What the open tab is for: the line under the title follows the tab. */
 const TAB_NOTE: Record<OperationsTab, string> = {
   projects: "네임스페이스나 라벨로 볼 범위를 묶습니다.",
   exceptions: "요청된 예외를 승인하거나 철회합니다.",
+  trend: "평가마다 남아 있던 공격 경로와 취약 점검을 나란히 봅니다.",
   compare: "두 평가의 경로, 설정 점검, 자산 변화를 비교합니다.",
   schedules: "자동 평가 동작 방식과 예정 시각을 확인합니다.",
   audit: "언제, 어디서 무엇을 했는지 남긴 기록입니다.",
@@ -198,11 +202,148 @@ function evaluationLabel(e: Evaluation): string {
 
 const valueText = (v: string | null) => (v === null ? "없음" : isValue(v) ? VALUE_LABEL[v] : v);
 
-function Compare() {
+/** Every evaluation back to the period's start, newest first (the list comes in pages of 500). */
+async function evaluationsSince(period: Period, signal: AbortSignal): Promise<Evaluation[]> {
+  const start = periodStart(period);
+  const out: Evaluation[] = [];
+  let before: string | undefined;
+  for (;;) {
+    const page = (await api.evaluations({limit: 500, before}, signal)).evaluations;
+    out.push(...page);
+    const last = page[page.length - 1];
+    if (page.length < 500 || !last || (start !== null && evaluatedAt(last) < start)) return out;
+    before = last.id;
+  }
+}
+
+const clusterLabel = (c: string) => (c ? `클러스터 ${c}` : "클러스터 정보 없음");
+const count = (v: number | undefined) => (v === undefined ? "—" : v.toLocaleString());
+const signed = (v: number | undefined) => (v === undefined ? "—" : v > 0 ? `+${v.toLocaleString()}` : v.toLocaleString());
+
+/**
+ * The evaluation trend: per evaluation (or the last of a day or week), the TRUE paths by severity or
+ * the failing checks by severity as grouped bars, the same numbers and reference rows in a table.
+ * A bar opens nothing on its own: one click marks it, two marked open the comparison of the two.
+ */
+function Trend() {
+  const [period, setPeriod] = useState<Period>("30d");
+  const [unit, setUnit] = useState<TrendUnit>("each");
+  const [group, setGroup] = useState<TrendGroup>("paths");
+  const [cluster, setCluster] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
+  // the first column in the dragged window
+  const [first, setFirst] = useState(0);
+  const list = useLoad(signal => evaluationsSince(period, signal), [period]);
+  const clusters = useMemo(() => trendClusters(list.data ?? []), [list.data]);
+  const shown = cluster !== null && clusters.includes(cluster) ? cluster : clusters[0] ?? "";
+  const trend = useMemo(() => buildTrend(list.data ?? [], {group, unit, period, cluster: shown}), [list.data, group, unit, period, shown]);
+  const total = trend.columns.length;
+  const windowed = total > TREND_WINDOW;
+  // the columns in sight: 처음 → 끝 reads them
+  const view = trendWindow(trend, windowed ? Math.min(total, first + TREND_WINDOW) : undefined);
+  const pickedAt = trend.columns.map((c, i) => (picked.includes(c.id) ? i : -1)).filter(i => i >= 0);
+  const pick = (i: number) => {
+    const id = trend.columns[i].id;
+    setPicked(p => (p.includes(id) ? p.filter(x => x !== id) : [...p, id].slice(-2)));
+  };
+  const pair = trend.columns.filter(c => picked.includes(c.id)).sort((a, b) => a.at - b.at);
+  const noRecord = total > 0 && trend.bars.every(b => b.values.every(v => v === undefined));
+  const what = group === "paths" ? "성립 경로를 위험도별로" : "취약 점검을 심각도별로";
+  return (
+    <section className="panel workflow-pad ks-trend-panel">
+      <div className="workflow-toolbar ks-trend-toolbar">
+        <div className="ks-trend-groups" role="group" aria-label="지표">
+          {TREND_GROUPS.map(g => <button key={g.value} aria-pressed={group === g.value} onClick={() => setGroup(g.value)}>{g.label}</button>)}
+        </div>
+        {total > 0 && <button className="ex-button ks-round-button" title="기간 안 모든 평가의 수치를 CSV로 내려받습니다" onClick={() => download(`kubeseek-trend-${group}-${unit}.csv`, "\ufeff" + trendCSV(trend), "text/csv;charset=utf-8")}><Download size={14} />CSV</button>}
+        <span className="ks-trend-spacer" />
+        <PeriodPicker value={period} onChange={p => { setPeriod(p); setPicked([]); }} />
+        <FieldSelect label="막대 단위" value={unit} onChange={v => { setUnit(v as TrendUnit); setPicked([]); }} options={TREND_UNITS} />
+        {clusters.length > 1 && <FieldSelect label="클러스터" value={shown} onChange={v => { setCluster(v); setPicked([]); }} options={clusters.map(c => ({value: c, label: clusterLabel(c)}))} />}
+      </div>
+      <ErrorNote error={list.error}>평가 목록을 읽지 못했습니다.</ErrorNote>
+      {list.loading && !list.data && <Loading />}
+      {list.data && !total && <p className="panel-note">이 기간에 성공한 평가가 없습니다.</p>}
+      {total > 0 && (
+        <>
+          <p className="workflow-note">
+            {what} 셉니다. 막대의 합이 그 평가에 남아 있던 {group === "paths" ? "성립 경로" : "취약 점검"} 수입니다.
+            {unit !== "each" && " 기간마다 마지막 평가의 값입니다(더하지 않음)."}
+            {" "}기록이 없는 평가는 막대 없이 표에 “—”로 둡니다. 노드 인프라 쪽 경로·점검도 셉니다.
+          </p>
+          <div className="ks-trend-pick">
+            {pair.length === 2
+              ? <>
+                  <span>{pair[0].label} → {pair[1].label}</span>
+                  <a className="ex-button" href={href({name: "operations", tab: "compare", base: pair[0].id, head: pair[1].id})}>이 두 평가 비교</a>
+                  <a className="ex-button" href={href({name: "record", id: pair[1].id})}>{pair[1].label} 평가 보기</a>
+                </>
+              : pair.length === 1
+                ? <>
+                    <span>{pair[0].label} 선택됨 · 하나 더 고르면 비교할 수 있습니다</span>
+                    <a className="ex-button" href={href({name: "record", id: pair[0].id})}>이 평가 보기</a>
+                  </>
+                : <span>막대를 누르면 그 평가를 고릅니다. 두 개를 고르면 재평가 비교로 넘길 수 있습니다.</span>}
+            {windowed && !noRecord && (
+              <span className="ks-trend-pager">
+                {view.trend.columns[0].label} ~ {view.trend.columns[view.trend.columns.length - 1].label} · 전체 {total}개 중 {view.start + 1}~{view.end} · 옆으로 끌어 넘깁니다
+              </span>
+            )}
+          </div>
+          {noRecord
+            ? <>
+                <p className="panel-note">{group === "paths" ? "이 평가들에는 위험도 기록이 없습니다. 조치 추천 없이 끝난 평가입니다." : "이 평가들에는 설정 점검 기록이 없습니다."}</p>
+                <div className="workflow-table-scroll"><TrendTable trend={trend} sight={trend} picked={picked} /></div>
+              </>
+            : <GroupedBars columns={trend.columns} series={trend.bars.map(b => ({name: b.label, color: b.color!, values: b.values}))} picked={pickedAt} onPick={pick}
+                visible={TREND_WINDOW} onView={setFirst}
+                gutter={TREND_GUTTER} below={layout => <TrendTable trend={trend} sight={view.trend} picked={picked} layout={layout} />} />}
+        </>
+      )}
+    </section>
+  );
+}
+
+/** The chart's room left of the bars (the table's 지표 column) and right of them (처음 → 끝). */
+const TREND_GUTTER = {left: 150, right: 96};
+
+/**
+ * The trend's numbers: the bar rows, then the reference rows. Given the chart's layout, its columns
+ * take the bar groups' widths so each number sits under its group, and the first and last columns
+ * stay put while the rest are dragged. sight: the columns in view, which 처음 → 끝 reads.
+ */
+function TrendTable({trend, sight, picked, layout}: {trend: Trend; sight: Trend; picked: string[]; layout?: {width: number; left: number; right: number; slot: number}}) {
+  const at = (id: string) => (picked.includes(id) ? "picked" : undefined);
+  return (
+    <table className={layout ? "workflow-table ks-trend-table aligned" : "workflow-table ks-trend-table"} aria-label="평가 추이 수치" style={layout ? {width: layout.width} : undefined}>
+      {layout && <colgroup><col style={{width: layout.left}} />{trend.columns.map(c => <col key={c.id} style={{width: layout.slot}} />)}<col style={{width: layout.right}} /></colgroup>}
+      <thead>
+        <tr><th>지표</th>{trend.columns.map(c => <th key={c.id} title={c.title} className={at(c.id)}>{c.label.split(" ").map((part, i) => <span key={i} className="ks-trend-head">{part}</span>)}</th>)}<th>처음 → 끝</th></tr>
+      </thead>
+      <tbody>
+        {trend.bars.map((r, n) => (
+          <tr key={r.key}>
+            <td><i className="ks-trend-swatch" style={{background: r.color}} />{r.label}</td>
+            {r.values.map((v, i) => <td key={i} className={at(trend.columns[i].id)}>{count(v)}</td>)}
+            <td><b>{signed(trendChange(sight.bars[n].values))}</b></td>
+          </tr>
+        ))}
+        {trend.notes.map((r, n) => (
+          <tr key={r.key} className={n === 0 ? "ks-trend-note first" : "ks-trend-note"}>
+            <td>{r.label}</td>
+            {r.values.map((v, i) => <td key={i} className={at(trend.columns[i].id)}>{count(v)}</td>)}
+            <td>{signed(trendChange(sight.notes[n].values))}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+function Compare({initialBase, initialHead}: {initialBase?: string; initialHead?: string}) {
   const evaluations = useLoad(signal => api.evaluations({limit: 30}, signal), []);
   const succeeded = useMemo(() => evaluations.data?.evaluations.filter(e => e.state === "SUCCEEDED") ?? [], [evaluations.data]);
-  const [base, setBase] = useState("");
-  const [head, setHead] = useState("");
+  const [base, setBase] = useState(initialBase ?? "");
+  const [head, setHead] = useState(initialHead ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<Comparison | null>(null);
@@ -212,6 +353,10 @@ function Compare() {
       setBase(succeeded[1].id);
     }
   }, [succeeded, base, head]);
+  // opened from the trend with two evaluations: compare them at once
+  useEffect(() => {
+    if (initialBase && initialHead && initialBase !== initialHead) void compare();
+  }, []);
   async function compare() {
     setBusy(true);
     setError("");
@@ -400,7 +545,7 @@ function Exposure() {
   );
 }
 
-export function OperationsView({tab}: {tab?: OperationsTab}) {
+export function OperationsView({tab, base, head}: {tab?: OperationsTab; base?: string; head?: string}) {
   const current = tab ?? "projects";
   return (
     <div className="workflow-page">
@@ -410,7 +555,8 @@ export function OperationsView({tab}: {tab?: OperationsTab}) {
       </div>
       {current === "projects" && <Projects />}
       {current === "exceptions" && <Exceptions />}
-      {current === "compare" && <Compare />}
+      {current === "trend" && <Trend />}
+      {current === "compare" && <Compare initialBase={base} initialHead={head} />}
       {current === "schedules" && <Schedules />}
       {current === "audit" && <Audit version={0} />}
       {current === "exposure" && <Exposure />}
