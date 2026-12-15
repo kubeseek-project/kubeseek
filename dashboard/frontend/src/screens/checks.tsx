@@ -510,7 +510,8 @@ function CheckSheet({id, data, row, onClose, restoreFocus}: {id: string; data: C
 /** One framework's controls as the engine decided them; NOT_ASSESSED counted apart, out of the rate. */
 function FrameworkView({id, data, fid}: {id: string; data: ChecksList; fid: string}) {
   const fw = useLoad(signal => api.framework(id, fid, signal), [id, fid]);
-  const [openCtl, setOpenCtl] = useState<string | null>(null);
+  // controls stay open until closed by hand: opening one leaves the others as they are
+  const [openCtl, setOpenCtl] = useState<ReadonlySet<string>>(new Set());
   const [showNA, setShowNA] = useState(false);
   const f = fw.data?.framework;
   if (fw.error) return <ErrorNote error={fw.error}>기준 매핑을 읽지 못했습니다.</ErrorNote>;
@@ -543,11 +544,11 @@ function FrameworkView({id, data, fid}: {id: string; data: ChecksList; fid: stri
         <div className="panel-heading"><h2 id="ck-controls-title">관련 근거: 점검이 연결된 통제 {assessed.length}개</h2></div>
         <ul className="ck-controls">
           {assessed.map(c => {
-            const isOpen = openCtl === c.id;
+            const isOpen = openCtl.has(c.id);
             const n = tally(c.checks.map(k => ({result: (checks[k]?.result ?? "NOT_APPLICABLE") as CheckRow["result"]})));
             return (
               <li key={c.id}>
-                <button className="ck-control" aria-expanded={isOpen} onClick={() => setOpenCtl(isOpen ? null : c.id)}>
+                <button className="ck-control" aria-expanded={isOpen} onClick={() => setOpenCtl(o => { const next = new Set(o); if (next.has(c.id)) next.delete(c.id); else next.add(c.id); return next; })}>
                   <ChevronRight size={14} className={isOpen ? "open" : undefined} />
                   <b className="mono">{c.id}</b>
                   <span className="ck-control-title">{pick(c.title)}</span>

@@ -103,7 +103,9 @@ export function LineTrend({labels, titles, series, height = 200, unit = "개", o
   const x = (i: number) => left + (n > 1 ? (i / (n - 1)) * (width - left - right) : (width - left - right) / 2);
   const y = (v: number) => top + (1 - v / hi) * (height - top - bottom);
   const ticks = [0, hi / 2, hi];
-  const every = Math.max(1, Math.ceil(n / 6));
+  // as many axis labels as fit side by side at 12px (about 7px a character), never more than six
+  const labelRoom = Math.max(0, ...labels.map(l => l.length)) * 7 + 14;
+  const every = Math.max(1, Math.ceil(n / 6), Math.ceil((n * labelRoom) / Math.max(1, width - left - right)));
   const slot = (width - left - right) / Math.max(2, n);
   return (
     <div className="ks-trend" ref={box}>
@@ -307,7 +309,8 @@ export function AreaTrend({points, height = 220, unit = "개"}: {points: TrendPo
   const line = points.map((p, i) => `${i ? "L" : "M"} ${x(i)} ${y(p.value)}`).join(" ");
   const area = `${line} L ${x(points.length - 1)} ${height - bottom} L ${x(0)} ${height - bottom} Z`;
   const ticks = [lo, Math.round((lo + hi) / 2), hi];
-  const every = Math.max(1, Math.ceil(points.length / 6));
+  const labelRoom = Math.max(0, ...points.map(p => p.label.length)) * 7 + 14;
+  const every = Math.max(1, Math.ceil(points.length / 6), Math.ceil((points.length * labelRoom) / Math.max(1, width - left - right)));
   const shown = hover === null ? null : points[hover];
   return (
     <div className="ks-trend" ref={box}>

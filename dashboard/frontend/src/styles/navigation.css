@@ -33,7 +33,7 @@
 /* Icons keep one column, open or folded (the centre of the 64px rail): the 13px inset of a
  * 44px item centres an 18px icon, the 7px brand inset a 30px mark. Nothing is centred on
  * the item, so the icons stay put while the rail animates its width. */
-.ks-side[data-expanded="false"] .ks-nav-count { position: absolute; top: 1px; right: 2px; min-width: 0; padding: 0 5px; font-size: 10.5px; line-height: 16px; }
+.ks-side[data-expanded="false"] .ks-nav-count { position: absolute; top: 1px; right: 2px; min-width: 0; padding: 0 5px; font-size: 12px; line-height: 16px; }
 
 /* Shell actions: the primary run under the brand, utilities beside the collapse toggle. */
 .ks-brand { margin-bottom: 14px; }
