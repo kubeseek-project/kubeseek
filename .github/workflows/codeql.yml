@@ -15,7 +15,9 @@ permissions:
 jobs:
   analyze:
     name: analyze (${{ matrix.language }})
-    runs-on: ubuntu-latest
+    # Compiled-language extraction is supported on Ubuntu 22.04 and 24.04.
+    # ubuntu-latest currently resolves to Ubuntu 26.04.
+    runs-on: ubuntu-24.04
     concurrency:
       group: codeql-${{ github.workflow }}-${{ github.ref }}-${{ matrix.language }}
       cancel-in-progress: true
@@ -46,10 +48,17 @@ jobs:
       - if: matrix.language == 'go'
         name: Build Go modules
         shell: bash
+        env:
+          # CodeQL must observe compilation instead of reusing setup-go's
+          # restored build cache. The module download cache remains reusable.
+          GOCACHE: ${{ runner.temp }}/codeql-go-build
         run: |
           set -euo pipefail
           for module in scenarios contracts engine collector recommend cli server mcp; do
-            go -C "$module" build ./...
+            (
+              cd "$module"
+              go build ./...
+            )
           done
 
       - uses: github/codeql-action/analyze@v4
