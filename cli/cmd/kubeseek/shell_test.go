@@ -87,6 +87,26 @@ func TestShell(t *testing.T) {
 		t.Errorf("a last line without newline, then EOF: exit %d\n%s%s", r.code, r.stdout, r.stderr)
 	}
 
+	// lang ko or --lang en alone switches the shell, with its list again;
+	// --lang with a command is for that command only
+	r = runAppWith(t, "", "", shellApp(strings.NewReader("lang ko\nversion --help\n--lang en\nversion --help --lang ko\nversion --help\nlang fr\nexit\n")))
+	parts := strings.Split(r.stderr+r.stdout, "kubeseek> ")
+	if len(parts) < 7 {
+		t.Fatalf("prompts: %d\n%s%s", len(parts), r.stderr, r.stdout)
+	}
+	if !strings.Contains(r.stderr, "언어: 한국어. 다음에 켤 때도 한국어로 뜹니다.") || !strings.Contains(r.stderr, "kubeseek 없이 명령을 입력하세요.") || !strings.Contains(r.stderr, "Language: English. KubeSeek starts in it next time too.") {
+		t.Errorf("lang switch:\n%s", r.stderr)
+	}
+	if strings.Contains(r.stderr, "Get started:") || strings.Contains(r.stdout, "Get started:") {
+		t.Errorf("--lang en alone ran kubeseek's start screen:\n%s%s", r.stderr, r.stdout)
+	}
+	if !strings.Contains(r.stdout, "사용법:") || strings.Count(r.stdout, "Usage:") != 1 {
+		t.Errorf("help languages:\n%s", r.stdout)
+	}
+	if !strings.Contains(r.stderr, `unknown command "lang"`) {
+		t.Errorf("lang fr: not an error\n%s", r.stderr)
+	}
+
 	// not at a terminal: the start screen, as before
 	r = runAppWith(t, "", "", func(a *app) { a.stdin = strings.NewReader("version\n"); a.in, a.tty = true, true })
 	if strings.Contains(r.stderr, "kubeseek> ") || !strings.Contains(r.stdout, "Get started:") {

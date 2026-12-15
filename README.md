@@ -221,6 +221,8 @@ kubeseek report kubeseek-results/<폴더> --format html   # HTML 보고서
 
 내장 시나리오 목록은 `kubeseek scenarios`, 시나리오 하나의 내용은 `kubeseek scenarios <ID>`로 봅니다. 명령 전체는 `kubeseek --help`에 있습니다.
 
+화면 언어는 한국어와 영어입니다. 첫 화면의 "언어 · Language"나 명령 입력의 `lang en`으로 바꾸면 다음에 켤 때도 그 언어로 뜹니다. 그 밖에는 `--lang`, `KUBESEEK_LANG`, 고른 언어, 시스템 로캘(`LC_ALL`·`LC_MESSAGES`·`LANG`), Windows 표시 언어 순서로 정하고, 아무것도 없으면 영어입니다.
+
 ## 결과 읽는 법
 
 공격 경로(`report.json`):

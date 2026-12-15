@@ -32,6 +32,7 @@ var shellMessages = map[string][2]string{
 	"shell_help":    {"All commands and flags (help scan: one command)", "전체 명령과 플래그(help scan: 명령 하나)"},
 	"shell_exit":    {"Quit (or Ctrl+C at the prompt)", "끝내기(입력을 기다릴 때 Ctrl+C도 같음)"},
 	"shell_tui":     {"Back to the first screen (TUI)", "첫 화면(TUI)으로 돌아가기"},
+	"shell_lang":    {"Switch the language (lang ko · lang en); kept for the next start", "언어 바꾸기(lang ko · lang en), 다음에 켤 때도 이 언어"},
 	"shell_stopped": {"Stopped.", "멈췄습니다."},
 	"e_shell_quote": {"a quote is not closed", "따옴표가 닫히지 않았습니다"},
 	"e_report_none": {"no results to show: no scan in this session and none in %s", "보일 결과가 없습니다: 이 세션에서 한 scan도, %s에 저장된 결과도 없습니다"},
@@ -77,10 +78,12 @@ func (a *app) shell() (quit bool) {
 	defer feed.close()
 	a.inShell = true
 	a.stdin = feedReader{feed, a} // install's questions: Ctrl+C stops them too
-	// the language kubeseek started in stays, unless a line gives --lang
+	// the language of the shell stays, unless a line gives --lang; lang X
+	// (or --lang X alone) switches it
+	cur := lang
 	a.getenv = func(k string) string {
 		if k == "KUBESEEK_LANG" {
-			return lang
+			return cur
 		}
 		return getenv(k)
 	}
@@ -96,7 +99,8 @@ func (a *app) shell() (quit bool) {
 	})
 	defer func() {
 		restore()
-		a.ctx, a.stdin, a.getenv, a.lang, a.inShell = base, stdin, getenv, lang, false
+		// back on the first screen, it keeps the language picked here
+		a.ctx, a.stdin, a.getenv, a.lang, a.inShell = base, stdin, getenv, cur, false
 	}()
 	running := func(ctx context.Context) context.CancelFunc {
 		ctx, cancel := context.WithCancel(ctx)
@@ -109,7 +113,7 @@ func (a *app) shell() (quit bool) {
 
 	a.shellIntro()
 	for {
-		a.lang = lang
+		a.lang = cur
 		cancel := running(base)
 		fmt.Fprint(a.stderr, a.e(cCyan, "kubeseek")+"> ")
 		feed.rest = nil
@@ -136,6 +140,17 @@ func (a *app) shell() (quit bool) {
 			return true
 		case args[0] == "tui" && a.inHome:
 			return false
+		}
+		if to, ok := langSwitch(args); ok {
+			cur, a.lang = to, to
+			if err := saveLang(getenv, to); err != nil {
+				fmt.Fprintln(a.stderr, a.e(cYellow, a.t("warning")+":")+" "+a.tf("e_lang_save", err))
+			} else {
+				fmt.Fprintln(a.stderr, a.t("home_lang_set"))
+			}
+			fmt.Fprintln(a.stderr)
+			a.shellIntro()
+			continue
 		}
 		cancel = running(base)
 		a.run(args)
@@ -166,12 +181,32 @@ func (a *app) shellIntro() {
 	t.add(a.e(cCyan, "scenarios"), a.t("start_scenarios"))
 	t.add(a.e(cCyan, "install"), a.t("start_install"))
 	t.add(a.e(cCyan, "help"), a.t("shell_help"))
+	t.add(a.e(cCyan, "lang"), a.t("shell_lang"))
 	if a.inHome {
 		t.add(a.e(cCyan, "tui"), a.t("shell_tui"))
 	}
 	t.add(a.e(cCyan, "exit"), a.t("shell_exit"))
 	t.print(w, "  ")
 	fmt.Fprintln(w)
+}
+
+// langSwitch: the line only names a language (lang ko, --lang en,
+// --lang=ko), to switch the shell to it.
+func langSwitch(args []string) (string, bool) {
+	var v string
+	switch {
+	case len(args) == 2 && (args[0] == "lang" || args[0] == "--lang"):
+		v = args[1]
+	case len(args) == 1 && strings.HasPrefix(args[0], "--lang="):
+		v = strings.TrimPrefix(args[0], "--lang=")
+	default:
+		return "", false
+	}
+	v = strings.ToLower(v)
+	if !strings.HasPrefix(v, "ko") && !strings.HasPrefix(v, "en") {
+		return "", false
+	}
+	return normLang(v), true
 }
 
 // splitLine splits a command line into words at spaces. "..." and '...'

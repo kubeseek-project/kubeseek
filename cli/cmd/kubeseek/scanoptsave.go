@@ -53,13 +53,9 @@ type scanOptsFile struct {
 }
 
 func (a *app) scanOptsPath() (string, error) {
-	dir := a.getenv("KUBESEEK_CONFIG_DIR")
-	if dir == "" {
-		base, err := os.UserConfigDir()
-		if err != nil {
-			return "", err
-		}
-		dir = filepath.Join(base, "kubeseek")
+	dir, err := configDir(a.getenv)
+	if err != nil {
+		return "", err
 	}
 	return filepath.Join(dir, "scan-options.json"), nil
 }

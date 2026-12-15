@@ -284,7 +284,9 @@ func TestMessages(t *testing.T) {
 }
 
 func TestDetectLang(t *testing.T) {
+	cfg := t.TempDir() // no language picked on the first screen, unless below
 	env := func(kv ...string) func(string) string {
+		kv = append(kv, "KUBESEEK_CONFIG_DIR", cfg)
 		return func(k string) string {
 			for i := 0; i+1 < len(kv); i += 2 {
 				if kv[i] == k {
@@ -309,6 +311,24 @@ func TestDetectLang(t *testing.T) {
 	} {
 		if got := detectLang(c.args, c.env); got != c.want {
 			t.Errorf("%v: %s, want %s", c.args, got, c.want)
+		}
+	}
+	// picked on the first screen: before the locale, after --lang and
+	// KUBESEEK_LANG
+	if err := saveLang(env(), "en"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		args []string
+		env  func(string) string
+		want string
+	}{
+		{nil, env("LANG", "ko_KR.UTF-8"), "en"},
+		{nil, env("KUBESEEK_LANG", "ko"), "ko"},
+		{[]string{"--lang", "ko"}, env(), "ko"},
+	} {
+		if got := detectLang(c.args, c.env); got != c.want {
+			t.Errorf("saved en, %v: %s, want %s", c.args, got, c.want)
 		}
 	}
 }

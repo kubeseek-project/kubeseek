@@ -221,6 +221,8 @@ kubeseek report kubeseek-results/<folder> --format html   # HTML report
 
 List the built-in scenarios with `kubeseek scenarios`, and see one scenario with `kubeseek scenarios <ID>`. All commands are in `kubeseek --help`.
 
+The screens are in Korean and English. Switching on the first screen (Language · 언어) or with `lang ko` in Type commands keeps that language for the next start. Otherwise the language comes from `--lang`, `KUBESEEK_LANG`, the language picked, the locale (`LC_ALL`, `LC_MESSAGES`, `LANG`) and the Windows display language, in that order; with none of them, English.
+
 ## Reading the results
 
 Attack paths (`report.json`):

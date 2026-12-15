@@ -6,8 +6,9 @@ import (
 )
 
 // detectLang picks the language of help, errors and the terminal summary:
-// --lang, KUBESEEK_LANG, LC_ALL, LC_MESSAGES, LANG, the Windows UI
-// language, else English. An unknown value is English.
+// --lang, KUBESEEK_LANG, the language picked on the first screen
+// (langpref.go), LC_ALL, LC_MESSAGES, LANG, the Windows UI language, else
+// English. An unknown value is English.
 func detectLang(args []string, getenv func(string) string) string {
 	for i, a := range args {
 		if a == "--" {
@@ -20,7 +21,13 @@ func detectLang(args []string, getenv func(string) string) string {
 			return normLang(args[i+1])
 		}
 	}
-	for _, k := range []string{"KUBESEEK_LANG", "LC_ALL", "LC_MESSAGES", "LANG"} {
+	if v := getenv("KUBESEEK_LANG"); v != "" {
+		return normLang(v)
+	}
+	if v := savedLang(getenv); v != "" {
+		return v
+	}
+	for _, k := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
 		if v := getenv(k); v != "" {
 			return normLang(v)
 		}

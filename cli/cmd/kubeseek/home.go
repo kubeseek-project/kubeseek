@@ -227,10 +227,11 @@ func (s *homeState) ctxArgs() []string {
 // home shows the first screen until it quits.
 func (a *app) home() error {
 	lang, getenv := a.lang, a.getenv
-	// the commands it runs keep the language kubeseek started in
+	// the commands it runs keep the language of the screen (it can be
+	// switched there: langpref.go)
 	a.getenv = func(k string) string {
 		if k == "KUBESEEK_LANG" {
-			return lang
+			return a.lang
 		}
 		return getenv(k)
 	}
@@ -444,6 +445,7 @@ func (a *app) homePage(st *homeState) *xPage {
 			return a.consolePage(a.t("home_doctor"), doctor, nil), nil
 		}},
 		xItem{label: a.t("home_shell"), desc: a.t("home_d_shell"), direct: true, run: func() bool { return a.shell() }},
+		a.langItem(),
 		xItem{label: a.t("home_quit"), quit: true})
 	return p
 }
