@@ -9,6 +9,7 @@ info:
   overview: CSR 생성·승인·발급 조건을 가진 공격자가 CSR 승인·발급 및 client cert 인증 → 워크로드 생성·실행 경로를 거쳐 새 코드 실행에 도달하는 시나리오다.
   start: CSR 생성·승인·발급 조건
   final_effect: 새 코드 실행
+  final_effect_state: WORKLOAD_POSITION
 input:
   preprocessing:
   - admission

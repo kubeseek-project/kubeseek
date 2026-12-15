@@ -9,6 +9,9 @@ info:
   overview: SA 생성·token 발급·역할 연결 각각의 권한을 가진 공격자가 새 SA 생성 → 대상 SA token 발급 → SA 신원 사용 → 역할 정의·바인딩 권한 변경 → Secret 조회 경로를 거쳐 새 신원으로 Secret 접근에 도달하는 시나리오다.
   start: SA 생성·token 발급·역할 연결 각각의 권한
   final_effect: 새 신원으로 Secret 접근
+  final_effect_state: CREDENTIAL
+  final_effect_state_actions:
+  - issue_sa_token
 input:
   preprocessing:
   - admission

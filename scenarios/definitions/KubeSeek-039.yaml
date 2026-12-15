@@ -9,6 +9,7 @@ info:
   overview: 피해 Pod 제거/eviction + 배치 제약 조작 → 재생성 Pod가 통제 Node로 배치 → 해당 Pod credential 접근
   start: 피해 Pod 제거/eviction + 배치 제약 조작
   final_effect: RELOCATED_POD_CREDENTIAL_ACCESS
+  final_effect_state: CREDENTIAL
 input:
   preprocessing:
   - resources

@@ -9,6 +9,7 @@ info:
   overview: 공격자가 확보한 API 신원 또는 workload에서 얻은 신원을 이용해 DaemonSet 등으로 여러 노드에 코드를 실행하는 시나리오다.
   start: 이미 확보한 워크로드 실행 위치 / 지정한 서비스 계정으로 Pod를 만들 수 있는 권한 / 지정한 서비스 계정이 들어간 컨트롤러를 만들 수 있는 권한 / nodes/proxy create 권한과 실행용 run endpoint 접근 / 인증 없이 사용할 수 있는 kubelet 실행 경로 / 익명 신원으로 Kubernetes API 생성 요청을 보낼 수 있는 상태 / 워크로드를 생성해 코드를 실행할 수 있는 권한
   final_effect: MULTI_NODE_EXECUTION
+  final_effect_state: WORKLOAD_POSITION
 input:
   preprocessing:
   - admission

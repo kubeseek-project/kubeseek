@@ -9,6 +9,7 @@ info:
   overview: 기존 template patch 권한을 가진 공격자가 템플릿 변경·재생성 Pod 실행 → SA 토큰 확보 → SA 신원 사용 → Secret 조회 경로를 거쳐 Secret 값 읽기에 도달하는 시나리오다.
   start: 기존 template patch 권한
   final_effect: Secret 값 읽기
+  final_effect_state: CREDENTIAL
 input:
   preprocessing:
   - admission

@@ -9,6 +9,7 @@ info:
   overview: 유효한 system:node 신원 또는 정확한 impersonation → Node에 결합된 Pod → 허용된 TokenRequest/참조 Secret
   start: 유효한 system:node 신원 또는 정확한 impersonation
   final_effect: NODE_SCOPED_CREDENTIAL_ACCESS
+  final_effect_state: CREDENTIAL
 input:
   preprocessing:
   - resources

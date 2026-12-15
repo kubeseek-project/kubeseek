@@ -9,6 +9,7 @@ info:
   overview: webhook 구성·backend 통제 권한을 가진 공격자가 Admission webhook 통제 → 주입한 실행 구성으로 Pod 실행 → SA 토큰 확보 → SA 신원 사용 → Secret 조회 경로를 거쳐 Secret 값 읽기에 도달하는 시나리오다.
   start: Admission webhook 설정을 만들 수 있는 권한(ADMISSION_WEBHOOK_CONTROL)
   final_effect: Secret 값 읽기
+  final_effect_state: CREDENTIAL
 input:
   preprocessing:
   - admission

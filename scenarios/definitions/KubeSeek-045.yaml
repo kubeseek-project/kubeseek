@@ -9,6 +9,7 @@ info:
   overview: 정책/namespace scope 변경 + workload 생성을 가진 공격자가 정책 적용 scope 변경 → 특권 워크로드 생성 → 실제 node root 확보 경로를 거쳐 노드 root에 도달하는 시나리오다.
   start: 정책/namespace scope 변경 + workload 생성
   final_effect: 노드 root
+  final_effect_state: NODE_ROOT
 input:
   preprocessing:
   - admission

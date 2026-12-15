@@ -9,6 +9,7 @@ info:
   overview: 대상 Pod patch/update → 허용된 container image 변경 → 같은 Pod UID의 해당 컨테이너 코드 실행
   start: 대상 Pod patch/update
   final_effect: SAME_POD_IMAGE_CODE_EXECUTION
+  final_effect_state: WORKLOAD_POSITION
 input:
   preprocessing:
   - resources

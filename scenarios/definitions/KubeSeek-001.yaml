@@ -9,6 +9,7 @@ info:
   overview: 역할 연결 권한을 가진 공격자가 자신이 사용할 수 있는 신원에 추가 권한을 연결하고, 그 범위에서 Kubernetes API 작업을 수행하는 시나리오다.
   start: 고권한 역할을 신원에 연결할 수 있는 권한
   final_effect: CLUSTER_ADMIN_BINDING
+  final_effect_state: ADMIN
 input:
   preprocessing:
   - admission

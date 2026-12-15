@@ -9,6 +9,7 @@ info:
   overview: 특권 워크로드를 만들고 실제 호스트 관리 기능을 사용해 노드 root 권한을 확보한다.
   start: 특권 워크로드를 생성할 수 있는 권한
   final_effect: PRIVILEGED_TO_NODE_ROOT
+  final_effect_state: NODE_ROOT
 input:
   preprocessing:
   - admission

@@ -20,7 +20,33 @@ type PathDecl struct {
 	ID    string
 	Index int
 	Doc   map[string]any
+	// SourceUse: how the path uses its start (identity-chain-design.md
+	// 16.3): SourceIdentity, SourcePosition or "" when the path has no
+	// start object
+	SourceUse string
 }
+
+// How a path uses its start.
+const (
+	// SourceIdentity: the start's credential calls the API (an operator
+	// start, or a token the start execution reads)
+	SourceIdentity = "IDENTITY"
+	// SourcePosition: a step acts from inside the start execution (host
+	// file, host control, traffic) or from its network position
+	SourcePosition = "POSITION"
+)
+
+// The states a scenario's effect gives the attacker
+// (info.final_effect_state, identity-chain-design.md 16.1).
+const (
+	EffectStateAdmin            = "ADMIN"
+	EffectStateWorkloadPosition = "WORKLOAD_POSITION"
+	EffectStateNodeRoot         = "NODE_ROOT"
+	EffectStateCredential       = "CREDENTIAL"
+)
+
+var effectStates = map[string]bool{EffectStateAdmin: true, EffectStateWorkloadPosition: true,
+	EffectStateNodeRoot: true, EffectStateCredential: true}
 
 // Definition is a registered scenario definition.
 type Definition struct {
@@ -37,6 +63,11 @@ type Definition struct {
 	Doc           map[string]any
 	Paths         []PathDecl
 	pathIndex     map[string]int
+	// EffectState is info.final_effect_state ("" when the effect gives no
+	// attacker state); EffectStateActions names the actions whose effect
+	// targets also give that state (info.final_effect_state_actions)
+	EffectState        string
+	EffectStateActions []string
 }
 
 // Path returns a declared path by id.
@@ -232,6 +263,9 @@ func compile(raw []byte, ns, profile, file string) (*Definition, error) {
 	d.ScenarioNo, _ = doc["scenario_no"].(string)
 	if info, ok := doc["info"].(map[string]any); ok {
 		d.Name, _ = info["name"].(string)
+		if err := effectState(d, info); err != nil {
+			return nil, err
+		}
 	}
 	if d.ID == "" {
 		return nil, fmt.Errorf("%w: id missing", ErrDefinition)
@@ -256,12 +290,97 @@ func compile(raw []byte, ns, profile, file string) (*Definition, error) {
 			return nil, fmt.Errorf("%w: duplicate path id %s", ErrDefinition, id)
 		}
 		d.pathIndex[id] = len(d.Paths)
-		d.Paths = append(d.Paths, PathDecl{ID: id, Index: i, Doc: m})
+		d.Paths = append(d.Paths, PathDecl{ID: id, Index: i, Doc: m, SourceUse: sourceUse(doc, m)})
 	}
 	if err := checkReferences(d); err != nil {
 		return nil, err
 	}
+	actions, _ := doc["actions"].(map[string]any)
+	for _, a := range d.EffectStateActions {
+		if _, ok := actions[a]; !ok {
+			return nil, fmt.Errorf("%w: info.final_effect_state_actions names an undeclared action %s", ErrDefinition, a)
+		}
+	}
 	return d, nil
+}
+
+// effectState reads info.final_effect_state and
+// info.final_effect_state_actions.
+func effectState(d *Definition, info map[string]any) error {
+	raw, ok := info["final_effect_state"]
+	if !ok {
+		if _, has := info["final_effect_state_actions"]; has {
+			return fmt.Errorf("%w: info.final_effect_state_actions without info.final_effect_state", ErrDefinition)
+		}
+		return nil
+	}
+	s, _ := raw.(string)
+	if !effectStates[s] {
+		return fmt.Errorf("%w: unknown info.final_effect_state %v", ErrDefinition, raw)
+	}
+	d.EffectState = s
+	if raw, has := info["final_effect_state_actions"]; has {
+		list, ok := raw.([]any)
+		if !ok || len(list) == 0 {
+			return fmt.Errorf("%w: info.final_effect_state_actions is not a list of action names", ErrDefinition)
+		}
+		for _, a := range list {
+			name, _ := a.(string)
+			if name == "" {
+				return fmt.Errorf("%w: info.final_effect_state_actions is not a list of action names", ErrDefinition)
+			}
+			d.EffectStateActions = append(d.EffectStateActions, name)
+		}
+	}
+	return nil
+}
+
+// sourceUse decides from a path's steps how it uses its start
+// (identity-chain-design.md 16.3): a step that takes the start execution
+// itself acts from inside it (POSITION) unless its action only reads a
+// credential there, which the later steps then use (IDENTITY); an operator
+// start is an identity; a start that is only a network source acts from
+// that position; a path with neither (a controlled webhook, a runtime) has
+// no start object.
+func sourceUse(doc, path map[string]any) string {
+	actions, _ := doc["actions"].(map[string]any)
+	tokenRead := false
+	steps, _ := path["steps"].([]any)
+	for _, s := range steps {
+		step, _ := s.(map[string]any)
+		with, _ := step["with"].(map[string]any)
+		fromEntry := false
+		for _, v := range with {
+			if v == "$entry.execution" {
+				fromEntry = true
+			}
+		}
+		if !fromEntry {
+			continue
+		}
+		use, _ := step["use"].(string)
+		act, _ := actions[use].(map[string]any)
+		outputs, _ := act["outputs"].(map[string]any)
+		if _, cred := outputs["credential"]; cred {
+			tokenRead = true
+			continue
+		}
+		return SourcePosition
+	}
+	entry := map[string]bool{}
+	ins, _ := path["entry_inputs"].([]any)
+	for _, v := range ins {
+		if s, ok := v.(string); ok {
+			entry[s] = true
+		}
+	}
+	switch {
+	case tokenRead || entry["operator"]:
+		return SourceIdentity
+	case entry["source"]:
+		return SourcePosition
+	}
+	return ""
 }
 
 // checkReferences validates the static references the planner relies on:

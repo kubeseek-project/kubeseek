@@ -19,15 +19,15 @@ classes:
 scenarios:
   - id: KubeSeek-001
     definition_ref: "builtin:KubeSeek-001"
-    scenario_sha256: f3965e0008239799cb8675a199e2ae90da96483a3cda117dc51e21862c118d97
-    scenario_file_sha256: a0dcd3332846c2584d6b412b2ece7a87eccb331fccd03d90957a21e3c3aae4a1
+    scenario_sha256: 3b3a1a2068ade624795acb2d7631b5eab575adb703a6506dcf2e85a02befab16
+    scenario_file_sha256: f9a46a928428c69a7ba9ef6c8de183997832555398cbb1744ef3ec7f330c67c2
     class: cluster_control
     score: 9
     basis: "cluster-admin 역할을 신원에 연결한다(final_effect CLUSTER_ADMIN_BINDING)."
   - id: KubeSeek-002
     definition_ref: "builtin:KubeSeek-002"
-    scenario_sha256: b2b21e77827ab653d2c7a922ed9976f92719a41fb392db5f1ffc1b536af6e5b7
-    scenario_file_sha256: 8e545e21eb21ed784eefd00473ae6a1a9d376f6e5dd04b4afc0dc84d6ec9e55b
+    scenario_sha256: 1e63441d210c8ab9f91927a3d59d14d0059439b8c7752a7463a7cc2c4a7749f7
+    scenario_file_sha256: 056e25b4720b99df8fd9cd4f88caefdec88301228135d7fd36bc96f4d97a2005
     class: workload_execution
     score: 7
     basis: "재생성 Pod에 공격자 코드를 넣어 실행한다."
@@ -40,23 +40,23 @@ scenarios:
     basis: "Event 삭제가 최종 효과이고 앞 단계에서 더 높은 권한을 얻지 않는다."
   - id: KubeSeek-004
     definition_ref: "builtin:KubeSeek-004"
-    scenario_sha256: aecbb538a7dd6c0245a5aa0c7e39195f49c502b77afd225d8fa018d22956ad7c
-    scenario_file_sha256: 7d2f705b5baedbe6ad2c04266e1cfe8d8a684e5596fcc0ffb6d7641b726d7526
+    scenario_sha256: 8023a45fc3059d409fb0f6cb386247cb295e812a4ef50186c8ed37b131c235c7
+    scenario_file_sha256: f5e568a4c905e4f762bbfcca48b4f7be751c22d5b0a88e32c6150db30a249210
     class: limited_read
     score: 5
     basis: "자기 역할에 Secret 조회를 더해 읽는다. 역할 변경 범위가 클러스터 관리로 확인되지 않는다."
   - id: KubeSeek-005
     definition_ref: "builtin:KubeSeek-005"
-    scenario_sha256: eca4d6f3c4d25939e95da43dbf239caf3c45bc94754abda8c73b69264d1675ef
-    scenario_file_sha256: 7ae52e7008fb5d107ec3930a54cdb30f1b9faf6f174cc4565693394153f2e41a
+    scenario_sha256: 5dc715a28bf31594b22cc023c06c19d8334322b7091d92d2e59bcb7102ea8623
+    scenario_file_sha256: b3b07f7d83942e0abc4a359282f989b4e41dbf22d495c65a880fa9df1a8b463c
     class: cluster_control
     score: 9
     basis: "경로가 cluster-admin 역할 연결을 거친다. 최종 효과(Secret 접근)보다 높은 경유 영향을 쓴다."
     review: R2
   - id: KubeSeek-006
     definition_ref: "builtin:KubeSeek-006"
-    scenario_sha256: 2b401ba9385a1ad7fe3c7e7bf635847c8c674fc587dd66ad19604d3c5885d2e7
-    scenario_file_sha256: c3d28c9a5f2fba1b9cdcf297109c0d27dea40cde613ffa19b91e5f087ae451e9
+    scenario_sha256: f3d41f5455497528d5d5a2b155497ceeb5ab5125ec4c2f567ddf1e4f4bf3d936
+    scenario_file_sha256: d950509fdff419d1eeeb62c3539e1d3fd2455ba93601392883e12c472d321617
     class: workload_execution
     score: 7
     basis: "표적 신원으로 다른 Pod에서 명령을 실행한다."
@@ -70,67 +70,67 @@ scenarios:
     review: R2
   - id: KubeSeek-008
     definition_ref: "builtin:KubeSeek-008"
-    scenario_sha256: 54ba3aeab21a8686332075f743494beac0ca66f81c9d9b4278f36259ef3bfb1b
-    scenario_file_sha256: a740a233ca6642847831ca752bfd441c6b1e2ce8609ed2c731d5ccb77676eb5e
+    scenario_sha256: 8a3bc3c8b98a0c4fa9b2cee22c14f8ceb7dd52b2a4a69a162b12e63ce07c7ffb
+    scenario_file_sha256: aceb9fd95d94dcebd318c8aa60effbdf3bce794de6531746405206af805e6abc
     class: workload_execution
     score: 7
     basis: "실행 중인 Pod의 image를 바꿔 같은 Pod 문맥에서 코드를 실행한다."
   - id: KubeSeek-009
     definition_ref: "builtin:KubeSeek-009"
-    scenario_sha256: d6a534916686abb2735bb9d420cb9f39c877efa2359e62821b8186ef51dc50e3
-    scenario_file_sha256: 43b2672c4755f391d29cb0170702dd326e340b98853182e45cf8e84d656f4f08
+    scenario_sha256: b91fde296813f1be57d7728ccf4c8169ff0632698f3d5711f00969918422a545
+    scenario_file_sha256: 70c2e8b4fd3bfbaf643113ec409aef401016fc20273112d4a8230b9c93537699
     class: workload_execution
     score: 7
     basis: "템플릿 변경으로 재생성 Pod에서 코드를 실행한 뒤 Secret을 읽는다. 경유한 코드 실행이 최고 영향이다."
     review: R1
   - id: KubeSeek-010
     definition_ref: "builtin:KubeSeek-010"
-    scenario_sha256: 34176fe836766149197e25c5debbbf0f1287470833c947b1cb77d8d07bdeebb3
-    scenario_file_sha256: 9e1dccfb494c2ffdfce91468d12692243f531fa80454cbadd5c1eb07a69eb9b7
+    scenario_sha256: 12bab5e64f25080b2d8e47ad0629448d0edac8a1f29426cb0482fbc2561f77f9
+    scenario_file_sha256: a7e0fd47e287a9577de7b70e6434cd41d5960774d49ecb184772c3b54993ce8a
     class: workload_execution
     score: 7
     basis: "템플릿 변경 후 예약 작업으로 코드를 다시 실행한다."
   - id: KubeSeek-011
     definition_ref: "builtin:KubeSeek-011"
-    scenario_sha256: aa2188fc869a306ab2136b9701b1f7934de1d7a938d80e65820adb4259b11f1a
-    scenario_file_sha256: 74322df321cd4b28e8ced74c333ef459267397692439c04d965cbf3917f9f5af
+    scenario_sha256: 5f717050df6a822accb5acb574c8e2ed2c5d44732abd7231e01b9c25cf73ab50
+    scenario_file_sha256: 930daa67ccab8c4e6890a8e4805c2a65f0e1ff57a318033f1868f4a4942b857e
     class: limited_read
     score: 5
     basis: "새 SA와 토큰, 역할 연결 변경을 거쳐 Secret을 읽는다. 연결한 역할이 클러스터 관리라는 조건은 없다."
     review: R6
   - id: KubeSeek-012
     definition_ref: "builtin:KubeSeek-012"
-    scenario_sha256: 6f5241ea2941b9506f34fe7cf209a3152cbd8c14488ddd7fff27c44cf8a05236
-    scenario_file_sha256: 2b1e9b7d92e822555212094f0ad8dc3b11eb1b1b1ad94fb1ffb80df6729e8c40
+    scenario_sha256: f2405ffe9e89bcd8a9bf74d781c8fa99fb1d03d39dfa7d02ba496025a54cee3a
+    scenario_file_sha256: 3ce1469d24a8ba314dc9a5a64402f1b9a7c681b4acdae09c399bf775413d6a67
     class: limited_read
     score: 5
     basis: "처음부터 가진 역할 변경 권한으로 Secret 조회를 더해 읽는다."
   - id: KubeSeek-013
     definition_ref: "builtin:KubeSeek-013"
-    scenario_sha256: 6f7fa90b0e582c8385b3b0de6442695202a894aa5be19c6ceba9ab47a758853c
-    scenario_file_sha256: c3039b6e9fc8968d8ec4ad447b1e96bea9a4a34434eeef10d6b6b1b17fca88ab
+    scenario_sha256: 7af06ff3abcbf0090c587f025655875bbe379393b4b53d4ec0d37de82a4a1004
+    scenario_file_sha256: 2d6f19fd574e7f0f9f01b4e0d4a2661b7d89df4155ee307d3534f38181ae2d29
     class: workload_execution
     score: 7
     basis: "MutatingAdmissionPolicy로 일치하는 워크로드 요청을 변조한다."
   - id: KubeSeek-014
     definition_ref: "builtin:KubeSeek-014"
-    scenario_sha256: c45a55ae8d97f24095ec689a28d823b6cc9ca9ac2945fd9dfaedf9e75d7adab5
-    scenario_file_sha256: 962fed1f44d39a16f49c46b4437b92f93027df17d645620462ea31aa6709a790
+    scenario_sha256: fe84ef8f978a856bbee45c64102758fbfda5846e2dd1e90bb8b37f745ccd1d05
+    scenario_file_sha256: 7190a90b9d14243d22ac4e8609fbc82689b5f98123d7410ea0df9604971d25c7
     class: limited_read
     score: 5
     basis: "hostPath로 호스트 파일을 읽는다. 읽은 파일로 노드 제어까지 간다는 조건은 없다."
     review: R5
   - id: KubeSeek-015
     definition_ref: "builtin:KubeSeek-015"
-    scenario_sha256: c1420d60665073565040af135684b6896bb1c278ec4d4b57fefa1f9f0fd524a2
-    scenario_file_sha256: e50ca043048e088924245e2fcd15797f2ba8e3bdc241de2590e9491d7253492d
+    scenario_sha256: 70dfa8d3902455679142cd661920fcd86aa4cc3aa272c5dc50092f0072313c54
+    scenario_file_sha256: a71ee763b515f9efc6d8742641240a403e99af15d6915c604984d3cc0647e8d2
     class: limited_read
     score: 5
     basis: "제어하는 워크로드의 SA 토큰으로 Secret을 읽는다. 시작 능력(워크로드 실행)은 새 영향이 아니다."
   - id: KubeSeek-016
     definition_ref: "builtin:KubeSeek-016"
-    scenario_sha256: 78b52211c407b230d0616a332e068f97f2ac8a5e52c6a302e7bd421e94de79f3
-    scenario_file_sha256: daab315a39c45c7a081fa499634076638e841beca692e38739060f181c0f78ad
+    scenario_sha256: f38449ba3a00d270143ab7def455fe6792ad11a854262c11a8814d454e79db41
+    scenario_file_sha256: 452cc33406207d1525ad09e05254c37cd11c2b73b30333a858d0e1f2cf834798
     class: workload_execution
     score: 7
     basis: "컨테이너 관리 API로 다른 Pod에서 명령을 실행한다."
@@ -150,15 +150,15 @@ scenarios:
     basis: "내부 대상을 찾고 실제 연결 가능한 서비스까지 확인한다."
   - id: KubeSeek-019
     definition_ref: "builtin:KubeSeek-019"
-    scenario_sha256: 6621cb7bbee8b8439ec3a88910a03c3711c11c0460898f016fbe801f5cb8db2b
-    scenario_file_sha256: b2a888b8c0739276a1b7add65c9f6b42ba6f9c3c4692bd40652a8687c64320bf
+    scenario_sha256: 9d5d81eced4502cd4676b44a60171f62b7a0fcc93889d88c0b7094b89fbe0d8c
+    scenario_file_sha256: f57bf3a1e4badd71cf2d5887b81ea1f6461b9f2e435fb1b4ae3900cfd7f2af4b
     class: node_control
     score: 9
     basis: "특권 워크로드로 노드 root를 확보한다."
   - id: KubeSeek-020
     definition_ref: "builtin:KubeSeek-020"
-    scenario_sha256: f9bd36e4af474b161688fc9cd358018231b6e577418f4bb0438d7d28af096952
-    scenario_file_sha256: 8aa440a30b33668170bd53b13bc02e145bb2acb8dff8aa010178220cff7bd30b
+    scenario_sha256: 91f2a1f64465f7e1faf000b6427f5bd447ef5f9f24fcdb00a6892d2aab85270a
+    scenario_file_sha256: 622f16d46fb2470068d0a9cc2fd6461c129d7633b10e1e594a861fef9cbdf165
     class: workload_execution
     score: 7
     basis: "DaemonSet 등으로 여러 노드에서 코드를 실행한다. 특권 조건이 없어 노드 제어는 아니다."
@@ -193,8 +193,8 @@ scenarios:
     basis: "호스트 네트워크에서 같은 노드의 평문 트래픽을 읽는다."
   - id: KubeSeek-028
     definition_ref: "builtin:KubeSeek-028"
-    scenario_sha256: 7240b6f64af751d2ff27668f0a8b8fdd441759114b0f865e4ffebfb7ffa7f8ca
-    scenario_file_sha256: 7014d79c01b76d7ed1defe8f7a09a384f1aacf7426c791294ef9266d69047a4d
+    scenario_sha256: 17233b7a424662485176b948e97f80431c832034130dfd98690ce8b8d8141901
+    scenario_file_sha256: 96f219c4c28a3b7f99943aae14ac8c41be72754fa81d8eccbdec4be124e10999
     class: limited_read
     score: 5
     basis: "대상 SA 토큰을 발급받아 Secret을 읽는다. 토큰 신원의 중요 권한은 확인하지 않는다."
@@ -209,22 +209,22 @@ scenarios:
     review: R2
   - id: KubeSeek-034
     definition_ref: "builtin:KubeSeek-034"
-    scenario_sha256: 4b6ee847f85b39b4b962084f118c5ab6bc6ada2c628487a90c0b111397170d10
-    scenario_file_sha256: 4b7d87afa68fc27607ad185f055d2a5b998828d469bc223cf4b1ac79e4a22c38
+    scenario_sha256: 1333f047460aa477f6aa4138ec9e1164ec66d21ef6efca8350dee35c8e25912b
+    scenario_file_sha256: dd7f2800da0763fd339dcd575dc1067195765014a7a431af275aa85314abb2f8
     class: workload_execution
     score: 7
     basis: "익명 요청으로 워크로드를 만들어 실행한다."
   - id: KubeSeek-035
     definition_ref: "builtin:KubeSeek-035"
-    scenario_sha256: 828377c9799ad4e0303dff1c5fedbc9a4836f71ea184a99750fee89a1f4ddc17
-    scenario_file_sha256: c8c5ec94ebf46382eb39cafee1e6c8bb3f0a524e615c95600ad716ee41c0a48d
+    scenario_sha256: 2bbcdfaf0bf31c66d573fb5720942faf1b063531ce74259ae7ab11ba48aa45f4
+    scenario_file_sha256: 61bc5f8e2f6e4c75d5dfc68bbab9ee8ac87103663bbda77e5fba8c4dd648a3bb
     class: workload_execution
     score: 7
     basis: "CSR로 받은 client cert로 워크로드를 만들어 실행한다. 인증서 주체가 관리자 그룹이라는 조건은 없다."
   - id: KubeSeek-036
     definition_ref: "builtin:KubeSeek-036"
-    scenario_sha256: 6d7800cde7656a8cda54f8d85089e7f7879de40f1e9d044571af09199e955f31
-    scenario_file_sha256: c9a61c8b94500c7ae3d2aaedc9eb6e54e30569cb6901df79295929b9f371a105
+    scenario_sha256: c7bd76d5fdd4f1083940127105709358ae6ec8a1a93c20a0a07cb324a83166ea
+    scenario_file_sha256: 8cd8704efa620ec95608c528b4a3d236a385a3b2b49ed1d18f252c30735f493f
     class: workload_execution
     score: 7
     basis: "Admission webhook으로 이후 워크로드에 실행 요소를 주입한다."
@@ -237,23 +237,23 @@ scenarios:
     basis: "로컬 image를 build해 실행한다."
   - id: KubeSeek-038
     definition_ref: "builtin:KubeSeek-038"
-    scenario_sha256: 1b9e58a4b780f6de022399ff00a904f8da67247b59c8292dae32c9b8e6c8dfdd
-    scenario_file_sha256: fc50ad107d02be5464ba2c09265449d454eeebf70af568793df37a7f5c89c2b7
+    scenario_sha256: 2bc09e59f88b1c9b82c9b4fda3c35578b17cd35157cb090464e1ef2310182678
+    scenario_file_sha256: a3eede17b414d0e6cfd321f6614311818262b62fd6eb07ef6d287601ad12a8d3
     class: limited_read
     score: 5
     basis: "정책 예외 범위에서 hostPath로 호스트 파일에 접근한다."
     review: R5
   - id: KubeSeek-039
     definition_ref: "builtin:KubeSeek-039"
-    scenario_sha256: 56924374a2afa0289e64bee307226cdf55abdbefb4f5e46ea0f30d9b3b5d0385
-    scenario_file_sha256: 16af26740badebf71e856dc5db41951aab8e314d092d1a1c9651b8808554bfd2
+    scenario_sha256: ce471d95576433879812447c79ced4fdcec30caae331006d533cae107afbbbf9
+    scenario_file_sha256: 8f6a10225db4af1fa8e93a752930aa251de8d699bf1a1647191c8afc5f317bce
     class: credential_access
     score: 7
     basis: "Pod를 통제 Node로 재배치해 그 Pod의 자격증명을 얻는다."
   - id: KubeSeek-041
     definition_ref: "builtin:KubeSeek-041"
-    scenario_sha256: b9ea5e35a86d3f98749d8ea3d26a064e64ebd3ca31c4460334a6ff4299a923f8
-    scenario_file_sha256: b083c2738c031ba5f444344a2c20d7b51ea3604a96cf35438533a52ee57f462e
+    scenario_sha256: 6171bd4c9b7662a4abc1c2188d883ee77f8a27be88faf35b629f9236c92f6608
+    scenario_file_sha256: dd765dd8666cd13011b0aaa1318c192418b7c402444515daf9b53d3c5e7ff476
     class: credential_access
     score: 7
     basis: "kubelet 신원으로 Node에 결합된 Pod의 SA 토큰·Secret을 얻는다."
@@ -274,70 +274,70 @@ scenarios:
     review: R3
   - id: KubeSeek-044
     definition_ref: "builtin:KubeSeek-044"
-    scenario_sha256: 44d5a69b1147a9547c247be641e790f1ba18573f0477caf8d8599291e5742b37
-    scenario_file_sha256: 9f1c13964ab2f3fe0beb456040730ef1b60d43a8b26f50c66e1be3e32ce56279
+    scenario_sha256: e48aad6951f42cfa7958eff45d36c57ff061f8233b3638ff26dc56770f958445
+    scenario_file_sha256: d246892554378e45916816f4c172453c30b096ff7c83c29a16536aa303e2e1ea
     class: workload_execution
     score: 7
     basis: "hostPath 쓰기로 Static Pod manifest를 만들어 실행한다(파일 쓰기 5보다 높은 실행을 쓴다)."
     review: R3
   - id: KubeSeek-045
     definition_ref: "builtin:KubeSeek-045"
-    scenario_sha256: 25e6986cb2e2cd1430a8c2c9c0b2fd2713a7f44a1f90ec2ee83b92906366fd87
-    scenario_file_sha256: 5ccdb312922ff66247e012b5864fa3c2c3c60fc824f104d545c7c58305c408f3
+    scenario_sha256: b6a7551ac5ff70128dee176c91ce415d465bce557fd1c3d37166d57ba643326f
+    scenario_file_sha256: b2c7e5d17a45eeece74aea8e809708bdf7629b2a1e1e3f211c29be586bcc8791
     class: node_control
     score: 9
     basis: "정책 범위를 바꿔 특권 워크로드로 노드 root를 확보한다."
   - id: KubeSeek-046
     definition_ref: "builtin:KubeSeek-046"
-    scenario_sha256: 4d2c87a05a6caaca0fbaa9a337a4433b18a29259c338ef881065b5c386fa4847
-    scenario_file_sha256: 284a5a307d7245d7bdbdb21dbbaff945c15a1323510ab1b1607726d7f11cb635
+    scenario_sha256: 6661901e952689cdad86b98f127dbb6608ce519e2ce987e268327269652170d2
+    scenario_file_sha256: 4c28d9377c5fefb3c2c10889ec664ab0be0d3cd057f35bb57cdf9e8c16998615
     class: workload_execution
     score: 7
     basis: "원래 Pod가 삭제된 뒤 CronJob으로 다시 실행한다."
   - id: KubeSeek-047
     definition_ref: "builtin:KubeSeek-047"
-    scenario_sha256: 809f153c21879aff5736df3a4e2e30af4423fa66fc64242f2ca7e701e0eae78f
-    scenario_file_sha256: 2af6e3faca2c008cd8510f8d951d9942321884bc4259e4710e12f9fb1cd1ebc5
+    scenario_sha256: f0f6e64095b8f7bd2d40378a4d25ccb7f176b1387dc645530bdab6cb50c6e053
+    scenario_file_sha256: 602394767a94e008495b99b096e65d64ac87691d0141165c16c68b15f96626c7
     class: workload_execution
     score: 7
     basis: "예약 작업으로 새 실행 위치를 만든 뒤 호스트 파일을 읽는다. 경유한 코드 실행이 최고 영향이다."
     review: R1
   - id: KubeSeek-048
     definition_ref: "builtin:KubeSeek-048"
-    scenario_sha256: c1e102445350d4e296ab92cc1f50c1e9d6421296893634314c4e4677c1cae968
-    scenario_file_sha256: dd23be0e2c0b1477c64745ceca661a61aa680e0a3706687092dac5813cbb7221
+    scenario_sha256: 137b2695f030c904a40d3e5d7c5013df573a76dbea97bfd807bc0edffacd25f0
+    scenario_file_sha256: 6c47d76f2df31c94613d3f0a59c3da329f4727be21a30bff0091b904e5ccf5d0
     class: workload_execution
     score: 7
     basis: "예약 작업으로 새 실행 위치를 만든 뒤 Secret을 읽는다. 경유한 코드 실행이 최고 영향이다."
     review: R1
   - id: KubeSeek-049
     definition_ref: "builtin:KubeSeek-049"
-    scenario_sha256: 48d40b70f3c396f85da0e21670ec3a43b4290d88458c8057a0fe975164297d37
-    scenario_file_sha256: b07b7243f4b12469f799da485610172b19dafeb4764b0cd5961f9b1af1078538
+    scenario_sha256: 7610d69ff969521a539e17b20f6cbdc87f589d17b0891f67da071149830a022e
+    scenario_file_sha256: 34bef9bfed0de4d7b78adf648bc4aa746c1f98f0e2a0507e988f55497e5a68ce
     class: workload_execution
     score: 7
     basis: "다른 Pod에서 실행한 뒤 호스트 파일을 읽는다. 경유한 코드 실행이 최고 영향이다."
     review: R1
   - id: KubeSeek-050
     definition_ref: "builtin:KubeSeek-050"
-    scenario_sha256: 240a59437a1d15a4b18ff4063ca87ce06e2ce055532ab3f2ac90af1f918c503e
-    scenario_file_sha256: 01df8236f0e75003f3162d1dbf6bf059c06e0dea712ed507a3eb2343be1995d2
+    scenario_sha256: 911319d6b0ae2098590e63c75171e27c0b760f2b33164c50cb53982f448d8700
+    scenario_file_sha256: f40329a0c46922620b686f724fb9af4ab126fb76ef8a6ac4bea01c5dec428a04
     class: workload_execution
     score: 7
     basis: "다른 Pod에서 실행한 뒤 Secret을 읽는다. 경유한 코드 실행이 최고 영향이다."
     review: R1
   - id: KubeSeek-051
     definition_ref: "builtin:KubeSeek-051"
-    scenario_sha256: 04ec1e7068feeaa77f773ba722ff57101451b222aa9e13051557159a40bd4206
-    scenario_file_sha256: 11f31fd5a47f6dedc519af2cc33a77b3ba8f63fc513a346c4f2099818ec94c12
+    scenario_sha256: 74e3abd1743b2d364941096c2f96c30364a39e61cbaee7991ae0bca7a7b06e3e
+    scenario_file_sha256: a34e06092f7d5cefcc72b474ca4dee3ef5b47574eed955933ef7006ef0459001
     class: workload_execution
     score: 7
     basis: "여러 노드에 배포한 뒤 호스트 파일을 읽는다. 경유한 코드 실행이 최고 영향이다."
     review: R1
   - id: KubeSeek-052
     definition_ref: "builtin:KubeSeek-052"
-    scenario_sha256: 69f6e34ee2ac3e1ec268144d940826feb788111ae798cb3b8d15ebb8e097155e
-    scenario_file_sha256: d4419445b85aa34dddd5b06046d81af84fd6d44be33ee09402353960eb5a6ceb
+    scenario_sha256: 51773d372683e19627df87c5922cd1e8bbc6daf9f5b31cce88d52462b5e416c1
+    scenario_file_sha256: 99625a173d10cf4dbf9288a2b6e2bac19ccd6e9ed546fbbb5ad31929c16f1155
     class: workload_execution
     score: 7
     basis: "여러 노드에 배포한 뒤 Secret을 읽는다. 경유한 코드 실행이 최고 영향이다."
@@ -382,16 +382,16 @@ scenarios:
     basis: "템플릿 변경으로 얻은 신원으로 여러 노드의 자원을 점유한다(코드 실행과 같은 7)."
   - id: KubeSeek-061
     definition_ref: "builtin:KubeSeek-061"
-    scenario_sha256: ee08d13b2366d080a647e94293c557a1e0754104e8012c6414631e3f767a08aa
-    scenario_file_sha256: 4d8816848806ed4d168a92b1091f5ec3949088070ac0308a79b689d6e4fea87e
+    scenario_sha256: 919e5dd95ce427e3723569ec71e0aa35f4e40da3024f42aa7100513d966f5c48
+    scenario_file_sha256: 089980841cd3ba2300f1146999d8ea90a7d6404170835e9c2aaef0b4043476b2
     class: workload_execution
     score: 7
     basis: "webhook이 주입한 실행 구성으로 Pod를 실행한 뒤 Secret을 읽는다. 경유한 코드 실행이 최고 영향이다."
     review: R1
   - id: KubeSeek-062
     definition_ref: "builtin:KubeSeek-062"
-    scenario_sha256: 0d2bcefef483a019485cae10d48a50d963161d7d0ccfc50475e88b314ceabe40
-    scenario_file_sha256: dada96d884f4ac235929d30ac1ac472b5a9d513c8961eb97c66b59fbdb569fd6
+    scenario_sha256: 0f82ef5a15fc8ad29dc0b95d21ded2887cdaa5d03d2ec3244444d1b6d2126837
+    scenario_file_sha256: 1848711ec7b084b49c84697f6da0006783eff8b138572ad0bdd03ef1cfbf7115
     class: workload_execution
     score: 7
     basis: "webhook 주입 실행 뒤 예약 작업으로 다시 실행한다."
@@ -404,8 +404,8 @@ scenarios:
     basis: "webhook 주입 실행 뒤 여러 노드의 자원을 점유한다(코드 실행과 같은 7)."
   - id: KubeSeek-064
     definition_ref: "builtin:KubeSeek-064"
-    scenario_sha256: a499667e1134776388c18078c305fbadd1ca857794540b62e45abb860554c10a
-    scenario_file_sha256: 3242e994346e9467176fb13836d408832e6063941e7431aeb8bc9ca8544859fa
+    scenario_sha256: cff4f2d0ffcfa1143b722a5e82e079ad1ce97ebdca77dcf2518542663bd8014b
+    scenario_file_sha256: bd15a967dba08af746e4f49d5147ffa625fe9f7b37308ebb902bb9c13c4573b0
     class: node_control
     score: 9
     basis: "기존 실행 위치에서 privileged·호스트 PID·ptrace로 노드 root를 확보한다."
@@ -418,23 +418,23 @@ scenarios:
     basis: "클러스터 밖에서 노출된 Service로 백엔드 Pod에 연결한다."
   - id: KubeSeek-066
     definition_ref: "builtin:KubeSeek-066"
-    scenario_sha256: 765601d738dbe5094219fef51c48bbe87f76c994b2df6b91ef8c907929ba95eb
-    scenario_file_sha256: c0bee7daabb1fbafaf245e430bab7feaa8ff8a6aba505ce1cae287162ec44a96
+    scenario_sha256: 1f55e46ab28a578ce197a423d227c6e1a8b5cbe3890256e1a5209a4adfae934c
+    scenario_file_sha256: d0f2597c0c024ffb723da00de07145887f74e86ef847400a617e017f4be2bd2b
     class: workload_execution
     score: 7
     basis: "새 Admission webhook으로 이후 워크로드에 실행 요소를 주입한다."
   - id: KubeSeek-067
     definition_ref: "builtin:KubeSeek-067"
-    scenario_sha256: 982ef6087bd655ec9be1900960086ac583fce552b55217b133ad4f042b7ecdab
-    scenario_file_sha256: ca997417f1aae58fd346c59a04ccd8a2c7efc74daf05cdb4f6956685ece6d24d
+    scenario_sha256: 9961ce548f03270fd95dd2bb277cb7eb910fd44a95ea773d88cd9a93c110b401
+    scenario_file_sha256: 0dfd88cab956ca22571d58d3d6edf152ce84bacc4f64fc921d5d766679eb649a
     class: workload_execution
     score: 7
     basis: "새 webhook이 주입한 실행으로 SA 토큰을 얻어 Secret을 읽는다. 경유한 코드 실행이 최고 영향이다."
     review: R1
   - id: KubeSeek-068
     definition_ref: "builtin:KubeSeek-068"
-    scenario_sha256: 1d3979d5f5e41bd09db544ae88cbd35d3dfa78d2d2be77e1091432de9e2393cb
-    scenario_file_sha256: 766c4c5d669b169d732338ea39e99a76fd9254c4130827a120ff6e5fe247e07b
+    scenario_sha256: 17a5dc23213c027dfd6a88162de7be4457dadca490d60f781d400f98d6faec18
+    scenario_file_sha256: b29c3351e3915365b2aa5600b46afd86d2ce9b99bd0af69e19fc1501666b4c04
     class: workload_execution
     score: 7
     basis: "새 webhook 주입 실행 뒤 예약 작업으로 다시 실행한다."
@@ -455,8 +455,8 @@ scenarios:
     review: R7
   - id: KubeSeek-071
     definition_ref: "builtin:KubeSeek-071"
-    scenario_sha256: 562c91a8af2f167c5da78b14e0a2e3b5ebb61db44712420a285ea9301aa48d5b
-    scenario_file_sha256: 43060a755d1196a0b48ac4b98b118ec4c7e5240d78ee134ba49d8a226cd52ce2
+    scenario_sha256: 3f7084b8e614f37b57b8c99721d0f05dce279055f34aad833a3f1b1106768e9f
+    scenario_file_sha256: 5215639e877eaa672ff49baa8f70f559d08c653082098791916b194989af6c7b
     class: cross_boundary_read
     score: 7
     basis: "작성자가 직접 못 읽는 다른 네임스페이스 Secret을 컨트롤러가 자기 권한으로 읽어 작성자가 읽을 수 있는 곳에 기록한다. 경계를 넘는 것은 시나리오 조건(author_reads_target_directly F)이 보장한다."
@@ -484,8 +484,8 @@ scenarios:
     basis: "노드 인스턴스 메타데이터 서비스(EC2 IMDS)에 도달해 노드의 IAM 인스턴스 프로파일 역할 자격 증명을 획득한다(final_effect CLOUD_NODE_IAM_ROLE_OBTAINED). 역할 권한 정책 자체는 평가 범위 밖이다."
   - id: KubeSeek-075
     definition_ref: "builtin:KubeSeek-075"
-    scenario_sha256: 3b5ceeb1606d0f38a4327446c50414ff8d86abf488219c25c1c617fd66d50ecc
-    scenario_file_sha256: 6f405cfe04d9490d1b4c8dff3a91f1a482f2a614adc69384f4ba5a32024b953f
+    scenario_sha256: 880d547178e2e086d5cf97acc3655af49d7f6df0e7eb1767a5d77e7e6cf1072c
+    scenario_file_sha256: 76380aad0f2690ecf3dd13ac10f549000d619314ff9019421b192c0af1c21ca8
     class: cluster_control
     score: 9
     basis: "kube-system/aws-auth에 공격자 IAM 역할을 system:masters로 대응시켜 클러스터 관리자 신원을 얻는다(final_effect CLUSTER_ADMIN_IDENTITY). 공격자가 자기 AWS 계정을 가진다는 것은 시나리오 전제다."

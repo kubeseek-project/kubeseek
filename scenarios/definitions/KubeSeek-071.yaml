@@ -9,6 +9,7 @@ info:
   overview: 다른 네임스페이스의 Secret을 가리키는 CR을 만들고, 그 CR을 처리하는 컨트롤러가 자기 신원으로 Secret을 읽어 작성자가 읽을 수 있는 곳(CR status, 작성 네임스페이스의 Secret·ConfigMap)에 기록하게 한다.
   start: CR을 만들 수 있는 보유 API 신원
   final_effect: SECRET_READ
+  final_effect_state: CREDENTIAL
 input:
   preprocessing:
   - credentials

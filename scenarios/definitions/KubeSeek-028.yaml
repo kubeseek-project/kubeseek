@@ -9,6 +9,9 @@ info:
   overview: 대상 SA token create을 가진 공격자가 대상 SA token 발급 → SA 신원 사용 → Secret 조회 경로를 거쳐 Secret 읽기에 도달하는 시나리오다.
   start: 대상 SA token create
   final_effect: Secret 읽기
+  final_effect_state: CREDENTIAL
+  final_effect_state_actions:
+  - issue_sa_token
 input:
   preprocessing:
   - admission

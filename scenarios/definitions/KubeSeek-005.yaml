@@ -9,6 +9,7 @@ info:
   overview: 유효한 API 신원 + binding write 및 bind/동등 권한을 가진 공격자가 cluster-admin 역할 연결·API 신원 사용 → Secret 조회 경로를 거쳐 Secret 접근에 도달하는 시나리오다.
   start: 유효한 API 신원 + binding write 및 bind/동등 권한
   final_effect: Secret 접근
+  final_effect_state: CREDENTIAL
 input:
   preprocessing:
   - admission

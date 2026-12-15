@@ -9,6 +9,7 @@ info:
   overview: 이미 확보한 컨테이너 실행 위치에서 privileged·호스트 PID·ptrace 같은 호스트 제어 수단으로 노드 root를 확보한다.
   start: 이미 확보한 컨테이너 실행 위치(EXISTING_WORKLOAD_EXEC)
   final_effect: PRIVILEGED_TO_NODE_ROOT
+  final_effect_state: NODE_ROOT
 input:
   preprocessing:
   - admission

@@ -9,6 +9,7 @@ info:
   overview: MutatingAdmissionPolicy와 Binding 통제 → 일치하는 요청의 허용 필드 변조 → 변조된 workload
   start: MutatingAdmissionPolicy와 Binding 통제
   final_effect: NATIVE_ADMISSION_MUTATION
+  final_effect_state: WORKLOAD_POSITION
 input:
   preprocessing:
   - resources

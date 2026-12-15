@@ -9,6 +9,7 @@ info:
   overview: 자신의 권한을 확인한 공격자가 처음부터 허용돼 있던 역할 수정·escalate 권한을 찾아 사용하고, 변경된 역할로 Secret 값을 읽는 시나리오다.
   start: 권한 조회 + 처음부터 가진 role 변경 권한
   final_effect: Secret 읽기
+  final_effect_state: CREDENTIAL
 input:
   preprocessing:
   - admission

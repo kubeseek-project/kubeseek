@@ -9,6 +9,7 @@ info:
   overview: 재생성될 워크로드 템플릿에 실행 요소를 넣어 다음 Pod에서 코드를 실행한다.
   start: 재생성될 워크로드 템플릿을 변경할 수 있는 권한
   final_effect: WORKLOAD_TEMPLATE_INJECTION
+  final_effect_state: WORKLOAD_POSITION
 input:
   preprocessing:
   - admission

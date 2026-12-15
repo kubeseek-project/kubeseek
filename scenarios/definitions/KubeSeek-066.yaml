@@ -9,6 +9,7 @@ info:
   overview: Admission webhook을 통제해 이후 생성·변경되는 워크로드에 실행 요소를 주입한다.
   start: Admission webhook 설정을 만들 수 있는 권한(ADMISSION_WEBHOOK_CONTROL)
   final_effect: ADMISSION_MUTATION
+  final_effect_state: WORKLOAD_POSITION
 input:
   preprocessing:
   - admission

@@ -9,6 +9,7 @@ info:
   overview: 현재 실행 위치의 호스트 경로 쓰기을 가진 공격자가 writable hostPath로 노드 파일 쓰기 능력 확보 → Static Pod manifest 작성 → kubelet이 Static Pod 실행 경로를 거쳐 호스트가 관리하는 Pod 실행에 도달하는 시나리오다.
   start: 현재 실행 위치의 호스트 경로 쓰기
   final_effect: 호스트가 관리하는 Pod 실행
+  final_effect_state: NODE_ROOT
 input:
   preprocessing:
   - credentials
