@@ -42,6 +42,12 @@ var exploreMessages = map[string][2]string{
 	"x_busy":        {"Working...", "처리 중..."},
 	"x_same_cmd":    {"same as:", "같은 명령:"},
 	"x_none_found":  {"Nothing matches.", "찾은 항목이 없습니다."},
+	"x_more_above":  {"▲ %d more above", "▲ 위에 %d개 더"},
+	"x_more_below":  {"▼ %d more below", "▼ 아래에 %d개 더"},
+	"x_lines_above": {"▲ %d more lines above", "▲ 위에 %d줄 더"},
+	"x_lines_below": {"▼ %d more lines below", "▼ 아래에 %d줄 더"},
+	"x_more_up":     {"▲ more above", "▲ 위에 더 있음"},
+	"x_more_down":   {"▼ more below", "▼ 아래에 더 있음"},
 	"x_find":        {"find: ", "찾기: "},
 	"x_found":       {"found %d · /%s", "%d개 찾음 · /%s"},
 	"x_lines_list":  {"number · /text find · Enter back · q quit > ", "번호 · /글자 찾기 · Enter 뒤로 · q 끝내기 > "},
@@ -459,7 +465,12 @@ func (m *explorer) findKey(p *xPage, k tea.KeyPressMsg) {
 // move moves the cursor of a list (over the notes) or scrolls a text by n.
 func (m *explorer) move(p *xPage, n int) {
 	if p.text != nil {
-		p.top = clamp(p.top+n, 0, max(0, len(m.wrapped(p))-m.room(p)))
+		// at the end the row above says there is more (scrollWindow)
+		hi, lines, room := 0, len(m.wrapped(p)), m.room(p)
+		if lines > room {
+			hi = lines - (room - 1)
+		}
+		p.top = clamp(p.top+n, 0, hi)
 		return
 	}
 	vis := p.shown()
@@ -487,6 +498,27 @@ func (m *explorer) move(p *xPage, n int) {
 }
 
 func clamp(v, lo, hi int) int { return max(lo, min(v, hi)) }
+
+// scrollWindow is the part of n lines shown in room rows from top: when
+// they do not all fit, a row above says there is more above, one below
+// more below (each only when there is). free: top stays as it is, short of
+// the end (a text moved to its last part).
+func scrollWindow(n, room, top int, free bool) (from, to int, above, below bool) {
+	if n <= room {
+		return 0, n, false, false
+	}
+	top = clamp(top, 0, n-1)
+	if top == 0 {
+		return 0, room - 1, false, true
+	}
+	if rows := room - 1; top+rows >= n {
+		if free {
+			return top, n, true, false
+		}
+		return n - rows, n, true, false
+	}
+	return top, top + max(1, room-2), true, true
+}
 
 // room is how many item or text lines the page has on the screen.
 func (m *explorer) room(p *xPage) int {
@@ -659,14 +691,20 @@ func (m *explorer) render() string {
 		room -= 2
 	case p.text != nil:
 		text := m.wrapped(p)
-		if !tabbed(starts) || p.top >= len(text) {
-			p.top = clamp(p.top, 0, max(0, len(text)-room))
+		from, end, above, below := scrollWindow(len(text), room, p.top, tabbed(starts) && p.top < len(text))
+		p.top = from
+		if above {
+			add(m.c(cDim, m.a.tf("x_lines_above", from)))
+			room--
 		}
-		end := min(len(text), p.top+room)
-		for _, l := range text[p.top:end] {
+		for _, l := range text[from:end] {
 			add(l)
 		}
-		room -= end - p.top
+		room -= end - from
+		if below {
+			add(m.c(cDim, m.a.tf("x_lines_below", len(text)-end)))
+			room--
+		}
 		keys = m.a.t("x_keys_text")
 		if tabbed(starts) {
 			keys = m.a.t("x_keys_parts")
@@ -676,15 +714,35 @@ func (m *explorer) render() string {
 		}
 	default:
 		vis := p.shown()
-		if p.cur >= p.top+room {
-			p.top = p.cur - room + 1
-		}
+		// the cursor in the window: at its top when above it, at its
+		// bottom when below
 		if p.cur < p.top {
 			p.top = p.cur
 		}
-		p.top = clamp(p.top, 0, max(0, len(vis)-room))
-		end := min(len(vis), p.top+room)
-		for i := p.top; i < end; i++ {
+		from, end, above, below := scrollWindow(len(vis), room, p.top, false)
+		if p.cur >= end {
+			from, end, above, below = scrollWindow(len(vis), room, p.cur-max(1, room-2)+1, false)
+		}
+		p.top = from
+		// how many items to move to: the notes and group titles not counted
+		more := func(key, plain string, idx []int) {
+			n := 0
+			for _, j := range idx {
+				if !p.items[j].note {
+					n++
+				}
+			}
+			if n == 0 {
+				add("  " + m.c(cDim, m.a.t(plain)))
+			} else {
+				add("  " + m.c(cDim, m.a.tf(key, n)))
+			}
+			room--
+		}
+		if above {
+			more("x_more_above", "x_more_up", vis[:from])
+		}
+		for i := from; i < end; i++ {
 			it := p.items[vis[i]]
 			switch {
 			case it.group:
@@ -697,7 +755,10 @@ func (m *explorer) render() string {
 				add("  " + it.label)
 			}
 		}
-		room -= end - p.top
+		room -= end - from
+		if below {
+			more("x_more_below", "x_more_down", vis[end:])
+		}
 		if len(vis) == 0 && p.query != "" {
 			add("  " + m.c(cDim, m.a.t("x_none_found")))
 			room--
