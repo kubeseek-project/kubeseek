@@ -633,7 +633,7 @@ func (a *app) objText(d *digestDoc, ref map[string]any) string {
 	case "Namespace":
 		return a.tf("obj_ns", a.objName(d, uid))
 	case "HostFile":
-		p := shortHostPath(refStr(ref, "path"))
+		p := refStr(ref, "path")
 		if p == "" {
 			p = a.t("obj_no_path")
 		}

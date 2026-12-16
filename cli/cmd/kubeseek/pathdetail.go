@@ -831,7 +831,7 @@ func (a *app) writeRelations(w io.Writer, p *digestPath, shown, id string, infra
 			src = it.Source.Label
 		}
 		if it.Target != nil {
-			dst = c(cBold, shortHostLabel(it.Target.Label))
+			dst = c(cBold, it.Target.Label)
 			if v := it.Target.Variants; v.ok && v.n > 1 {
 				dst += " " + c(cDim, a.tf("pd_rel_variants", v.n))
 			}
