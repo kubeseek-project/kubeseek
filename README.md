@@ -426,7 +426,8 @@ kubeseek mcp install --client claude-code      # 또는 claude-desktop, print(�
 ~~~
 
 - 등록 후 클라이언트가 `kubeseek mcp serve`를 직접 실행합니다. 따로 띄워 둘 서버는 없습니다.
-- 클러스터에 대시보드 서버가 있으면 내 kubeconfig로 127.0.0.1에 port-forward를 열어 그 서버의 최신 스캔 결과를 읽습니다. 없으면 이 컴퓨터의 `kubeseek-results/`를 읽습니다(`--source`, `--context`, `--results`).
+- 클러스터에 대시보드 서버가 있으면 내 kubeconfig로 127.0.0.1에 port-forward를 열어 그 서버의 최신 스캔 결과를 읽습니다. 없으면 같은 클러스터를 스캔하는 이 컴퓨터의 대시보드(`kubeseek serve`)를 읽고, 그것도 없으면 이 컴퓨터의 `kubeseek-results/`를 읽습니다(`--source`, `--context`, `--results`).
+- 대시보드에서 읽으면 위험 수용과 조치 진행 도구까지 서버와 같은 도구가 나옵니다. 에이전트리스라면 `kubeseek serve`를 먼저 띄운 뒤 클라이언트를 켜세요. 클라이언트가 `kubeseek mcp serve`를 실행할 때 대시보드를 찾습니다.
 - `--siem`을 주면 공격 경로를 탐지 룰로 바꾸는 도구도 켭니다: Kubernetes 감사 로그용 Sigma 룰, Splunk·Elastic·Microsoft Sentinel 쿼리, Falco 룰.
 
 - 릴리스 파일: `kubeseek` 릴리스 폴더 안의 `kubeseek-mcp`

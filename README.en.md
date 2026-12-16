@@ -426,7 +426,8 @@ kubeseek mcp install --client claude-code      # or claude-desktop, or print (pr
 ~~~
 
 - After registration, the client runs `kubeseek mcp serve` itself. There is no separate server to keep running.
-- If the cluster has a dashboard server, KubeSeek opens a port-forward to 127.0.0.1 with your kubeconfig and reads that server's latest scan results. Otherwise it reads this computer's `kubeseek-results/` (`--source`, `--context`, `--results`).
+- If the cluster has a dashboard server, KubeSeek opens a port-forward to 127.0.0.1 with your kubeconfig and reads that server's latest scan results. Otherwise it reads the dashboard on this computer (`kubeseek serve`) that scans the same cluster, and without one this computer's `kubeseek-results/` (`--source`, `--context`, `--results`).
+- Reading a dashboard gives the same tools as a server, risk acceptances and fix progress included. With agentless access, start `kubeseek serve` before the client: the dashboard is looked for when the client runs `kubeseek mcp serve`.
 - With `--siem`, it also turns on tools that convert attack paths into detection rules: Sigma rules for Kubernetes audit logs, Splunk, Elastic, and Microsoft Sentinel queries, and Falco rules.
 
 - Release files: `kubeseek-mcp` in the `kubeseek` release folder

@@ -48,8 +48,8 @@ var mcpMessages = map[string][2]string{
 	"mcp_long": {"Lets an AI client (Claude Desktop, Claude Code, Cursor ...) answer questions about the cluster from KubeSeek's results: which attack paths hold and why, what to fix first and how, posture checks, what changed, risk acceptances and fix progress. With --siem it also drafts detection rules from the paths.\n\nThe tools only read. Register once with kubeseek mcp install; the client then starts kubeseek mcp serve itself.",
 		"AI 클라이언트(Claude Desktop, Claude Code, Cursor 등)가 KubeSeek 결과로 클러스터에 대한 질문에 답하게 합니다: 어떤 공격 경로가 왜 성립하는지, 무엇을 먼저 어떻게 고칠지, 설정 점검, 바뀐 점, 위험 수용과 조치 진행. --siem을 주면 경로에서 탐지 룰도 만듭니다.\n\n도구는 읽기만 합니다. kubeseek mcp install로 한 번 등록하면 클라이언트가 kubeseek mcp serve를 직접 실행합니다."},
 	"mcp_serve_short": {"Run the MCP server over stdio (the client starts it)", "MCP 서버를 stdio로 실행(클라이언트가 실행함)"},
-	"mcp_serve_long": {"Runs kubeseek-mcp on stdin and stdout for an MCP client. Data, by --source:\n  server  the KubeSeek server that kubeseek install --dashboard put in the cluster, through kubectl port-forward on 127.0.0.1 with your kubeconfig and context (the newest scans, posture checks, risk acceptances, fix progress)\n  local   the results directories of kubeseek scan on this computer (--results, default ./" + resultsBase + ")\n  auto    server when the cluster has one, else local (default)\n\nMessages go to stderr: stdout carries the protocol.",
-		"MCP 클라이언트를 위해 kubeseek-mcp를 stdin·stdout으로 실행합니다. 데이터는 --source로 고릅니다:\n  server  kubeseek install --dashboard가 클러스터에 띄운 KubeSeek 서버. 내 kubeconfig와 context로 127.0.0.1에 kubectl port-forward를 열어 읽습니다(최신 스캔, 설정 점검, 위험 수용, 조치 진행)\n  local   이 컴퓨터에 있는 kubeseek scan 결과 폴더(--results, 기본 ./" + resultsBase + ")\n  auto    클러스터에 서버가 있으면 server, 없으면 local (기본)\n\n메시지는 stderr로 나갑니다. stdout은 프로토콜 전용입니다."},
+	"mcp_serve_long": {"Runs kubeseek-mcp on stdin and stdout for an MCP client. Data, by --source:\n  server  a KubeSeek server of the cluster (the newest scans, posture checks, risk acceptances, fix progress): the one kubeseek install --dashboard put in the cluster, through kubectl port-forward on 127.0.0.1 with your kubeconfig and context, else the dashboard on this computer (kubeseek serve) that scans the same cluster\n  local   the results directories of kubeseek scan on this computer (--results, default ./" + resultsBase + ")\n  auto    server when there is one, else local (default)\n\nThe dashboard on this computer is looked for when the client starts kubeseek mcp serve: start kubeseek serve first, or restart the client after.\n\nMessages go to stderr: stdout carries the protocol.",
+		"MCP 클라이언트를 위해 kubeseek-mcp를 stdin·stdout으로 실행합니다. 데이터는 --source로 고릅니다:\n  server  그 클러스터의 KubeSeek 서버(최신 스캔, 설정 점검, 위험 수용, 조치 진행). kubeseek install --dashboard가 클러스터에 띄운 서버를 내 kubeconfig와 context로 127.0.0.1에 kubectl port-forward를 열어 읽고, 없으면 같은 클러스터를 스캔하는 이 컴퓨터의 대시보드(kubeseek serve)를 읽습니다\n  local   이 컴퓨터에 있는 kubeseek scan 결과 폴더(--results, 기본 ./" + resultsBase + ")\n  auto    서버가 있으면 server, 없으면 local (기본)\n\n이 컴퓨터의 대시보드는 클라이언트가 kubeseek mcp serve를 실행할 때 찾습니다. kubeseek serve를 먼저 띄우거나, 띄운 뒤 클라이언트를 다시 시작하세요.\n\n메시지는 stderr로 나갑니다. stdout은 프로토콜 전용입니다."},
 	"ex_mcp_serve": {"  # What a client runs (kubeseek mcp install writes it)\n  kubeseek mcp serve\n\n  # Another cluster\n  kubeseek mcp serve --context prod\n\n  # Results on this computer only, with the detection rule tools\n  kubeseek mcp serve --source local --results ./kubeseek-results --siem",
 		"  # 클라이언트가 실행하는 명령(kubeseek mcp install이 등록함)\n  kubeseek mcp serve\n\n  # 다른 클러스터\n  kubeseek mcp serve --context prod\n\n  # 이 컴퓨터의 결과만, 탐지 룰 도구 포함\n  kubeseek mcp serve --source local --results ./kubeseek-results --siem"},
 	"mcp_install_short": {"Register kubeseek mcp serve with an AI client", "AI 클라이언트에 kubeseek mcp serve 등록"},
@@ -72,7 +72,8 @@ var mcpMessages = map[string][2]string{
 	"e_mcp_name":         {"--name %q: letters, digits, - and _ only", "--name %q: 영문자, 숫자, -, _만 쓸 수 있습니다"},
 	"mcp_source_server":  {"kubeseek mcp: results from the KubeSeek server in %s (port-forward %s)", "kubeseek mcp: %s의 KubeSeek 서버에서 결과를 읽습니다(port-forward %s)"},
 	"mcp_source_local":   {"kubeseek mcp: results from %s", "kubeseek mcp: %s의 결과를 읽습니다"},
-	"mcp_local_fallback": {"kubeseek mcp: no KubeSeek server to read (%v); reading results on this computer", "kubeseek mcp: 읽을 KubeSeek 서버가 없습니다(%v). 이 컴퓨터의 결과를 읽습니다"},
+	"mcp_local_fallback": {"kubeseek mcp: no KubeSeek server to read (%v); reading results on this computer. To read the dashboard on this computer, start kubeseek serve for this cluster and restart the client", "kubeseek mcp: 읽을 KubeSeek 서버가 없습니다(%v). 이 컴퓨터의 결과를 읽습니다. 이 컴퓨터의 대시보드에서 읽으려면 이 클러스터로 kubeseek serve를 띄운 뒤 클라이언트를 다시 시작하세요"},
+	"mcp_source_serve":   {"kubeseek mcp: results from the dashboard on this computer (kubeseek serve, %s)", "kubeseek mcp: 이 컴퓨터의 대시보드(kubeseek serve, %s)에서 결과를 읽습니다"},
 	"e_mcp_no_server":    {"no KubeSeek server in this cluster (deployment %s/%s)", "이 클러스터에 KubeSeek 서버가 없습니다(deployment %s/%s)"},
 	"e_mcp_forward":      {"the port-forward to the KubeSeek server ended: %v", "KubeSeek 서버로의 port-forward가 끝났습니다: %v"},
 	"e_mcp_not_ready":    {"the KubeSeek server did not answer through the port-forward within %s", "KubeSeek 서버가 %s 안에 port-forward로 응답하지 않았습니다"},
@@ -197,10 +198,17 @@ func (a *app) mcpServeCmd() *cobra.Command {
 					defer f.stop()
 					args = append(args, "--server", f.url)
 					fmt.Fprintln(a.stderr, a.tf("mcp_source_server", f.target, f.url))
-				case o.source == "server":
-					return err
 				default:
-					fmt.Fprintln(a.stderr, a.tf("mcp_local_fallback", err))
+					// the dashboard on this computer of the same cluster
+					// (servenote.go)
+					if u, ok := a.localDashboard(o.kubeconfig, o.context); ok {
+						args = append(args, "--server", u)
+						fmt.Fprintln(a.stderr, a.tf("mcp_source_serve", u))
+					} else if o.source == "server" {
+						return err
+					} else {
+						fmt.Fprintln(a.stderr, a.tf("mcp_local_fallback", err))
+					}
 				}
 			}
 			if !contains(args, "--server") {

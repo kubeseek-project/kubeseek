@@ -58,15 +58,11 @@ func (a *app) importResults(o *serveOpts, serverPath string, env []string) {
 	if o.snapshot != "" || o.noImport {
 		return
 	}
-	kc := a.kubeConfFiles(o.kubeconfig)
-	ctx := o.context
-	if ctx == "" {
-		ctx = kc.Current
-	}
+	server := a.serveTarget(o.kubeconfig, o.context)
 	done := readImported(o.data)
 	var todo []string // newest first
 	sums := map[string]string{}
-	for _, r := range resultsAt(savedResults(), kc.server(ctx)) {
+	for _, r := range resultsAt(savedResults(), server) {
 		sum, err := fileSHA256(filepath.Join(r.dir, reportFile))
 		if err != nil || done[sum] || !exists(filepath.Join(r.dir, snapshotFile)) {
 			continue

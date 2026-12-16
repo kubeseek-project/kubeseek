@@ -80,7 +80,7 @@ func TestServeImport(t *testing.T) {
 		tmp := t.TempDir()
 		logFile := filepath.Join(tmp, "server-log.json")
 		var out, errb bytes.Buffer
-		env := map[string]string{"KUBESEEK_LANG": "en", toolEnv[serverTool]: self, "KUBECONFIG": kubeconfig}
+		env := map[string]string{"KUBESEEK_LANG": "en", toolEnv[serverTool]: self, "KUBECONFIG": kubeconfig, "KUBESEEK_CONFIG_DIR": filepath.Join(tmp, "cfg")}
 		a := &app{ctx: context.Background(), stdout: &out, stderr: &errb,
 			getenv:  func(k string) string { return env[k] },
 			now:     time.Now,

@@ -212,8 +212,8 @@ kubeseek mcp install --client claude-code --context prod --siem   # serve 플래
 
 | source | 읽는 곳 | 접근 |
 | --- | --- | --- |
-| `auto` (기본) | 클러스터에 대시보드 서버가 있으면 `server`, 없으면 `local` | |
-| `server` | `kubeseek install --dashboard`로 띄운 클러스터 안 KubeSeek 서버의 평가, 설정 점검, 위험 수용, 조치 진행 | 내 kubeconfig·context로 127.0.0.1에 `kubectl port-forward`(끊기면 다시 엶), API는 GET만 |
+| `auto` (기본) | 서버가 있으면 `server`, 없으면 `local` | |
+| `server` | `kubeseek install --dashboard`로 띄운 클러스터 안 KubeSeek 서버, 없으면 같은 클러스터를 스캔하는 이 컴퓨터의 대시보드(`kubeseek serve`)의 평가, 설정 점검, 위험 수용, 조치 진행 | 클러스터 안 서버는 내 kubeconfig·context로 127.0.0.1에 `kubectl port-forward`(끊기면 다시 엶). 이 컴퓨터의 대시보드는 `kubeseek serve`가 설정 폴더에 남긴 주소(`serve/<포트>.json`)에서 API 서버 주소가 같은 것을 찾음(클라이언트가 `kubeseek mcp serve`를 실행할 때). API는 GET만 |
 | `local` | 이 컴퓨터의 `kubeseek scan` 결과 폴더(`--results`, 기본 `./kubeseek-results`) | `kubeseek` CLI 읽기 명령 |
 
 도구는 묶음으로 켭니다. 기본은 결과 조회뿐이고, `--siem`이면 탐지 룰 도구도 켭니다. `kubeseek-mcp`를 직접 실행할 때는 `--tools results,siem`(기본 둘 다)과 `--server URL`(127.0.0.1의 http나 https만)로 같은 것을 고릅니다. `kubeseek mcp serve`의 port-forward도 `kubeseek dashboard`처럼 127.0.0.1에만 열리지만, 서버 API에는 아직 로그인이 없으므로 이 컴퓨터의 다른 사용자도 그 포트에 접속할 수 있습니다.

@@ -64,8 +64,9 @@ func runServeTest(t *testing.T, ctx context.Context, mode string, args ...string
 	logFile := filepath.Join(t.TempDir(), "server-log.json")
 	var out, errb bytes.Buffer
 	env := map[string]string{
-		"KUBESEEK_LANG":     "en",
-		toolEnv[serverTool]: self,
+		"KUBESEEK_LANG":       "en",
+		toolEnv[serverTool]:   self,
+		"KUBESEEK_CONFIG_DIR": t.TempDir(),
 	}
 	a := &app{
 		ctx:    ctx,

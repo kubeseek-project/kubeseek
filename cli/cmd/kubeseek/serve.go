@@ -179,6 +179,12 @@ func (a *app) runServe(o *serveOpts) error {
 	fmt.Fprintln(a.stdout, a.tf("serve_data", o.data))
 	fmt.Fprintln(a.stdout, a.t("serve_stop"))
 
+	target := ""
+	if o.snapshot == "" {
+		target = a.serveTarget(o.kubeconfig, o.context)
+	}
+	defer a.noteServe(displayURL, target, o.data)() // for kubeseek mcp serve (servenote.go)
+
 	cmd := exec.CommandContext(a.ctx, serverPath, args...)
 	cmd.Env = env
 	cmd.Stdout, cmd.Stderr = a.stderr, a.stderr
