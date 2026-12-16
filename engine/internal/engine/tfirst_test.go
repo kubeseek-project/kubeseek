@@ -6,6 +6,7 @@ import (
 
 	"github.com/kubeseek-project/kubeseek/contracts/observation"
 	"github.com/kubeseek-project/kubeseek/engine/internal/evaluate"
+	"github.com/kubeseek-project/kubeseek/engine/internal/facts"
 )
 
 // A T-only search stops ALL at the first non-T operand, which turns
@@ -58,6 +59,19 @@ func TestStaticTImpossibleUnobservedHostFile(t *testing.T) {
 	it["path"] = "<not-collected>"
 	for _, k := range []string{"exists", "mode", "owner"} {
 		delete(it, k)
+	}
+	// the running Pods' kubelet token files are observed host files: this
+	// cluster's Pods mount no token
+	for _, r := range unobserved.Snapshot.Resources {
+		if r.Ref.Kind != "Pod" {
+			continue
+		}
+		spec := facts.PodSpec(r)
+		spec["automountServiceAccountToken"] = false
+		spec["volumes"] = []any{}
+		for _, c := range spec["containers"].([]any) {
+			c.(map[string]any)["volumeMounts"] = []any{}
+		}
 	}
 	for _, c := range []struct {
 		name  string

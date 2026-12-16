@@ -11,7 +11,8 @@ func init() { Register("facts.host_files", hostFiles) }
 const HostPathFileBasis = "HOSTPATH_TYPE_FILE_MOUNTED_BY_RUNNING_CONTAINER"
 
 // hostFiles implements facts.host_files: host file observations bound
-// to their Node, from two sources:
+// to their Node, from two sources (plus the kubelet Pod token files derived
+// from the Pod specs, tokenfiles.go):
 //
 //   - the host.files dataset (collector records). Paths and existence the
 //     collector did not record stay unobserved (no `exists` field); only an
@@ -76,13 +77,14 @@ func hostFiles(env *Env) Result {
 		}
 	}
 	rows = append(rows, hostPathFileRows(env, seen)...)
+	rows = append(rows, tokenFileRows(env)...)
 	// The dataset is a selected list of target files of the
 	// nodes it covers; it does not prove that a node it does not cover lacks
 	// them. Such a node gets a row whose file is not collected, so a lineage
 	// on it stays undecided instead of meeting an empty domain.
 	covered := map[string]bool{}
 	for _, r := range rows {
-		if uid := strOf(get(r, "node_ref", "uid")); uid != "" && r["basis"] != HostPathFileBasis {
+		if uid := strOf(get(r, "node_ref", "uid")); uid != "" && r["basis"] != HostPathFileBasis && r["basis"] != TokenFileBasis {
 			covered[uid] = true
 		}
 	}
