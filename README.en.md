@@ -288,7 +288,7 @@ kubeseek install --agentless --dry-run   # for admins who don't use kubeseek: ha
 Running just `kubeseek` in a terminal opens a home screen where you pick with the arrow keys. It shows the cluster, the last scan, what is installed, and your permissions, and from there you can Scan now, View results, Compare with an earlier result, Change cluster, Open the dashboard, Install and settings, Connect an AI client, Check the environment, and change the language. You do not need to know the commands.
 
 - The scan options you pick are remembered per cluster, and Scan now uses them.
-- To use a kubeconfig file you were given, pick it under "Change cluster"; it is used for this time only.
+- To use a kubeconfig file you were given, pick it under "Change cluster"; KubeSeek keeps using it the next time too. Picking "Back to the usual kubeconfig", or the file going away, switches back.
 - Without kubectl, only the context list and install status stay empty; scanning still works.
 - Where there is no terminal, such as CI, use the commands and flags instead.
 
@@ -528,7 +528,8 @@ kubeseek mcp install --client claude-code      # or claude-desktop, or print (pr
 ~~~
 
 - After registration, the client runs `kubeseek mcp serve` itself. There is no separate server to keep running.
-- If the cluster has a dashboard server, KubeSeek opens a port-forward to 127.0.0.1 with your kubeconfig and reads that server's latest scan results. Otherwise it reads this computer's `kubeseek-results/` (`--source`, `--context`, `--results`).
+- If the cluster has a dashboard server, KubeSeek opens a port-forward to 127.0.0.1 with your kubeconfig and reads that server's latest scan results. Otherwise it reads the dashboard on this computer (`kubeseek serve`) that scans the same cluster, and without one this computer's `kubeseek-results/` (`--source`, `--context`, `--results`).
+- Reading a dashboard gives the same tools as a server, risk acceptances and fix progress included. With agentless access, start `kubeseek serve` before the client: the dashboard is looked for when the client runs `kubeseek mcp serve`.
 - With `--siem`, it also turns on tools that convert attack paths into detection rules: Sigma rules for Kubernetes audit logs, Splunk, Elastic, and Microsoft Sentinel queries, and Falco rules.
 - To write detection rules to files only, use `kubeseek-mcp` in the release folder: [`mcp/README.md`](mcp/README.md)
 

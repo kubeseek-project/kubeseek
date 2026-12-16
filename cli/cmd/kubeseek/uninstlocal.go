@@ -33,7 +33,7 @@ var uninstLocalMessages = map[string][2]string{
 	"local_kc":           {"kubeconfig for scans (its token no longer works)", "스캔용 kubeconfig (토큰은 이미 끊김)"},
 	"local_res":          {"scan result (snapshot.json holds the cluster's configuration)", "스캔 결과 (snapshot.json에 클러스터 구성이 들어 있음)"},
 	"local_conf":         {"KubeSeek's settings (%s)", "KubeSeek 설정 (%s)"},
-	"conf_lang":          {"language", "언어"},
+	"conf_lang":          {"language and the kubeconfig file picked", "언어와 고른 kubeconfig 파일"},
 	"conf_asff":          {"ASFF export target", "ASFF 내보내기 대상"},
 	"conf_opts":          {"scan options", "스캔 옵션"},
 	"q_local":            {"Delete what KubeSeek made on this computer, all but the scan results?", "스캔 결과 말고 KubeSeek이 이 컴퓨터에 만든 것을 모두 지울까요?"},

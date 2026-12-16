@@ -288,7 +288,7 @@ kubeseek install --agentless --dry-run   # kubeseek을 쓰지 않는 관리자�
 터미널에서 `kubeseek`만 실행하면 화살표 키로 고르는 첫 화면이 뜹니다. 지금 클러스터, 마지막 스캔, 설치 상태, 권한을 보여 주고, 지금 스캔, 결과 보기, 지난 결과와 비교, 클러스터 바꾸기, 대시보드 열기, 클러스터에 설치·설정, AI 클라이언트 연결, 환경 점검, 언어 바꾸기를 여기서 고릅니다. 명령어를 몰라도 됩니다.
 
 - 클러스터별로 고른 스캔 옵션을 기억했다가 "지금 스캔"에 그대로 씁니다.
-- 받은 kubeconfig 파일은 "클러스터 바꾸기"에서 고르면 이번에만 씁니다.
+- 받은 kubeconfig 파일은 "클러스터 바꾸기"에서 고르면 다음에 켤 때도 그 파일을 씁니다. "원래 kubeconfig로 돌아가기"를 고르거나 파일이 없어지면 원래대로 돌아갑니다.
 - kubectl이 없으면 context 목록과 설치 상태만 비고, 스캔은 그대로 됩니다.
 - CI처럼 터미널이 아닌 곳에서는 첫 화면 없이 명령과 플래그로 씁니다.
 
@@ -528,7 +528,8 @@ kubeseek mcp install --client claude-code      # 또는 claude-desktop, print(�
 ~~~
 
 - 등록 후 클라이언트가 `kubeseek mcp serve`를 직접 실행합니다. 따로 띄워 둘 서버는 없습니다.
-- 클러스터에 대시보드 서버가 있으면 내 kubeconfig로 127.0.0.1에 port-forward를 열어 그 서버의 최신 스캔 결과를 읽습니다. 없으면 이 컴퓨터의 `kubeseek-results/`를 읽습니다(`--source`, `--context`, `--results`).
+- 클러스터에 대시보드 서버가 있으면 내 kubeconfig로 127.0.0.1에 port-forward를 열어 그 서버의 최신 스캔 결과를 읽습니다. 없으면 같은 클러스터를 스캔하는 이 컴퓨터의 대시보드(`kubeseek serve`)를 읽고, 그것도 없으면 이 컴퓨터의 `kubeseek-results/`를 읽습니다(`--source`, `--context`, `--results`).
+- 대시보드에서 읽으면 위험 수용과 조치 진행 도구까지 서버와 같은 도구가 나옵니다. 에이전트리스라면 `kubeseek serve`를 먼저 띄운 뒤 클라이언트를 켜세요. 클라이언트가 `kubeseek mcp serve`를 실행할 때 대시보드를 찾습니다.
 - `--siem`을 주면 공격 경로를 탐지 룰로 바꾸는 도구도 켭니다: Kubernetes 감사 로그용 Sigma 룰, Splunk·Elastic·Microsoft Sentinel 쿼리, Falco 룰.
 - 탐지 룰만 파일로 만들려면 릴리스 폴더의 `kubeseek-mcp`를 씁니다: [`mcp/README.md`](mcp/README.md)
 

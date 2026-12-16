@@ -69,7 +69,7 @@ func TestUninstallLocal(t *testing.T) {
 	out := r.stdout
 	for _, w := range []string{"Left on this computer for this cluster (" + server + "):", "kubeconfig for scans (its token no longer works)",
 		"Deleted: " + filepath.Join(dir, "kubeseek-reader-prod.kubeconfig"),
-		"KubeSeek's settings (language, ASFF export target, scan options)", "Deleted: " + filepath.Join(cfg, "prefs.json"), "Deleted: " + filepath.Join(cfg, "scan-options.json"),
+		"KubeSeek's settings (language and the kubeconfig file picked, ASFF export target, scan options)", "Deleted: " + filepath.Join(cfg, "prefs.json"), "Deleted: " + filepath.Join(cfg, "scan-options.json"),
 		"The scan results are not deleted", "To delete what is left on this computer:", removeCmd(abs)} {
 		if !strings.Contains(out, w) {
 			t.Errorf("lacks %q:\n%s", w, out)

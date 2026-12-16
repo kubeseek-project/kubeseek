@@ -70,7 +70,7 @@ var homeMessages = map[string][2]string{
 	"home_d_scan":    {"Read the cluster and scan its attack paths and settings", "클러스터를 읽어 공격 경로와 설정을 스캔합니다"},
 	"home_d_results": {"Open a saved result (what to fix first, paths, posture checks)", "저장된 결과를 엽니다 (먼저 고칠 것, 경로, 설정 점검)"},
 	"home_d_compare": {"Compare two results: paths cut and paths that newly hold", "두 결과를 비교해 끊긴 경로와 새로 성립한 경로를 봅니다"},
-	"home_d_ctx":     {"Pick the context or kubeconfig file to use for now", "이번에 쓸 context나 kubeconfig 파일을 고릅니다"},
+	"home_d_ctx":     {"Pick the context or kubeconfig file to use (a file picked is used next time too)", "쓸 context나 kubeconfig 파일을 고릅니다 (고른 파일은 다음에 켤 때도 씀)"},
 	"home_d_dash":    {"See the results in a browser", "브라우저로 결과를 봅니다"},
 	"home_d_install": {"Install and set up In-cluster (scheduled scan · dashboard) or Agentless (read access for outside scans)", "인클러스터(정기 스캔·대시보드)나 에이전트리스(외부 스캔용 읽기 권한)를 설치하고 설정합니다"},
 	"home_d_mcp":     {"Connect an AI client so it can read the results (MCP)", "AI 클라이언트가 결과를 읽을 수 있게 연결합니다 (MCP)"},
@@ -96,7 +96,7 @@ var homeMessages = map[string][2]string{
 	"home_cmp_new":              {"The later result, of the same cluster", "같은 클러스터의 나중 결과 고르기"},
 	"home_cmp_none_new":         {"No later result of this cluster.", "이 클러스터의 나중 결과가 없습니다."},
 	"home_cmp_none":             {"Two results of one cluster are needed.", "같은 클러스터의 결과가 두 개 있어야 비교할 수 있습니다."},
-	"home_ctx_head":             {"The context picked here is used for now only: the kubeconfig's current context stays.", "여기서 고른 context는 이번에만 씁니다. kubeconfig의 현재 context는 그대로입니다."},
+	"home_ctx_head":             {"The context picked here is used for now only: the kubeconfig's current context stays. A kubeconfig file picked here is used next time too.", "여기서 고른 context는 이번에만 쓰고, kubeconfig의 현재 context는 그대로입니다. 고른 kubeconfig 파일은 다음에 켤 때도 씁니다."},
 	"home_ctx_now":              {"in use", "지금"},
 	"home_ctx_set":              {"Using %s for now.", "이번에는 %s를 씁니다."},
 	"home_ctx_in_file":          {"Contexts of %s", "%s 파일의 context"},
@@ -105,10 +105,12 @@ var homeMessages = map[string][2]string{
 	"home_ctx_other_q":          {"Path of the kubeconfig file", "kubeconfig 파일 경로"},
 	"home_ctx_usual":            {"Back to the usual kubeconfig", "원래 kubeconfig로 돌아가기"},
 	"home_file":                 {"file %s", "파일 %s"},
-	"home_file_set":             {"Using the file %s (context %s) for now.", "이번에는 %s 파일(context %s)을 씁니다."},
+	"home_file_set":             {"Using the file %s (context %s), also next time.", "이제 %s 파일(context %s)을 씁니다. 다음에 켤 때도 이 파일을 씁니다."},
 	"home_file_usual":           {"Using the usual kubeconfig again.", "원래 kubeconfig로 돌아왔습니다."},
-	"home_file_set_as_is":       {"Using the file %s for now: without kubectl its contexts are not listed, a scan uses its current one.", "이번에는 %s 파일을 씁니다. kubectl이 없어 context 목록은 볼 수 없고, 스캔은 파일의 현재 context로 합니다."},
-	"home_file_only":            {"%s (this time only)", "%s (이번만 사용)"},
+	"home_file_set_as_is":       {"Using the file %s, also next time: without kubectl its contexts are not listed, a scan uses its current one.", "이제 %s 파일을 씁니다(다음에 켤 때도). kubectl이 없어 context 목록은 볼 수 없고, 스캔은 파일의 현재 context로 합니다."},
+	"home_file_only":            {"%s (picked in Change cluster)", "%s ('클러스터 바꾸기'에서 고름)"},
+	"home_file_gone":            {"the kubeconfig file picked before is not there any more, so the usual kubeconfig is used: %s", "전에 고른 kubeconfig 파일이 없어 원래 kubeconfig를 씁니다: %s"},
+	"e_home_file_keep":          {"%s (could not keep it for next time: %v)", "%s (다음에도 쓰도록 저장하지 못함: %v)"},
 	"home_dash_cluster":         {"The dashboard in the cluster (kubeseek dashboard)", "클러스터의 대시보드 (kubeseek dashboard)"},
 	"home_dash_local":           {"Run it on this computer (kubeseek serve)", "이 컴퓨터에서 띄우기 (kubeseek serve)"},
 	"home_inst_new":             {"Install", "설치하기"},
@@ -147,7 +149,8 @@ const (
 type homeState struct {
 	mu        sync.Mutex
 	ctx       string // chosen for this run ("": the kubeconfig's current)
-	file      string // a kubeconfig file chosen for this run ("": the usual one)
+	file      string // a kubeconfig file chosen, kept for the next runs ("": the usual one)
+	fileGone  string // the kubeconfig file kept from before, not there any more
 	noKubectl bool
 	kc        *kubeConf
 	kcErr     string // why there is no kc
@@ -238,7 +241,25 @@ func (a *app) home() error {
 	a.inHome = true
 	defer func() { a.getenv, a.lang, a.inHome = getenv, lang, false }()
 	defer a.stopDashboard()
-	return runtimeErr(a.explore(a.homePage(&homeState{})))
+	return runtimeErr(a.explore(a.homePage(a.newHomeState())))
+}
+
+// newHomeState starts with the kubeconfig file picked in Change cluster
+// before (prefs.json), while it is there; gone, it is forgotten and the
+// first screen says so.
+func (a *app) newHomeState() *homeState {
+	st := &homeState{}
+	f := loadPrefs(a.getenv).Kubeconfig
+	if f == "" {
+		return st
+	}
+	if fi, err := os.Stat(f); err == nil && !fi.IsDir() {
+		st.file = f
+		return st
+	}
+	st.fileGone = f
+	_ = updatePrefs(a.getenv, func(p *prefs) { p.Kubeconfig = "" })
+	return st
 }
 
 // readKubeConf lists the contexts of the kubeconfig (file, "": the usual
@@ -314,6 +335,9 @@ func (a *app) homePage(st *homeState) *xPage {
 			l += "  " + c(cDim, a.t("home_chosen"))
 		}
 		row(" ", a.t("home_l_cluster"), l)
+	}
+	if st.fileGone != "" {
+		row(c(cYellow, "▲"), a.t("home_l_file"), c(cYellow, a.tf("home_file_gone", st.fileGone)))
 	}
 
 	// the credential: warned of before it expires (kubeseek-collector target
@@ -823,8 +847,23 @@ func accessFiles(dir string) []string {
 }
 
 // useKubeconfig makes the kubeconfig file f ("": the usual one) and its
-// current context the ones of this run, when kubectl can read it.
+// current context the ones of this run, when kubectl can read it. The
+// file is kept for the next runs (prefs.json, its path only).
 func (a *app) useKubeconfig(st *homeState, f string) (string, error) {
+	msg, err := a.switchKubeconfig(st, f)
+	if err != nil {
+		return "", err
+	}
+	st.mu.Lock()
+	f = st.file // absolute
+	st.mu.Unlock()
+	if err := updatePrefs(a.getenv, func(p *prefs) { p.Kubeconfig = f }); err != nil {
+		return a.tf("e_home_file_keep", msg, err), nil
+	}
+	return msg, nil
+}
+
+func (a *app) switchKubeconfig(st *homeState, f string) (string, error) {
 	if f != "" {
 		abs, err := filepath.Abs(f)
 		if err != nil {
@@ -842,7 +881,7 @@ func (a *app) useKubeconfig(st *homeState, f string) (string, error) {
 	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	st.file, st.kc, st.kcErr, st.noKubectl, st.ctx = f, kc, why, noKubectl, ""
+	st.file, st.kc, st.kcErr, st.noKubectl, st.ctx, st.fileGone = f, kc, why, noKubectl, "", ""
 	switch {
 	case f == "":
 		return a.t("home_file_usual"), nil

@@ -10,6 +10,8 @@ import (
 // config directory (prefs.json) so kubeseek starts in it next time, also
 // before anything is installed. --lang and KUBESEEK_LANG still come first;
 // the locale variables and the OS language only after it (detectLang).
+// prefs.json also keeps the kubeconfig file picked on the first screen
+// (home.go): its path only.
 
 func init() {
 	for k, v := range langPrefMessages {
@@ -39,7 +41,8 @@ func configDir(getenv func(string) string) (string, error) {
 }
 
 type prefs struct {
-	Lang string `json:"lang,omitempty"`
+	Lang       string `json:"lang,omitempty"`
+	Kubeconfig string `json:"kubeconfig,omitempty"` // absolute path of the file picked in Change cluster
 }
 
 func prefsPath(getenv func(string) string) (string, error) {
@@ -50,33 +53,49 @@ func prefsPath(getenv func(string) string) (string, error) {
 	return filepath.Join(dir, "prefs.json"), nil
 }
 
-// savedLang is the language picked on the first screen ("": none).
-func savedLang(getenv func(string) string) string {
+// loadPrefs is what prefs.json keeps (nothing when it is missing or
+// unreadable).
+func loadPrefs(getenv func(string) string) prefs {
+	var p prefs
 	path, err := prefsPath(getenv)
 	if err != nil {
-		return ""
+		return p
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return ""
+		return p
 	}
-	var p prefs
-	if json.Unmarshal(b, &p) != nil || p.Lang == "" {
-		return ""
+	if json.Unmarshal(b, &p) != nil {
+		return prefs{}
 	}
-	return normLang(p.Lang)
+	return p
 }
 
-func saveLang(getenv func(string) string, lang string) error {
+// updatePrefs changes one value of prefs.json and keeps the others.
+func updatePrefs(getenv func(string) string, change func(*prefs)) error {
 	path, err := prefsPath(getenv)
 	if err != nil {
 		return err
 	}
+	p := loadPrefs(getenv)
+	change(&p)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	b, _ := json.MarshalIndent(prefs{Lang: lang}, "", "  ")
+	b, _ := json.MarshalIndent(p, "", "  ")
 	return os.WriteFile(path, append(b, '\n'), 0o600)
+}
+
+// savedLang is the language picked on the first screen ("": none).
+func savedLang(getenv func(string) string) string {
+	if l := loadPrefs(getenv).Lang; l != "" {
+		return normLang(l)
+	}
+	return ""
+}
+
+func saveLang(getenv func(string) string, lang string) error {
+	return updatePrefs(getenv, func(p *prefs) { p.Lang = lang })
 }
 
 // langItem switches the language of the screen and keeps it.

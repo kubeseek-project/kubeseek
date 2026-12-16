@@ -138,7 +138,7 @@ func TestHomeKubeconfigFile(t *testing.T) {
 	}
 	settle(m, press2(m, "down", "down", "enter"))
 	v := m.render()
-	for _, w := range []string{"이번에는 kubeseek-reader-prod.kubeconfig 파일(context kubeseek-reader@prod)을 씁니다.",
+	for _, w := range []string{"이제 kubeseek-reader-prod.kubeconfig 파일(context kubeseek-reader@prod)을 씁니다.",
 		"kubeseek-reader-prod.kubeconfig 파일의 context", "kubeseek-reader@prod", "https://10.0.0.1:6443", "원래 kubeconfig로 돌아가기"} {
 		if !strings.Contains(v, w) {
 			t.Errorf("file chosen: lacks %q:\n%s", w, v)
@@ -209,8 +209,78 @@ func TestHomeKubeconfigFile(t *testing.T) {
 	if msg, err := a3.useKubeconfig(st3, f); err != nil || st3.file != f || !strings.Contains(msg, "kubectl이 없어") {
 		t.Errorf("no kubectl: %q %v", msg, err)
 	}
-	if v := newExplorer(a3, a3.homePage(st3), false).render(); !strings.Contains(oneSpace(v), "kubeconfig 파일 kubeseek-reader-prod.kubeconfig (이번만 사용)") || !strings.Contains(v, "> 지금 스캔") {
+	if v := newExplorer(a3, a3.homePage(st3), false).render(); !strings.Contains(oneSpace(v), "kubeconfig 파일 kubeseek-reader-prod.kubeconfig ('클러스터 바꾸기'에서 고름)") || !strings.Contains(v, "> 지금 스캔") {
 		t.Errorf("no kubectl, file:\n%s", v)
+	}
+}
+
+// TestHomeKubeconfigKept: the kubeconfig file picked is the one of the
+// next runs too, next to the language in prefs.json; back to the usual
+// one, or the file gone, it is forgotten.
+func TestHomeKubeconfigKept(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	f := filepath.Join(dir, "kubeseek-reader-prod.kubeconfig")
+	if err := os.WriteFile(f, []byte("apiVersion: v1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a, _ := homeApp(t, "ok")
+	if st := a.newHomeState(); st.file != "" || st.fileGone != "" {
+		t.Fatalf("nothing kept yet: %+v", st)
+	}
+
+	// picked by a relative path: kept as the absolute one
+	if _, err := a.useKubeconfig(&homeState{}, filepath.Base(f)); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadPrefs(a.getenv).Kubeconfig; got != f {
+		t.Fatalf("kept %q, want %q", got, f)
+	}
+	st := a.newHomeState()
+	if st.file != f || !slices.Equal(st.ctxArgs(), []string{"--kubeconfig", f}) {
+		t.Fatalf("next run: file %q", st.file)
+	}
+	screen := func(st *homeState) string {
+		m := newExplorer(a, a.homePage(st), false)
+		m.w, m.h = 400, 40
+		return oneSpace(m.render())
+	}
+	if v := screen(st); !strings.Contains(v, "kubeseek-reader@prod (https://10.0.0.1:6443) 파일 kubeseek-reader-prod.kubeconfig") {
+		t.Errorf("next run's first screen:\n%s", v)
+	}
+
+	// the language is saved apart from it, and keeps it
+	if err := saveLang(a.getenv, "en"); err != nil {
+		t.Fatal(err)
+	}
+	if p := loadPrefs(a.getenv); p.Lang != "en" || p.Kubeconfig != f {
+		t.Errorf("after the language: %+v", p)
+	}
+
+	// back to the usual one: forgotten, the language stays
+	if _, err := a.useKubeconfig(st, ""); err != nil {
+		t.Fatal(err)
+	}
+	if p := loadPrefs(a.getenv); p.Kubeconfig != "" || p.Lang != "en" || a.newHomeState().file != "" {
+		t.Errorf("usual: %+v", p)
+	}
+
+	// the file gone: the usual one, said once, forgotten
+	if _, err := a.useKubeconfig(st, f); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(f); err != nil {
+		t.Fatal(err)
+	}
+	st = a.newHomeState()
+	if st.file != "" || st.fileGone != f || loadPrefs(a.getenv).Kubeconfig != "" {
+		t.Fatalf("gone: %+v", st)
+	}
+	if v := screen(st); !strings.Contains(v, "kubeconfig 파일 전에 고른 kubeconfig 파일이 없어 원래 kubeconfig를 씁니다: "+f) || !strings.Contains(v, "클러스터 test-ctx") {
+		t.Errorf("gone, first screen:\n%s", v)
+	}
+	if st := a.newHomeState(); st.fileGone != "" {
+		t.Errorf("said again: %+v", st)
 	}
 }
 
