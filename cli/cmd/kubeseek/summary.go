@@ -633,7 +633,7 @@ func (a *app) objText(d *digestDoc, ref map[string]any) string {
 	case "Namespace":
 		return a.tf("obj_ns", a.objName(d, uid))
 	case "HostFile":
-		p := refStr(ref, "path")
+		p := shortHostPath(refStr(ref, "path"))
 		if p == "" {
 			p = a.t("obj_no_path")
 		}
@@ -706,6 +706,10 @@ func (a *app) whyDetail(detail string) string {
 		return ""
 	}
 	if l := a.t("whyd_" + detail); l != "whyd_"+detail {
+		return l
+	}
+	// a detail that is itself a reason (host_file_access_assumed:<reason>)
+	if l := a.t("why_" + detail); l != "why_"+detail {
 		return l
 	}
 	if i := strings.LastIndex(detail, "/"); i >= 0 {
