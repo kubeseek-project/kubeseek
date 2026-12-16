@@ -59,7 +59,7 @@ function CheckEvaluationPicker({id}: {id: string}) {
       <Select value={id} onValueChange={v => go(v, {})}>
         <SelectTrigger aria-label="설정 점검 평가" className="attack-scenario-trigger"><SelectValue /></SelectTrigger>
         <SelectContent className="attack-scenario-menu attack-eval-menu" position="popper" align="start" sideOffset={6}>
-          {ids.map(e => <SelectItem key={e.id} value={e.id}>{e.finished_at ? `${dateTime(e.finished_at)} · ${e.id.slice(-6)}` : e.id}</SelectItem>)}
+          {ids.map(e => <SelectItem key={e.id} value={e.id}>{e.collected_at || e.finished_at ? `${dateTime(e.collected_at || e.finished_at)} · ${e.id.slice(-6)}` : e.id}</SelectItem>)}
         </SelectContent>
       </Select>
     </div>

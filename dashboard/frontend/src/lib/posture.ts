@@ -206,7 +206,7 @@ export function pathTrend(evaluations: {id: string; state: string; collected_at?
     .slice()
     .reverse()
     .map(e => {
-      const at = dateTime(e.finished_at ?? e.collected_at);
+      const at = dateTime(e.collected_at || e.finished_at);
       return {id: e.id, label: at.slice(5, 16), title: `${at} · ${e.id}`, TRUE: e.summary!.paths!.TRUE, UNKNOWN: e.summary!.paths!.UNKNOWN, FAIL: e.summary!.checks?.checks.fail, RISKY: e.summary!.checks?.fail_objects};
     });
 }

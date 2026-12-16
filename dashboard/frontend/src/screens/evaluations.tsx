@@ -73,6 +73,7 @@ export function EvaluationTable({evaluations, onCancel, onDelete}: {evaluations:
           <TableHead>평가</TableHead>
           <TableHead>상태</TableHead>
           <TableHead>방식</TableHead>
+          <TableHead title="목록은 이 시각 순서입니다">수집</TableHead>
           <TableHead>시작</TableHead>
           <TableHead>걸린 시간</TableHead>
           <TableHead>경로 (성립·판단 불가)</TableHead>
@@ -86,6 +87,7 @@ export function EvaluationTable({evaluations, onCancel, onDelete}: {evaluations:
             <TableCell><a className="table-link mono" href={href({name: "record", id: e.id})}>{e.id}</a></TableCell>
             <TableCell>{finished(e.state) ? <StateBadge evaluation={e} /> : <div className="ks-run-cell"><RunProgress evaluation={e} label="실행 중" /></div>}</TableCell>
             <TableCell>{TRIGGER_LABEL[e.trigger] ?? e.trigger}</TableCell>
+            <TableCell className="whitespace-nowrap">{e.collected_at ? dateTime(e.collected_at) : <span className="ks-muted">—</span>}</TableCell>
             <TableCell className="whitespace-nowrap">{dateTime(e.started_at ?? e.created_at)}</TableCell>
             <TableCell>{duration(e.started_at, e.finished_at)}</TableCell>
             <TableCell><Counts summary={e.summary} /></TableCell>

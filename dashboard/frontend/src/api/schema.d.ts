@@ -124,12 +124,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Evaluations, newest first */
+        /**
+         * Evaluations, newest first
+         * @description Newest by when the evaluation's input was collected (collected_at), so
+         *     an imported report of an older scan takes the place of its scan, not of
+         *     its import; an evaluation that has not read its snapshot yet goes by
+         *     created_at. Ties go by id. status.last_finished follows the same order.
+         */
         get: {
             parameters: {
                 query?: {
                     limit?: number;
-                    /** @description Only evaluations older than this one */
+                    /** @description Only evaluations after this one in the list's order; an id that names no evaluation lists nothing */
                     before?: components["schemas"]["EvaluationID"];
                 };
                 header?: never;

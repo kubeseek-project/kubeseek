@@ -19,7 +19,7 @@ import type {CheckRow} from "../api/client.ts";
 import {DEFAULT_PREFS, parsePrefs} from "./prefs.ts";
 import {EFFECT_LABEL, effectLabel} from "./effects.ts";
 import {kindFamily} from "./kind-color.ts";
-import {periodStart, withinPeriod} from "./period.ts";
+import {evaluatedAt, periodStart, withinPeriod} from "./period.ts";
 import {buildTrend, trendChange, trendClusters, trendCSV, trendWindow, type TrendEvaluation} from "./trend.ts";
 import {adminChain, adminMap, chainModels, edgeTag, parseChains, reachedStates, reachRows, shortLabel, stateLabel, stateParts} from "./chains.ts";
 import {CLUSTER_SCOPE, composition, concentration, coverage, gains, pathTrend, reasonLabel, remediationProgress, starts, thinTrend, unserved} from "./posture.ts";
@@ -1097,4 +1097,16 @@ test("identity chains: the admin map draws the engine's chains once, farthest fi
   assert.equal(three.edges.filter(e => e.to === "noderoot:cp").length, 1);
   // a model with no admin chain draws nothing
   assert.deepEqual(adminMap(mk([]), "general-v1").columns, []);
+});
+
+test("evaluation time: the scan the results describe, an import kept at its scan", () => {
+  const imported = {created_at: "2026-12-16T09:00:00Z", finished_at: "2026-12-16T09:00:05Z", collected_at: "2026-12-10T01:00:00Z"};
+  assert.equal(evaluatedAt(imported), Date.parse("2026-12-10T01:00:00Z"));
+  // not collected yet: when it finished, else when it was asked for; an empty collection time is none
+  assert.equal(evaluatedAt({...imported, collected_at: ""}), Date.parse("2026-12-16T09:00:05Z"));
+  assert.equal(evaluatedAt({created_at: "2026-12-16T09:00:00Z", finished_at: null, collected_at: null}), Date.parse("2026-12-16T09:00:00Z"));
+  // a week back from the import, the six-day-old scan is in and the earlier one is out
+  const now = Date.parse("2026-12-16T10:00:00Z");
+  const old = {...imported, collected_at: "2026-12-01T00:00:00Z"};
+  assert.deepEqual(withinPeriod([imported, old], "7d", now), [imported]);
 });

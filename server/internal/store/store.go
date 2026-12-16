@@ -103,7 +103,8 @@ CREATE TABLE IF NOT EXISTS evaluations (
   report_sha256 TEXT NOT NULL DEFAULT '',
   summary TEXT NOT NULL DEFAULT '',
   warnings TEXT NOT NULL DEFAULT '[]',
-  token_sha256 TEXT NOT NULL DEFAULT ''
+  token_sha256 TEXT NOT NULL DEFAULT '',
+  sort_at TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS evaluations_created ON evaluations(created_at);
 CREATE TABLE IF NOT EXISTS audit (
@@ -167,7 +168,62 @@ func Open(dir string) (*Store, error) {
 			return nil, fmt.Errorf("store schema: %w", err)
 		}
 	}
+	if err := addColumn(db, "evaluations", "sort_at", `TEXT NOT NULL DEFAULT ''`); err == nil {
+		err = fillSortAt(db)
+		if err == nil {
+			_, err = db.Exec(`CREATE INDEX IF NOT EXISTS evaluations_sort ON evaluations(sort_at, id)`)
+		}
+		if err != nil {
+			db.Close()
+			return nil, fmt.Errorf("store schema: %w", err)
+		}
+	} else {
+		db.Close()
+		return nil, fmt.Errorf("store schema: %w", err)
+	}
 	return &Store{db: db, dir: dir}, nil
+}
+
+// sortLayout is a fixed-width UTC time, so the text orders as the time does.
+const sortLayout = "2006-01-02T15:04:05.000000000Z"
+
+// sortAt is when an evaluation's input was collected, the time its results
+// describe; before the snapshot is read, when the evaluation was made. An
+// imported report keeps the time its scan ran, not the time it came in.
+func sortAt(collected string, created time.Time) string {
+	if t, err := time.Parse(time.RFC3339Nano, collected); err == nil {
+		return t.UTC().Format(sortLayout)
+	}
+	return created.UTC().Format(sortLayout)
+}
+
+// fillSortAt gives the rows a store made before sort_at their order time.
+func fillSortAt(db *sql.DB) error {
+	rows, err := db.Query(`SELECT id, created_at, collected_at FROM evaluations WHERE sort_at = ''`)
+	if err != nil {
+		return err
+	}
+	type row struct{ id, at string }
+	var fill []row
+	for rows.Next() {
+		var id, created, collected string
+		if err := rows.Scan(&id, &created, &collected); err != nil {
+			rows.Close()
+			return err
+		}
+		fill = append(fill, row{id, sortAt(collected, parseTS(created))})
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	for _, r := range fill {
+		if _, err := db.Exec(`UPDATE evaluations SET sort_at=? WHERE id=?`, r.at, r.id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }
@@ -228,18 +284,24 @@ func (s *Store) Create(e *Evaluation) error {
 	if err := os.MkdirAll(s.Dir(e.ID), 0o700); err != nil {
 		return err
 	}
-	_, err := s.db.Exec(`INSERT INTO evaluations (id, state, trigger, created_at) VALUES (?, ?, ?, ?)`,
-		e.ID, e.State, e.Trigger, ts(e.CreatedAt))
+	_, err := s.db.Exec(`INSERT INTO evaluations (id, state, trigger, created_at, sort_at) VALUES (?, ?, ?, ?, ?)`,
+		e.ID, e.State, e.Trigger, ts(e.CreatedAt), sortAt(e.CollectedAt, e.CreatedAt))
 	return err
 }
 
-// Update writes every field of e.
+// Update writes every field of e. Once the input's collection time is
+// known the evaluation takes its place in the order by it.
 func (s *Store) Update(e *Evaluation) error {
 	warn, _ := json.Marshal(nonNil(e.Warnings))
+	var order any
+	if _, err := time.Parse(time.RFC3339Nano, e.CollectedAt); err == nil {
+		order = sortAt(e.CollectedAt, e.CreatedAt)
+	}
 	res, err := s.db.Exec(`UPDATE evaluations SET state=?, phase=?, started_at=?, finished_at=?, error=?, cluster_id=?,
-		collected_at=?, snapshot_sha256=?, supplement_sha256=?, report_sha256=?, summary=?, warnings=?, token_sha256=? WHERE id=?`,
+		collected_at=?, snapshot_sha256=?, supplement_sha256=?, report_sha256=?, summary=?, warnings=?, token_sha256=?,
+		sort_at=COALESCE(?, sort_at) WHERE id=?`,
 		e.State, e.Phase, tsPtr(e.StartedAt), tsPtr(e.FinishedAt), e.Error, e.ClusterID, e.CollectedAt,
-		e.SnapshotSHA256, e.SupplementSHA256, e.ReportSHA256, string(e.Summary), string(warn), e.TokenSHA256, e.ID)
+		e.SnapshotSHA256, e.SupplementSHA256, e.ReportSHA256, string(e.Summary), string(warn), e.TokenSHA256, order, e.ID)
 	if err != nil {
 		return err
 	}
@@ -292,8 +354,10 @@ func (s *Store) Get(id string) (*Evaluation, error) {
 	return e, err
 }
 
-// List returns evaluations newest first: at most limit, created before
-// the evaluation named by before ("" for the newest).
+// List returns evaluations newest first, by when their input was collected
+// (an evaluation not yet that far by when it was made), then by id: at most
+// limit, after the evaluation named by before in that order ("" for the
+// newest). A before that names no evaluation lists nothing.
 func (s *Store) List(limit int, before string) ([]*Evaluation, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 50
@@ -301,10 +365,10 @@ func (s *Store) List(limit int, before string) ([]*Evaluation, error) {
 	q := `SELECT ` + evalCols + ` FROM evaluations`
 	args := []any{}
 	if before != "" {
-		q += ` WHERE id < ?`
+		q += ` WHERE (sort_at, id) < (SELECT sort_at, id FROM evaluations WHERE id = ?)`
 		args = append(args, before)
 	}
-	q += ` ORDER BY id DESC LIMIT ?`
+	q += ` ORDER BY sort_at DESC, id DESC LIMIT ?`
 	args = append(args, limit)
 	rows, err := s.db.Query(q, args...)
 	if err != nil {
@@ -340,10 +404,10 @@ func (s *Store) Unfinished() ([]*Evaluation, error) {
 	return out, rows.Err()
 }
 
-// LastFinished returns the newest evaluation that reached a final state,
-// or nil.
+// LastFinished returns the newest evaluation, in List's order, that reached
+// a final state, or nil.
 func (s *Store) LastFinished() (*Evaluation, error) {
-	e, err := scanEval(s.db.QueryRow(`SELECT `+evalCols+` FROM evaluations WHERE state IN (?, ?, ?) ORDER BY id DESC LIMIT 1`,
+	e, err := scanEval(s.db.QueryRow(`SELECT `+evalCols+` FROM evaluations WHERE state IN (?, ?, ?) ORDER BY sort_at DESC, id DESC LIMIT 1`,
 		Succeeded, Failed, Canceled))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil

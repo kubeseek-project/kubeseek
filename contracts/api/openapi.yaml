@@ -81,9 +81,14 @@ paths:
     get:
       tags: [public]
       summary: Evaluations, newest first
+      description: |
+        Newest by when the evaluation's input was collected (collected_at), so
+        an imported report of an older scan takes the place of its scan, not of
+        its import; an evaluation that has not read its snapshot yet goes by
+        created_at. Ties go by id. status.last_finished follows the same order.
       parameters:
         - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 500, default: 50}}
-        - {name: before, in: query, schema: {$ref: "#/components/schemas/EvaluationID"}, description: Only evaluations older than this one}
+        - {name: before, in: query, schema: {$ref: "#/components/schemas/EvaluationID"}, description: "Only evaluations after this one in the list's order; an id that names no evaluation lists nothing"}
       responses:
         "200":
           description: OK

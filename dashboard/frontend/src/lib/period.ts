@@ -20,9 +20,13 @@ export function periodStart(period: Period, now = Date.now()): number | null {
   return days === null ? null : now - days * 86400000;
 }
 
-/** When an evaluation ran: as it finished, else as it was collected, else as it was asked for. */
+/**
+ * The time an evaluation's results describe: when its input was collected, else (not that far yet)
+ * when it finished, else when it was asked for. An imported report of an older scan stays at its
+ * scan, as the server orders the list.
+ */
 export function evaluatedAt(e: {created_at: string; finished_at?: string | null; collected_at?: string | null}): number {
-  return Date.parse(e.finished_at ?? e.collected_at ?? e.created_at);
+  return Date.parse(e.collected_at || e.finished_at || e.created_at);
 }
 
 export function withinPeriod<T extends {created_at: string; finished_at?: string | null; collected_at?: string | null}>(list: T[], period: Period, now = Date.now()): T[] {

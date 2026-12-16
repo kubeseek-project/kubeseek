@@ -21,6 +21,87 @@ func open(t *testing.T, dir string) *Store {
 	return s
 }
 
+// An evaluation takes its place by when its input was collected: a report
+// imported late, of an older scan, is not the newest.
+func TestOrderByCollection(t *testing.T) {
+	s := open(t, t.TempDir())
+	defer s.Close()
+	for i, id := range ids {
+		if err := s.Create(&Evaluation{ID: id, State: Queued, Trigger: Manual, CreatedAt: t0.Add(time.Duration(i) * time.Minute)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// the last made holds a scan from the day before, written with an offset
+	late, _ := s.Get(ids[2])
+	late.State, late.Trigger, late.CollectedAt = Succeeded, Import, "2026-12-06T17:00:00+09:00"
+	if err := s.Update(late); err != nil {
+		t.Fatal(err)
+	}
+	// the first made collected after it was made
+	first, _ := s.Get(ids[0])
+	first.State, first.CollectedAt = Succeeded, t0.Add(30*time.Second).Format(time.RFC3339)
+	if err := s.Update(first); err != nil {
+		t.Fatal(err)
+	}
+	order := func(list []*Evaluation) []string {
+		out := []string{}
+		for _, e := range list {
+			out = append(out, e.ID)
+		}
+		return out
+	}
+	list, _ := s.List(10, "")
+	if got := order(list); len(got) != 3 || got[0] != ids[1] || got[1] != ids[0] || got[2] != ids[2] {
+		t.Errorf("order: %v", got)
+	}
+	// paging follows the same order
+	list, _ = s.List(1, ids[0])
+	if got := order(list); len(got) != 1 || got[0] != ids[2] {
+		t.Errorf("after %s: %v", ids[0], got)
+	}
+	if list, _ := s.List(10, "20261207T000000Z-ffffff"); len(list) != 0 {
+		t.Errorf("before an unknown id: %v", order(list))
+	}
+	if last, _ := s.LastFinished(); last == nil || last.ID != ids[0] {
+		t.Errorf("last finished: %v", last)
+	}
+	// a collection time that does not parse keeps the place it had
+	first.CollectedAt = "unknown"
+	if err := s.Update(first); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := s.List(10, ""); order(list)[1] != ids[0] {
+		t.Errorf("unparsed collection time moved it: %v", order(list))
+	}
+}
+
+// A store from before the order column gets it, filled from each row.
+func TestOrderFilledOnOpen(t *testing.T) {
+	dir := t.TempDir()
+	s := open(t, dir)
+	for i, id := range ids[:2] {
+		if err := s.Create(&Evaluation{ID: id, State: Queued, Trigger: Manual, CreatedAt: t0.Add(time.Duration(i) * time.Minute)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.db.Exec(`UPDATE evaluations SET collected_at=? WHERE id=?`, "2026-12-01T00:00:00Z", ids[1]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`DROP INDEX evaluations_sort`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`ALTER TABLE evaluations DROP COLUMN sort_at`); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	s = open(t, dir)
+	defer s.Close()
+	list, _ := s.List(10, "")
+	if len(list) != 2 || list[0].ID != ids[0] || list[1].ID != ids[1] {
+		t.Errorf("filled order: %v %v", list[0].ID, list[1].ID)
+	}
+}
+
 func TestEvaluations(t *testing.T) {
 	dir := t.TempDir()
 	s := open(t, dir)

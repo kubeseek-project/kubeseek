@@ -81,9 +81,9 @@ export function assetTrend(evaluations: Evaluation[]): TrendPoint[] {
     .slice()
     .reverse()
     .map(e => {
-      // labelled by when the evaluation ran, like the path trend (a fixed snapshot keeps one collection time)
-      const at = dateTime(e.finished_at ?? e.collected_at);
-      return {label: at.slice(5, 16), value: e.summary!.assets!, title: `${at} 평가 · 수집 ${dateTime(e.collected_at)} · ${e.id}`};
+      // labelled by when its input was collected, like the path trend and the list order
+      const at = dateTime(e.collected_at || e.finished_at);
+      return {label: at.slice(5, 16), value: e.summary!.assets!, title: `${at} 수집 · 평가 ${dateTime(e.finished_at)} · ${e.id}`};
     });
 }
 
