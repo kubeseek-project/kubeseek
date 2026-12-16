@@ -110,6 +110,8 @@ jobs:
       # Unit tests, and src/api/schema.d.ts must match contracts/api/openapi.yaml.
       - run: npm test
       - run: npm run build
+      # The release packs these licenses with the dashboard (.goreleaser.yaml).
+      - run: python3 ../../tools/dashboard-licenses.py
 
   release-config:
     name: release configuration

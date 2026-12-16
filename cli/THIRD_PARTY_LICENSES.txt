@@ -1,5 +1,6 @@
 Third-party Go modules built into the kubeseek CLI, with their licenses.
-Regenerate after a dependency change (see cli/docs/ux-design.md, section 8).
+The engine, collector and recommendation tools link a subset of them.
+Regenerate after a dependency change: python -I tools/third-party-licenses.py
 
 ================================================================
 charm.land/bubbletea/v2 v2.3.0

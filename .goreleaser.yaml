@@ -21,6 +21,8 @@ before:
   hooks:
     - npm --prefix dashboard/frontend ci --no-audit --no-fund
     - npm --prefix dashboard/frontend run build
+    # the licenses of the npm packages in the dashboard, into dist/
+    - python3 tools/dashboard-licenses.py
 
 builds:
   - id: kubeseek
@@ -115,6 +117,8 @@ archives:
       - NOTICE
       - README.md
       - cli/THIRD_PARTY_LICENSES.txt
+      - server/THIRD_PARTY_LICENSES.txt
+      - mcp/THIRD_PARTY_LICENSES.txt
       # a single file with dst is placed at dst: renamed
       - src: mcp/README.md
         dst: MCP.md
