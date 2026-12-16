@@ -8,9 +8,9 @@ import {api, type Evaluation} from "@/api";
 import {useLoad} from "@/lib/use-load";
 import {dateTime, duration, finished, TRIGGER_LABEL} from "@/lib/format";
 import {href} from "@/lib/route";
-import {Counts, ErrorNote, Loading, NoData, PageIntro, Panel, PeriodPicker, RunProgress, StateBadge, useRunning} from "@/components/common";
+import {Counts, DayRangePicker, ErrorNote, Loading, NoData, PageIntro, Panel, RunProgress, StateBadge, useRunning} from "@/components/common";
 import {usePrefs} from "@/lib/prefs";
-import {evaluationTime, withinPeriod} from "@/lib/period";
+import {evaluatedAt, evaluationTime, periodRange, rangeBounds, type DayRange} from "@/lib/period";
 import {startEvaluation} from "@/screens/overview";
 import {ReportButtons} from "@/components/report-menu";
 
@@ -123,21 +123,32 @@ export function Evaluations() {
   // The first page polls; older pages are fetched once and kept.
   const head = first.data?.evaluations ?? [];
   const seen = new Set(head.map(e => e.id));
-  const [prefs, setPrefs] = usePrefs();
+  const [prefs] = usePrefs();
+  // an older page that failed to read is not tried again on its own
+  const [stalled, setStalled] = useState(false);
   const all = [...head, ...older.filter(e => !seen.has(e.id))].filter(e => !removed.has(e.id));
-  // The period counts back from now, the one the home trend uses; older pages load on "더 보기" as before.
-  const rows = withinPeriod(all, prefs.period);
+  // a range of days, starting from the period the home trend uses; both days kept
+  const [range, setRange] = useState<DayRange>(() => periodRange(prefs.period));
+  const {start: since, end: until} = rangeBounds(range);
+  const rows = all.filter(e => { const at = evaluatedAt(e); return (since === null || at >= since) && (until === null || at < until); });
   useEffect(() => { if (first.data && first.data.evaluations.length < PAGE) setEnd(true); }, [first.data]);
+  // the list comes newest first: read older pages until one reaches past the range's first day, or,
+  // with no first day, until something in the range shows; past that, scrolling or "더 보기" reads on
+  const oldest = all.length ? evaluatedAt(all[all.length - 1]) : null;
+  const short = oldest !== null && (since !== null ? oldest >= since : rows.length === 0);
+  useEffect(() => { if (first.data && short && !end && !more && !stalled) void loadMore(); });
 
   async function loadMore() {
     const last = all[all.length - 1];
     if (!last) return;
     setMore(true);
+    setStalled(false);
     try {
       const page = await api.evaluations({limit: PAGE, before: last.id});
       setOlder(o => [...o, ...page.evaluations]);
       if (page.evaluations.length < PAGE) setEnd(true);
     } catch (error) {
+      setStalled(true);
       toast.error(error instanceof Error ? error.message : "더 불러오지 못했습니다.");
     } finally {
       setMore(false);
@@ -155,7 +166,7 @@ export function Evaluations() {
       <PageIntro title="평가 기록" actions={<button className="ex-button" onClick={start} disabled={head.some(e => !finished(e.state))}><Play size={15} />지금 평가</button>}>
         지금까지 실행한 평가 이력과 결과입니다.
       </PageIntro>
-      <Panel title="평가" extra={<div className="scope-controls"><PeriodPicker value={prefs.period} onChange={p => setPrefs({period: p})} /><span className="subtle">{rows.length}개 표시</span></div>}>
+      <Panel title="평가" extra={<div className="scope-controls"><DayRangePicker value={range} onChange={setRange} /><span className="subtle">{rows.length}개 표시</span></div>}>
         <ErrorNote error={first.error}>평가 목록을 읽지 못했습니다.</ErrorNote>
         {first.loading && !first.data ? <Loading /> : all.length === 0 ? <NoData title="평가가 없습니다">“지금 평가”로 첫 평가를 시작하세요.</NoData> : (
           <>

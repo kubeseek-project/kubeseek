@@ -1215,3 +1215,19 @@ a.ov-route:focus-visible { outline: 2px solid var(--k-accent); outline-offset: 2
 .ks-chain-reached { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px 12px; }
 .ks-chain-reached li { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; min-width: 0; }
 .ks-chain-reached li > small { flex: none; color: var(--k-ink-3); font-size: 12px; }
+/* a day range: two date inputs and the quick spans beside them */
+.ks-range { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--k-ink-3); }
+.ks-range .ks-range-input { padding: 0 8px 0 12px; border: 1px solid var(--k-line-strong); background: var(--k-surface); color: var(--k-ink); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.ks-range .ks-range-input::-webkit-datetime-edit { padding: 0; }
+.ks-range .ks-range-input::-webkit-calendar-picker-indicator { margin-left: 10px; padding: 3px; border-radius: 5px; cursor: pointer; opacity: .75; }
+.ks-range .ks-range-input:hover::-webkit-calendar-picker-indicator { opacity: 1; background-color: var(--k-hover); }
+.ks-range .ks-range-input:hover { border-color: var(--k-ink-3); }
+.ks-range .ks-range-input:focus-visible { outline: 2px solid var(--k-accent); outline-offset: 1px; }
+.ks-range-sep { color: var(--k-ink-3); }
+.ks-range-presets { margin-left: 4px; }
+:root[data-theme] .ks-range-presets > button { height: 28px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--k-ink-2); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+:root[data-theme] .ks-range-presets > button:hover { background: var(--k-hover); color: var(--k-ink); }
+:root[data-theme] .ks-range-presets > button[aria-pressed="true"] { background: var(--k-accent-soft); color: var(--k-accent-ink); font-weight: 600; }
+/* home panels: the period picker (38px, as everywhere) overhangs into the heading's padding, so the
+   heading keeps the height of its neighbours */
+.db-panel > .panel-heading .ks-period { margin-block: -7px; }

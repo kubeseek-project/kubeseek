@@ -2,7 +2,7 @@
 // summary numbers side by side, as the engine and the recommendation counted
 // them. Nothing is judged here, and a value an evaluation has no record of
 // stays undefined (no bar), never 0.
-import {evaluatedAt, periodStart, type Period} from "./period.ts";
+import {evaluatedAt} from "./period.ts";
 
 export type TrendGroup = "paths" | "checks";
 export type TrendUnit = "each" | "day" | "week";
@@ -100,16 +100,16 @@ export function trendClusters(list: TrendEvaluation[]): string[] {
 }
 
 /**
- * The trend of one cluster's succeeded evaluations within the period, oldest first. A day or week
+ * The trend of one cluster's succeeded evaluations from start up to end (null: open), oldest first. A day or week
  * takes the values of its last evaluation (an evaluation is a picture of the state then; adding or
  * averaging them means nothing). A label is the date and the time of the evaluation it shows; a week
  * reads by its Monday.
  */
-export function buildTrend(list: TrendEvaluation[], opts: {group: TrendGroup; unit: TrendUnit; period: Period; cluster: string; now?: number}): Trend {
-  const start = periodStart(opts.period, opts.now);
+export function buildTrend(list: TrendEvaluation[], opts: {group: TrendGroup; unit: TrendUnit; start: number | null; end: number | null; cluster: string}): Trend {
+  const {start, end} = opts;
   const kept = list
     .filter(e => e.state === "SUCCEEDED" && e.summary && (e.cluster_id ?? "") === opts.cluster)
-    .filter(e => start === null || evaluatedAt(e) >= start)
+    .filter(e => (start === null || evaluatedAt(e) >= start) && (end === null || evaluatedAt(e) < end))
     .sort((a, b) => evaluatedAt(a) - evaluatedAt(b) || a.id.localeCompare(b.id));
   let picked = kept;
   if (opts.unit !== "each") {

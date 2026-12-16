@@ -10,9 +10,9 @@ import {pick, RESULT_LABEL} from "@/lib/checks";
 import {latestSucceeded} from "@/lib/latest";
 import {href, type OperationsTab} from "@/lib/route";
 import {useLoad} from "@/lib/use-load";
-import {CompareWarnings, ErrorNote, FieldSelect, Loading, PageIntro, PeriodPicker} from "@/components/common";
+import {CompareWarnings, DayRangePicker, ErrorNote, FieldSelect, Loading, PageIntro} from "@/components/common";
 import {GroupedBars} from "@/components/charts";
-import {evaluatedAt, periodStart, type Period} from "@/lib/period";
+import {evaluatedAt, lastDays, rangeBounds, type DayRange} from "@/lib/period";
 import {buildTrend, trendChange, trendClusters, trendCSV, trendWindow, TREND_GROUPS, TREND_UNITS, TREND_WINDOW, type Trend, type TrendGroup, type TrendUnit} from "@/lib/trend";
 import {CheckTarget, MatchList} from "@/components/manage";
 import {EXCEPTIONS_CHANGED} from "@/lib/exceptions";
@@ -202,9 +202,8 @@ function evaluationLabel(e: Evaluation): string {
 
 const valueText = (v: string | null) => (v === null ? "없음" : isValue(v) ? VALUE_LABEL[v] : v);
 
-/** Every evaluation back to the period's start, newest first (the list comes in pages of 500). */
-async function evaluationsSince(period: Period, signal: AbortSignal): Promise<Evaluation[]> {
-  const start = periodStart(period);
+/** Every evaluation back to start (null: all of them), newest first (the list comes in pages of 500). */
+async function evaluationsSince(start: number | null, signal: AbortSignal): Promise<Evaluation[]> {
   const out: Evaluation[] = [];
   let before: string | undefined;
   for (;;) {
@@ -226,17 +225,18 @@ const signed = (v: number | undefined) => (v === undefined ? "—" : v > 0 ? `+$
  * A bar opens nothing on its own: one click marks it, two marked open the comparison of the two.
  */
 function Trend() {
-  const [period, setPeriod] = useState<Period>("30d");
+  const [range, setRange] = useState<DayRange>(() => lastDays(30));
+  const {start, end} = rangeBounds(range);
   const [unit, setUnit] = useState<TrendUnit>("each");
   const [group, setGroup] = useState<TrendGroup>("paths");
   const [cluster, setCluster] = useState<string | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   // the first column in the dragged window
   const [first, setFirst] = useState(0);
-  const list = useLoad(signal => evaluationsSince(period, signal), [period]);
+  const list = useLoad(signal => evaluationsSince(start, signal), [start]);
   const clusters = useMemo(() => trendClusters(list.data ?? []), [list.data]);
   const shown = cluster !== null && clusters.includes(cluster) ? cluster : clusters[0] ?? "";
-  const trend = useMemo(() => buildTrend(list.data ?? [], {group, unit, period, cluster: shown}), [list.data, group, unit, period, shown]);
+  const trend = useMemo(() => buildTrend(list.data ?? [], {group, unit, start, end, cluster: shown}), [list.data, group, unit, start, end, shown]);
   const total = trend.columns.length;
   const windowed = total > TREND_WINDOW;
   // the columns in sight: 처음 → 끝 reads them
@@ -257,7 +257,7 @@ function Trend() {
         </div>
         {total > 0 && <button className="ex-button ks-round-button" title="기간 안 모든 평가의 수치를 CSV로 내려받습니다" onClick={() => download(`kubeseek-trend-${group}-${unit}.csv`, "\ufeff" + trendCSV(trend), "text/csv;charset=utf-8")}><Download size={14} />CSV</button>}
         <span className="ks-trend-spacer" />
-        <PeriodPicker value={period} onChange={p => { setPeriod(p); setPicked([]); }} />
+        <DayRangePicker value={range} onChange={r => { setRange(r); setPicked([]); }} label="추이 기간" />
         <FieldSelect label="막대 단위" value={unit} onChange={v => { setUnit(v as TrendUnit); setPicked([]); }} options={TREND_UNITS} />
         {clusters.length > 1 && <FieldSelect label="클러스터" value={shown} onChange={v => { setCluster(v); setPicked([]); }} options={clusters.map(c => ({value: c, label: clusterLabel(c)}))} />}
       </div>

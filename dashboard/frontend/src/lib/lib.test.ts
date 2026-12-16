@@ -19,7 +19,7 @@ import type {CheckRow} from "../api/client.ts";
 import {DEFAULT_PREFS, parsePrefs} from "./prefs.ts";
 import {EFFECT_LABEL, effectLabel} from "./effects.ts";
 import {kindFamily} from "./kind-color.ts";
-import {evaluatedAt, evaluationTime, periodStart, withinPeriod} from "./period.ts";
+import {evaluatedAt, evaluationTime, lastDays, localDay, periodStart, rangeBounds, withinPeriod} from "./period.ts";
 import {buildTrend, trendChange, trendClusters, trendCSV, trendWindow, type TrendEvaluation} from "./trend.ts";
 import {adminChain, adminMap, chainModels, edgeTag, parseChains, reachedStates, reachRows, shortLabel, stateLabel, stateParts} from "./chains.ts";
 import {CLUSTER_SCOPE, composition, concentration, coverage, gains, pathTrend, reasonLabel, remediationProgress, starts, thinTrend, unserved} from "./posture.ts";
@@ -941,8 +941,9 @@ test("trend: one cluster's evaluations, bars that add up to the problems, no rec
   ];
   const now = Date.parse("2026-12-10T12:00:00Z");
   assert.deepEqual(trendClusters(list), ["c2", "c1"]);
+  const week = {start: periodStart("7d", now), end: null};
 
-  const paths = buildTrend(list, {group: "paths", unit: "each", period: "7d", cluster: "c1", now});
+  const paths = buildTrend(list, {group: "paths", unit: "each", ...week, cluster: "c1"});
   assert.deepEqual(paths.columns.map(c => c.id), ["e1", "e2", "e3"]);
   // every column reads its date and time
   assert.match(paths.columns[1].label, /^12-08 \d\d:\d\d$/);
@@ -955,28 +956,42 @@ test("trend: one cluster's evaluations, bars that add up to the problems, no rec
   assert.deepEqual(paths.notes.map(r => r.label), ["성립 합계", "판단 불가 경로", "평가한 경로", "자산"]);
   assert.deepEqual(paths.notes.find(r => r.key === "ALL")!.values, [47, 47, 47]);
 
-  const chk = buildTrend(list, {group: "checks", unit: "each", period: "all", cluster: "c1", now});
+  const chk = buildTrend(list, {group: "checks", unit: "each", start: null, end: null, cluster: "c1"});
   assert.deepEqual(chk.columns.map(c => c.id), ["old", "e1", "e2", "e3"]);
   // an evaluation without checks has no record; one with checks and no failure at a severity has 0
   assert.deepEqual(chk.bars.map(b => b.values), [[undefined, undefined, 2, 1], [undefined, undefined, 0, 0], [undefined, undefined, 4, 4]]);
   assert.deepEqual(chk.notes.find(r => r.key === "FAIL")!.values, [undefined, undefined, 6, 5]);
 
   // a day keeps its last evaluation's values, nothing added up
-  const days = buildTrend(list, {group: "paths", unit: "day", period: "7d", cluster: "c1", now});
+  const days = buildTrend(list, {group: "paths", unit: "day", ...week, cluster: "c1"});
   assert.deepEqual(days.columns.map(c => c.id), ["e1", "e3"]);
   assert.deepEqual(days.columns.map(c => c.label.slice(0, 5)), ["12-07", "12-08"]);
   assert.match(days.columns[1].label, /^12-08 \d\d:\d\d$/);
   assert.match(days.columns[1].title, /^마지막 평가 2026-12-08/);
-  const weeks = buildTrend(list, {group: "paths", unit: "week", period: "7d", cluster: "c1", now});
+  const weeks = buildTrend(list, {group: "paths", unit: "week", ...week, cluster: "c1"});
   assert.deepEqual(weeks.columns.map(c => [c.id, c.label]), [["e3", "12-07 주"]]);
 
-  assert.equal(buildTrend(list, {group: "paths", unit: "each", period: "7d", cluster: "c2", now}).columns.length, 1);
+  assert.equal(buildTrend(list, {group: "paths", unit: "each", ...week, cluster: "c2"}).columns.length, 1);
   assert.equal(trendChange([undefined, 3, undefined, 1]), -2);
   assert.equal(trendChange([undefined, 3]), undefined);
   const csvText = trendCSV(paths);
   assert.equal(csvText.split("\n")[0], `지표,${paths.columns.map(c => `${c.label} (${c.id})`).join(",")},처음 → 끝`);
   assert.ok(csvText.includes("\nCritical,,1,1,0\n"));
   assert.ok(csvText.includes("\n성립 합계,5,4,3,-2\n"));
+
+  // a range of days keeps both days whole, the later end shut at the midnight after it
+  const one = rangeBounds({from: "2026-12-07", to: "2026-12-07"});
+  assert.deepEqual(buildTrend(list, {group: "paths", unit: "each", ...one, cluster: "c1"}).columns.map(c => c.id), ["e1"]);
+  const span = rangeBounds({from: "2026-12-08", to: "2026-12-07"});
+  assert.deepEqual(span, rangeBounds({from: "2026-12-07", to: "2026-12-08"}), "days the wrong way round are swapped");
+  assert.deepEqual(buildTrend(list, {group: "paths", unit: "each", ...span, cluster: "c1"}).columns.map(c => c.id), ["e1", "e2", "e3"]);
+  // an open start reaches back to the first evaluation; an end that is not a date is open
+  assert.deepEqual(buildTrend(list, {group: "paths", unit: "each", ...rangeBounds({from: "", to: "2026-12-07"}), cluster: "c1"}).columns.map(c => c.id), ["old", "e1"]);
+  assert.equal(rangeBounds({from: "2026-12-07", to: "언제"}).end, null);
+  // the quick spans count today in
+  const noon = new Date(2026, 11, 16, 12).getTime();
+  assert.deepEqual(lastDays(7, noon), {from: "2026-12-10", to: "2026-12-16"});
+  assert.deepEqual(lastDays(null, noon), {from: "", to: localDay(noon)});
 });
 
 test("trend window: the latest columns first, every row cut alike", () => {

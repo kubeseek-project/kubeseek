@@ -1,11 +1,11 @@
-import {createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject} from "react";
+import {createContext, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject} from "react";
 import {Clock3, Database, type LucideIcon} from "lucide-react";
 import {ErrorNotice} from "@/components/notices";
 import {Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle} from "@/components/ui/empty";
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from "@/components/ui/select";
 import type {Evaluation, Summary, Value} from "@/api/client";
 import {finished, PHASE_LABEL, phaseText, SHOWN_VALUES, STATE_LABEL, VALUE_LABEL} from "@/lib/format";
-import {isPeriod, PERIODS, type Period} from "@/lib/period";
+import {isPeriod, lastDays, localDay, PERIODS, type DayRange, type Period} from "@/lib/period";
 import {effectLabel} from "@/lib/effects";
 
 /** An effect by its Korean name, the engine's code beside it; the code alone when it has no name. */
@@ -221,6 +221,41 @@ export function Splash({leaving = false}: {leaving?: boolean}) {
   // the turn goes on from where index.html's splash, started with the page, had it
   const [delay] = useState(() => `-${Math.round(performance.now())}ms`);
   return <div className={leaving ? "ks-splash leaving" : "ks-splash"} role="status" aria-label="불러오는 중" aria-hidden={leaving || undefined}><img src={LOGO} alt="" draggable={false} style={{animationDelay: delay}} /><span>KubeSeek</span></div>;
+}
+
+/** A click anywhere on a date input opens its calendar, not only on the small icon (typing still works). */
+function openPicker(e: MouseEvent<HTMLInputElement>) {
+  try {
+    e.currentTarget.showPicker?.();
+  } catch {
+    // a browser that refuses keeps its own icon
+  }
+}
+
+const RANGE_PRESETS: {days: number | null; label: string}[] = [{days: 7, label: "7일"}, {days: 30, label: "30일"}, {days: 90, label: "90일"}, {days: null, label: "전체"}];
+
+/**
+ * From one day to another, both kept: two date inputs, an empty one leaving that end open, and the
+ * last 7, 30 or 90 days or everything a click away.
+ */
+export function DayRangePicker({value, onChange, label = "조회 기간"}: {value: DayRange; onChange: (r: DayRange) => void; label?: string}) {
+  const today = localDay(Date.now());
+  return (
+    <span className="ks-range" role="group" aria-label={label}>
+      <Clock3 size={16} aria-hidden="true" />
+      <input type="date" className="ks-range-input" aria-label="시작일" value={value.from} max={value.to || today}
+        onClick={openPicker} onChange={e => onChange({...value, from: e.target.value})} />
+      <span className="ks-range-sep" aria-hidden="true">~</span>
+      <input type="date" className="ks-range-input" aria-label="종료일" value={value.to} min={value.from || undefined} max={today}
+        onClick={openPicker} onChange={e => onChange({...value, to: e.target.value})} />
+      <span className="ks-trend-groups ks-range-presets">
+        {RANGE_PRESETS.map(p => {
+          const r = lastDays(p.days);
+          return <button key={p.label} type="button" aria-pressed={r.from === value.from && r.to === value.to} title={p.days === null ? "처음 평가부터 오늘까지" : `오늘까지 ${p.days}일`} onClick={() => onChange(r)}>{p.label}</button>;
+        })}
+      </span>
+    </span>
+  );
 }
 
 /** 최근 24시간 · 7일 · 30일 · 전체 기간: how far back the evaluations are shown. */

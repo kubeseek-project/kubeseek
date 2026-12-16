@@ -334,9 +334,9 @@ function Trend({refreshKey}: {refreshKey: string}) {
   const points = thinTrend(pathTrend(list.data ?? []));
   const heading = (delta?: string) => (
     <div className="panel-heading">
-      <h2 id="db-trend-title">추이</h2>
+      <h2 id="db-trend-title">결과 변화</h2>
       {delta && <span className="db-delta" title="직전 평가 대비">{delta}</span>}
-      <PeriodPicker value={period} onChange={p => setPrefs({period: p})} label="추이 기간" />
+      <PeriodPicker value={period} onChange={p => setPrefs({period: p})} />
     </div>
   );
   if (points.length < 2) {
