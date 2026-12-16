@@ -17,11 +17,10 @@
 </p>
 
 <p align="center">
-  <a href="#first-run">Quick start</a> &nbsp;|&nbsp;
   <a href="#features">Features</a> &nbsp;|&nbsp;
-  <a href="#architecture">Architecture</a> &nbsp;|&nbsp;
+  <a href="#install">Install</a> &nbsp;|&nbsp;
   <a href="#usage">Usage</a> &nbsp;|&nbsp;
-  <a href="#custom-scenarios">Custom scenarios</a> &nbsp;|&nbsp;
+  <a href="#eks">EKS</a> &nbsp;|&nbsp;
   <a href="CONTRIBUTING.md">Contributing</a> &nbsp;|&nbsp;
   <a href="SECURITY.md">Security</a> &nbsp;|&nbsp;
   <a href="README.md">한국어</a>
@@ -37,13 +36,16 @@ Example: a subject that can create privileged workloads → creates a privileged
 
 | Capability | What it does |
 |---|---|
-| 🧭 Attack path evaluation | Matches 60 built-in scenarios (382 paths) against the cluster configuration and evaluates each path as holds, undetermined, or does not hold, with the evidence recorded |
-| 🛠️ Action recommendations | For each path that holds, ranks the places where a fix cuts the path by risk, service impact, blocking effect, and ease of the fix |
-| 🛡️ Posture checks | Checks 37 Pod security, RBAC, and network settings against PSS (Pod Security Standards) and the NSA/CISA Kubernetes Hardening Guide, mapped to ISMS-P and NIST SP 800-53 controls |
+| 🧭 Attack path evaluation | Matches 64 built-in scenarios (402 paths) against the cluster configuration and evaluates each path as holds, undetermined, or does not hold, with the evidence. For paths that hold, shows which subjects they start from and what they reach |
+| 🛠️ Action recommendations | For each path that holds, ranks the places where a fix cuts it by risk, service impact, blocking effect, and ease of the fix. The summary starts with the fixes that cut the most paths |
+| 🛡️ Posture checks | Checks 37 Pod security, RBAC, and network settings against PSS and the NSA/CISA Kubernetes Hardening Guide, mapped to ISMS-P and NIST SP 800-53 controls. Add your own rules in CEL |
+| ☁️ EKS and cloud identity | Evaluates paths that reach IAM roles through IRSA, EKS Pod Identity, and node IMDS. Collects read-only EKS supplement data with the aws CLI (not yet verified on real EKS) |
+| 🔎 Exploring results | Terminal result screen, path filters by namespace, severity, and text, and an inventory of collected assets with CSV |
+| 🔄 Result comparison | Shows paths cut, paths that newly hold, checks that newly fail or got fixed, and changed objects between two scans |
 | 📄 Reports and standard formats | HTML report to open in a browser, plus JSON, CSV, OCSF, and AWS Security Hub (ASFF) |
-| 🔄 Result comparison | Shows paths cut, paths that newly hold, and checks that newly fail or got fixed between two scans |
-| ☸️ In-cluster scheduled scan and dashboard | `kubeseek install` installs a daily scan and a web dashboard in the cluster |
-| 📡 Detection rules and MCP | Turns attack paths into Sigma rules, Splunk, Elastic, and Sentinel queries, and Falco rules, and works as a tool in MCP clients (Claude Desktop and others) |
+| 🖥️ Dashboard | Web dashboard on your computer (`kubeseek serve`) or in the cluster: paths, fixes, posture checks, identity chains, and trends |
+| ☸️ In-cluster scheduled scan | `kubeseek install` sets up a daily scan, and `kubeseek settings` changes it without reinstalling |
+| 🤖 AI clients (MCP) and detection rules | Ask about results from MCP clients such as Claude Desktop and Claude Code, and turn attack paths into Sigma, Splunk, Elastic, Sentinel, and Falco rules |
 | 🚦 CI integration | Fails CI when a path holds or a check fails, while accepted risks are managed as exceptions with an expiry date |
 
 ## Architecture
@@ -51,23 +53,50 @@ Example: a subject that can create privileged workloads → creates a privileged
 ```mermaid
 flowchart LR
     K["Kubernetes API"] -->|GET only| C["Collector"]
-    C --> S["snapshot.json<br/>supplement.json"]
+    W["AWS API (optional)"] -->|read only| C
+    C --> S["snapshot.json<br/>supplement.json<br/>aws-supplement.json"]
     S --> E["Scenario Engine"]
     E --> R["report.json<br/>checks.json"]
     R --> A["Action Recommendation"]
     R --> X["HTML · CSV · OCSF · ASFF"]
     R --> D["Server · Dashboard"]
+    R --> M["MCP"]
 ```
 
-The `kubeseek` CLI runs the collector, the evaluation engine, and action recommendations in order. Collection and evaluation can run separately, and the server and dashboard use the same result contracts. Module boundaries are in [`docs/development.md`](docs/development.md).
+The `kubeseek` CLI runs the collector, the evaluation engine, and action recommendations in order. Collection and evaluation can run separately, and the server, dashboard, and MCP read the same result files. Module boundaries are in [`docs/development.md`](docs/development.md).
 
 ## It only reads your cluster
 
-- It sends only GET requests to the cluster API. It runs or changes nothing in the cluster.
+- A scan sends only GET requests to the cluster API. It runs or changes nothing in the cluster. (With `--probe-admission` it also sends dry-run requests to measure Pod Security exemptions, which show up in the audit log.)
 - It does not collect Secret values, ConfigMap data, or Pod logs.
 - Evaluation runs offline on the collected data only. You can collect on one computer and evaluate on another.
+- AWS supplement collection (`--aws`) also calls read-only APIs only, and keeps only the trust policy of IAM roles.
+- Only install and management commands such as `install`, `settings`, and `uninstall` write to the cluster, plus a short-lived Pod that `results` uses to fetch results. Install and management commands show what they will change and ask first.
 
 ## Install
+
+### Quick start
+
+1. Install. One line downloads the latest release, checks it, and puts it on your PATH ([What the install script does](#what-the-install-script-does)).
+
+   ~~~sh
+   curl -fsSL https://raw.githubusercontent.com/kubeseek-project/kubeseek/main/install.sh | sh   # Linux, macOS
+   ~~~
+
+   ~~~powershell
+   irm https://raw.githubusercontent.com/kubeseek-project/kubeseek/main/install.ps1 | iex       # Windows PowerShell, no administrator rights needed
+   ~~~
+
+2. Open a new terminal on a computer that has a kubeconfig for the cluster you want to scan, and run:
+
+   ~~~sh
+   kubeseek                # home screen where you pick with the arrow keys
+   kubeseek scan --html    # scan right away, with an HTML report
+   ~~~
+
+3. Read the summary and `kubeseek-results/<cluster>-<time>/report.html` for the paths that hold and what to fix first.
+
+If the connection fails or the results are empty, run `kubeseek doctor`. Connection and permissions are covered in [Connect to a cluster](#connect-to-a-cluster), and running scans in [First run](#first-run).
 
 ### Minimum requirements
 
@@ -82,6 +111,20 @@ The `kubeseek` CLI runs the collector, the evaluation engine, and action recomme
 - The scheduled scan and the dashboard each use about 2 GB, so they are set to run on different nodes where possible.
 - Disk: on real clusters, one `report.json` was 20–70 MB. A 5 GiB results volume holds dozens of results.
 
+### Programs used alongside
+
+Scanning and viewing results need only the KubeSeek release folder. The programs below are needed only for the features listed.
+
+| Program | Needed for |
+| --- | --- |
+| kubectl | `install`, `access`, `settings`, `uninstall`, `dashboard`, `results`. Within one minor version of the cluster |
+| The kubeconfig's login plugin | When your kubeconfig uses one: the `aws` CLI for EKS, `gke-gcloud-auth-plugin` for GKE, `kubelogin` for AKS |
+| aws CLI | Collecting EKS supplement data yourself (`--aws`) |
+| Docker | Building the image for an in-cluster install |
+| Go 1.27.4, Node 22.18 or later and npm | Building from source (Node for the dashboard) |
+
+If you run a command that needs kubectl and kubectl is missing, KubeSeek shows the install command for this computer's OS (`winget` on Windows, `brew` on macOS, `curl` from `dl.k8s.io` on Linux). It only shows the command; it does not install anything for you.
+
 ### Supported Kubernetes versions
 
 | Version | Verified patches |
@@ -95,9 +138,20 @@ The `kubeseek` CLI runs the collector, the evaluation engine, and action recomme
 - You can also scan clusters outside this range. But evaluations that depend on the version (such as feature gate defaults) become undetermined.
 - Pre-releases (for example `1.38.0-alpha.1`) count as outside the range.
 
-### Release files (recommended)
+### What the install script does
 
-Download the file for your OS and CPU from [Releases](https://github.com/kubeseek-project/kubeseek/releases).
+The install commands in [Quick start](#quick-start) download and run the repository's install script.
+
+- Downloads the archive for this computer's OS and CPU from the latest release, checks it against the release's `checksums.txt`, and unpacks it into one folder.
+- Install location: `~/.local/kubeseek` on Linux and macOS, `%LOCALAPPDATA%\kubeseek` on Windows.
+- Puts that folder on your PATH: on Linux and macOS it adds one line to your shell's startup file (`~/.bashrc`, `~/.zshrc`, and so on); on Windows it adds the folder to the user PATH. `kubeseek` works from the next new terminal.
+- Run it again to update to a new version. To remove KubeSeek, delete that folder and the PATH line.
+- Environment variables change what it does: `KUBESEEK_VERSION` (version to install, for example `1.1.0`), `KUBESEEK_INSTALL_DIR` (install location), `KUBESEEK_NO_MODIFY_PATH=1` (leave PATH alone).
+- To read the scripts first, see [`install.sh`](install.sh) and [`install.ps1`](install.ps1) in the repository.
+
+### Download a release file yourself
+
+If you cannot use the script, download the one archive for your OS and CPU from [Releases](https://github.com/kubeseek-project/kubeseek/releases).
 
 | OS | File |
 | --- | --- |
@@ -114,15 +168,15 @@ The archive unpacks into a single folder that holds everything.
 | `kubeseek` | The CLI. It finds and runs the tools below from the same folder |
 | `scenario-engine`, `kubeseek-collector`, `action-recommendation` | Evaluation, collection, action recommendations |
 | `kubeseek-server`, `kubeseek-runner`, `dashboard/` | Dashboard on your own computer (`kubeseek serve`) |
-| `kubeseek-mcp`, `MCP.md` | MCP server and detection rule generator |
+| `kubeseek-mcp`, `MCP.md` | MCP server and detection rule generator, with its guide |
 
 Do not split the folder or move only some of its files. Keep the folder whole and add it to your PATH.
 
-Linux and macOS:
+Linux and macOS (`<version>` is the version of the file you downloaded, for example `1.1.0`):
 
 ~~~sh
 mkdir -p ~/.local/kubeseek
-tar -xzf kubeseek_1.1.0_linux_amd64.tar.gz -C ~/.local/kubeseek --strip-components=1
+tar -xzf kubeseek_<version>_linux_amd64.tar.gz -C ~/.local/kubeseek --strip-components=1
 export PATH="$HOME/.local/kubeseek:$PATH"   # also add this to ~/.bashrc, ~/.zshrc, etc.
 kubeseek version
 ~~~
@@ -130,7 +184,7 @@ kubeseek version
 - To upgrade, delete `~/.local/kubeseek` and unpack the new version again.
 - You can also skip PATH and run `./kubeseek` from the unpacked folder.
 
-Windows: unzip the file and run `.\kubeseek.exe version` in that folder.
+Windows: unzip the file and run `.\kubeseek.exe version` in that folder. To keep using it, add that folder to your user PATH.
 
 The binaries are not code-signed, so your OS may block them on first run.
 
@@ -149,13 +203,14 @@ Linux and macOS:
 ~~~sh
 git clone https://github.com/kubeseek-project/kubeseek.git
 cd kubeseek
-make
+make                       # the 4 binaries into bin/
+make build-server          # optional: dashboard server
+make build-mcp             # optional: MCP detection rule generator
 sudo make install
 ~~~
 
-- `sudo make install` copies the 4 binaries to `/usr/local/bin`.
-- To install under your home directory without sudo, use `make install PREFIX=$HOME/.local`.
-- To remove them, run `make uninstall` with the same PREFIX.
+- `sudo make install` copies the binaries in `bin/` to `/usr/local/bin`. The server and MCP binaries are copied only if you built them.
+- To install under your home directory without sudo, use `make install PREFIX=$HOME/.local`. To remove them, run `make uninstall` with the same PREFIX.
 - Run `make` without sudo. Building as root leaves `bin/` and the Go cache owned by root.
 
 Windows PowerShell:
@@ -163,7 +218,7 @@ Windows PowerShell:
 ~~~powershell
 git clone https://github.com/kubeseek-project/kubeseek.git
 cd kubeseek
-.\build.ps1
+.\build.ps1                # -Server and -Mcp build the server and MCP too
 ~~~
 
 The binaries are written to `bin\`. If the execution policy blocks the script, run `powershell -ExecutionPolicy Bypass -File .\build.ps1`.
@@ -174,26 +229,15 @@ If you cannot use `make` or `build.ps1`, run this from the repository root:
 go build -o bin/ ./engine/cmd/scenario-engine ./collector/cmd/kubeseek-collector ./recommend/cmd/action-recommendation ./cli/cmd/kubeseek
 ~~~
 
+When you build from source, the dashboard's web files are built separately with Node 22.18 or later and npm ([`dashboard/README.md`](dashboard/README.md)). Point `kubeseek serve --dashboard DIR` at that folder.
+
 ## Connect to a cluster
 
 To scan from your own computer, you do not need to install anything in the cluster. You need three things.
 
-1. **kubeconfig:** The collector reads the kubeconfig itself and connects to the API server over HTTPS.
-2. **Network:** This computer must reach the API server address (usually port 6443). If it cannot, use a VPN or an SSH tunnel.
+1. **kubeconfig:** The collector reads the kubeconfig itself and connects to the API server over HTTPS. kubectl is not needed.
+2. **Network:** This computer must reach the API server address (usually port 6443). If it cannot, use a VPN or an SSH tunnel, or collect only from a place that can ([Collect and evaluate in different places](#collect-and-evaluate-in-different-places)).
 3. **Read access:** The kubeconfig's account must be able to read cluster objects. See [Prepare permissions](#prepare-permissions).
-
-### Do you need kubectl?
-
-Scanning and viewing results do not need kubectl. Only commands that write to the cluster or use something inside it call kubectl.
-
-| Works without kubectl | Needs kubectl |
-| --- | --- |
-| `scan`, `collect`, `report`, `checks`, `diff`, `serve`, `doctor` | `install`, `access`, `settings`, `uninstall`, `dashboard`, `results`, `results pull` |
-
-- If you run a command that needs kubectl and kubectl is missing, KubeSeek shows the install command for this PC's OS (`winget` on Windows, `brew` on macOS, `curl` from `dl.k8s.io` on Linux). It only shows the command; it does not install anything for you. Use a kubectl within one minor version of the cluster.
-- If your kubeconfig uses a login plugin, that program must be installed: the `aws` CLI for EKS, `gke-gcloud-auth-plugin` for GKE, `kubelogin` for AKS.
-- The home screen you get by running just `kubeseek` reads the context list and install status with kubectl. Without kubectl, only that part stays empty, and scans still use the current context. To use a kubeconfig file you were given, pick it under "Change cluster"; it is used for this time only.
-- If there is no kubeconfig at all (for example right after unpacking), the home screen shows "Get a kubeconfig" instead of a scan. There you can pick a file you were given, save one to ~/.kube/config and search again, or read how to get one (an Agentless install by your admin, EKS, GKE, AKS, or a self-managed cluster).
 
 ### kubeconfig selection order and authentication
 
@@ -204,6 +248,7 @@ Scanning and viewing results do not need kubectl. Only commands that write to th
   - `auth-provider` and username/password authentication.
   - Exec plugins that need a login window. Log in first.
   - Plain http. It is accepted only for this computer's (loopback) address.
+- If there is no kubeconfig at all (for example right after unpacking), the home screen shows "Get a kubeconfig" instead of a scan. There you can pick a file you were given, or read how to get one (an Agentless install by your admin, EKS, GKE, AKS, or a self-managed cluster).
 
 ### Prepare permissions
 
@@ -211,6 +256,7 @@ Scanning and viewing results do not need kubectl. Only commands that write to th
 | --- | --- |
 | You have an admin kubeconfig | Nothing. Run `kubeseek scan` right away |
 | You want to keep scanning without handing over admin rights | Create read-only access once with Agentless, then get a kubeconfig for scans that has only that access |
+| You scan EKS with an IAM role | [EKS](#eks) |
 | You need a scheduled scan or an in-cluster dashboard | [In-cluster scheduled scan and dashboard](#in-cluster-scheduled-scan-and-dashboard) |
 
 A cluster admin creates the read-only access once, using an admin kubeconfig.
@@ -221,6 +267,7 @@ kubeseek install --agentless --dry-run   # for admins who don't use kubeseek: ha
 ~~~
 
 - What it creates: a read-only ClusterRole, a ClusterRoleBinding that binds it to the group `kubeseek-readers` and the service account `kubeseek/kubeseek-reader`, that service account, and the namespace `kubeseek`. No Pods and no images.
+- Whether to grant permission to list Secrets is asked, with no default. Without it, most attack paths stay undetermined. Where nothing can be asked, you must pass `--secrets` or `--no-secrets`.
 - Then it writes the kubeconfig for scans. In a terminal it asks three questions; press Enter to accept the default.
   - The address the scanning computer uses to reach the API server (default: the current context's address). If you change the address, it also asks for the name in the API server certificate.
   - Token lifetime (default 30 days). The token is requested from the API server and expires, so it is not stored in the cluster.
@@ -228,23 +275,32 @@ kubeseek install --agentless --dry-run   # for admins who don't use kubeseek: ha
 - The file's permissions are locked so that only the user who wrote it can read it (ACL on Windows, 0600 on Linux and macOS). It is a key for reading the cluster, so move it only to the computer that will scan.
 - Where nothing can be asked (`--yes`), pass `--server`, `--tls-server-name`, `--token-duration`, and `--output`; any value you leave out uses the default. If the current context's address is a local address such as `127.0.0.1`, you must pass `--server`.
 - When the token expires, get a new one with `kubeseek access`. There is no reinstall, and the last address and certificate name are the defaults. To revoke every token issued, run `kubeseek uninstall --agentless`.
-- When `kubeseek uninstall --agentless` (or `--all`) removes the read access, it lists what is left on this computer: that cluster's kubeconfig files for scans in the current folder, KubeSeek's settings folder (language, ASFF export target, scan options) and that cluster's scan results in `kubeseek-results`. At a terminal it asks once whether to delete all of it but the scan results (default: delete); the scan results are never deleted. Last, it shows the commands that delete what is left.
-- Starting 7 days before expiry, `scan` and the home screen warn you. If the token has already expired, `scan` stops before collecting and shows the command to get a new one. The expiry time is read from the token and certificate; the cluster is not asked.
+- Starting 7 days before expiry, `scan` and the home screen warn you. If the token has already expired, `scan` stops before collecting and shows the command to get a new one.
+- Change the group and the Secret list permission later with `kubeseek settings --agentless`.
 - The permissions are in [`deploy/rbac`](deploy/rbac): get and list on cluster objects, plus permission to list Secrets, which is asked about separately.
-- The built-in Kubernetes role `view` is not enough. It cannot read RBAC objects or cluster-scoped resources such as nodes, so most paths become undetermined. An account that sees only one namespace also gets undetermined for the parts it cannot see.
-- On EKS, a context that logs in with `aws eks get-token` does not get a kubeconfig file; access is bound through a group and an IAM role: [Scan EKS from outside](#scan-eks-from-outside-agentless-unverified)
+- The built-in Kubernetes role `view` is not enough. It cannot read RBAC objects or cluster-scoped resources such as nodes, so most paths become undetermined. An account that sees only some namespaces can still scan, but the parts it cannot see are undetermined.
 - If the scanning computer cannot reach the API server directly (for example through an SSH tunnel), see [`deploy/README.md`](deploy/README.md#온프레미스에서-읽기-전용-kubeconfig-만들기).
 
 ## First run
 
-What you need: a kubeconfig and read access for the cluster you want to scan ([Connect to a cluster](#connect-to-a-cluster)).
+### Home screen
+
+Running just `kubeseek` in a terminal opens a home screen where you pick with the arrow keys. It shows the cluster, the last scan, what is installed, and your permissions, and from there you can Scan now, View results, Compare with an earlier result, Change cluster, Open the dashboard, Install and settings, Connect an AI client, Check the environment, and change the language. You do not need to know the commands.
+
+- The scan options you pick are remembered per cluster, and Scan now uses them.
+- To use a kubeconfig file you were given, pick it under "Change cluster"; it is used for this time only.
+- Without kubectl, only the context list and install status stay empty; scanning still works.
+- Where there is no terminal, such as CI, use the commands and flags instead.
+
+### Scan with a command
 
 ~~~sh
 kubeseek scan --html
 ~~~
 
 - Scans the cluster of the current kubeconfig context. Pick another cluster with `--kubeconfig` and `--context`.
-- If the connection fails or the results are empty, run `kubeseek doctor`. In one pass it checks the binaries, the context, the credentials and their expiry, the API server response, and read access for each kind the scan reads (it GETs one object of each kind), and shows what to do for each problem. If kubectl is installed, it also checks version skew and install status. If a scan cannot run as things are, it exits with code 3.
+- When it finishes it shows a short summary: how many paths hold, the fixes that cut the most paths, and the posture check results. In a terminal, a result screen follows where you page through paths and fixes with the arrow keys. `--full` prints the full summary.
+- If the connection fails or the results are empty, run `kubeseek doctor`. In one pass it checks the binaries, the context, the credentials and their expiry, the API server response, and read access for each kind the scan reads (it GETs one object of each kind), and shows what to do for each problem. If a scan cannot run as things are, it exits with code 3.
 - Results go to a new folder `kubeseek-results/<cluster>-<time>/`. Change the location with `-o DIR`.
 
 | File | Contents |
@@ -252,19 +308,22 @@ kubeseek scan --html
 | `report.html` | Report to open in a browser (with `--html`) |
 | `report.json` | Verdicts per scenario and path |
 | `action-recommendations.json` | What to fix first for each path that holds (turn off with `--no-recommend`) |
-| `checks.json` | Posture check results: pass, fail, or undetermined for each check on Pod security, RBAC, network, and more (turn off with `--no-checks`) |
+| `checks.json` | Posture check results: pass, fail, or undetermined for each check (turn off with `--no-checks`) |
 | `snapshot.json`, `supplement.json` | The collected data |
+| `aws-supplement.json` | EKS supplement data (with `--aws` or `--aws-input-dir`) |
 
-You can view saved results without recomputing them.
+You can view saved results without recomputing them. Without a folder, the newest result is read.
 
 ~~~sh
-kubeseek report kubeseek-results/<folder>                 # summary
+kubeseek report                                           # summary
 kubeseek report kubeseek-results/<folder> --format html   # HTML report
 ~~~
 
-List the built-in scenarios with `kubeseek scenarios`, and see one scenario with `kubeseek scenarios <ID>`. All commands are in `kubeseek --help`.
+List the built-in scenarios with `kubeseek scenarios`, and see one scenario with `kubeseek scenarios <ID>`. All commands are in `kubeseek --help`, and each command has `kubeseek <command> --help`.
 
-The screens are in Korean and English. Switching on the first screen (Language · 언어) or with `lang ko` in Type commands keeps that language for the next start. Otherwise the language comes from `--lang`, `KUBESEEK_LANG`, the language picked, the locale (`LC_ALL`, `LC_MESSAGES`, `LANG`) and the Windows display language, in that order; with none of them, English.
+### Language
+
+The screens are in Korean and English. Switching on the home screen (Language · 언어) or with `lang ko` in the command shell keeps that language for the next start. Otherwise the language comes from `--lang`, `KUBESEEK_LANG`, the language picked, the locale (`LC_ALL`, `LC_MESSAGES`, `LANG`) and the Windows display language, in that order; with none of them, English.
 
 ## Reading the results
 
@@ -287,10 +346,29 @@ Posture checks (`checks.json`):
 | Accepted | All failing objects are accepted in an exceptions file. If only some are accepted, the fail result shows the accepted count. |
 
 - Results are evaluated from configuration only. KubeSeek never runs an actual attack on the cluster.
+- Paths that start from node infrastructure components (host-access DaemonSets such as calico-node and kube-proxy, and control plane Pods) and their check failures are grouped separately. Pass `--include-infra` to mix them in.
 - Without permission to list Secrets (`deploy/rbac/base/secrets.yaml`), undetermined results increase a lot, because KubeSeek cannot confirm where tokens are.
 - Results contain cluster object names and settings. Share them only with people who can already see the cluster.
 
 ## Usage
+
+### Explore results
+
+~~~sh
+kubeseek report <results folder> -n shop                    # only paths through this namespace
+kubeseek report <results folder> --severity high            # filter by severity
+kubeseek report <results folder> --search cluster-admin     # only paths that contain this text
+kubeseek report <results folder> --path KubeSeek-015/p002   # one path in detail
+kubeseek report <results folder> --criterion ease           # rank fixes by ease of the fix
+~~~
+
+- The detail of one path shows the evidence for each step, its start → target pairs with an example route, and the fixes to make first with `kubectl get` and `kubectl edit` commands for their targets.
+- See the collected assets with `kubeseek assets`. Filter by kind, namespace, or text, and export a CSV with the same columns as the dashboard.
+
+~~~sh
+kubeseek assets <results folder> --kind Pod,Deployment -n shop
+kubeseek assets <results folder> --format csv -o assets.csv
+~~~
 
 ### View posture checks
 
@@ -305,18 +383,48 @@ kubeseek checks <results folder> --framework nist-800-53    # results per NIST S
 ~~~
 
 - Control mappings are for reference. They do not decide certification or compliance.
-- Failures from node infrastructure components (DaemonSets such as calico-node and kube-proxy) are listed separately. Pass `--include-infra` to mix them in. The numbers count all objects.
 - For results made before posture checks existed, add just the checks with `kubeseek checks <results folder> --run`.
 - To skip posture checks, use `kubeseek scan --no-checks`.
+
+### Custom posture checks
+
+Write your organization's rules as CEL expressions in a YAML file, and they are evaluated with the built-in checks in the same result format. The rules use the same `object` syntax as Kubernetes ValidatingAdmissionPolicy.
+
+~~~yaml
+format: kubeseek.custom-checks.v1
+checks:
+  - id: custom.pod-label-team
+    group: custom
+    severity: MEDIUM
+    target: [Pod]
+    title: {ko: 팀 라벨 지정, en: Require team label}
+    description: {ko: Pod에 team 라벨이 있어야 한다., en: Pods should define a team label.}
+    remediation: {ko: metadata.labels.team을 추가한다., en: Add metadata.labels.team.}
+    basis:
+      - source: custom
+        control: ORG-01
+    rule:
+      language: cel
+      expression: has(object.metadata.labels) && ("team" in object.metadata.labels)
+~~~
+
+~~~sh
+kubeseek scan --custom-checks org-checks.yaml                 # a file or a folder, repeatable
+kubeseek checks <results folder> --run --custom-checks org-checks/
+~~~
+
+- Targets are Pods and the 13 kinds whose security settings are collected (Namespace, Service, ServiceAccount, Role, ClusterRole, RoleBinding, ClusterRoleBinding, Deployment, StatefulSet, DaemonSet, Job, CronJob, NetworkPolicy).
+- A rule that reads fields KubeSeek does not collect (environment variable values, commands, and so on) is rejected when it is loaded. Format: [`scenarios/schemas/custom-checks-v1.json`](scenarios/schemas/custom-checks-v1.json)
 
 ### Compare results
 
 ~~~sh
 kubeseek diff <older results folder> <newer results folder>
+kubeseek diff OLD NEW --fail-on-new      # CI: exit 1 if a path that did not hold before now holds
 ~~~
 
-- Compare before and after a fix to see paths cut and paths that newly hold.
-- If both results have posture checks, objects that newly fail or got fixed are shown too.
+- Compare before and after a fix to see paths cut and paths that newly hold. This comparison, not a "fixed" mark, is the evidence.
+- Objects changed between the two snapshots are shown too, and if both results have posture checks, objects that newly fail or got fixed.
 - `kubeseek diff` with no arguments compares the two most recent results of one cluster.
 
 ### Collect and evaluate in different places
@@ -365,32 +473,20 @@ kubeseek checks <results folder> --result all --format csv -o checks.csv        
 
 - Attack paths export one finding per path that holds. Posture checks export one finding per check-and-object pair.
 - When you export posture checks with `--result all`, objects fixed since the last export go out as passed (PASSED), so Security Hub marks them resolved.
+- To leave node infrastructure objects out of the export, pass `--exclude-infra` to `checks`.
 - For ASFF, the AWS account and region are asked in the terminal on the first export and then saved. After that, KubeSeek only asks you to confirm the saved values.
-- Where nothing can be asked, such as CI, pass the `--aws-account-id` and `--aws-region` flags or the environment variables `KUBESEEK_AWS_ACCOUNT_ID` and `KUBESEEK_AWS_REGION` (or `AWS_REGION`).
-- If you do not give a product ARN, the account's default product is used.
+- Where nothing can be asked, such as CI, pass the `--aws-account-id` and `--aws-region` flags or the environment variables `KUBESEEK_AWS_ACCOUNT_ID` and `KUBESEEK_AWS_REGION` (or `AWS_REGION`). If you do not give a product ARN, the account's default product is used.
 
-### Scan EKS from outside (Agentless, unverified)
-
-> This stays unverified until it is tested on a real Amazon EKS cluster.
-
-On Amazon EKS you can scan from outside by installing only a read-only RBAC group binding, without pushing a container image.
+### Dashboard on your computer
 
 ~~~sh
-# 1. Cluster admin: install the read-only ClusterRole and group binding (default group: kubeseek-readers)
-kubeseek install --agentless
-
-# 2. Cluster admin: bind the scanning IAM role to the group (when the authentication mode is API / API_AND_CONFIG_MAP)
-aws eks create-access-entry --cluster-name <CLUSTER> --principal-arn <ROLE_ARN> --kubernetes-groups kubeseek-readers
-
-# 3. Person running the scan: update the kubeconfig, then scan remotely (needs only the eks:DescribeCluster IAM permission)
-aws eks update-kubeconfig --name <CLUSTER> --region <REGION> --role-arn <ROLE_ARN>
-kubeseek scan --html
+kubeseek serve      # http://127.0.0.1:8080
 ~~~
 
-- If the cluster authentication mode is `CONFIG_MAP`, add the `kubeseek-readers` group to `mapRoles` in `kube-system/aws-auth` instead of using `create-access-entry`.
-- If the API endpoint is public, the IP of the machine running the scan must be allowed in `publicAccessCidrs`. If the endpoint is private only, run the scan from a place that reaches it, such as inside the VPC or over a VPN.
-- For a context that logs in with `aws eks get-token`, no kubeconfig file for scans is written. If you need a service account token, pass a flag such as `--output` or run `kubeseek access`.
-- Remove the group binding with `kubeseek uninstall --agentless`. The detailed steps are in [`deploy/README.md`](deploy/README.md#eks에서-밖에서-스캔하기-에이전트리스-미검증).
+- Starts the dashboard server from the release folder. Scans started from the dashboard use the current kubeconfig context.
+- The results of this cluster in `kubeseek-results/` are added to the dashboard too (`--no-import` turns this off).
+- Offline, from a saved collection: `kubeseek serve --snapshot kubeseek-results/<folder>`
+- The server has no login yet. Keep `--listen` on 127.0.0.1.
 
 ### In-cluster scheduled scan and dashboard
 
@@ -402,20 +498,26 @@ docker push registry.example.com/kubeseek:1
 kubeseek install --image registry.example.com/kubeseek:1 --dashboard
 ~~~
 
-- `install` uses kubectl to create the namespace, read access, a results volume, and a CronJob that runs daily. Before writing anything, it shows what it will create and asks.
-- Running just `kubeseek install` in a terminal asks for the install type (In-cluster or Agentless) and the image address.
+- `install` uses kubectl to create the namespace, read access, a results volume, and a CronJob that runs daily. Before writing anything, it shows what it will create and asks. Running just `kubeseek install` in a terminal asks for the install type (In-cluster or Agentless) and the image address.
 - The in-cluster scan connects to the API server with the installed service account. There is no kubeconfig and no other connection setup.
-- Whether to grant permission to list Secrets has no default and is asked even with `--yes`. Without it, most attack paths stay undetermined, and paths that hold may go undetected. Outside a terminal (CI), you must pass `--secrets` or `--no-secrets`.
-- When the install finishes, it asks whether to run the first scan now. Where nothing can be asked (`--yes`), pass `--scan-now` to run it right away.
-- With `--dashboard`, the dashboard server also runs in the cluster. It needs about 2GB of memory.
-- Open the dashboard with `kubeseek dashboard` (port-forward to 127.0.0.1).
+- Whether to grant permission to list Secrets has no default and is asked even with `--yes`. Outside a terminal (CI), you must pass `--secrets` or `--no-secrets`.
+- When the install finishes, it asks whether to run the first scan now. Where nothing can be asked, pass `--scan-now`.
+- With `--dashboard`, the dashboard server also runs in the cluster. It needs about 2GB of memory. Open it with `kubeseek dashboard` (port-forward to 127.0.0.1). The dashboard has no login yet.
 - View the stored results with `kubeseek results`, and pull them into `kubeseek-results/` with `kubeseek results pull`.
-- After installing, view the settings with `kubeseek settings` and change them with flags of the same name. No reinstall is needed (for example `kubeseek settings --no-secrets`, `--schedule`, `--image`, `--no-dashboard`). Resources for a setting you turn off are deleted. For Agentless, use `kubeseek settings --agentless`. On the home screen you get by running just `kubeseek`, pick and change them under "Install and settings → In-cluster settings" ("Agentless settings" for Agentless). If you enter the scan time in this computer's local time, it is converted to a UTC cron and saved (`--schedule` takes a UTC cron).
-- To remove KubeSeek, run `kubeseek uninstall`. In a terminal it shows the KubeSeek resources in the cluster and first asks whether to delete all of them and return to the state before install (including scan results and the namespace). If you say no, it asks about each one in turn: the scheduled scan, the dashboard, the read access for outside scans, the scan results volume, the dashboard data volume, and the namespace.
-- Where nothing can be asked, choose with `--yes` (in-cluster install only, volumes kept), `--delete-results` (volumes too), `--agentless` (read access only), or `--all` (everything).
-- To write the manifests yourself, see [`deploy/README.md`](deploy/README.md).
+- Without a default StorageClass, pass `--storage-class`; to pin to certain nodes, `--node-selector`; to let the scan reach only the API server, `--network-policy`.
+- `--dry-run` prints the YAML without applying it (for review or GitOps).
 
-To run the dashboard on your own computer, run `kubeseek serve` from the release folder and open `http://127.0.0.1:8080`. Scans use the current kubeconfig context. On start it puts that cluster's CLI scan results (`kubeseek-results`) that the dashboard does not have yet into it, up to the newest 10, so scans made agentless show on the dashboard too (`--no-import` turns this off). When building from source, see [`server/README.md`](server/README.md) and [`dashboard/README.md`](dashboard/README.md) (requires Node 22.18 or later and npm).
+After installing, view the settings with `kubeseek settings` and change them with flags of the same name. No reinstall is needed.
+
+~~~sh
+kubeseek settings                                   # current settings
+kubeseek settings --schedule "0 2 * * *"            # scan time (UTC cron)
+kubeseek settings --image registry.example.com/kubeseek:2 --no-dashboard
+~~~
+
+- Resources for a setting you turn off are deleted. On the home screen, pick and change them under "Install and settings"; if you enter the scan time in this computer's local time, it is converted to a UTC cron and saved.
+- To remove KubeSeek, run `kubeseek uninstall`. In a terminal it shows the KubeSeek resources in the cluster and asks whether to delete all of them and return to the state before install, or to choose one by one. Where nothing can be asked, choose with `--yes` (in-cluster install only, volumes kept), `--delete-results` (volumes too), `--agentless` (read access only), or `--all` (everything).
+- To write the manifests yourself, see [`deploy/README.md`](deploy/README.md).
 
 ### AI clients (MCP) and detection rules
 
@@ -426,13 +528,52 @@ kubeseek mcp install --client claude-code      # or claude-desktop, or print (pr
 ~~~
 
 - After registration, the client runs `kubeseek mcp serve` itself. There is no separate server to keep running.
-- If the cluster has a dashboard server, KubeSeek opens a port-forward to 127.0.0.1 with your kubeconfig and reads that server's latest scan results. Otherwise it reads the dashboard on this computer (`kubeseek serve`) that scans the same cluster, and without one this computer's `kubeseek-results/` (`--source`, `--context`, `--results`).
-- Reading a dashboard gives the same tools as a server, risk acceptances and fix progress included. With agentless access, start `kubeseek serve` before the client: the dashboard is looked for when the client runs `kubeseek mcp serve`.
+- If the cluster has a dashboard server, KubeSeek opens a port-forward to 127.0.0.1 with your kubeconfig and reads that server's latest scan results. Otherwise it reads this computer's `kubeseek-results/` (`--source`, `--context`, `--results`).
 - With `--siem`, it also turns on tools that convert attack paths into detection rules: Sigma rules for Kubernetes audit logs, Splunk, Elastic, and Microsoft Sentinel queries, and Falco rules.
+- To write detection rules to files only, use `kubeseek-mcp` in the release folder: [`mcp/README.md`](mcp/README.md)
 
-- Release files: `kubeseek-mcp` in the `kubeseek` release folder
-- Build from source: `make build-mcp` or `.\build.ps1 -Mcp`
-- Usage: [`mcp/README.md`](mcp/README.md)
+## EKS
+
+> Amazon EKS support stays unverified until it is tested on a real EKS cluster.
+
+On EKS, scanning from outside the cluster (a PC, a CI runner, an EC2 instance in a security account, and so on) is recommended. It installs only a read-only RBAC group binding, with no container image.
+
+~~~sh
+# 1. Cluster admin: install the read-only ClusterRole and group binding (default group: kubeseek-readers)
+kubeseek install --agentless
+
+# 2. Cluster admin: bind the scanning IAM role to the group (when the authentication mode is API / API_AND_CONFIG_MAP)
+aws eks create-access-entry --cluster-name <CLUSTER> --principal-arn <ROLE_ARN> --kubernetes-groups kubeseek-readers
+
+# 3. Person running the scan: update the kubeconfig, then scan (with EKS supplement data)
+aws eks update-kubeconfig --name <CLUSTER> --region <REGION> --role-arn <ROLE_ARN>
+kubeseek scan --aws --html
+~~~
+
+- If the authentication mode is `CONFIG_MAP`, add the `kubeseek-readers` group to `mapRoles` in `kube-system/aws-auth` instead of using `create-access-entry`.
+- `--aws` uses the aws CLI to collect, read-only, data that the Kubernetes API does not have: the cluster authentication mode and OIDC issuer, access entries and their access policies, Pod Identity associations, the IAM OIDC provider, metadata options (IMDS) and instance profiles of EC2 nodes, and the trust policies of IRSA and Pod Identity roles. With this data KubeSeek evaluates paths that reach IAM roles through IRSA, Pod Identity, and node IMDS.
+- The cluster name, region, and profile come from the kubeconfig's `aws eks get-token` settings; override them with `--aws-cluster`, `--aws-region`, and `--aws-profile`. If the collected cluster endpoint differs from the API server that was scanned, collection stops.
+- Scanning itself needs only the `eks:DescribeCluster` IAM permission for the kubeconfig. `--aws` needs a few more read permissions on EKS, EC2, and IAM; if some are missing, it does not fail but leaves those parts empty. An example policy is in [`deploy/README.md`](deploy/README.md#eks에서-밖에서-스캔하기-에이전트리스-미검증).
+- Where the aws CLI cannot run, build the supplement from saved aws CLI output: `kubeseek scan snap/ --aws-input-dir aws-raw/`
+- Cloud identity paths are turned on only when the cluster shows evidence for them (`--cloud-paths auto`). On clusters that are not EKS they are reported as not applicable.
+- If the API endpoint is public, the IP of the machine running the scan must be allowed in `publicAccessCidrs`. If the endpoint is private only, collect from a place that reaches it, such as inside the VPC or over a VPN.
+- To install a scheduled scan inside EKS, push the image to ECR, and check the EBS CSI driver and Fargate nodes (`--node-selector eks.amazonaws.com/compute-type=ec2`). The steps are in [`deploy/README.md`](deploy/README.md#eks-인클러스터-설치-ecrebsfargate-미검증).
+
+## Further reading
+
+| Document | Contents |
+| --- | --- |
+| [`cli/README.md`](cli/README.md) | CLI commands, exceptions file, output formats |
+| [`deploy/README.md`](deploy/README.md) | Permissions, manifests, EKS, on-premises |
+| [`collector/README.md`](collector/README.md) | Collector inputs and the data collected |
+| [`engine/README.md`](engine/README.md) | Evaluation engine interfaces |
+| [`recommend/README.md`](recommend/README.md) | Action recommendation input and policy |
+| [`server/README.md`](server/README.md), [`dashboard/README.md`](dashboard/README.md) | Server API and dashboard development |
+| [`mcp/README.md`](mcp/README.md) | MCP tools and detection rule outputs |
+| [`contracts/README.md`](contracts/README.md) | JSON schemas and the OpenAPI contract |
+| [`scenarios/README.md`](scenarios/README.md) | Scenario definition format |
+
+Most of these documents are in Korean.
 
 ## Contributing and support
 
