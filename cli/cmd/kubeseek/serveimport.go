@@ -29,9 +29,9 @@ import (
 // They go in oldest first; at most mostImports, the newest. --no-import, or
 // --snapshot, leaves them out.
 //
-// The server orders evaluations by when they were stored, so a result put
-// in after the server's own evaluations comes after them even when it was
-// scanned earlier; its scan time is the evaluation's collected_at.
+// The server puts a result put in by its scan time (the evaluation's
+// collected_at) among the evaluations it ran itself (by when they ran), so
+// one scanned earlier does not become the newest.
 const (
 	mostImports   = 10
 	importTimeout = 15 * time.Minute

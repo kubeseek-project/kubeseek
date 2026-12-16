@@ -665,6 +665,12 @@ func (a *app) objText(d *digestDoc, ref map[string]any) string {
 		}
 	case "ExternalNetworkStart":
 		return a.t("obj_external")
+	case "User":
+		// a user start has no uid: it is named by its username
+		// (system:anonymous, an IAM user)
+		if u := refStr(ref, "username"); u != "" {
+			return a.tf("obj_user", u)
+		}
 	}
 	// a reference that names itself (fix point objects: kind, namespace,
 	// name, uid) when the snapshot names do not have its uid
@@ -683,19 +689,43 @@ func (a *app) objText(d *digestDoc, ref map[string]any) string {
 }
 
 // whyLabel is the text of an undetermined reason code ("code" or
-// "code:detail"). A code the table does not have reads as a general
-// sentence: the codes themselves are shown only at the end of a path's
-// detail.
+// "code:detail"). A code the table does not have reads as a sentence of
+// the kind of gap its name says (whyKind): the codes themselves are shown
+// only at the end of a path's detail.
 func (a *app) whyLabel(reason string) string {
 	code, detail, _ := strings.Cut(reason, ":")
 	label := a.t("why_" + code)
 	if label == "why_"+code {
-		return a.t("why_other")
+		return a.t(whyKind(code))
 	}
 	if d := a.whyDetail(detail); d != "" {
 		label += " (" + d + ")"
 	}
 	return label
+}
+
+// whyKinds name the kinds of gap a reason code's name says, the first
+// that matches.
+var whyKinds = []struct{ key, words string }{
+	{"why_cat_incomplete", "incomplete"},
+	{"why_cat_collected", "not_collected|not_read"},
+	{"why_cat_observed", "not_observed|unobserved|not_visible"},
+	{"why_cat_unresolved", "unresolved|not_determined|not_known"},
+	{"why_cat_unmodelled", "not_modelled|not_modeled|not_implemented|not_evaluated|not_cataloged|unsupported"},
+	{"why_cat_unknown", "unknown|ambiguous"},
+	{"why_cat_missing", "missing|not_found|not_provided"},
+}
+
+// whyKind is the label key of a reason code the table does not have.
+func whyKind(code string) string {
+	for _, k := range whyKinds {
+		for _, w := range strings.Split(k.words, "|") {
+			if strings.Contains(code, w) {
+				return k.key
+			}
+		}
+	}
+	return "why_other"
 }
 
 // whyDetail is the shown part of a reason's detail: its own text when the
@@ -712,13 +742,17 @@ func (a *app) whyDetail(detail string) string {
 	if l := a.t("why_" + detail); l != "why_"+detail {
 		return l
 	}
-	if i := strings.LastIndex(detail, "/"); i >= 0 {
-		detail = detail[i+1:]
+	// the first object kind in it ("group/Kind", or within another code:
+	// collection_incomplete:Role:FORBIDDEN)
+	for _, part := range strings.Split(detail, ":") {
+		if i := strings.LastIndex(part, "/"); i >= 0 {
+			part = part[i+1:]
+		}
+		if part != "" && part[0] >= 'A' && part[0] <= 'Z' && strings.ToUpper(part) != part {
+			return part
+		}
 	}
-	if detail == "" || detail[0] < 'A' || detail[0] > 'Z' {
-		return ""
-	}
-	return detail
+	return ""
 }
 
 // localTime shows an RFC 3339 time as local minutes.
