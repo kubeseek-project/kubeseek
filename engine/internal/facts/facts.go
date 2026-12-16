@@ -260,6 +260,13 @@ type Index struct {
 	cloudMu        sync.Mutex
 	trustOnly      map[string][]CloudIdentityBinding // "ns/name" -> trust-only bindings
 	roleAnnotators map[string][]string               // role ARN -> annotated subjects
+
+	// hostFilesOnce builds facts.host_files once per context (hostfiles.go):
+	// the source reads the observed context only, and a host file target
+	// lookup would otherwise rebuild every row (the Pod token files) per call.
+	hostFilesOnce  sync.Once
+	hostFilesRes   Result
+	hostFilesByUID map[string]map[string]any
 }
 
 var (

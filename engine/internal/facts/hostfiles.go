@@ -2,7 +2,31 @@ package facts
 
 import "github.com/kubeseek-project/kubeseek/contracts/observation"
 
-func init() { Register("facts.host_files", hostFiles) }
+func init() { Register("facts.host_files", cachedHostFiles) }
+
+// cachedHostFiles returns the context's facts.host_files result, built once
+// (the source is state-free). The rows are shared: callers read them only,
+// and the slice has no spare capacity, so an append copies it.
+func cachedHostFiles(env *Env) Result {
+	ix := env.Index
+	if ix == nil || ix.ctx != env.Ctx {
+		return hostFiles(env)
+	}
+	ix.hostFilesOnce.Do(func() {
+		ix.hostFilesRes = hostFiles(env)
+		rows := ix.hostFilesRes.Rows
+		ix.hostFilesRes.Rows = rows[:len(rows):len(rows)]
+		ix.hostFilesByUID = make(map[string]map[string]any, len(rows))
+		for _, r := range rows {
+			if uid := strOf(get(r, "resource_ref", "uid")); uid != "" {
+				if _, dup := ix.hostFilesByUID[uid]; !dup {
+					ix.hostFilesByUID[uid] = r
+				}
+			}
+		}
+	})
+	return ix.hostFilesRes
+}
 
 // HostPathFileBasis marks a host file observed through a hostPath volume of
 // type File that a running container mounts: the kubelet only sets up such
