@@ -310,14 +310,9 @@ func TestIdentityChainResolve(t *testing.T) {
 		"hostfile:uid-node-n1:kube_proxy_kubeconfig:<not-collected>":      "",
 		"hostfile:uid-node-n1:scheduler_kubeconfig:<not-collected>":       "",
 		"secret:uid-secret-power-token":                                   "sa:app/power",
-		// kubelet Pod token files: the Pod's ServiceAccount, or the token
-		// Secret's for a Secret volume
-		"hostfile:n1:/var/lib/kubelet/pods/uid-pod-web/volumes/kubernetes.io~projected/kube-api-access-x/token": "sa:app/web",
-		"hostfile:n1:/var/lib/kubelet/pods/uid-pod-cred/volumes/kubernetes.io~secret/tok/token":                 "sa:app/power",
-		"hostfile:n1:/var/lib/kubelet/pods/uid-pod-missing/volumes/kubernetes.io~projected/x/token":             "",
-		"noderoot:uid-node-n2": "noderoot:n2",
-		"kubelet:n2":           "node:n2",
-		"pod:uid-pod-missing":  "",
+		"noderoot:uid-node-n2":                                            "noderoot:n2",
+		"kubelet:n2":                                                      "node:n2",
+		"pod:uid-pod-missing":                                             "",
 	} {
 		got := ""
 		if s := b.resolve(tok); len(s) == 1 {

@@ -2,31 +2,7 @@ package facts
 
 import "github.com/kubeseek-project/kubeseek/contracts/observation"
 
-func init() { Register("facts.host_files", cachedHostFiles) }
-
-// cachedHostFiles returns the context's facts.host_files result, built once
-// (the source is state-free). The rows are shared: callers read them only,
-// and the slice has no spare capacity, so an append copies it.
-func cachedHostFiles(env *Env) Result {
-	ix := env.Index
-	if ix == nil || ix.ctx != env.Ctx {
-		return hostFiles(env)
-	}
-	ix.hostFilesOnce.Do(func() {
-		ix.hostFilesRes = hostFiles(env)
-		rows := ix.hostFilesRes.Rows
-		ix.hostFilesRes.Rows = rows[:len(rows):len(rows)]
-		ix.hostFilesByUID = make(map[string]map[string]any, len(rows))
-		for _, r := range rows {
-			if uid := strOf(get(r, "resource_ref", "uid")); uid != "" {
-				if _, dup := ix.hostFilesByUID[uid]; !dup {
-					ix.hostFilesByUID[uid] = r
-				}
-			}
-		}
-	})
-	return ix.hostFilesRes
-}
+func init() { Register("facts.host_files", hostFiles) }
 
 // HostPathFileBasis marks a host file observed through a hostPath volume of
 // type File that a running container mounts: the kubelet only sets up such
@@ -35,8 +11,7 @@ func cachedHostFiles(env *Env) Result {
 const HostPathFileBasis = "HOSTPATH_TYPE_FILE_MOUNTED_BY_RUNNING_CONTAINER"
 
 // hostFiles implements facts.host_files: host file observations bound
-// to their Node, from two sources (plus the kubelet Pod token files derived
-// from the Pod specs, tokenfiles.go):
+// to their Node, from two sources:
 //
 //   - the host.files dataset (collector records). Paths and existence the
 //     collector did not record stay unobserved (no `exists` field); only an
@@ -101,14 +76,13 @@ func hostFiles(env *Env) Result {
 		}
 	}
 	rows = append(rows, hostPathFileRows(env, seen)...)
-	rows = append(rows, tokenFileRows(env)...)
 	// The dataset is a selected list of target files of the
 	// nodes it covers; it does not prove that a node it does not cover lacks
 	// them. Such a node gets a row whose file is not collected, so a lineage
 	// on it stays undecided instead of meeting an empty domain.
 	covered := map[string]bool{}
 	for _, r := range rows {
-		if uid := strOf(get(r, "node_ref", "uid")); uid != "" && r["basis"] != HostPathFileBasis && r["basis"] != TokenFileBasis {
+		if uid := strOf(get(r, "node_ref", "uid")); uid != "" && r["basis"] != HostPathFileBasis {
 			covered[uid] = true
 		}
 	}

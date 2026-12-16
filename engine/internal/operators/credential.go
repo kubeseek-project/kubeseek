@@ -281,18 +281,6 @@ func hostFileProvided(env Env, file, exec map[string]any) *evaluate.Result {
 		return evaluate.Decided(false, "no_hostpath_mount_in_execution", nil)
 	}
 	path := str(file["host_path"])
-	// a grouped kubelet token row: the first member a mount covers
-	if members := facts.TokenFilePaths(file); len(members) > 1 {
-	pick:
-		for _, member := range members {
-			for _, m := range mounted {
-				if covers(m, member) {
-					path = member
-					break pick
-				}
-			}
-		}
-	}
 	var assumption []string
 	if path == "" {
 		std := standardHostPaths[str(file["purpose"])]

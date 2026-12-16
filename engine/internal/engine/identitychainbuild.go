@@ -507,10 +507,6 @@ func (b *chainBuilder) resolve(tok string) []int {
 		if !ok {
 			return nil
 		}
-		if podUID, plugin, vol, ok := facts.TokenFileOf(file); ok {
-			// a kubelet Pod token file: the ServiceAccount it authenticates as
-			return b.tokenFileState(podUID, plugin, vol)
-		}
 		purpose := file
 		if p, _, ok := strings.Cut(file, ":"); ok {
 			purpose = p
@@ -525,31 +521,6 @@ func (b *chainBuilder) resolve(tok string) []int {
 			if n := b.nodeOf(node); n != nil {
 				return []int{b.kubeletState(n.Ref.Name)}
 			}
-		}
-	}
-	return nil
-}
-
-// tokenFileState is the ServiceAccount state of a Pod's token volume: the
-// Pod's own ServiceAccount (projected) or the ServiceAccount of the token
-// Secret the volume mounts.
-func (b *chainBuilder) tokenFileState(podUID, plugin, volume string) []int {
-	pod := b.snap.ByUID[podUID]
-	if pod == nil || pod.Ref.Kind != "Pod" {
-		return nil
-	}
-	if plugin == "projected" {
-		return []int{b.saState(pod.Ref.Namespace, facts.ServiceAccountOf(pod))}
-	}
-	vols, _ := facts.PodSpec(pod)["volumes"].([]any)
-	for _, v := range vols {
-		vm, _ := v.(map[string]any)
-		if str(vm["name"]) != volume {
-			continue
-		}
-		sec, _ := vm["secret"].(map[string]any)
-		if sa := facts.SecretTokenServiceAccount(b.env, pod.Ref.Namespace, str(sec["secretName"])); sa != "" {
-			return []int{b.saState(pod.Ref.Namespace, sa)}
 		}
 	}
 	return nil

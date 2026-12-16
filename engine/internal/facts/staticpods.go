@@ -16,16 +16,8 @@ const StaticDefinitionAnnotation = "kubeseek.io/static-definition"
 // hostFileTarget returns the facts.host_files row of a target reference.
 func hostFileTarget(env *Env, target map[string]any) (map[string]any, Result, bool) {
 	res := Produce(env, "facts.host_files")
-	uid := strOf(target["uid"])
-	if uid == "" {
-		return nil, res, false
-	}
-	if env.Index != nil && env.Index.ctx == env.Ctx {
-		r := env.Index.hostFilesByUID[uid]
-		return r, res, r != nil
-	}
 	for _, r := range res.Rows {
-		if strOf(get(r, "resource_ref", "uid")) == uid {
+		if ref, _ := r["resource_ref"].(map[string]any); strOf(ref["uid"]) != "" && strOf(ref["uid"]) == strOf(target["uid"]) {
 			return r, res, true
 		}
 	}
@@ -41,9 +33,6 @@ func writeHostFile(env *Env, target map[string]any) Result {
 			return Complete()
 		}
 		return Incomplete("INPUT_MISSING", "host_file_not_observed")
-	}
-	if row["basis"] == TokenFileBasis {
-		return Complete() // notTokenFileWrite (writeStaticManifest)
 	}
 	body := map[string]any{"node_ref": row["node_ref"]}
 	if p := strOf(row["host_path"]); p != "" {
@@ -65,13 +54,6 @@ func writeStaticManifest(env *Env, target map[string]any) Result {
 			return Complete()
 		}
 		return Incomplete("INPUT_MISSING", "host_file_not_observed")
-	}
-	// notTokenFileWrite: a kubelet Pod token file is no write target. It
-	// lies on a memory-backed volume of another Pod outside every static Pod
-	// directory; overwriting it gives neither host execution nor
-	// persistence, and the kubelet rewrites it when it rotates the token.
-	if row["basis"] == TokenFileBasis {
-		return Complete()
 	}
 	node, _ := row["node_ref"].(map[string]any)
 	def := "static:" + strOf(node["uid"]) + ":" + strOf(target["uid"])

@@ -381,16 +381,6 @@ func hostFileAccessTo(env Env, args map[string]any, exec, tgt map[string]any) *e
 			return evaluate.Decided(false, "pv_mount_read_only", nil)
 		}
 	}
-	if str(tgt["basis"]) == facts.TokenFileBasis && !isWriteRequest(args["request"]) {
-		if r := tokenFileRead(env, exec, tgt); r != nil {
-			if r.Value == evaluate.Unknown {
-				if a := assumed(env, "HOST_FILE_ACCESS", "host_file_access_assumed:"+r.Reason, r.Details); a != nil {
-					return a
-				}
-			}
-			return r
-		}
-	}
 	if isWriteRequest(args["request"]) {
 		if r := hostWriteRefuted(env, exec, tgt); r != nil {
 			return r
