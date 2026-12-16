@@ -8,6 +8,8 @@ package runner
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -37,16 +39,23 @@ type Config struct {
 	// evaluating (kubeseek-server import). The server still checks that it
 	// is bound to the sealed input; its .summary.txt and .progress.jsonl next
 	// to it come along when present. kubeseek scan cannot take a report, so
-	// an import makes the HTML report and the recommendation with
-	// scenario-engine and action-recommendation themselves.
+	// an import makes the HTML report with scenario-engine, and the
+	// recommendation with action-recommendation unless Recommendations
+	// (or the one next to the report) was made from it.
 	Report string
 	// Checks is an existing checks.json to use instead of running
 	// scenario-engine check (kubeseek-server import --checks). It must be
 	// bound to the same input and report; the server checks that.
 	Checks string
-	Tools  tools.Finder
-	Client *http.Client
-	Log    io.Writer // tool output; nil discards it
+	// Recommendations is the action-recommendations.json made with the
+	// imported report (kubeseek-server import --recommendations; without it
+	// the one next to the report, when there is one). It is taken as it is, so
+	// the criteria the CLI scan was given stand; one made from another report
+	// is left aside and action-recommendation runs with its defaults.
+	Recommendations string
+	Tools           tools.Finder
+	Client          *http.Client
+	Log             io.Writer // tool output; nil discards it
 }
 
 // Phases the runner reports. An evaluation goes input, engine (kubeseek
@@ -248,17 +257,23 @@ func Run(ctx context.Context, c Config) (err error) {
 		if err := c.post(ctx, Event{Phase: PhaseRecommend}); err != nil {
 			return err
 		}
-		rargs := []string{"--report", report, "--snapshot", snapshot, "--out", filepath.Join(dir, bundle.Recommendations)}
-		if hasSupplement {
-			rargs = append(rargs, "--supplement", supplement)
+		w, taken := c.importRecommendations(report, filepath.Join(dir, bundle.Recommendations))
+		if w != "" {
+			info.Warnings = append(info.Warnings, w)
 		}
-		if err := step(PhaseRecommend, func() error { return c.Tools.Run(ctx, tools.Recommend, rargs, nil, c.Log) }); err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
+		if !taken {
+			rargs := []string{"--report", report, "--snapshot", snapshot, "--out", filepath.Join(dir, bundle.Recommendations)}
+			if hasSupplement {
+				rargs = append(rargs, "--supplement", supplement)
 			}
-			// as kubeseek scan: the report stands without the recommendation
-			info.Warnings = append(info.Warnings, "no action recommendation: "+err.Error())
-			_ = os.Remove(filepath.Join(dir, bundle.Recommendations))
+			if err := step(PhaseRecommend, func() error { return c.Tools.Run(ctx, tools.Recommend, rargs, nil, c.Log) }); err != nil {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				// as kubeseek scan: the report stands without the recommendation
+				info.Warnings = append(info.Warnings, "no action recommendation: "+err.Error())
+				_ = os.Remove(filepath.Join(dir, bundle.Recommendations))
+			}
 		}
 	}
 
@@ -278,8 +293,9 @@ var Frameworks = "isms-p,nist-800-53"
 
 // checks writes checks.json into dir: the given file of an import, or
 // scenario-engine check on the evaluation's input and report. The runner
-// runs the engine itself even when kubeseek scan wrote a checks.json,
-// since the server needs the framework results scan does not ask for.
+// runs check itself rather than take a checks.json kubeseek scan wrote, so
+// the framework results are always those of Frameworks, whatever a scan
+// asked for.
 // A failure leaves the evaluation standing without checks, as a failed
 // recommendation does (12.2); the returned warning says why.
 func (c Config) checks(ctx context.Context, dir, report, snapshot, supplement string, hasSupplement bool) string {
@@ -323,6 +339,53 @@ func (t *warnings) Write(p []byte) (int, error) {
 
 // importReport copies an existing report, and its summary and progress
 // files when they sit next to it, to the result's report path.
+// importRecommendations copies the recommendation made with the imported
+// report into to. ok says it was taken; the warning says so, or why one given
+// or found was left aside.
+func (c Config) importRecommendations(report, to string) (warning string, ok bool) {
+	from := c.Recommendations
+	if from == "" {
+		from = filepath.Join(filepath.Dir(c.Report), bundle.Recommendations)
+		if _, err := os.Stat(from); err != nil {
+			return "", false
+		}
+	}
+	var rec struct {
+		ReportSHA256 string `json:"report_sha256"`
+	}
+	b, err := os.ReadFile(from)
+	if err == nil {
+		err = json.Unmarshal(b, &rec)
+	}
+	if err != nil {
+		return "imported action recommendation left aside: " + err.Error(), false
+	}
+	sum, err := fileSHA256(report)
+	if err != nil {
+		return "imported action recommendation left aside: " + err.Error(), false
+	}
+	if rec.ReportSHA256 != sum {
+		return "imported action recommendation left aside: it was made from another report", false
+	}
+	if err := os.WriteFile(to, b, 0o600); err != nil {
+		return "imported action recommendation left aside: " + err.Error(), false
+	}
+	return "imported action recommendation: action-recommendation was not run for this evaluation", true
+}
+
+func fileSHA256(p string) (string, error) {
+	f, err := os.Open(p)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
 func importReport(from, to string) error {
 	if err := copyFile(from, to); err != nil {
 		return fmt.Errorf("report: %w", err)

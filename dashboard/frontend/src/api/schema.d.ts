@@ -2005,6 +2005,8 @@ export interface components {
                 target?: components["schemas"]["DigestEnd"];
                 /** @description Assumptions the connection's witnesses used (union over witnesses), sorted; absent when none */
                 assumptions?: string[];
+                /** @description The connection starts from the identity KubeSeek itself ran as (the snapshot's collector.self); absent when it does not */
+                self?: boolean;
             }[];
             reasons?: string[];
             fix_points?: {
@@ -2014,13 +2016,13 @@ export interface components {
             relations?: {
                 [key: string]: unknown;
             };
-            /** @description Whether the connections stand for every witness (TRUE paths; risk acceptance) */
+            /** @description Whether the connections stand for every witness (TRUE paths; risk acceptance). Every field is present; one the report does not have is null */
             witness_retention?: {
-                status?: string;
-                enumeration_complete?: boolean;
-                stopped_on_witness?: boolean;
-                untraced_witnesses?: number;
-                unprojected_witnesses?: number;
+                status: string;
+                enumeration_complete: boolean | null;
+                stopped_on_witness: boolean | null;
+                untraced_witnesses: number | null;
+                unprojected_witnesses: number;
             };
         };
         /** @description A connection end as the projection gives it (kind plus uid or the end's own fields) */
@@ -2037,7 +2039,8 @@ export interface components {
             [key: string]: {
                 kind?: string;
                 name?: string;
-                namespace?: string;
+                /** @description Null for a cluster-scoped object */
+                namespace?: string | null;
             };
         };
         PathList: {
@@ -2056,7 +2059,7 @@ export interface components {
             /** Format: date-time */
             at: string;
             /** @enum {string} */
-            action: "evaluation.start" | "evaluation.import" | "evaluation.cancel" | "evaluation.delete" | "settings.update" | "project.create" | "project.delete" | "exception.request" | "exception.approve" | "exception.revoke" | "remediation.update" | "export.ocsf" | "export.asff";
+            action: "evaluation.start" | "evaluation.import" | "evaluation.cancel" | "evaluation.delete" | "settings.update" | "project.create" | "project.delete" | "exception.request" | "exception.approve" | "exception.revoke" | "remediation.update" | "export.ocsf" | "export.asff" | "export.checks-csv" | "export.checks-ocsf" | "export.checks-asff";
             target?: string;
             /** @description Client address */
             source?: string;

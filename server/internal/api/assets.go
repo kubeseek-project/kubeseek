@@ -158,22 +158,10 @@ type digestPath struct {
 	Value         string `json:"value"`
 	Effect        string `json:"effect"`
 	Connections   []struct {
-		Effect string `json:"effect"`
-		Source *struct {
-			Kind              string `json:"kind"`
-			UID               string `json:"uid"`
-			Container         string `json:"container"`
-			ID                string `json:"id"`
-			ServiceAccountUID string `json:"service_account_uid"`
-		} `json:"source"`
+		Effect string   `json:"effect"`
+		Source endpoint `json:"source"`
 		Via    []string `json:"via"`
-		Target *struct {
-			Kind              string `json:"kind"`
-			UID               string `json:"uid"`
-			Container         string `json:"container"`
-			ID                string `json:"id"`
-			ServiceAccountUID string `json:"service_account_uid"`
-		} `json:"target"`
+		Target endpoint `json:"target"`
 	} `json:"connections"`
 }
 
@@ -223,6 +211,71 @@ func (d *comparedDigest) name(uid string) string {
 	return n.Kind + "/" + ns + "/" + n.Name
 }
 
+// endpoint is a connection's source or target as the digest gives it. Its
+// shape depends on its kind: a Kubernetes object carries a uid; a user, a
+// host file, a service endpoint, a node client start, a receiver, the
+// external network or a generated role carry other fields, some of them
+// references to objects (node_uid, service_ref, backend_ref, identity).
+type endpoint map[string]any
+
+// endpointKey names an endpoint so the same one compares equal across two
+// evaluations, an object recreated under a new uid included: a uid becomes
+// the object's name; an endpoint without one is its kind and every field,
+// uids in them named the same way.
+func (d *comparedDigest) endpointKey(e endpoint) string {
+	if e == nil {
+		return ""
+	}
+	if id, _ := e["id"].(string); e["kind"] == "CloudIdentity" && id != "" {
+		return "CloudIdentity/" + id
+	}
+	if uid, _ := e["uid"].(string); uid != "" {
+		c, _ := e["container"].(string)
+		return d.name(uid) + "[" + c + "]"
+	}
+	return d.canon("", map[string]any(e))
+}
+
+// canon writes a value with its keys in order; a uid, or a field named
+// *_uid, is written as the object's name.
+func (d *comparedDigest) canon(key string, v any) string {
+	switch x := v.(type) {
+	case map[string]any:
+		keys := make([]string, 0, len(x))
+		for k := range x {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		var b strings.Builder
+		b.WriteString("{")
+		for i, k := range keys {
+			if i > 0 {
+				b.WriteString(",")
+			}
+			b.WriteString(k + "=" + d.canon(k, x[k]))
+		}
+		b.WriteString("}")
+		return b.String()
+	case []any:
+		parts := make([]string, len(x))
+		for i, item := range x {
+			parts[i] = d.canon(key, item)
+		}
+		sort.Strings(parts)
+		return "[" + strings.Join(parts, ",") + "]"
+	case string:
+		if x != "" && (key == "uid" || strings.HasSuffix(key, "_uid")) {
+			return d.name(x)
+		}
+		return x
+	case nil:
+		return "-"
+	default:
+		raw, _ := json.Marshal(x)
+		return string(raw)
+	}
+}
+
 // connections is a path's connections by name, so the same connection to
 // a recreated object compares equal.
 func (d *comparedDigest) connections(p *digestPath) []string {
@@ -231,21 +284,13 @@ func (d *comparedDigest) connections(p *digestPath) []string {
 		var b strings.Builder
 		b.WriteString(c.Effect)
 		if c.Source != nil {
-			if c.Source.Kind == "CloudIdentity" && c.Source.ID != "" {
-				b.WriteString("|CloudIdentity/" + c.Source.ID)
-			} else {
-				b.WriteString("|" + d.name(c.Source.UID) + "[" + c.Source.Container + "]")
-			}
+			b.WriteString("|" + d.endpointKey(c.Source))
 		}
 		for _, v := range c.Via {
 			b.WriteString(">" + d.name(v))
 		}
 		if c.Target != nil {
-			if c.Target.Kind == "CloudIdentity" && c.Target.ID != "" {
-				b.WriteString("|CloudIdentity/" + c.Target.ID)
-			} else {
-				b.WriteString("|" + d.name(c.Target.UID) + "[" + c.Target.Container + "]")
-			}
+			b.WriteString("|" + d.endpointKey(c.Target))
 		}
 		out = append(out, b.String())
 	}
@@ -253,21 +298,37 @@ func (d *comparedDigest) connections(p *digestPath) []string {
 	return out
 }
 
+// uids is every object a path's connections name: the endpoints' own uids,
+// the uids their fields refer to (a node, a service, a backend, a service
+// account, a namespace) and the via objects.
 func (d *comparedDigest) uids(p *digestPath) []string {
 	var out []string
 	for _, c := range p.Connections {
-		if c.Source != nil {
-			out = append(out, c.Source.UID)
-			if c.Source.ServiceAccountUID != "" {
-				out = append(out, c.Source.ServiceAccountUID)
-			}
-		}
+		out = collectUIDs("", map[string]any(c.Source), out)
 		out = append(out, c.Via...)
-		if c.Target != nil {
-			out = append(out, c.Target.UID)
-			if c.Target.ServiceAccountUID != "" {
-				out = append(out, c.Target.ServiceAccountUID)
-			}
+		out = collectUIDs("", map[string]any(c.Target), out)
+	}
+	return out
+}
+
+func collectUIDs(key string, v any, out []string) []string {
+	switch x := v.(type) {
+	case map[string]any:
+		keys := make([]string, 0, len(x))
+		for k := range x {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			out = collectUIDs(k, x[k], out)
+		}
+	case []any:
+		for _, item := range x {
+			out = collectUIDs(key, item, out)
+		}
+	case string:
+		if x != "" && (key == "uid" || strings.HasSuffix(key, "_uid")) {
+			out = append(out, x)
 		}
 	}
 	return out

@@ -18,12 +18,14 @@ export const FAMILY_LABEL: Record<KindFamily, string> = {
 /** Legend order. */
 export const FAMILIES = Object.keys(FAMILY_LABEL) as KindFamily[];
 
+const IDENTITY = new Set(["ServiceAccount", "CloudIdentity", "클라우드 신원", "사용자", "노드 자격", "NodeClientStart", "ConditionalNodeIdentity"]);
+
 export function kindFamily(kind: string): KindFamily {
   if (kind === "Namespace") return "scope";
   if (kind === "Node" || /^Host/.test(kind)) return "node";
-  // 사용자 and 클러스터 외부: the start kinds the graph names in Korean (lib/paths.ts startEnd)
-  if (kind === "ServiceAccount" || kind === "CloudIdentity" || kind === "사용자" || /Role|Binding|User|Group/.test(kind)) return "identity";
-  if (kind === "클러스터 외부" || kind === "ExternalNetworkStart" || /Service$|Endpoint|Receiver|Ingress|NetworkPolicy|Gateway/.test(kind)) return "network";
+  // 사용자, 노드 자격, 클라우드 신원 and 클러스터 외부: the ends the graph names in Korean (lib/paths.ts startEnd)
+  if (IDENTITY.has(kind) || /Role|Binding|User|Group/.test(kind)) return "identity";
+  if (kind === "클러스터 외부" || kind === "ExternalNetworkStart" || kind === "IPAddress" || /Service$|Endpoint|Receiver|Ingress|NetworkPolicy|Gateway/.test(kind)) return "network";
   if (kind === "Secret" || kind === "ConfigMap" || /Volume|DB|Database|Token|Credential|Key/i.test(kind)) return "config";
   if (/^Pod/.test(kind)) return "pod";
   if (kind === "ReplicaSet" || kind === "ControllerRevision") return "replica";

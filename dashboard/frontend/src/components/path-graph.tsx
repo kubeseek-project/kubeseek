@@ -1,7 +1,7 @@
 import {useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode} from "react";
 import {Box, Bug, ChevronRight, Database, FileText, Globe2, HardDrive, KeyRound, Layers, LockKeyhole, Maximize, Minus, Move, Network, Plus, RotateCcw, Server, Shield, X, Zap} from "lucide-react";
 import {useGraphFullscreen} from "@/lib/use-graph-fullscreen";
-import {kindTint} from "@/lib/kind-color";
+import {kindFamily, kindTint} from "@/lib/kind-color";
 import {effectLabel} from "@/lib/effects";
 import {KindLegend} from "@/components/kind-legend";
 import {assumptionText} from "@/lib/assumptions";
@@ -13,13 +13,13 @@ export function iconFor(node: Pick<GraphNode, "kind" | "effect">) {
   if (/internet|external/i.test(kind) || kind === "클러스터 외부") return Globe2;
   if (/attacker/i.test(kind)) return Bug;
   if (/^Pod/.test(kind)) return Box;
-  if (/Service$|Endpoint|Receiver/.test(kind)) return Network;
+  if (kind === "IPAddress" || /Service$|Endpoint|Receiver/.test(kind)) return Network;
   if (kind === "Secret") return LockKeyhole;
   if (/Token|Credential|Key/i.test(kind)) return KeyRound;
   if (kind === "Node") return Server;
   if (/Host|Volume|Path/i.test(kind)) return HardDrive;
   if (/File|ConfigMap/i.test(kind)) return FileText;
-  if (kind === "ServiceAccount" || kind === "CloudIdentity" || kind === "사용자" || /Role|Binding|User|Group/.test(kind)) return Shield;
+  if (kindFamily(kind) === "identity") return Shield;
   if (/DB|Database/i.test(kind)) return Database;
   return Layers;
 }

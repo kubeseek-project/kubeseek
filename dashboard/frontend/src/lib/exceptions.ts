@@ -9,7 +9,8 @@ const MAX = 253; // the server refuses longer values
 
 const str = (v: unknown) => (typeof v === "string" && v !== "" ? v : undefined);
 
-function refOf(n: {kind?: string; namespace?: string; name?: string} | undefined): ExceptionRef | undefined {
+// a cluster-scoped object's namespace comes as null (Names)
+function refOf(n: {kind?: string; namespace?: string | null; name?: string} | undefined): ExceptionRef | undefined {
   const kind = str(n?.kind), name = str(n?.name), namespace = str(n?.namespace);
   if (!kind || !name || name.length > MAX || kind.length > MAX || (namespace?.length ?? 0) > MAX) return undefined;
   return namespace ? {kind, namespace, name} : {kind, name};

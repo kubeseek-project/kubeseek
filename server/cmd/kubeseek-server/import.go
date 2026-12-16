@@ -28,7 +28,8 @@ import (
 // result through the internal API, which checks it as usual.
 // The runner takes the given report instead of running the engine and still
 // runs check (unless --checks gives its result), digest, connections, html
-// and action-recommendation.
+// and action-recommendation (unless --recommendations, or the
+// action-recommendations.json next to the report, was made from it).
 func runImport(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("kubeseek-server import", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -37,6 +38,7 @@ func runImport(args []string, stdout, stderr io.Writer) error {
 	supplement := fs.String("supplement", "", "the supplement the report was computed with")
 	report := fs.String("report", "", "scenario-engine report (report.json); required")
 	checksFile := fs.String("checks", "", "posture check results (checks.json) of the same input and report; without it scenario-engine check runs")
+	recFile := fs.String("recommendations", "", "action recommendation (action-recommendations.json) made from the report; default: the one next to the report, if any; without one action-recommendation runs with its default criteria")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -75,9 +77,16 @@ func runImport(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	rec, err := abs(*recFile)
+	if err != nil {
+		return err
+	}
 	runnerArgs := []string{"--report", rep}
 	if chk != "" {
 		runnerArgs = append(runnerArgs, "--checks", chk)
+	}
+	if rec != "" {
+		runnerArgs = append(runnerArgs, "--recommendations", rec)
 	}
 
 	st, err := store.Open(*data)

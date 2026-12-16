@@ -48,7 +48,7 @@ function stable(v: unknown): string {
 function refNode(end: ObjectRef, names: Names): GraphNode {
   // the same object whether or not this connection relied on its assumption
   const {assumed, ...ref} = end;
-  const start = startEnd(ref);
+  const start = startEnd(ref, names);
   if (start) return {id: "ref:" + stable(ref), kind: start.kind, name: start.name, label: objectLabel(ref, names), ref, assumed: str(assumed)};
   const uid = str(ref.uid);
   const known = uid ? names[uid] : undefined;

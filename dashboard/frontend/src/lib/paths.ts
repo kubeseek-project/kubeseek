@@ -15,16 +15,31 @@ const str = (v: unknown) => (typeof v === "string" && v !== "" ? v : undefined);
 const OWN = new Set(["kind", "uid", "name", "namespace", "container", "apiVersion", "cluster_id", "assumed"]);
 const isRef = (v: unknown): v is ObjectRef => !!v && typeof v === "object" && !Array.isArray(v) && ("uid" in v || "name" in v);
 
+const sub = (v: unknown): ObjectRef => (v && typeof v === "object" && !Array.isArray(v) ? (v as ObjectRef) : {});
+
 /**
- * The start kinds the engine gives without a cluster object, named as the HTML
- * report names them: the network outside the cluster, and a user by name
- * (system:anonymous being a request without authentication).
+ * The ends the engine gives without a cluster object of their own, named as the
+ * HTML report names them: the network outside the cluster, a user by name
+ * (system:anonymous being a request without authentication), a node's client
+ * credential by its node and user, and a cloud identity by its id with its
+ * provider and mechanism.
  */
-export function startEnd(ref: ObjectRef): {kind: string; name: string; note?: string} | undefined {
+export function startEnd(ref: ObjectRef, names: Names = {}): {kind: string; name: string; note?: string} | undefined {
   if (ref.kind === "ExternalNetworkStart") return {kind: "클러스터 외부", name: "외부 네트워크"};
   if (ref.kind === "User" && !str(ref.uid)) {
     const user = str(ref.username) ?? str(ref.name) ?? "이름 없음";
     return {kind: "사용자", name: user, note: user === "system:anonymous" ? "인증 없는 요청" : undefined};
+  }
+  if (ref.kind === "NodeClientStart") {
+    const identity = sub(ref.identity);
+    const node = str(sub(ref.node_ref).uid) ?? str(sub(identity.node_ref).uid);
+    const user = str(identity.username);
+    if (!node) return {kind: "노드 자격", name: user ?? "노드"};
+    return {kind: "노드 자격", name: `노드 ${str(names[node]?.name) ?? node}`, note: user};
+  }
+  if (ref.kind === "CloudIdentity") {
+    const via = [str(ref.provider), str(ref.mechanism)].filter(Boolean).join(" · ");
+    return {kind: "클라우드 신원", name: str(ref.id) ?? "이름 없음", note: via || undefined};
   }
   return undefined;
 }
@@ -37,7 +52,7 @@ export function startEnd(ref: ObjectRef): {kind: string; name: string; note?: st
  */
 export function objectLabel(ref: ObjectRef | undefined, names: Names = {}): string {
   if (!ref) return "—";
-  const start = startEnd(ref);
+  const start = startEnd(ref, names);
   // "외부 네트워크" alone: "클러스터 외부 외부 네트워크" says outside twice
   if (start) return ref.kind === "ExternalNetworkStart" ? start.name : `${start.kind} ${start.name}${start.note ? ` (${start.note})` : ""}`;
   const uid = str(ref.uid);

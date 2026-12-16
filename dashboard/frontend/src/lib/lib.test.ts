@@ -911,6 +911,14 @@ test("effects and the start kinds without an object read in Korean", () => {
   assert.equal(objectLabel({kind: "ExternalNetworkStart"}), "외부 네트워크");
   assert.equal(objectLabel({kind: "User", username: "system:anonymous"}), "사용자 system:anonymous (인증 없는 요청)");
   assert.equal(objectLabel({kind: "User", username: "alice@example.com"}), "사용자 alice@example.com");
+  // a node's client credential and a cloud identity, as the HTML report names them
+  const nodeNames = {n1: {kind: "Node", name: "worker-1"}};
+  const nodeStart = {kind: "NodeClientStart", node_ref: {kind: "Node", uid: "n1"}, identity: {kind: "ConditionalNodeIdentity", username: "system:node:worker-1", groups: ["system:nodes"]}};
+  assert.equal(objectLabel(nodeStart, nodeNames), "노드 자격 노드 worker-1 (system:node:worker-1)");
+  assert.equal(objectLabel({kind: "CloudIdentity", id: "arn:aws:iam::123456789012:role/app", provider: "aws", mechanism: "eks_irsa", service_account_uid: "sa1"}),
+    "클라우드 신원 arn:aws:iam::123456789012:role/app (aws · eks_irsa)");
+  for (const kind of ["노드 자격", "클라우드 신원", "NodeClientStart", "ConditionalNodeIdentity"]) assert.equal(kindFamily(kind), "identity", kind);
+  assert.equal(kindFamily("IPAddress"), "network");
 
   const g = pathGraph({effect: "EXTERNAL_REACH", connections: [
     {effect: "EXTERNAL_REACH", source: {kind: "ExternalNetworkStart"}},

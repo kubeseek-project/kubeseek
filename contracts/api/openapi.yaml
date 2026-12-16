@@ -1247,6 +1247,11 @@ components:
                 type: array
                 description: Assumptions the connection's witnesses used (union over witnesses), sorted; absent when none
                 items: {type: string}
+              self:
+                type: boolean
+                description: >-
+                  The connection starts from the identity KubeSeek itself ran as (the snapshot's collector.self);
+                  absent when it does not
         reasons: {type: array, items: {type: string}}
         fix_points: {type: object, additionalProperties: true}
         relations:
@@ -1255,12 +1260,15 @@ components:
           additionalProperties: true
         witness_retention:
           type: object
-          description: Whether the connections stand for every witness (TRUE paths; risk acceptance)
+          description: >-
+            Whether the connections stand for every witness (TRUE paths; risk acceptance). Every field is
+            present; one the report does not have is null
+          required: [status, enumeration_complete, stopped_on_witness, untraced_witnesses, unprojected_witnesses]
           properties:
             status: {type: string}
-            enumeration_complete: {type: boolean}
-            stopped_on_witness: {type: boolean}
-            untraced_witnesses: {type: integer}
+            enumeration_complete: {type: [boolean, "null"]}
+            stopped_on_witness: {type: [boolean, "null"]}
+            untraced_witnesses: {type: [integer, "null"]}
             unprojected_witnesses: {type: integer}
 
     DigestEnd:
@@ -1285,7 +1293,7 @@ components:
         properties:
           kind: {type: string}
           name: {type: string}
-          namespace: {type: string}
+          namespace: {type: [string, "null"], description: Null for a cluster-scoped object}
 
     PathList:
       type: object
@@ -1312,7 +1320,8 @@ components:
         action:
           type: string
           enum: [evaluation.start, evaluation.import, evaluation.cancel, evaluation.delete, settings.update, project.create, project.delete,
-                 exception.request, exception.approve, exception.revoke, remediation.update, export.ocsf, export.asff]
+                 exception.request, exception.approve, exception.revoke, remediation.update, export.ocsf, export.asff,
+                 export.checks-csv, export.checks-ocsf, export.checks-asff]
         target: {type: string}
         source: {type: string, description: Client address}
         detail: {type: string}

@@ -1,4 +1,4 @@
-import type {EvaluationState, Value} from "../api/client.ts";
+import type {AuditRecord, EvaluationState, Value} from "../api/client.ts";
 
 const two = (n: number) => String(n).padStart(2, "0");
 
@@ -76,6 +76,7 @@ export function finished(state: EvaluationState): boolean {
   return state === "SUCCEEDED" || state === "FAILED" || state === "CANCELED";
 }
 
+/** Every audit action the server records has a name (typecheck fails on one left out). */
 export const AUDIT_LABEL: Record<string, string> = {
   "evaluation.start": "평가 시작",
   "evaluation.import": "보고서 가져오기",
@@ -88,9 +89,12 @@ export const AUDIT_LABEL: Record<string, string> = {
   "exception.approve": "예외 승인",
   "exception.revoke": "예외 철회",
   "remediation.update": "조치 상태 변경",
-  "export.ocsf": "OCSF 내보내기",
-  "export.asff": "ASFF 내보내기",
-};
+  "export.ocsf": "공격 경로 OCSF 내보내기",
+  "export.asff": "공격 경로 ASFF 내보내기",
+  "export.checks-csv": "설정 점검 CSV 내보내기",
+  "export.checks-ocsf": "설정 점검 OCSF 내보내기",
+  "export.checks-asff": "설정 점검 ASFF 내보내기",
+} satisfies Record<AuditRecord["action"], string>;
 
 /** Path change between two evaluations. */
 export const CHANGE_LABEL: Record<string, string> = {
