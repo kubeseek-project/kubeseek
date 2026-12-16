@@ -85,9 +85,6 @@ type pathEval struct {
 	selected   []string
 	reads      *modelReads // model-dependent answers used (model reuse)
 	borrowed   int64       // witness retention beyond EvidenceBudget (evidence pool)
-	// tImpossibleBy: why no lineage can be T under this model, known
-	// from another model's finished search (modelbound.go); "" when unknown
-	tImpossibleBy string
 	// relations (relations.go): starts by entry row, the last step's id,
 	// those of the definition's paths
 	relStarts  map[uintptr]relStartEntry

@@ -127,17 +127,12 @@ func TestModelReuseSameAsEvaluated(t *testing.T) {
 	on, off := byID(exec(false)), byID(exec(true))
 	for id, p := range off {
 		q := on[id]
-		// the vulnerable model is evaluated first (model bound): the
-		// general model reuses its run
-		if q.Models[0].ReusedFrom != "vulnerable-v1" {
-			t.Fatalf("%s: expected the general run to be reused", id)
+		if q.Models[1].ReusedFrom != "general-v1" {
+			t.Fatalf("%s: expected the vulnerable run to be reused", id)
 		}
 		for i := range p.Models {
 			a, b := p.Models[i], q.Models[i]
-			// without reuse the general model may skip its T-only search
-			// (T_IMPOSSIBLE_BY_MODEL): the same values without its counts
-			counted := a.Phase != "T_IMPOSSIBLE_BY_MODEL"
-			if a.Result.Value != b.Result.Value || a.Result.Status != b.Result.Status || (counted && a.Attempts != b.Attempts) || len(a.Candidates) != len(b.Candidates) {
+			if a.Result.Value != b.Result.Value || a.Result.Status != b.Result.Status || a.Attempts != b.Attempts || len(a.Candidates) != len(b.Candidates) {
 				t.Fatalf("%s model %d: reused run differs", id, i)
 			}
 			for j := range a.Candidates {
