@@ -24,6 +24,21 @@ type fakeServerRecord struct {
 }
 
 func fakeServer(mode string, args []string, logFile string) int {
+	if len(args) > 0 && args[0] == "import" { // kubeseek-server import: one line each
+		if logFile != "" {
+			f, err := os.OpenFile(logFile+".imports", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+			if err == nil {
+				b, _ := json.Marshal(args)
+				fmt.Fprintln(f, string(b))
+				f.Close()
+			}
+		}
+		if mode == "import-fail" {
+			fmt.Fprintln(os.Stderr, "evaluation e1: failed: the report does not match the snapshot")
+			return 1
+		}
+		return 0
+	}
 	if logFile != "" {
 		b, _ := json.Marshal(fakeServerRecord{Args: args, CLI: os.Getenv("KUBESEEK_CLI")})
 		_ = os.WriteFile(logFile, b, 0o600)

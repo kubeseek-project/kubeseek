@@ -7,6 +7,7 @@ import (
 	"net"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
@@ -141,10 +142,17 @@ func (a *app) openLocalServer(args []string) (string, error) {
 	var out lockedBuffer
 	q := &app{lang: a.lang, ctx: ctx, stdout: &out, stderr: &out, stdin: strings.NewReader(""), getenv: a.getenv, now: a.now,
 		toolEnv: a.toolEnv, dir: a.dir}
+	// while serve puts scan results into the dashboard, the wait for its
+	// address does not run out
+	var importing atomic.Bool
+	q.onImport = importing.Store
 	done := make(chan struct{})
 	go func() { q.run(append([]string{"serve"}, args...)); close(done) }()
 	var url string
 	for end := time.Now().Add(30 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+		if importing.Load() {
+			end = time.Now().Add(30 * time.Second)
+		}
 		select {
 		case <-done:
 			stop()

@@ -62,6 +62,7 @@ type serveOpts struct {
 	kubeconfig, context string
 	snapshot, dashboard string
 	excludeSelf         bool
+	noImport            bool // --no-import (serveimport.go)
 }
 
 func (a *app) serveCmd() *cobra.Command {
@@ -84,6 +85,7 @@ func (a *app) serveCmd() *cobra.Command {
 	a.own(fs, advanced, "snapshot", "", "f_serve_snapshot", &o.snapshot)
 	a.own(fs, advanced, "dashboard", "", "f_serve_dashboard", &o.dashboard)
 	a.own(fs, advanced, "exclude-self", "", "f_exclude_self", &o.excludeSelf)
+	a.own(fs, advanced, "no-import", "", "f_serve_no_import", &o.noImport)
 	return c
 }
 
@@ -162,17 +164,22 @@ func (a *app) runServe(o *serveOpts) error {
 		args = append(args, "--dashboard", dashDir)
 	}
 
-	fmt.Fprintln(a.stdout, a.c(cGreen, a.tf("serve_open", displayURL)))
-	fmt.Fprintln(a.stdout, a.tf("serve_data", o.data))
-	fmt.Fprintln(a.stdout, a.t("serve_stop"))
-
-	cmd := exec.CommandContext(a.ctx, serverPath, args...)
 	env := append(os.Environ(), a.toolEnv...)
 	if a.getenv("KUBESEEK_CLI") == "" {
 		if self, err := os.Executable(); err == nil {
 			env = append(env, "KUBESEEK_CLI="+self)
 		}
 	}
+	a.importResults(o, serverPath, env)
+	if a.ctx.Err() != nil {
+		return nil // Ctrl+C
+	}
+
+	fmt.Fprintln(a.stdout, a.c(cGreen, a.tf("serve_open", displayURL)))
+	fmt.Fprintln(a.stdout, a.tf("serve_data", o.data))
+	fmt.Fprintln(a.stdout, a.t("serve_stop"))
+
+	cmd := exec.CommandContext(a.ctx, serverPath, args...)
 	cmd.Env = env
 	cmd.Stdout, cmd.Stderr = a.stderr, a.stderr
 	err = cmd.Run()

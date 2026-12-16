@@ -66,6 +66,9 @@ type app struct {
 	inHome   bool         // the first screen is open (home.go)
 	dashFwd  *dashForward // the dashboard the first screen opened (dashopen.go)
 	serveFwd *dashForward // and the server on this computer
+	// onImport is told while kubeseek serve puts scan results into the
+	// dashboard before the server starts (serveimport.go)
+	onImport func(bool)
 }
 
 func main() {

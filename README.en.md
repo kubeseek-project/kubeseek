@@ -228,6 +228,7 @@ kubeseek install --agentless --dry-run   # for admins who don't use kubeseek: ha
 - The file's permissions are locked so that only the user who wrote it can read it (ACL on Windows, 0600 on Linux and macOS). It is a key for reading the cluster, so move it only to the computer that will scan.
 - Where nothing can be asked (`--yes`), pass `--server`, `--tls-server-name`, `--token-duration`, and `--output`; any value you leave out uses the default. If the current context's address is a local address such as `127.0.0.1`, you must pass `--server`.
 - When the token expires, get a new one with `kubeseek access`. There is no reinstall, and the last address and certificate name are the defaults. To revoke every token issued, run `kubeseek uninstall --agentless`.
+- When `kubeseek uninstall --agentless` (or `--all`) removes the read access, it lists what is left on this computer: that cluster's kubeconfig files for scans in the current folder, KubeSeek's settings folder (language, ASFF export target, scan options) and that cluster's scan results in `kubeseek-results`. At a terminal it asks once whether to delete all of it but the scan results (default: delete); the scan results are never deleted. Last, it shows the commands that delete what is left.
 - Starting 7 days before expiry, `scan` and the home screen warn you. If the token has already expired, `scan` stops before collecting and shows the command to get a new one. The expiry time is read from the token and certificate; the cluster is not asked.
 - The permissions are in [`deploy/rbac`](deploy/rbac): get and list on cluster objects, plus permission to list Secrets, which is asked about separately.
 - The built-in Kubernetes role `view` is not enough. It cannot read RBAC objects or cluster-scoped resources such as nodes, so most paths become undetermined. An account that sees only one namespace also gets undetermined for the parts it cannot see.
@@ -414,7 +415,7 @@ kubeseek install --image registry.example.com/kubeseek:1 --dashboard
 - Where nothing can be asked, choose with `--yes` (in-cluster install only, volumes kept), `--delete-results` (volumes too), `--agentless` (read access only), or `--all` (everything).
 - To write the manifests yourself, see [`deploy/README.md`](deploy/README.md).
 
-To run the dashboard on your own computer, run `kubeseek serve` from the release folder and open `http://127.0.0.1:8080`. Scans use the current kubeconfig context. When building from source, see [`server/README.md`](server/README.md) and [`dashboard/README.md`](dashboard/README.md) (requires Node 22.18 or later and npm).
+To run the dashboard on your own computer, run `kubeseek serve` from the release folder and open `http://127.0.0.1:8080`. Scans use the current kubeconfig context. On start it puts that cluster's CLI scan results (`kubeseek-results`) that the dashboard does not have yet into it, up to the newest 10, so scans made agentless show on the dashboard too (`--no-import` turns this off). When building from source, see [`server/README.md`](server/README.md) and [`dashboard/README.md`](dashboard/README.md) (requires Node 22.18 or later and npm).
 
 ### AI clients (MCP) and detection rules
 
