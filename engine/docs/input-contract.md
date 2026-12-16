@@ -275,6 +275,8 @@ inventory 행 `properties`(API 객체 필드)다. 엔진은 kind를 가리지 �
 | `properties:spec.volumes.name` | `facts/entry.go:secretTokenFootholds`, `operators/node.go:nodePodReferenceScope`, `operators/nodeaudience.go:podDeclaresAudience`, `operators/rbac.go:nodeGraphReachesObjects` | API 원본 (Pod 볼륨) |
 | `properties:spec.volumes.hostPath.{path,type}` | `facts/entry.go:NodeFootholds`, `facts/hostfiles.go:hostPathFileRows`, `operators/credential.go:hostFileProvided`, `operators/host.go:hostWriteRefuted` 외 1곳 | API 원본 (hostPath 볼륨) |
 | `properties:spec.volumes.secret.secretName` | `facts/credentials.go:secretTokenRows`, `facts/entry.go:secretTokenFootholds`, `facts/method.go:nodeCredentialRequests`, `operators/node.go:nodePodReferenceScope` 외 1곳 | API 원본 (Secret 볼륨) |
+| `properties:spec.volumes.secret.defaultMode` | `facts/tokenfiles.go:tokenFileMembers` (via PodSpec) | API 원본 (Secret 볼륨 파일 권한. 노드의 kubelet 토큰 파일 권한을 정한다) |
+| `properties:spec.volumes.secret.items.{key,mode,path}` | `facts/tokenfiles.go:tokenFileMembers` (via PodSpec) | API 원본 (Secret 볼륨 항목. `token` 키가 놓이는 파일 이름과 권한) |
 | `properties:spec.volumes.configMap.name` | `operators/rbac.go:nodeGraphReachesObjects` | API 원본 (ConfigMap 볼륨) |
 | `properties:spec.volumes.persistentVolumeClaim.claimName` | `facts/method.go:nodeCredentialRequests`, `operators/credential.go:hostFileProvided`, `operators/node.go:nodePodReferenceScope`, `operators/nodeaudience.go:podDeclaresAudience` 외 1곳 | API 원본 (PVC 볼륨) |
 | `properties:spec.volumes.projected.sources.{secret,configMap}.name` | `facts/credentials.go:secretTokenRows`, `facts/entry.go:secretTokenFootholds`, `facts/method.go:nodeCredentialRequests`, `operators/node.go:nodePodReferenceScope` 외 1곳 | API 원본 (projected 볼륨) |
