@@ -6,7 +6,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/kubeseek-project/kubeseek/main/install.sh | sh
 #
 # Environment:
-#   KUBESEEK_VERSION         version to install, e.g. 1.1.0 (default: the latest release)
+#   KUBESEEK_VERSION         version to install, e.g. 1.2.0 (default: the latest release)
 #   KUBESEEK_INSTALL_DIR     folder to install into (default: $HOME/.local/kubeseek)
 #   KUBESEEK_NO_MODIFY_PATH  set to 1 to leave the shell startup files alone
 #

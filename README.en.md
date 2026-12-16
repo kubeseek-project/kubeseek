@@ -146,7 +146,7 @@ The install commands in [Quick start](#quick-start) download and run the reposit
 - Install location: `~/.local/kubeseek` on Linux and macOS, `%LOCALAPPDATA%\kubeseek` on Windows.
 - Puts that folder on your PATH: on Linux and macOS it adds one line to your shell's startup file (`~/.bashrc`, `~/.zshrc`, and so on); on Windows it adds the folder to the user PATH. `kubeseek` works from the next new terminal.
 - Run it again to update to a new version. To remove KubeSeek, delete that folder and the PATH line.
-- Environment variables change what it does: `KUBESEEK_VERSION` (version to install, for example `1.1.0`), `KUBESEEK_INSTALL_DIR` (install location), `KUBESEEK_NO_MODIFY_PATH=1` (leave PATH alone).
+- Environment variables change what it does: `KUBESEEK_VERSION` (version to install, for example `1.2.0`), `KUBESEEK_INSTALL_DIR` (install location), `KUBESEEK_NO_MODIFY_PATH=1` (leave PATH alone).
 - To read the scripts first, see [`install.sh`](install.sh) and [`install.ps1`](install.ps1) in the repository.
 
 ### Download a release file yourself
@@ -172,7 +172,7 @@ The archive unpacks into a single folder that holds everything.
 
 Do not split the folder or move only some of its files. Keep the folder whole and add it to your PATH.
 
-Linux and macOS (`<version>` is the version of the file you downloaded, for example `1.1.0`):
+Linux and macOS (`<version>` is the version of the file you downloaded, for example `1.2.0`):
 
 ~~~sh
 mkdir -p ~/.local/kubeseek

@@ -146,7 +146,7 @@ kubectl이 없는데 kubectl이 필요한 명령을 실행하면, 이 컴퓨터�
 - 설치 위치: Linux·macOS는 `~/.local/kubeseek`, Windows는 `%LOCALAPPDATA%\kubeseek`
 - 그 폴더를 PATH에 넣습니다. Linux·macOS는 쓰는 셸의 시작 파일(`~/.bashrc`, `~/.zshrc` 등)에 한 줄을 더하고, Windows는 사용자 PATH에 더합니다. 새 터미널부터 `kubeseek`으로 실행됩니다.
 - 다시 실행하면 새 버전으로 바꿉니다. 지울 때는 그 폴더와 PATH 줄을 지웁니다.
-- 환경 변수로 바꿀 수 있습니다: `KUBESEEK_VERSION`(설치할 버전, 예: `1.1.0`), `KUBESEEK_INSTALL_DIR`(설치 위치), `KUBESEEK_NO_MODIFY_PATH=1`(PATH를 건드리지 않음).
+- 환경 변수로 바꿀 수 있습니다: `KUBESEEK_VERSION`(설치할 버전, 예: `1.2.0`), `KUBESEEK_INSTALL_DIR`(설치 위치), `KUBESEEK_NO_MODIFY_PATH=1`(PATH를 건드리지 않음).
 - 스크립트를 먼저 읽어 보고 싶으면 저장소의 [`install.sh`](install.sh), [`install.ps1`](install.ps1)를 봅니다.
 
 ### 릴리스 파일 직접 받기
@@ -172,7 +172,7 @@ kubectl이 없는데 kubectl이 필요한 명령을 실행하면, 이 컴퓨터�
 
 폴더를 나누거나 파일 일부만 옮기지 말고, 폴더째 두고 그 폴더를 PATH에 넣으세요.
 
-Linux·macOS (`<버전>`은 받은 파일의 버전, 예: `1.1.0`):
+Linux·macOS (`<버전>`은 받은 파일의 버전, 예: `1.2.0`):
 
 ~~~sh
 mkdir -p ~/.local/kubeseek
