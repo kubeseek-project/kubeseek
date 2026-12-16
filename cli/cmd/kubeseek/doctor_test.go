@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -58,12 +59,17 @@ func noKubectl(t *testing.T) func(*app) {
 // TestDoctor: each line, its level and what to do; exit 3 only when a
 // scan cannot run.
 func TestDoctor(t *testing.T) {
+	// the way to install kubectl named is the one of this computer's system
+	install := map[string]string{"windows": "winget install", "darwin": "brew install kubectl"}[runtime.GOOS]
+	if install == "" {
+		install = "curl -LO"
+	}
 	for _, c := range []struct {
 		collector   string
 		code        int
 		wants, nots []string
 	}{
-		{collectorOK, exitOK, []string{"KubeSeek environment check", "ok    scenario-engine", "problem", "note  kubectl", "winget install",
+		{collectorOK, exitOK, []string{"KubeSeek environment check", "ok    scenario-engine", "problem", "note  kubectl", install,
 			"ok    Context", "test (https://127.0.0.1:6443)", "client certificate, user kubernetes-admin, expires 2027-06-01",
 			"ok    API server   v1.31.2", "all 2 kinds a scan reads", "0 problems, 3 notes"}, []string{"kubeseek access"}},
 		{collectorExpiring, exitOK, []string{"note  Credential", "token, service account kubeseek/kubeseek-reader, expires 2026-12-08 (2 days left)",

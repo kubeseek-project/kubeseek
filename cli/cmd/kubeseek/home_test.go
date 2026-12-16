@@ -14,7 +14,9 @@ import (
 )
 
 // homeApp is an app for the first screen in Korean, without colors, with
-// the fake kubectl in mode (its calls logged to the returned file).
+// the fake kubectl in mode (its calls logged to the returned file). As in
+// home, the commands it runs keep the language of the screen, whatever the
+// language of the computer.
 func homeApp(t *testing.T, mode string) (*app, string) {
 	t.Helper()
 	self, err := os.Executable()
@@ -26,9 +28,14 @@ func homeApp(t *testing.T, mode string) (*app, string) {
 		toolEnv[recommendTool]: filepath.Join(t.TempDir(), "missing", recommendTool), "KUBESEEK_CONFIG_DIR": t.TempDir()}
 	var out, errb bytes.Buffer
 	a := &app{ctx: context.Background(), lang: "ko", stdout: &out, stderr: &errb,
-		getenv:  func(k string) string { return env[k] },
 		toolEnv: []string{fakeKubectlEnv + "=" + mode, fakeKubectlLogEnv + "=" + log},
 		now:     func() time.Time { return time.Date(2026, 12, 8, 10, 0, 0, 0, time.Local) }}
+	a.getenv = func(k string) string {
+		if k == "KUBESEEK_LANG" {
+			return a.lang
+		}
+		return env[k]
+	}
 	return a, log
 }
 
