@@ -57,6 +57,7 @@ type server struct {
 	catalogErr  error
 	snaps       snapshots
 	chks        checkFiles
+	chains      chainCache
 }
 
 // New returns the server's handler.
@@ -135,6 +136,7 @@ func (s *server) routes() []route {
 		{"GET /api/v1/evaluations/{id}/paths", s.paths},
 		{"GET /api/v1/evaluations/{id}/paths/{scenario}/{path}", s.path},
 		{"GET /api/v1/evaluations/{id}/recommendations", s.recommendations},
+		{"GET /api/v1/evaluations/{id}/identity-chains", s.identityChains},
 		{"GET /api/v1/evaluations/{id}/checks", s.listChecks},
 		{"GET /api/v1/evaluations/{id}/checks/frameworks/{fid}", s.framework},
 		{"GET /api/v1/evaluations/{id}/checks/{check}", s.getCheck},

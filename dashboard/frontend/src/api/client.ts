@@ -124,6 +124,8 @@ export function createClient(base = "api/v1/", fetcher: Fetch = (input, init) =>
       request<PathDetail>("GET", `evaluations/${seg(id)}/paths/${seg(scenario)}/${seg(path)}`, undefined, signal),
     recommendations: (id: string, signal?: AbortSignal) =>
       request<unknown>("GET", `evaluations/${seg(id)}/recommendations`, undefined, signal),
+    identityChains: (id: string, signal?: AbortSignal) =>
+      request<unknown>("GET", `evaluations/${seg(id)}/identity-chains`, undefined, signal),
     checks: (id: string, signal?: AbortSignal) => request<ChecksList>("GET", `evaluations/${seg(id)}/checks`, undefined, signal),
     check: (id: string, check: string, opts: CheckObjectQuery = {}, signal?: AbortSignal) =>
       request<CheckDetail>("GET", `evaluations/${seg(id)}/checks/${seg(check)}` + query(opts), undefined, signal),

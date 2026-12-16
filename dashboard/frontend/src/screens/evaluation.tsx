@@ -25,6 +25,7 @@ import {acceptanceOf, countAcceptance} from "@/lib/exceptions";
 import {csv, download, inProject, stamp} from "@/lib/assets";
 import {assumedSentence, assumptionText, byCategory, categoryLabel, pathAssumptions, restsOnVulnerable} from "@/lib/assumptions";
 import {recordExport} from "@/screens/assets";
+import {ChainsView} from "@/screens/chains";
 
 const RISKS = ["critical", "high", "medium", "low"];
 
@@ -408,7 +409,7 @@ function PathSheet({evaluation, row, names, recs, recsError, onClose, restoreFoc
   );
 }
 
-function EvaluationPicker({id}: {id: string}) {
+function EvaluationPicker({id, view}: {id: string; view?: string}) {
   const list = useLoad(signal => api.evaluations({limit: 30}, signal), []);
   const done = (list.data?.evaluations ?? []).filter(e => e.state === "SUCCEEDED");
   const ids = done.some(e => e.id === id) ? done : [{id, finished_at: undefined} as Pick<Evaluation, "id" | "finished_at">, ...done];
@@ -416,7 +417,7 @@ function EvaluationPicker({id}: {id: string}) {
   return (
     <div className="attack-scenario-picker attack-eval-picker">
       <span>평가</span>
-      <Select value={id} onValueChange={v => { window.location.hash = href({name: "evaluation", id: v, filter: {}}); }}>
+      <Select value={id} onValueChange={v => { window.location.hash = href({name: "evaluation", id: v, filter: view ? {view} : {}}); }}>
         <SelectTrigger aria-label="보안 그래프 평가" className="attack-scenario-trigger"><SelectValue /></SelectTrigger>
         <SelectContent className="attack-scenario-menu attack-eval-menu" position="popper" align="start" sideOffset={6}>
           {ids.map(e => <SelectItem key={e.id} value={e.id}>{e.finished_at ? `${dateTime(e.finished_at)} · ${e.id.slice(-6)}` : e.id}</SelectItem>)}
@@ -808,6 +809,7 @@ export function EvaluationView({id, filter, open}: {id: string; filter: PathFilt
   const [deleting, setDeleting] = useState<Evaluation | null>(null);
   const e = ev.data;
   const record = !!e && e.state !== "SUCCEEDED";
+  const chains = filter.view === "chains";
   useEffect(() => { if (record) window.location.replace(href({name: "record", id})); }, [record, id]);
 
   return (
@@ -829,7 +831,11 @@ export function EvaluationView({id, filter, open}: {id: string; filter: PathFilt
       <ErrorNote error={ev.error}>평가를 읽지 못했습니다.</ErrorNote>
       {!e || record ? (ev.loading && <Loading />) : (
         <>
-          <PathTable evaluation={e} filter={filter} open={open} />
+          <div className="ck-views" role="tablist" aria-label="보안 그래프 보기">
+            <button role="tab" aria-selected={!chains} onClick={() => { window.location.hash = href({name: "evaluation", id, filter: {}}); }}>공격 경로</button>
+            <button role="tab" aria-selected={chains} onClick={() => { window.location.hash = href({name: "evaluation", id, filter: {view: "chains"}}); }}>신원 연결</button>
+          </div>
+          {chains && !open ? <ChainsView evaluation={e} picker={<EvaluationPicker id={e.id} view="chains" />} /> : <PathTable evaluation={e} filter={filter} open={open} />}
           <details className="inventory-details">
             <summary>평가 정보 · 결과 파일</summary>
             <RunDetails e={e} />

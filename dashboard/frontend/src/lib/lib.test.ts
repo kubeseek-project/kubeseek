@@ -21,6 +21,7 @@ import {EFFECT_LABEL, effectLabel} from "./effects.ts";
 import {kindFamily} from "./kind-color.ts";
 import {periodStart, withinPeriod} from "./period.ts";
 import {buildTrend, trendChange, trendClusters, trendCSV, trendWindow, type TrendEvaluation} from "./trend.ts";
+import {adminChain, adminMap, chainModels, edgeTag, parseChains, reachedStates, reachRows, shortLabel, stateLabel, stateParts} from "./chains.ts";
 import {CLUSTER_SCOPE, composition, concentration, coverage, gains, pathTrend, reasonLabel, remediationProgress, starts, thinTrend, unserved} from "./posture.ts";
 
 test("routes round-trip", () => {
@@ -29,11 +30,11 @@ test("routes round-trip", () => {
     {name: "evaluations"},
     {name: "settings"},
     {name: "record", id: "20261207T080245Z-5cf991"},
-    {name: "evaluation", id: "20261207T080245Z-5cf991", filter: {value: "TRUE", scenario: undefined, q: "pod/a b", project: "0123456789ab", ns: undefined, accepted: undefined, infra: undefined}},
-    {name: "evaluation", id: "20261207T080245Z-5cf991", filter: {value: undefined, scenario: undefined, q: undefined, project: undefined, ns: undefined, accepted: "show", infra: "show"}},
+    {name: "evaluation", id: "20261207T080245Z-5cf991", filter: {value: "TRUE", scenario: undefined, q: "pod/a b", project: "0123456789ab", ns: undefined, accepted: undefined, infra: undefined, view: undefined}},
+    {name: "evaluation", id: "20261207T080245Z-5cf991", filter: {value: undefined, scenario: undefined, q: undefined, project: undefined, ns: undefined, accepted: "show", infra: "show", view: "chains"}},
     {name: "recommendations", id: "20261207T080245Z-5cf991", criterion: "EASE", tab: "paths"},
     {name: "recommendations", id: "20261207T080245Z-5cf991", criterion: undefined, tab: undefined},
-    {name: "path", id: "20261207T080245Z-5cf991", scenario: "KubeSeek-043", path: "p/0 1", filter: {value: undefined, scenario: "KubeSeek-043", q: undefined, project: undefined, ns: "default", accepted: undefined, infra: undefined}},
+    {name: "path", id: "20261207T080245Z-5cf991", scenario: "KubeSeek-043", path: "p/0 1", filter: {value: undefined, scenario: "KubeSeek-043", q: undefined, project: undefined, ns: "default", accepted: undefined, infra: undefined, view: undefined}},
     {name: "graph"},
     {name: "latest-recommendations"},
     {name: "assets", tab: "resources", evaluation: "20261207T080245Z-5cf991", uid: "u-1", kind: "Pod"},
@@ -43,6 +44,7 @@ test("routes round-trip", () => {
     {name: "operations", tab: "trend", base: undefined, head: undefined},
     {name: "operations", tab: undefined, base: undefined, head: undefined},
   ];
+  assert.equal((parseRoute("#/evaluations/x?view=bogus") as {filter: {view?: string}}).filter.view, undefined);
   assert.equal((parseRoute("#/operations?tab=bogus") as {tab?: string}).tab, undefined);
   assert.equal((parseRoute("#/assets?tab=bogus") as {tab?: string}).tab, undefined);
   assert.equal((parseRoute("#/evaluations/x/recommendations?tab=bogus") as {tab?: string}).tab, undefined);
@@ -996,4 +998,103 @@ test("trend window: the latest columns first, every row cut alike", () => {
   assert.deepEqual([trendWindow(trend, 99).start, trendWindow(trend, 99).end], [20, 30]);
   const few = {...trend, columns: trend.columns.slice(0, 5), bars: [{...trend.bars[0], values: [1, 2, 3, 4, 5]}], notes: []};
   assert.deepEqual([trendWindow(few, undefined).start, trendWindow(few, undefined).end], [0, 5]);
+});
+
+test("identity chains: parse, rows by model, the admin chain and what a start reaches", () => {
+  const rel = (from: string, to: string, models: string[], def = "builtin:KubeSeek-064") =>
+    ({from, to, models, via: {kind: "RELATION", definition_ref: def, path_ids: ["p001"], source_use: "POSITION", relation: {source: from, target: to}}});
+  const doc = parseChains({
+    complete: false, incomplete_reasons: ["self_grant_not_followed"],
+    states: [
+      {id: "admin", kind: "Admin", label: "cluster admin", uid: null},
+      {id: "pod:kube-system/cn", kind: "Pod", label: "Pod kube-system/cn", uid: "u1", node: "cp"},
+      {id: "noderoot:cp", kind: "NodeRoot", label: "NodeRoot cp", uid: "n"},
+      {id: "pod:op/tigera", kind: "Pod", label: "Pod op/tigera", uid: "u2", node: "cp"},
+      {id: "sa:op/tigera", kind: "ServiceAccount", label: "ServiceAccount op/tigera", uid: "u3"},
+      {id: "node:cp", kind: "Node", label: "Node cp", uid: "n"},
+      {id: "sa:default/rb", kind: "ServiceAccount", label: "ServiceAccount default/rb", uid: "u4"},
+      {id: "virtual:default/rb:default:ClusterRole/admin", kind: "VirtualIdentity", label: "x", uid: null,
+        grant: {namespace: "default", role: {kind: "ClusterRole", name: "admin"}, namespace_admin: true}},
+    ],
+    edges: [
+      rel("pod:kube-system/cn", "noderoot:cp", ["vulnerable-v1"]),
+      {from: "noderoot:cp", to: "pod:op/tigera", via: {kind: "NODE_CONTAINS"}},
+      {from: "noderoot:cp", to: "node:cp", via: {kind: "NODE_KUBELET"}},
+      {from: "pod:op/tigera", to: "sa:op/tigera", via: {kind: "TOKEN_MOUNT"}},
+      rel("sa:op/tigera", "admin", ["general-v1", "vulnerable-v1"], "builtin:KubeSeek-001"),
+      {from: "sa:default/rb", to: "virtual:default/rb:default:ClusterRole/admin", models: ["general-v1"],
+        via: {kind: "SELF_GRANT", grant: {namespace: "default", role: {kind: "ClusterRole", name: "admin"}, namespace_admin: true}}},
+    ],
+    reach: [
+      {start: "pod:kube-system/cn", models: ["vulnerable-v1"], admin: true, admin_depth: 2, admin_chain: [0, 1, 3, 4], reached_states: 5, chain_only_paths: ["builtin:KubeSeek-001/p001"], complete: true},
+      {start: "sa:default/rb", models: ["general-v1", "vulnerable-v1"], admin: false, admin_depth: null, admin_chain: [], reached_states: 1, chain_only_paths: [], complete: false},
+    ],
+  })!;
+  assert.ok(doc);
+  assert.deepEqual(chainModels(doc), ["general-v1", "vulnerable-v1"]);
+  assert.deepEqual(reachRows(doc, "general-v1").map(r => r.start), ["sa:default/rb"]);
+  assert.deepEqual(reachRows(doc, "vulnerable-v1").map(r => r.start), ["pod:kube-system/cn", "sa:default/rb"]);
+  const row = reachRows(doc, "vulnerable-v1")[0];
+  assert.deepEqual(adminChain(doc, row).map(e => e.to), ["noderoot:cp", "pod:op/tigera", "sa:op/tigera", "admin"]);
+  assert.deepEqual(adminChain(doc, {...row, admin_chain: [0, 99]}), []);
+  // fixed rules cost no depth; the start's own states are not listed
+  const reached = reachedStates(doc, "pod:kube-system/cn", "vulnerable-v1");
+  assert.deepEqual(reached.map(r => `${r.id}@${r.depth}`), ["node:cp@1", "noderoot:cp@1", "pod:op/tigera@1", "sa:op/tigera@1", "admin@2"]);
+  assert.equal(reached.length, row.reached_states);
+  // under the default model the escape does not hold, so nothing is reached from the Pod
+  assert.deepEqual(reachedStates(doc, "pod:kube-system/cn", "general-v1"), []);
+  assert.deepEqual(reachedStates(doc, "sa:default/rb", "general-v1").map(r => r.id), ["virtual:default/rb:default:ClusterRole/admin"]);
+  const label = (id: string) => stateLabel(doc.states.find(s => s.id === id)!);
+  assert.equal(label("admin"), "클러스터 관리자");
+  assert.equal(label("noderoot:cp"), "노드 cp root");
+  assert.equal(label("node:cp"), "노드 cp kubelet 신원");
+  assert.equal(label("virtual:default/rb:default:ClusterRole/admin"), "default/rb + default 네임스페이스 관리자");
+  assert.equal(parseChains({states: []}), null);
+  assert.deepEqual(shortLabel("HostFile *:/var/lib/kubelet/pods/dd3f/volumes/kubernetes.io~projected/kube-api-access-rhs8z/token").text, "HostFile *:…/kube-api-access-rhs8z/token");
+  assert.equal(shortLabel("Node cp").text, "Node cp");
+  assert.deepEqual(stateParts(doc.states.find(s => s.id === "pod:op/tigera")!), {name: "tigera", sub: "Pod · op · 노드 cp"});
+  assert.deepEqual(stateParts(doc.states.find(s => s.id === "noderoot:cp")!), {name: "노드 cp", sub: "root 권한"});
+  assert.equal(edgeTag({kind: "RELATION", definition_ref: "builtin:KubeSeek-064"}), "064");
+  assert.equal(edgeTag({kind: "NODE_CONTAINS"}), "Pod 진입");
+});
+
+test("identity chains: the admin map draws the engine's chains once, farthest first, same routes folded", () => {
+  const rel = (from: string, to: string, def: string) =>
+    ({from, to, models: ["vulnerable-v1"], via: {kind: "RELATION", definition_ref: def, path_ids: ["p001"]}});
+  const pod = (name: string) => ({id: `pod:ks/${name}`, kind: "Pod", label: `Pod ks/${name}`, uid: name, node: "cp"});
+  const row = (start: string, chain: number[]) =>
+    ({start, models: ["vulnerable-v1"], admin: true, admin_depth: 2, admin_chain: chain, reached_states: 3, chain_only_paths: [], complete: true});
+  const mk = (extra: string[]) => parseChains({
+    complete: true, incomplete_reasons: [],
+    states: [{id: "admin", kind: "Admin", label: "a", uid: null}, {id: "noderoot:cp", kind: "NodeRoot", label: "n", uid: "n"},
+      pod("agent"), pod("etcd"), pod("a1"), pod("a2"), ...extra.map(pod)],
+    edges: [
+      rel("pod:ks/agent", "admin", "builtin:KubeSeek-014"),
+      {from: "noderoot:cp", to: "pod:ks/agent", via: {kind: "NODE_CONTAINS"}},
+      rel("pod:ks/etcd", "admin", "builtin:KubeSeek-014"),
+      rel("pod:ks/a1", "noderoot:cp", "builtin:KubeSeek-064"),
+      rel("pod:ks/a2", "noderoot:cp", "builtin:KubeSeek-064"),
+      ...extra.map(n => rel(`pod:ks/${n}`, "noderoot:cp", "builtin:KubeSeek-064")),
+    ],
+    reach: [row("pod:ks/agent", [0]), row("pod:ks/etcd", [2]), row("pod:ks/a1", [3, 1, 0]), row("pod:ks/a2", [4, 1, 0]),
+      ...extra.map((n, i) => row(`pod:ks/${n}`, [5 + i, 1, 0]))],
+  })!;
+  const ids = (m: ReturnType<typeof adminMap>) => m.columns.map(c => c.map(n => n.id));
+  const two = adminMap(mk([]), "vulnerable-v1");
+  assert.deepEqual(ids(two), [["pod:ks/a1", "pod:ks/a2"], ["noderoot:cp"], ["pod:ks/agent", "pod:ks/etcd"], ["admin"]]);
+  // the shared last step is one arrow, carried by every start that takes it
+  const last = two.edges.find(e => e.from === "pod:ks/agent")!;
+  assert.deepEqual(last.starts.sort(), ["pod:ks/a1", "pod:ks/a2", "pod:ks/agent"]);
+  assert.equal(two.edges.length, 5);
+  assert.deepEqual(two.through.get("noderoot:cp"), ["pod:ks/a1", "pod:ks/a2"]);
+  assert.equal(two.through.get("admin")!.length, 4);
+  // a start inside another chain is a start and a step at once
+  assert.equal(two.columns[2][0].start, true);
+  // three starts on the very same route are one box
+  const three = adminMap(mk(["a3"]), "vulnerable-v1");
+  assert.equal(three.columns[0].length, 1);
+  assert.deepEqual(three.columns[0][0].members, ["pod:ks/a1", "pod:ks/a2", "pod:ks/a3"]);
+  assert.equal(three.edges.filter(e => e.to === "noderoot:cp").length, 1);
+  // a model with no admin chain draws nothing
+  assert.deepEqual(adminMap(mk([]), "general-v1").columns, []);
 });

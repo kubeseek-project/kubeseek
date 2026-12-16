@@ -464,6 +464,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/evaluations/{id}/identity-chains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["EvaluationID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Identity chains of a succeeded evaluation
+         * @description The report's identity_chains as the engine wrote it
+         *     (contracts/report/identity-chains-v1.json): the attacker states the
+         *     true paths connect and, per start, what it reaches. The server copies
+         *     it out of report.json and decides nothing. 404 no_identity_chains when
+         *     the report has none (an engine before identity chains, or an imported
+         *     report without them).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["EvaluationID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": Record<string, never>;
+                    };
+                };
+                /** @description No such evaluation, or no identity chains in its report (code no_identity_chains) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                409: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/evaluations/{id}/checks": {
         parameters: {
             query?: never;
@@ -1650,6 +1708,7 @@ export interface components {
                  * @example evaluation_finished
                  * @example no_result
                  * @example no_recommendations
+                 * @example no_identity_chains
                  * @example no_checks
                  * @example no_framework
                  * @example invalid_result

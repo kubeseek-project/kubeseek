@@ -4,7 +4,7 @@
 //   #/recommendations                       action recommendation of the latest evaluation
 //   #/evaluations                           evaluation list
 //   #/evaluations/{id}/record               run record of one evaluation (any state)
-//   #/evaluations/{id}?value=&scenario=&q=  security graph of one evaluation
+//   #/evaluations/{id}?value=&scenario=&q=  security graph of one evaluation (view=chains: its identity chains)
 //   #/evaluations/{id}/paths/{scenario}/{path}?value=&scenario=&q=
 //                                           the same, one path's detail open
 //   #/evaluations/{id}/recommendations      action recommendation
@@ -20,8 +20,9 @@
 /**
  * accepted: "show" lists the paths an approved exception fully accepts; they are left out by default.
  * infra: "show" adds the paths that start in node infrastructure, drawn apart; left out by default.
+ * view: "chains" shows the evaluation's identity chains in place of its path list.
  */
-export type PathFilter = {value?: string; scenario?: string; q?: string; project?: string; ns?: string; accepted?: string; infra?: string};
+export type PathFilter = {value?: string; scenario?: string; q?: string; project?: string; ns?: string; accepted?: string; infra?: string; view?: string};
 export type AssetTab = "overview" | "resources";
 export type OperationsTab = "projects" | "exceptions" | "trend" | "compare" | "schedules" | "audit" | "exposure";
 export type RecommendationsTab = "candidates" | "paths" | "unranked";
@@ -67,7 +68,7 @@ export function parseRoute(hash: string): Route {
   const p = parts as string[];
   const q = new URLSearchParams(queryPart);
   const opt = (k: string) => q.get(k) || undefined;
-  const filter = (): PathFilter => ({value: opt("value"), scenario: opt("scenario"), q: opt("q"), project: opt("project"), ns: opt("ns"), accepted: opt("accepted"), infra: opt("infra")});
+  const filter = (): PathFilter => ({value: opt("value"), scenario: opt("scenario"), q: opt("q"), project: opt("project"), ns: opt("ns"), accepted: opt("accepted"), infra: opt("infra"), view: opt("view") === "chains" ? "chains" : undefined});
   if (p.length === 0) return {name: "overview"};
   if (p.length === 1 && p[0] === "settings") return {name: "settings"};
   if (p.length === 1 && p[0] === "assets") {
