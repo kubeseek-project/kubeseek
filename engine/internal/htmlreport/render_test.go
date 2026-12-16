@@ -89,6 +89,27 @@ func TestRenderNoGraphPath(t *testing.T) {
 	}
 }
 
+// TestRenderWitnessCoverage: a path whose witnesses were not all kept says
+// so and why in Korean; an unknown reason stays as its code.
+func TestRenderWitnessCoverage(t *testing.T) {
+	proj := map[string]any{"snapshot_sha256": "aa", "report_sha256": "bb", "paths": map[string]any{
+		"KubeSeek-019/p001": map[string]any{"effect_key": "HOST_ROOT",
+			"witness_coverage": map[string]any{"status": "PARTIAL", "reasons": []any{"evidence_retention_budget", "candidate_budget_exhausted", "new_reason"}},
+			"models":           map[string]any{"general-v1": map[string]any{"witnesses": 1}}}}}
+	var buf bytes.Buffer
+	if _, err := Render(&buf, Input{Projection: proj}); err != nil {
+		t.Fatal(err)
+	}
+	page := buf.String()
+	want := "증인이 모두 남지는 않았습니다 (보고서 크기 한도로 일부 증인을 남기지 않음, 탐색 예산을 다 씀, new_reason)"
+	if !strings.Contains(page, want) {
+		t.Errorf("page lacks %q", want)
+	}
+	if strings.Contains(page, "evidence_retention_budget") || strings.Contains(page, "PARTIAL") {
+		t.Error("a raw coverage code is shown")
+	}
+}
+
 // TestRenderProjectVocabulary: effects, roles and ends of the project
 // vocabulary are named in Korean, not by their codes.
 func TestRenderProjectVocabulary(t *testing.T) {

@@ -245,6 +245,32 @@ var unverifiableLabels = map[string]string{
 	"canonical_encoding_failed":             "연결 ID를 계산하지 못함",
 }
 
+// coverageLabels name the reasons a path's witnesses were not all kept
+// (report coverageOf).
+var coverageLabels = map[string]string{
+	"evidence_retention_budget":  "보고서 크기 한도로 일부 증인을 남기지 않음",
+	"candidate_unresolved":       "판단하지 못한 후보가 있음",
+	"candidate_budget_exhausted": "탐색 예산을 다 씀",
+}
+
+// coverageText says in Korean that a path's witnesses were not all kept,
+// and why; an unknown reason stays as its code.
+func coverageText(reasons []string) string {
+	out := "증인이 모두 남지는 않았습니다"
+	var ls []string
+	for _, r := range reasons {
+		if l := coverageLabels[r]; l != "" {
+			ls = append(ls, l)
+		} else {
+			ls = append(ls, r)
+		}
+	}
+	if len(ls) > 0 {
+		out += " (" + strings.Join(ls, ", ") + ")"
+	}
+	return out
+}
+
 // unverifiableReasons says in Korean why a witness yields no connection.
 // The projection joins its reasons with commas (connection.Project); an
 // action or effect reason names the action or effect after a colon.
@@ -584,10 +610,7 @@ func Render(w io.Writer, in Input) (Stats, error) {
 			}
 		}
 		if p.WitnessCoverage.Status != "" && p.WitnessCoverage.Status != "COMPLETE" {
-			pv.Coverage = "증인 보존 " + p.WitnessCoverage.Status
-			if len(p.WitnessCoverage.Reasons) > 0 {
-				pv.Coverage += " (" + strings.Join(p.WitnessCoverage.Reasons, ", ") + ")"
-			}
+			pv.Coverage = coverageText(p.WitnessCoverage.Reasons)
 		}
 		models := make([]string, 0, len(p.Models))
 		for m := range p.Models {
