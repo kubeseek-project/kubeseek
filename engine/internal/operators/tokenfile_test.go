@@ -39,6 +39,7 @@ func TestTokenFileRead(t *testing.T) {
 		reader("subpath", "/", "etc", map[string]any{"runAsUser": n(0)}, nil),
 		reader("userns", "/", "", map[string]any{"runAsUser": n(0)}, map[string]any{"hostUsers": false}),
 		reader("pidns", "/var/log", "", map[string]any{"runAsUser": n(0)}, map[string]any{"hostPID": true}),
+		reader("onepod", "/var/lib/kubelet/pods/uid-w", "", map[string]any{"runAsUser": n(0)}, nil),
 	)
 	env := testEnv{oc}
 	token := func(mode string, uid, gid int64) map[string]any {
@@ -76,6 +77,12 @@ func TestTokenFileRead(t *testing.T) {
 	check(env, "userns", def, evaluate.Unknown, "user_namespace_host_mount_mapping_not_observed")
 	// the host PID namespace is another route: the general rule decides
 	check(env, "pidns", def, evaluate.Unknown, "host_file_permissions_not_observed")
+	// a grouped row: a mount covering only one member's Pod directory reads
+	// that member
+	group := token("0644", 0, 0)
+	group["member_paths"] = []any{group["host_path"], "/var/lib/kubelet/pods/uid-w/volumes/kubernetes.io~projected/kube-api-access-y/token"}
+	check(env, "onepod", def, evaluate.False, "no_host_mount_covers_token_file")
+	check(env, "onepod", group, evaluate.Unknown, "lsm_and_acl_not_observed")
 	// the vulnerable model's HOST_FILE_ACCESS bridges an undecided read only
 	v := coreTestEnv{env, map[string]bool{"HOST_FILE_ACCESS": true}}
 	check(v, "agent", def, evaluate.True, "host_file_access_assumed:lsm_and_acl_not_observed")

@@ -76,9 +76,9 @@ func tokenFileRead(env Env, exec, file map[string]any) *evaluate.Result {
 			hostVols[str(vm["name"])] = str(hp["path"])
 		}
 	}
-	var points []string
-	if via, ok := exec["host_path_via_pv"].(map[string]any); ok && covers(str(via["path"]), p) {
-		points = append(points, str(via["path"]))
+	var mounts []string
+	if via, ok := exec["host_path_via_pv"].(map[string]any); ok && str(via["path"]) != "" {
+		mounts = append(mounts, str(via["path"]))
 	}
 	for _, m := range asList(ctr["volumeMounts"]) {
 		mm, _ := m.(map[string]any)
@@ -93,8 +93,20 @@ func tokenFileRead(env Env, exec, file map[string]any) *evaluate.Result {
 		if sp := str(mm["subPath"]); sp != "" {
 			hp = strings.TrimSuffix(hp, "/") + "/" + strings.TrimPrefix(sp, "/")
 		}
-		if covers(hp, p) {
-			points = append(points, hp)
+		mounts = append(mounts, hp)
+	}
+	// a grouped row's files differ only in their Pod directory: read the
+	// first one a mount covers
+	var points []string
+	for _, member := range facts.TokenFilePaths(file) {
+		for _, mt := range mounts {
+			if covers(mt, member) {
+				points = append(points, mt)
+			}
+		}
+		if len(points) > 0 {
+			p = member
+			break
 		}
 	}
 	d := map[string]any{"path": p}
@@ -113,7 +125,7 @@ func tokenFileRead(env Env, exec, file map[string]any) *evaluate.Result {
 		return evaluate.Unresolved(evaluate.StatusInputMissing, why, d)
 	}
 	d["uid"] = cr.uid
-	podUID := str(get(file, "pod_ref", "uid"))
+	podUID, _, _, _ := facts.TokenFileOf(p)
 	tf, _ := file["token_file"].(map[string]any)
 	fmode, okM := octalMode(tf["mode"])
 	fuid, okU := numberOf(get(tf, "owner", "uid"))

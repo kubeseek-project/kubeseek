@@ -44,11 +44,16 @@ func TestTokenFileRows(t *testing.T) {
 			byPod[strOf(get(r, "pod_ref", "name"))] = r
 		}
 	}
-	if len(byPod) != 4 || byPod["done"] != nil || byPod["unmounted"] != nil {
+	// legacy and plain read alike (same node, ServiceAccount, mode, owner
+	// and existence): one row, named after the first Pod by UID
+	if len(byPod) != 3 || byPod["plain"] != nil || byPod["done"] != nil || byPod["unmounted"] != nil {
 		t.Fatalf("token rows: %v", byPod)
 	}
+	plainPath := "/var/lib/kubelet/pods/uid-plain/volumes/kubernetes.io~projected/kube-api-access-x/token"
+	if got := TokenFilePaths(byPod["legacy"]); len(got) != 2 || got[1] != plainPath || len(byPod["legacy"]["pod_refs"].([]any)) != 2 {
+		t.Fatalf("grouped members: %v", byPod["legacy"])
+	}
 	want := map[string][4]any{ // path, mode, uid, gid
-		"plain":  {"/var/lib/kubelet/pods/uid-plain/volumes/kubernetes.io~projected/kube-api-access-x/token", "0644", int64(0), int64(0)},
 		"user":   {"/var/lib/kubelet/pods/uid-user/volumes/kubernetes.io~projected/kube-api-access-x/token", "0640", int64(1000), int64(2000)},
 		"legacy": {"/var/lib/kubelet/pods/uid-legacy/volumes/kubernetes.io~secret/t/token", "0644", int64(0), int64(0)},
 	}

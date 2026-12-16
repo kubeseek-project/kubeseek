@@ -75,11 +75,57 @@ func TokenFileOf(p string) (podUID, plugin, volume string, ok bool) {
 	return parts[0], plugin, parts[3], true
 }
 
-// tokenFileRows: one row per token file of an observed Pod on an observed
-// node not known to run another OS than Linux. A Pod none of whose containers may run holds no token file;
-// one that runs gives an existing file; an undecided run state leaves the
-// existence unobserved.
+// tokenFileRows: the token files of the observed Pods on observed nodes not
+// known to run another OS than Linux. A Pod none of whose containers may run
+// holds no token file; one that runs gives an existing file; an undecided
+// run state leaves the existence unobserved.
+//
+// Files a read cannot tell apart share one row: the same node, the same
+// ServiceAccount, the same mode and owner, and the same existence. They lie
+// under the same kubelet directories, so a reader's DAC decision and the
+// identity it gains are the same for each; only a host mount narrower than
+// the pods directory may cover some of them, so the row lists every
+// member's path (member_paths) and the read takes a covered one. The row
+// is named after its first member (Pods in UID order).
 func tokenFileRows(env *Env) []map[string]any {
+	var rows []map[string]any
+	byKey := map[string]map[string]any{}
+	for _, r := range tokenFileMembers(env) {
+		tf := r["token_file"].(map[string]any)
+		k := fmt.Sprint(get(r, "node_ref", "uid"), "\x00", get(r, "service_account", "namespace"), "\x00",
+			get(r, "service_account", "name"), "\x00", tf["mode"], "\x00", get(tf, "owner", "uid"), "\x00",
+			get(tf, "owner", "gid"), "\x00", r["exists"])
+		first := byKey[k]
+		if first == nil {
+			r["member_paths"] = []any{r["host_path"]}
+			r["pod_refs"] = []any{r["pod_ref"]}
+			byKey[k] = r
+			rows = append(rows, r)
+			continue
+		}
+		first["member_paths"] = append(first["member_paths"].([]any), r["host_path"])
+		first["pod_refs"] = append(first["pod_refs"].([]any), r["pod_ref"])
+	}
+	return rows
+}
+
+// TokenFilePaths lists the host paths a host file row stands for: a token
+// row's members, else its own path.
+func TokenFilePaths(file map[string]any) []string {
+	var out []string
+	for _, p := range asAnyList(file["member_paths"]) {
+		if s := strOf(p); s != "" {
+			out = append(out, s)
+		}
+	}
+	if len(out) == 0 && strOf(file["host_path"]) != "" {
+		out = append(out, strOf(file["host_path"]))
+	}
+	return out
+}
+
+// tokenFileMembers: one row per token file, before grouping.
+func tokenFileMembers(env *Env) []map[string]any {
 	cid := env.Ctx.Snapshot.ClusterID
 	var rows []map[string]any
 	for _, pod := range env.Index.Kind("Pod") {
