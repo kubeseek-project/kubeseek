@@ -150,10 +150,6 @@ func controlPlaneText(doc map[string]any) string {
 		if profCount > 0 {
 			extra += fmt.Sprintf(", 인스턴스 프로파일 %d건", profCount)
 		}
-		suffix := ""
-		if awsSup["unverified_on_live_eks"] == true {
-			suffix = ", 실제 EKS 미검증"
-		}
 		cname := strOr(awsSup["cluster_name"])
 		if cname == "" {
 			cname = "-"
@@ -162,8 +158,8 @@ func controlPlaneText(doc map[string]any) string {
 		if reg == "" {
 			reg = "-"
 		}
-		fmt.Fprintf(&b, "AWS EKS 보충: 클러스터 %s (리전 %s, 출처 %s, 액세스 항목 %d건, IAM 역할(신뢰 정책) %d건%s%s)\n",
-			cname, reg, strOr(awsSup["source"]), aeCount, roleCount, extra, suffix)
+		fmt.Fprintf(&b, "AWS EKS 보충: 클러스터 %s (리전 %s, 출처 %s, 액세스 항목 %d건, IAM 역할(신뢰 정책) %d건%s)\n",
+			cname, reg, strOr(awsSup["source"]), aeCount, roleCount, extra)
 	}
 	if cl, ok := cp["cloud_paths"].(map[string]any); ok {
 		status := strOr(cl["status"])
@@ -172,11 +168,7 @@ func controlPlaneText(doc map[string]any) string {
 		added, _ := wire.AsInt64(cl["paths_added"])
 		switch status {
 		case "APPLIED":
-			suffix := ""
-			if cl["unverified_on_live_eks"] == true {
-				suffix = ", 실제 EKS 미검증"
-			}
-			fmt.Fprintf(&b, "클라우드 신원 경로: 적용됨 (%d개 경로%s)\n", added, suffix)
+			fmt.Fprintf(&b, "클라우드 신원 경로: 적용됨 (%d개 경로)\n", added)
 		case "NOT_APPLICABLE":
 			switch reason {
 			case "no_cloud_evidence":

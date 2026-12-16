@@ -46,7 +46,7 @@ entry:
   assumptions:
   - 선택 경로의 API 신원을 시작 가정으로 사용
   - API 신원의 사용 가능성과 작업 권한을 공통 계산으로 평가
-  - 공격자는 자기 AWS 계정과 IAM 역할을 가진다(시나리오 전제). 실제 EKS 클러스터에서 미검증이다
+  - 공격자는 자기 AWS 계정과 IAM 역할을 가진다(시나리오 전제)
 bindings:
   goal_request:
     from: context.goal_requests

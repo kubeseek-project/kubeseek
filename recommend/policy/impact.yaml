@@ -463,29 +463,29 @@ scenarios:
     review: R7
   - id: KubeSeek-072
     definition_ref: "builtin:KubeSeek-072"
-    scenario_sha256: b1749ec8c8010db300337e723a48f4bf0e4f3553cd1a00b4294031ff1c935fd5
-    scenario_file_sha256: 18e29a02a051093c1b99bdeae9a203c1f19faf10c2614e64516cee796b25a180
+    scenario_sha256: a9f0cc73fad2314250002de4cd45585e441174ad3b7ffb478acebc63d934fbaa
+    scenario_file_sha256: ff8fc39844aed4f2717d642f9ac85a0bc1e1300c28bbffcd2992b0d6664b27a2
     class: credential_access
     score: 7
     basis: "클라우드 신원(EKS IRSA 등)이 연결된 ServiceAccount의 웹 신원 토큰을 획득하고 IAM 신뢰 정책이 허용하면 그 역할을 가정한다(final_effect CLOUD_WEB_IDENTITY_TOKEN_OBTAINED). 역할 권한 정책 자체는 평가 범위 밖이다."
   - id: KubeSeek-073
     definition_ref: "builtin:KubeSeek-073"
-    scenario_sha256: 7bf10f6d962d558a4893410e5504468923c3ad2bd36e877783f8cb70e426d694
-    scenario_file_sha256: 55c7a67d6431824a9eec2693105c3d3ada53a0843420f4dde10aec544f416cd6
+    scenario_sha256: c045e7f6ec1fd1c3961d7c6eebea6daf2602acefd0bb2479f0cb37ab7bd7d9d6
+    scenario_file_sha256: ee04d6157f300b66ab0302633d2d83aae68a7777f3ae20ee1214f1d5bdea9574
     class: credential_access
     score: 7
     basis: "클라우드 Pod Identity(EKS Pod Identity Association 등)가 연결된 ServiceAccount로 IAM 역할 임시 자격 증명을 획득한다(final_effect CLOUD_POD_IDENTITY_OBTAINED). 역할 권한 정책 자체는 평가 범위 밖이다."
   - id: KubeSeek-074
     definition_ref: "builtin:KubeSeek-074"
-    scenario_sha256: 3646e87ec51b8e306a350e75adf4c88d23d83cd21be7a7627134d94a3cd0a1b6
-    scenario_file_sha256: 17bddbb84e9fd9ceb7d0cd15ce5fe106ced0eb08f720e3e9c9b12caf037a3859
+    scenario_sha256: da94f784587de07937dcf03e9a41371e4286f4e7da102d9586deb8e5fdfe6785
+    scenario_file_sha256: ad12076b041dd2d283b6abc85caed6242621a5a1e9f475cd5ef25039cdd50bc0
     class: credential_access
     score: 7
     basis: "노드 인스턴스 메타데이터 서비스(EC2 IMDS)에 도달해 노드의 IAM 인스턴스 프로파일 역할 자격 증명을 획득한다(final_effect CLOUD_NODE_IAM_ROLE_OBTAINED). 역할 권한 정책 자체는 평가 범위 밖이다."
   - id: KubeSeek-075
     definition_ref: "builtin:KubeSeek-075"
-    scenario_sha256: 880d547178e2e086d5cf97acc3655af49d7f6df0e7eb1767a5d77e7e6cf1072c
-    scenario_file_sha256: 76380aad0f2690ecf3dd13ac10f549000d619314ff9019421b192c0af1c21ca8
+    scenario_sha256: b51884e43abd09a718ed4eeb0d9de810063c3cdfb761cc7dc48bdb75171ae9f4
+    scenario_file_sha256: b6d949199087617afb5b0be46c75f08e849d2701e5a70fe60f2bcc67e8f57936
     class: cluster_control
     score: 9
     basis: "kube-system/aws-auth에 공격자 IAM 역할을 system:masters로 대응시켜 클러스터 관리자 신원을 얻는다(final_effect CLUSTER_ADMIN_IDENTITY). 공격자가 자기 AWS 계정을 가진다는 것은 시나리오 전제다."

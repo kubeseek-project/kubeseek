@@ -400,7 +400,7 @@ inventory 행 `properties`(API 객체 필드)다. 엔진은 kind를 가리지 �
 
 ### 2.10 AWS EKS 보충 문서
 
-에이전트리스 `kubeseek-collector collect-aws`가 AWS CLI 또는 저장해 둔 CLI 출력 JSON에서 만든 읽기 전용 보충 문서(`kubeseek.aws-supplement.v1`, 실제 EKS 미검증)다. 인클러스터 실행에서는 생성하지 않는다.
+에이전트리스 `kubeseek-collector collect-aws`가 AWS CLI 또는 저장해 둔 CLI 출력 JSON에서 만든 읽기 전용 보충 문서(`kubeseek.aws-supplement.v1`)다. 인클러스터 실행에서는 생성하지 않는다.
 
 <!-- contract:begin -->
 

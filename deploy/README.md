@@ -31,9 +31,7 @@
 - 권한이 없는 kind는 수집 결과에 FAILED(forbidden)로 남고, 엔진은 그 kind가 필요한 판정을 U로 둔다. 실행 자체는 실패하지 않는다.
 - admission probe(`--probe-admission`)는 인클러스터에서 지원하지 않는다. `create pods`와 `impersonate`가 필요하기 때문이다.
 
-## EKS에서 밖에서 스캔하기 (에이전트리스, 미검증)
-
-> 실제 EKS 클러스터에서 검증하기 전까지는 미검증 상태입니다.
+## EKS에서 밖에서 스캔하기 (에이전트리스)
 
 Amazon EKS에서는 클러스터 안에 Pod나 이미지를 두지 않고, 클러스터 밖(사용자 PC, CI 러너, 보안팀 계정 EC2 등)에서 원격으로 수집·평가하는 에이전트리스 방식을 기본으로 권장합니다.
 
@@ -70,7 +68,7 @@ Amazon EKS에서는 클러스터 안에 Pod나 이미지를 두지 않고, 클�
    kubeseek scan --html
    ```
 
-4. **선택: AWS EKS 보충 자료 수집 (`--aws` / `--aws-input-dir`, 실제 EKS 미검증):**
+4. **선택: AWS EKS 보충 자료 수집 (`--aws` / `--aws-input-dir`):**
    - Kubernetes API만으로는 볼 수 없는 EKS 클러스터 메타데이터(`authenticationMode`, `oidc.issuer`, `endpoint`), EKS 액세스 항목·연결 정책, Pod Identity Association(대상 역할 `targetRoleArn`·세션 태그 끔 `disableSessionTags` 포함), 클러스터 OIDC 발급자에 해당하는 IAM OIDC 공급자(있는지, URL, 클라이언트 ID 목록), EC2 노드 메타데이터 옵션(IMDSv1/v2·hop limit)과 인스턴스 프로파일 역할 매핑, 스냅샷 IRSA·Pod Identity가 참조하는 IAM 역할(Pod Identity 대상 역할 포함)의 **신뢰 정책(`AssumeRolePolicyDocument`)**을 에이전트리스 실행에서 추가로 수집해 `aws-supplement.json`으로 저장할 수 있습니다(인클러스터 실행에서는 AWS CLI를 호출하지 않고 건너뜁니다).
    - 클러스터의 Kubernetes 버전·플랫폼 버전·API 엔드포인트 공개/비공개 설정·`publicAccessCidrs`는 판정에 쓰지 않으므로 저장하지 않습니다. OIDC 공급자의 인증서 지문(thumbprint)·태그도 저장하지 않습니다.
    - 클러스터 이름·리전·`AWS_PROFILE`은 kubeconfig `exec` 플러그인(`aws eks get-token`)에서 자동 추출하며, 필요하면 `--aws-cluster`, `--aws-region`, `--aws-profile`로 덮어쓸 수 있습니다.
@@ -157,7 +155,7 @@ Amazon EKS에서는 클러스터 안에 Pod나 이미지를 두지 않고, 클�
    - **public 엔드포인트:** `publicAccessCidrs`에 스캔을 실행하는 호스트/CI 러너의 송신 IP 대역이 포함되어 있어야 합니다.
    - **private 전용 엔드포인트:** 클러스터 VPC 안의 EC2·CI 러너나 VPN/Direct Connect처럼 API 엔드포인트에 도달할 수 있는 네트워크에서 `kubeseek collect -o snap/`을 실행한 뒤, `snap/`을 옮겨 오프라인에서 `kubeseek scan snap/`을 실행할 수 있습니다.
 
-### EKS 인클러스터 설치 (ECR·EBS·Fargate, 미검증)
+### EKS 인클러스터 설치 (ECR·EBS·Fargate)
 
 EKS 클러스터 안에서 정기 스캔이나 대시보드를 운영하려면, 이미지를 직접 빌드해 Amazon ECR에 올리고 설치합니다.
 

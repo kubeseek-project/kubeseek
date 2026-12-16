@@ -85,7 +85,7 @@ func TestWriteSummaryCloudPathsAndCloudIdentity(t *testing.T) {
 		"KubeSeek-072",
 		"클라우드 신원 " + roleARN,
 		"클라우드 웹 신원 토큰 획득",
-		"클라우드 신원 경로: 적용됨 (경로 5개, 실제 EKS 미검증).",
+		"클라우드 신원 경로: 적용됨 (경로 5개).",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("summary missing %q:\n%s", want, out)

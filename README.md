@@ -39,7 +39,7 @@ KubeSeek은 Kubernetes 클러스터의 설정을 읽어, 실제로 성립하는 
 | 🧭 공격 경로 판정 | 내장 시나리오 64개(경로 402개)를 클러스터 설정에 맞춰 보고, 경로마다 성립·판단 불가·불성립과 근거를 남김. 성립한 경로는 어느 주체에서 시작해 무엇에 닿는지 쌍으로 보여 줌 |
 | 🛠️ 조치 추천 | 성립한 경로마다 어디를 고치면 끊기는지 위험도, 서비스 영향, 차단 효과, 조치 용이성 순으로 정렬. 요약은 가장 많은 경로를 끊는 조치부터 |
 | 🛡️ 설정 점검 | Pod 보안, RBAC, 네트워크 설정 37개를 PSS와 NSA/CISA Kubernetes Hardening Guide 기준으로 점검하고 ISMS-P·NIST SP 800-53 통제 항목에 연결. 조직 규칙은 CEL로 직접 추가 |
-| ☁️ EKS와 클라우드 신원 | IRSA, EKS Pod Identity, 노드 IMDS로 IAM 역할을 얻는 경로를 판정. aws CLI로 읽기 전용 EKS 보충 자료를 수집 (실제 EKS 미검증) |
+| ☁️ EKS와 클라우드 신원 | IRSA, EKS Pod Identity, 노드 IMDS로 IAM 역할을 얻는 경로를 판정. aws CLI로 읽기 전용 EKS 보충 자료를 수집 |
 | 🔎 결과 탐색 | 터미널 결과 화면, 네임스페이스·심각도·문구로 경로 거르기, 수집한 자산 목록과 CSV |
 | 🔄 결과 비교 | 두 스캔 사이에서 끊긴 경로, 새로 성립한 경로, 새로 취약해졌거나 해결된 점검, 바뀐 객체 표시 |
 | 📄 보고서와 표준 형식 | 브라우저로 여는 HTML 보고서, JSON, CSV, OCSF, AWS Security Hub(ASFF) |
@@ -535,8 +535,6 @@ kubeseek mcp install --client claude-code      # 또는 claude-desktop, print(�
 
 ## EKS
 
-> Amazon EKS 지원은 실제 EKS 클러스터에서 검증하기 전까지 미검증 상태입니다.
-
 EKS에서는 클러스터 밖(PC, CI 러너, 보안팀 계정의 EC2 등)에서 스캔하는 에이전트리스 방식을 권장합니다. 컨테이너 이미지를 올리지 않고 읽기 전용 RBAC 그룹 바인딩만 설치합니다.
 
 ~~~sh
@@ -554,11 +552,11 @@ kubeseek scan --aws --html
 - 인증 모드가 `CONFIG_MAP`이면 `create-access-entry` 대신 `kube-system/aws-auth`의 `mapRoles`에 `kubeseek-readers` 그룹을 넣습니다.
 - `--aws`는 aws CLI로 Kubernetes API에 없는 자료를 읽기 전용으로 더 수집합니다: 클러스터 인증 모드와 OIDC 발급자, 액세스 항목과 연결 정책, Pod Identity 연결, IAM OIDC 공급자, EC2 노드의 메타데이터 옵션(IMDS)과 인스턴스 프로파일, IRSA·Pod Identity 역할의 신뢰 정책. 이 자료로 IRSA, Pod Identity, 노드 IMDS를 통해 IAM 역할을 얻는 경로를 판정합니다.
 - 클러스터 이름·리전·프로필은 kubeconfig의 `aws eks get-token` 설정에서 읽고, `--aws-cluster`, `--aws-region`, `--aws-profile`로 바꿀 수 있습니다. 수집한 클러스터 주소가 스캔한 API 서버와 다르면 수집을 멈춥니다.
-- 스캔에 필요한 IAM 권한은 kubeconfig용 `eks:DescribeCluster`뿐이고, `--aws`를 쓰면 EKS·EC2·IAM의 읽기 권한 몇 개가 더 필요합니다. 권한이 일부 없으면 실패하지 않고 그 부분만 비워 둡니다. 정책 예시는 [`deploy/README.md`](deploy/README.md#eks에서-밖에서-스캔하기-에이전트리스-미검증)에 있습니다.
+- 스캔에 필요한 IAM 권한은 kubeconfig용 `eks:DescribeCluster`뿐이고, `--aws`를 쓰면 EKS·EC2·IAM의 읽기 권한 몇 개가 더 필요합니다. 권한이 일부 없으면 실패하지 않고 그 부분만 비워 둡니다. 정책 예시는 [`deploy/README.md`](deploy/README.md#eks에서-밖에서-스캔하기-에이전트리스)에 있습니다.
 - aws CLI를 쓸 수 없는 곳에서는 저장해 둔 aws CLI 출력으로 만듭니다: `kubeseek scan snap/ --aws-input-dir aws-raw/`
 - 클라우드 신원 경로는 클러스터에 근거가 있을 때만 켭니다(`--cloud-paths auto`). EKS가 아닌 클러스터에서는 해당 없음으로 보고합니다.
 - API 엔드포인트가 public이면 실행 환경의 IP가 `publicAccessCidrs`에 허용되어 있어야 하고, private 전용이면 VPC 안이나 VPN처럼 엔드포인트에 닿는 곳에서 수집합니다.
-- EKS 안에 정기 스캔을 설치할 때는 이미지를 ECR에 올리고, EBS CSI 드라이버와 Fargate 노드를 확인합니다(`--node-selector eks.amazonaws.com/compute-type=ec2`). 절차는 [`deploy/README.md`](deploy/README.md#eks-인클러스터-설치-ecrebsfargate-미검증)에 있습니다.
+- EKS 안에 정기 스캔을 설치할 때는 이미지를 ECR에 올리고, EBS CSI 드라이버와 Fargate 노드를 확인합니다(`--node-selector eks.amazonaws.com/compute-type=ec2`). 절차는 [`deploy/README.md`](deploy/README.md#eks-인클러스터-설치-ecrebsfargate)에 있습니다.
 
 ## 더 읽을 거리
 

@@ -39,7 +39,7 @@ Example: a subject that can create privileged workloads → creates a privileged
 | 🧭 Attack path evaluation | Matches 64 built-in scenarios (402 paths) against the cluster configuration and evaluates each path as holds, undetermined, or does not hold, with the evidence. For paths that hold, shows which subjects they start from and what they reach |
 | 🛠️ Action recommendations | For each path that holds, ranks the places where a fix cuts it by risk, service impact, blocking effect, and ease of the fix. The summary starts with the fixes that cut the most paths |
 | 🛡️ Posture checks | Checks 37 Pod security, RBAC, and network settings against PSS and the NSA/CISA Kubernetes Hardening Guide, mapped to ISMS-P and NIST SP 800-53 controls. Add your own rules in CEL |
-| ☁️ EKS and cloud identity | Evaluates paths that reach IAM roles through IRSA, EKS Pod Identity, and node IMDS. Collects read-only EKS supplement data with the aws CLI (not yet verified on real EKS) |
+| ☁️ EKS and cloud identity | Evaluates paths that reach IAM roles through IRSA, EKS Pod Identity, and node IMDS. Collects read-only EKS supplement data with the aws CLI |
 | 🔎 Exploring results | Terminal result screen, path filters by namespace, severity, and text, and an inventory of collected assets with CSV |
 | 🔄 Result comparison | Shows paths cut, paths that newly hold, checks that newly fail or got fixed, and changed objects between two scans |
 | 📄 Reports and standard formats | HTML report to open in a browser, plus JSON, CSV, OCSF, and AWS Security Hub (ASFF) |
@@ -535,8 +535,6 @@ kubeseek mcp install --client claude-code      # or claude-desktop, or print (pr
 
 ## EKS
 
-> Amazon EKS support stays unverified until it is tested on a real EKS cluster.
-
 On EKS, scanning from outside the cluster (a PC, a CI runner, an EC2 instance in a security account, and so on) is recommended. It installs only a read-only RBAC group binding, with no container image.
 
 ~~~sh
@@ -554,11 +552,11 @@ kubeseek scan --aws --html
 - If the authentication mode is `CONFIG_MAP`, add the `kubeseek-readers` group to `mapRoles` in `kube-system/aws-auth` instead of using `create-access-entry`.
 - `--aws` uses the aws CLI to collect, read-only, data that the Kubernetes API does not have: the cluster authentication mode and OIDC issuer, access entries and their access policies, Pod Identity associations, the IAM OIDC provider, metadata options (IMDS) and instance profiles of EC2 nodes, and the trust policies of IRSA and Pod Identity roles. With this data KubeSeek evaluates paths that reach IAM roles through IRSA, Pod Identity, and node IMDS.
 - The cluster name, region, and profile come from the kubeconfig's `aws eks get-token` settings; override them with `--aws-cluster`, `--aws-region`, and `--aws-profile`. If the collected cluster endpoint differs from the API server that was scanned, collection stops.
-- Scanning itself needs only the `eks:DescribeCluster` IAM permission for the kubeconfig. `--aws` needs a few more read permissions on EKS, EC2, and IAM; if some are missing, it does not fail but leaves those parts empty. An example policy is in [`deploy/README.md`](deploy/README.md#eks에서-밖에서-스캔하기-에이전트리스-미검증).
+- Scanning itself needs only the `eks:DescribeCluster` IAM permission for the kubeconfig. `--aws` needs a few more read permissions on EKS, EC2, and IAM; if some are missing, it does not fail but leaves those parts empty. An example policy is in [`deploy/README.md`](deploy/README.md#eks에서-밖에서-스캔하기-에이전트리스).
 - Where the aws CLI cannot run, build the supplement from saved aws CLI output: `kubeseek scan snap/ --aws-input-dir aws-raw/`
 - Cloud identity paths are turned on only when the cluster shows evidence for them (`--cloud-paths auto`). On clusters that are not EKS they are reported as not applicable.
 - If the API endpoint is public, the IP of the machine running the scan must be allowed in `publicAccessCidrs`. If the endpoint is private only, collect from a place that reaches it, such as inside the VPC or over a VPN.
-- To install a scheduled scan inside EKS, push the image to ECR, and check the EBS CSI driver and Fargate nodes (`--node-selector eks.amazonaws.com/compute-type=ec2`). The steps are in [`deploy/README.md`](deploy/README.md#eks-인클러스터-설치-ecrebsfargate-미검증).
+- To install a scheduled scan inside EKS, push the image to ECR, and check the EBS CSI driver and Fargate nodes (`--node-selector eks.amazonaws.com/compute-type=ec2`). The steps are in [`deploy/README.md`](deploy/README.md#eks-인클러스터-설치-ecrebsfargate).
 
 ## Further reading
 
