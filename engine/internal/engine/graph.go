@@ -767,6 +767,11 @@ func (e *pathEval) evaluateGraph() *ModelRun {
 		r.Phase, r.TImpossibleBy = "T_IMPOSSIBLE_STATIC", why
 		return r
 	}
+	if e.tImpossibleBy != "" {
+		r := e.searchGraph(searchStopOnU)
+		r.Phase, r.TImpossibleBy = "T_IMPOSSIBLE_BY_MODEL", e.tImpossibleBy
+		return r
+	}
 	t := e.searchGraph(searchTOnly)
 	if t.Result.Value == evaluate.True {
 		// the T-only search ran on after the first witness: its

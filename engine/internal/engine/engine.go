@@ -383,6 +383,8 @@ func runDefinition(ctx context.Context, oc *observation.Context, sd *catalog.Sel
 	dr := &DefinitionRun{Selected: sd}
 	share := newShareCache()
 	guard := env.guard
+	order := boundModels(opt.Models, opt)
+	negated := hasNegation(sd.Definition.Doc)
 	for _, pid := range sd.PathIDs {
 		if err := ctx.Err(); err != nil {
 			if stop := jobStop(ctx); env.abortOnLimit && stop != nil {
@@ -406,7 +408,9 @@ func runDefinition(ctx context.Context, oc *observation.Context, sd *catalog.Sel
 		pctx, cancel := context.WithCancelCause(ctx)
 		skip := guard.over()
 		guard.watch(cancel)
-		for mi, m := range opt.Models {
+		runs := make([]*ModelRun, len(opt.Models))
+		for pos, mi := range order {
+			m := opt.Models[mi]
 			ev := map[string]any{"phase": "model_started", "definition_ref": sd.Definition.Ref, "path_id": pid, "model_id": m.ID}
 			var mr *ModelRun
 			evaluated := false
@@ -422,12 +426,16 @@ func runDefinition(ctx context.Context, oc *observation.Context, sd *catalog.Sel
 			default:
 				env.emit(ev)
 				pe := &pathEval{ctx: pctx, oc: oc, def: sd.Definition, path: decl, model: m, opt: opt, share: share, selected: sd.PathIDs,
-					borrowed: env.borrow(len(opt.Models) - mi)}
+					borrowed: env.borrow(len(opt.Models) - pos)}
+				pe.tImpossibleBy = generalBound(prev, prevRun, m, negated)
 				mr = pe.evaluate()
 				prev, prevRun = pe, mr
 				evaluated = true
 			}
-			env.settle(mr, evaluated, len(opt.Models)-mi)
+			env.settle(mr, evaluated, len(opt.Models)-pos)
+			runs[mi] = mr
+		}
+		for _, mr := range runs {
 			pr.Models = append(pr.Models, mr)
 			pr.Attempts += mr.Attempts
 			pr.EnumerationComplete = pr.EnumerationComplete && mr.EnumerationComplete
