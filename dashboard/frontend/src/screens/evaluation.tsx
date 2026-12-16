@@ -6,6 +6,7 @@ import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from "@/c
 import {api, type DigestPath, type Evaluation, type Names, type PathAcceptance} from "@/api";
 import {refreshAll, useLoad} from "@/lib/use-load";
 import {dateTime, finished, REMEDIATION_LABEL, VALUE_LABEL, VALUES} from "@/lib/format";
+import {evaluationTime} from "@/lib/period";
 import {pathReason, reasonText} from "@/lib/selection";
 import {InfraGroup, RiskReasons, splitDetail, WholeNames} from "@/components/recommendation-parts";
 import {countValues, searchPaths, sortPaths} from "@/lib/paths";
@@ -412,7 +413,7 @@ function PathSheet({evaluation, row, names, recs, recsError, onClose, restoreFoc
 function EvaluationPicker({id, view}: {id: string; view?: string}) {
   const list = useLoad(signal => api.evaluations({limit: 30}, signal), []);
   const done = (list.data?.evaluations ?? []).filter(e => e.state === "SUCCEEDED");
-  const ids = done.some(e => e.id === id) ? done : [{id, finished_at: undefined, collected_at: undefined} as Pick<Evaluation, "id" | "finished_at" | "collected_at">, ...done];
+  const ids = done.some(e => e.id === id) ? done : [{id} as Pick<Evaluation, "id" | "created_at" | "finished_at" | "collected_at" | "evaluated_at">, ...done];
   // the same menu as the scenario picker beside it; a native select cannot cap how many it shows
   return (
     <div className="attack-scenario-picker attack-eval-picker">
@@ -420,7 +421,7 @@ function EvaluationPicker({id, view}: {id: string; view?: string}) {
       <Select value={id} onValueChange={v => { window.location.hash = href({name: "evaluation", id: v, filter: view ? {view} : {}}); }}>
         <SelectTrigger aria-label="보안 그래프 평가" className="attack-scenario-trigger"><SelectValue /></SelectTrigger>
         <SelectContent className="attack-scenario-menu attack-eval-menu" position="popper" align="start" sideOffset={6}>
-          {ids.map(e => <SelectItem key={e.id} value={e.id}>{e.collected_at || e.finished_at ? `${dateTime(e.collected_at || e.finished_at)} · ${e.id.slice(-6)}` : e.id}</SelectItem>)}
+          {ids.map(e => <SelectItem key={e.id} value={e.id}>{e.created_at ? `${dateTime(evaluationTime(e))} · ${e.id.slice(-6)}` : e.id}</SelectItem>)}
         </SelectContent>
       </Select>
     </div>

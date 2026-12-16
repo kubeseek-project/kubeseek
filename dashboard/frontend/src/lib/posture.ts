@@ -3,6 +3,7 @@
 import type {AssetList, DigestPath, Names, Remediation} from "@/api";
 import type {PathResult} from "@/lib/recommend";
 import {dateTime} from "./format.ts";
+import {evaluationTime} from "./period.ts";
 
 export const CLUSTER_SCOPE = "(클러스터 범위)";
 
@@ -200,13 +201,13 @@ export type PathTrendPoint = {id: string; label: string; title: string; TRUE: nu
  * FAIL, the failing posture checks the engine counted, and RISKY, the objects failing at least one
  * of them, when the evaluation has checks (RISKY also needs a server that counted it).
  */
-export function pathTrend(evaluations: {id: string; state: string; collected_at?: string | null; finished_at?: string | null; summary?: {paths?: {TRUE: number; UNKNOWN: number}; checks?: {checks: {fail: number}; fail_objects?: number} | null} | null}[]): PathTrendPoint[] {
+export function pathTrend(evaluations: {id: string; state: string; created_at?: string; collected_at?: string | null; finished_at?: string | null; evaluated_at?: string | null; summary?: {paths?: {TRUE: number; UNKNOWN: number}; checks?: {checks: {fail: number}; fail_objects?: number} | null} | null}[]): PathTrendPoint[] {
   return evaluations
     .filter(e => e.state === "SUCCEEDED" && e.summary?.paths)
     .slice()
     .reverse()
     .map(e => {
-      const at = dateTime(e.collected_at || e.finished_at);
+      const at = dateTime(evaluationTime(e));
       return {id: e.id, label: at.slice(5, 16), title: `${at} · ${e.id}`, TRUE: e.summary!.paths!.TRUE, UNKNOWN: e.summary!.paths!.UNKNOWN, FAIL: e.summary!.checks?.checks.fail, RISKY: e.summary!.checks?.fail_objects};
     });
 }

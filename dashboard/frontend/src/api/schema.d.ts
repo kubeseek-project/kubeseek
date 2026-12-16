@@ -126,10 +126,8 @@ export interface paths {
         };
         /**
          * Evaluations, newest first
-         * @description Newest by when the evaluation's input was collected (collected_at), so
-         *     an imported report of an older scan takes the place of its scan, not of
-         *     its import; an evaluation that has not read its snapshot yet goes by
-         *     created_at. Ties go by id. status.last_finished follows the same order.
+         * @description Newest by evaluated_at, then by id. status.last_finished follows the
+         *     same order.
          */
         get: {
             parameters: {
@@ -1759,6 +1757,16 @@ export interface components {
             cluster_id?: string;
             /** @description collected_at of the sealed snapshot */
             collected_at?: string;
+            /**
+             * Format: date-time
+             * @description The time the evaluation takes its place in the list by. For an
+             *     evaluation the server ran, when its engine ran (started_at; before
+             *     that, created_at), so the same snapshot evaluated again comes first.
+             *     For an imported report (trigger IMPORT), whose engine ran elsewhere
+             *     at a time the report does not record, its collected_at, so an older
+             *     scan imported late is not the newest.
+             */
+            evaluated_at?: string;
             snapshot_sha256?: string;
             /** @description Absent when the input has no supplement */
             supplement_sha256?: string;

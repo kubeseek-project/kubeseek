@@ -46,13 +46,16 @@ type Evaluation struct {
 	Phase   string `json:"phase,omitempty"`
 	// Progress is the engine's path count while it runs. It is not stored:
 	// the API fills it in from the evaluation manager.
-	Progress         *Progress       `json:"progress,omitempty"`
-	CreatedAt        time.Time       `json:"created_at"`
-	StartedAt        *time.Time      `json:"started_at,omitempty"`
-	FinishedAt       *time.Time      `json:"finished_at,omitempty"`
-	Error            string          `json:"error,omitempty"`
-	ClusterID        string          `json:"cluster_id,omitempty"`
-	CollectedAt      string          `json:"collected_at,omitempty"`
+	Progress    *Progress  `json:"progress,omitempty"`
+	CreatedAt   time.Time  `json:"created_at"`
+	StartedAt   *time.Time `json:"started_at,omitempty"`
+	FinishedAt  *time.Time `json:"finished_at,omitempty"`
+	Error       string     `json:"error,omitempty"`
+	ClusterID   string     `json:"cluster_id,omitempty"`
+	CollectedAt string     `json:"collected_at,omitempty"`
+	// EvaluatedAt is the time the evaluation takes its place in the list by
+	// (orderAt); the store sets it.
+	EvaluatedAt      *time.Time      `json:"evaluated_at,omitempty"`
 	SnapshotSHA256   string          `json:"snapshot_sha256,omitempty"`
 	SupplementSHA256 string          `json:"supplement_sha256,omitempty"`
 	ReportSHA256     string          `json:"report_sha256,omitempty"`
@@ -169,7 +172,7 @@ func Open(dir string) (*Store, error) {
 		}
 	}
 	if err := addColumn(db, "evaluations", "sort_at", `TEXT NOT NULL DEFAULT ''`); err == nil {
-		err = fillSortAt(db)
+		err = fillOrder(db)
 		if err == nil {
 			_, err = db.Exec(`CREATE INDEX IF NOT EXISTS evaluations_sort ON evaluations(sort_at, id)`)
 		}
@@ -187,31 +190,51 @@ func Open(dir string) (*Store, error) {
 // sortLayout is a fixed-width UTC time, so the text orders as the time does.
 const sortLayout = "2006-01-02T15:04:05.000000000Z"
 
-// sortAt is when an evaluation's input was collected, the time its results
-// describe; before the snapshot is read, when the evaluation was made. An
-// imported report keeps the time its scan ran, not the time it came in.
-func sortAt(collected string, created time.Time) string {
-	if t, err := time.Parse(time.RFC3339Nano, collected); err == nil {
-		return t.UTC().Format(sortLayout)
+// orderAt is the time an evaluation takes its place in the list by: when
+// the server's engine ran it (its start; before that, when it was asked
+// for), so the same snapshot evaluated again comes first. An imported report
+// ran its engine elsewhere at a time the report does not record; it goes by
+// when its input was collected, the nearest time known, so an older scan
+// imported late is not the newest. "" when none of these is known.
+func orderAt(trigger, collected string, started *time.Time, created time.Time) string {
+	if trigger == Import {
+		if t, err := time.Parse(time.RFC3339Nano, collected); err == nil {
+			return t.UTC().Format(sortLayout)
+		}
+	}
+	if started != nil {
+		return started.UTC().Format(sortLayout)
+	}
+	if created.IsZero() {
+		return ""
 	}
 	return created.UTC().Format(sortLayout)
 }
 
-// fillSortAt gives the rows a store made before sort_at their order time.
-func fillSortAt(db *sql.DB) error {
-	rows, err := db.Query(`SELECT id, created_at, collected_at FROM evaluations WHERE sort_at = ''`)
+// fillOrder gives every row its order time as orderAt words it now: a store
+// made before the column, or before the rule changed, is put in order.
+func fillOrder(db *sql.DB) error {
+	rows, err := db.Query(`SELECT id, trigger, created_at, started_at, collected_at, sort_at FROM evaluations`)
 	if err != nil {
 		return err
 	}
 	type row struct{ id, at string }
 	var fill []row
 	for rows.Next() {
-		var id, created, collected string
-		if err := rows.Scan(&id, &created, &collected); err != nil {
+		var id, trigger, created, collected, had string
+		var started sql.NullString
+		if err := rows.Scan(&id, &trigger, &created, &started, &collected, &had); err != nil {
 			rows.Close()
 			return err
 		}
-		fill = append(fill, row{id, sortAt(collected, parseTS(created))})
+		var st *time.Time
+		if started.Valid {
+			t := parseTS(started.String)
+			st = &t
+		}
+		if at := orderAt(trigger, collected, st, parseTS(created)); at != "" && at != had {
+			fill = append(fill, row{id, at})
+		}
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
@@ -285,17 +308,17 @@ func (s *Store) Create(e *Evaluation) error {
 		return err
 	}
 	_, err := s.db.Exec(`INSERT INTO evaluations (id, state, trigger, created_at, sort_at) VALUES (?, ?, ?, ?, ?)`,
-		e.ID, e.State, e.Trigger, ts(e.CreatedAt), sortAt(e.CollectedAt, e.CreatedAt))
+		e.ID, e.State, e.Trigger, ts(e.CreatedAt), orderAt(e.Trigger, e.CollectedAt, e.StartedAt, e.CreatedAt))
 	return err
 }
 
-// Update writes every field of e. Once the input's collection time is
-// known the evaluation takes its place in the order by it.
+// Update writes every field of e, and its place in the order (orderAt) as
+// its start or its input's collection time becomes known.
 func (s *Store) Update(e *Evaluation) error {
 	warn, _ := json.Marshal(nonNil(e.Warnings))
 	var order any
-	if _, err := time.Parse(time.RFC3339Nano, e.CollectedAt); err == nil {
-		order = sortAt(e.CollectedAt, e.CreatedAt)
+	if at := orderAt(e.Trigger, e.CollectedAt, e.StartedAt, e.CreatedAt); at != "" {
+		order = at
 	}
 	res, err := s.db.Exec(`UPDATE evaluations SET state=?, phase=?, started_at=?, finished_at=?, error=?, cluster_id=?,
 		collected_at=?, snapshot_sha256=?, supplement_sha256=?, report_sha256=?, summary=?, warnings=?, token_sha256=?,
@@ -319,15 +342,18 @@ func nonNil(s []string) []string {
 }
 
 const evalCols = `id, state, trigger, phase, created_at, started_at, finished_at, error, cluster_id, collected_at,
-	snapshot_sha256, supplement_sha256, report_sha256, summary, warnings, token_sha256`
+	snapshot_sha256, supplement_sha256, report_sha256, summary, warnings, token_sha256, sort_at`
 
 func scanEval(row interface{ Scan(...any) error }) (*Evaluation, error) {
 	var e Evaluation
-	var created, summary, warnings string
+	var created, summary, warnings, order string
 	var started, finished sql.NullString
 	if err := row.Scan(&e.ID, &e.State, &e.Trigger, &e.Phase, &created, &started, &finished, &e.Error, &e.ClusterID,
-		&e.CollectedAt, &e.SnapshotSHA256, &e.SupplementSHA256, &e.ReportSHA256, &summary, &warnings, &e.TokenSHA256); err != nil {
+		&e.CollectedAt, &e.SnapshotSHA256, &e.SupplementSHA256, &e.ReportSHA256, &summary, &warnings, &e.TokenSHA256, &order); err != nil {
 		return nil, err
+	}
+	if t, err := time.Parse(sortLayout, order); err == nil {
+		e.EvaluatedAt = &t
 	}
 	e.CreatedAt = parseTS(created)
 	if started.Valid {
@@ -354,8 +380,8 @@ func (s *Store) Get(id string) (*Evaluation, error) {
 	return e, err
 }
 
-// List returns evaluations newest first, by when their input was collected
-// (an evaluation not yet that far by when it was made), then by id: at most
+// List returns evaluations newest first, by their order time (orderAt),
+// then by id: at most
 // limit, after the evaluation named by before in that order ("" for the
 // newest). A before that names no evaluation lists nothing.
 func (s *Store) List(limit int, before string) ([]*Evaluation, error) {

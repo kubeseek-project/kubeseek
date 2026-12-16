@@ -20,16 +20,22 @@ export function periodStart(period: Period, now = Date.now()): number | null {
   return days === null ? null : now - days * 86400000;
 }
 
+type Timed = {created_at?: string; finished_at?: string | null; collected_at?: string | null; evaluated_at?: string | null};
+
 /**
- * The time an evaluation's results describe: when its input was collected, else (not that far yet)
- * when it finished, else when it was asked for. An imported report of an older scan stays at its
- * scan, as the server orders the list.
+ * The time an evaluation takes its place by, as the server orders the list (evaluated_at): when its
+ * engine ran, or for an imported report when its input was collected. A server before that field:
+ * when it finished, else was collected, else was asked for.
  */
-export function evaluatedAt(e: {created_at: string; finished_at?: string | null; collected_at?: string | null}): number {
-  return Date.parse(e.collected_at || e.finished_at || e.created_at);
+export function evaluationTime(e: Timed): string {
+  return e.evaluated_at || e.finished_at || e.collected_at || e.created_at || "";
 }
 
-export function withinPeriod<T extends {created_at: string; finished_at?: string | null; collected_at?: string | null}>(list: T[], period: Period, now = Date.now()): T[] {
+export function evaluatedAt(e: Timed): number {
+  return Date.parse(evaluationTime(e));
+}
+
+export function withinPeriod<T extends Timed>(list: T[], period: Period, now = Date.now()): T[] {
   const start = periodStart(period, now);
   return start === null ? list : list.filter(e => evaluatedAt(e) >= start);
 }

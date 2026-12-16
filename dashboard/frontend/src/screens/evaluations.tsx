@@ -10,7 +10,7 @@ import {dateTime, duration, finished, TRIGGER_LABEL} from "@/lib/format";
 import {href} from "@/lib/route";
 import {Counts, ErrorNote, Loading, NoData, PageIntro, Panel, PeriodPicker, RunProgress, StateBadge, useRunning} from "@/components/common";
 import {usePrefs} from "@/lib/prefs";
-import {withinPeriod} from "@/lib/period";
+import {evaluationTime, withinPeriod} from "@/lib/period";
 import {startEvaluation} from "@/screens/overview";
 import {ReportButtons} from "@/components/report-menu";
 
@@ -73,8 +73,8 @@ export function EvaluationTable({evaluations, onCancel, onDelete}: {evaluations:
           <TableHead>평가</TableHead>
           <TableHead>상태</TableHead>
           <TableHead>방식</TableHead>
-          <TableHead title="목록은 이 시각 순서입니다">수집</TableHead>
-          <TableHead>시작</TableHead>
+          <TableHead title="목록은 이 시각 순서입니다. 서버가 돌린 평가는 엔진이 돈 시각, 가져온 평가는 수집 시각입니다.">평가 시각</TableHead>
+          <TableHead>수집</TableHead>
           <TableHead>걸린 시간</TableHead>
           <TableHead>경로 (성립·판단 불가)</TableHead>
           <TableHead>설정 점검 취약</TableHead>
@@ -87,8 +87,8 @@ export function EvaluationTable({evaluations, onCancel, onDelete}: {evaluations:
             <TableCell><a className="table-link mono" href={href({name: "record", id: e.id})}>{e.id}</a></TableCell>
             <TableCell>{finished(e.state) ? <StateBadge evaluation={e} /> : <div className="ks-run-cell"><RunProgress evaluation={e} label="실행 중" /></div>}</TableCell>
             <TableCell>{TRIGGER_LABEL[e.trigger] ?? e.trigger}</TableCell>
+            <TableCell className="whitespace-nowrap" title={e.trigger === "IMPORT" ? `가져온 평가: 수집 시각 기준 · 가져온 시각 ${dateTime(e.created_at)}` : undefined}>{dateTime(evaluationTime(e))}</TableCell>
             <TableCell className="whitespace-nowrap">{e.collected_at ? dateTime(e.collected_at) : <span className="ks-muted">—</span>}</TableCell>
-            <TableCell className="whitespace-nowrap">{dateTime(e.started_at ?? e.created_at)}</TableCell>
             <TableCell>{duration(e.started_at, e.finished_at)}</TableCell>
             <TableCell><Counts summary={e.summary} /></TableCell>
             <TableCell>{e.summary?.checks

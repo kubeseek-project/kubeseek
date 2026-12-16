@@ -8,6 +8,7 @@ import {Tabs, TabsContent, TabsList, TabsTrigger} from "@/components/ui/tabs";
 import {api, type AssetKind, type AssetList, type DigestPath, type Evaluation} from "@/api";
 import {assetGraph, assetsCSV, download, pathsByAsset, stamp, type AssetGraph} from "@/lib/assets";
 import {dateTime} from "@/lib/format";
+import {evaluationTime} from "@/lib/period";
 import {useEvaluationOrLatest} from "@/lib/latest";
 import {href, type AssetTab} from "@/lib/route";
 import {useLoad} from "@/lib/use-load";
@@ -81,9 +82,9 @@ export function assetTrend(evaluations: Evaluation[]): TrendPoint[] {
     .slice()
     .reverse()
     .map(e => {
-      // labelled by when its input was collected, like the path trend and the list order
-      const at = dateTime(e.collected_at || e.finished_at);
-      return {label: at.slice(5, 16), value: e.summary!.assets!, title: `${at} 수집 · 평가 ${dateTime(e.finished_at)} · ${e.id}`};
+      // labelled by the time the list orders it by, like the path trend
+      const at = dateTime(evaluationTime(e));
+      return {label: at.slice(5, 16), value: e.summary!.assets!, title: `${at} 평가 · 수집 ${dateTime(e.collected_at)} · ${e.id}`};
     });
 }
 

@@ -11,6 +11,7 @@ import {
   RESULT_LABEL, SEVERITY_LABEL, sortChecksBy, tally, type CheckSort, type CheckSortKey,
 } from "@/lib/checks";
 import {dateTime, finished} from "@/lib/format";
+import {evaluationTime} from "@/lib/period";
 import {href, type CheckFilter} from "@/lib/route";
 import {usePrefs} from "@/lib/prefs";
 import {refreshAll, useLoad} from "@/lib/use-load";
@@ -59,7 +60,7 @@ function CheckEvaluationPicker({id}: {id: string}) {
       <Select value={id} onValueChange={v => go(v, {})}>
         <SelectTrigger aria-label="설정 점검 평가" className="attack-scenario-trigger"><SelectValue /></SelectTrigger>
         <SelectContent className="attack-scenario-menu attack-eval-menu" position="popper" align="start" sideOffset={6}>
-          {ids.map(e => <SelectItem key={e.id} value={e.id}>{e.collected_at || e.finished_at ? `${dateTime(e.collected_at || e.finished_at)} · ${e.id.slice(-6)}` : e.id}</SelectItem>)}
+          {ids.map(e => <SelectItem key={e.id} value={e.id}>{`${dateTime(evaluationTime(e))} · ${e.id.slice(-6)}`}</SelectItem>)}
         </SelectContent>
       </Select>
     </div>

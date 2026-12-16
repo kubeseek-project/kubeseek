@@ -24,6 +24,7 @@ export type TrendEvaluation = {
   created_at: string;
   finished_at?: string | null;
   collected_at?: string | null;
+  evaluated_at?: string | null;
   cluster_id?: string | null;
   summary?: {
     paths?: {TRUE: number; FALSE: number; UNKNOWN: number};

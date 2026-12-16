@@ -82,10 +82,8 @@ paths:
       tags: [public]
       summary: Evaluations, newest first
       description: |
-        Newest by when the evaluation's input was collected (collected_at), so
-        an imported report of an older scan takes the place of its scan, not of
-        its import; an evaluation that has not read its snapshot yet goes by
-        created_at. Ties go by id. status.last_finished follows the same order.
+        Newest by evaluated_at, then by id. status.last_finished follows the
+        same order.
       parameters:
         - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 500, default: 50}}
         - {name: before, in: query, schema: {$ref: "#/components/schemas/EvaluationID"}, description: "Only evaluations after this one in the list's order; an id that names no evaluation lists nothing"}
@@ -931,6 +929,16 @@ components:
         error: {type: string}
         cluster_id: {type: string}
         collected_at: {type: string, description: collected_at of the sealed snapshot}
+        evaluated_at:
+          type: string
+          format: date-time
+          description: |
+            The time the evaluation takes its place in the list by. For an
+            evaluation the server ran, when its engine ran (started_at; before
+            that, created_at), so the same snapshot evaluated again comes first.
+            For an imported report (trigger IMPORT), whose engine ran elsewhere
+            at a time the report does not record, its collected_at, so an older
+            scan imported late is not the newest.
         snapshot_sha256: {type: string}
         supplement_sha256: {type: string, description: Absent when the input has no supplement}
         report_sha256: {type: string, description: SHA-256 of report.json}
