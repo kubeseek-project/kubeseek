@@ -63,7 +63,7 @@ var mcpMessages = map[string][2]string{
 	"f_mcp_client":       {"client: claude-code, claude-desktop, print", "클라이언트: claude-code, claude-desktop, print"},
 	"f_mcp_name":         {"server name in the client", "클라이언트에 등록할 서버 이름"},
 	"f_mcp_force":        {"replace an existing entry of that name", "같은 이름의 기존 항목 바꾸기"},
-	"f_mcp_config":       {"claude-desktop: the config file (default: the client's usual place)", "claude-desktop: 설정 파일(기본: 클라이언트의 기본 위치)"},
+	"f_mcp_config":       {"claude-desktop: the config file (default: where the client reads it; on Windows %LOCALAPPDATA%\\Claude-Data\\<install>, else %APPDATA%\\Claude)", "claude-desktop: 설정 파일(기본: 클라이언트가 읽는 곳, Windows는 %LOCALAPPDATA%\\Claude-Data\\<설치>, 없으면 %APPDATA%\\Claude)"},
 	"e_mcp_source":       {"--source %q: use auto, server or local", "--source %q: auto, server, local 중 하나를 쓰세요"},
 	"e_mcp_client":       {"--client %q: use claude-code, claude-desktop or print", "--client %q: claude-code, claude-desktop, print 중 하나를 쓰세요"},
 	"e_mcp_no_workspace": {"no folder for kubeseek-mcp: give --results DIR", "kubeseek-mcp가 쓸 폴더가 없습니다. --results DIR을 주세요"},
@@ -464,10 +464,10 @@ func (a *app) mcpAddClaudeCode(name, self string, args []string, force bool) err
 
 // desktopConfigPath is where Claude Desktop keeps its config.
 func (a *app) desktopConfigPath() string {
-	const file = "claude_desktop_config.json"
+	const file = desktopConfigFile
 	switch runtime.GOOS {
 	case "windows":
-		return filepath.Join(a.getenv("APPDATA"), "Claude", file)
+		return desktopConfigWindows(a.getenv("APPDATA"), a.getenv("LOCALAPPDATA"))
 	case "darwin":
 		return filepath.Join(a.getenv("HOME"), "Library", "Application Support", "Claude", file)
 	}
@@ -475,6 +475,41 @@ func (a *app) desktopConfigPath() string {
 		return filepath.Join(x, "Claude", file)
 	}
 	return filepath.Join(a.getenv("HOME"), ".config", "Claude", file)
+}
+
+const desktopConfigFile = "claude_desktop_config.json"
+
+// desktopConfigWindows: newer Claude Desktop versions keep their data in a
+// folder of %LOCALAPPDATA%\Claude-Data (one per installation) and leave only
+// older files in %APPDATA%\Claude, where the app no longer reads its config.
+// So the config found in a Claude-Data folder (the newest, if several have
+// one), else the Claude-Data folder when there is just one, else
+// %APPDATA%\Claude.
+func desktopConfigWindows(appdata, localappdata string) string {
+	if localappdata != "" {
+		base := filepath.Join(localappdata, "Claude-Data")
+		if entries, err := os.ReadDir(base); err == nil {
+			var dirs []string
+			found, at := "", time.Time{}
+			for _, e := range entries {
+				if !e.IsDir() {
+					continue
+				}
+				dirs = append(dirs, e.Name())
+				p := filepath.Join(base, e.Name(), desktopConfigFile)
+				if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() && (found == "" || st.ModTime().After(at)) {
+					found, at = p, st.ModTime()
+				}
+			}
+			if found != "" {
+				return found
+			}
+			if len(dirs) == 1 {
+				return filepath.Join(base, dirs[0], desktopConfigFile)
+			}
+		}
+	}
+	return filepath.Join(appdata, "Claude", desktopConfigFile)
 }
 
 func (a *app) mcpAddDesktop(path, name, self string, args []string, force bool) error {

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fakeMCPLogEnv makes this test binary stand in for kubeseek-mcp and the
@@ -233,4 +234,34 @@ func TestMCPInstallDesktop(t *testing.T) {
 	if r, _, _ := runMCPTest(t, "", "mcp", "install", "--client", "claude-desktop", "--config", cfg); r.code != exitRuntime {
 		t.Fatalf("not an object: %d\n%s", r.code, r.stderr)
 	}
+}
+
+func TestDesktopConfigWindows(t *testing.T) {
+	roaming, local := t.TempDir(), t.TempDir()
+	old := filepath.Join(roaming, "Claude", desktopConfigFile)
+	data := filepath.Join(local, "Claude-Data")
+	check := func(what, want string) {
+		t.Helper()
+		if got := desktopConfigWindows(roaming, local); got != want {
+			t.Fatalf("%s: %s, want %s", what, got, want)
+		}
+	}
+	check("no Claude-Data", old)
+	if got := desktopConfigWindows(roaming, ""); got != old {
+		t.Fatalf("no LOCALAPPDATA: %s", got)
+	}
+	os.MkdirAll(filepath.Join(data, "claude_a"), 0o755)
+	os.WriteFile(filepath.Join(data, "README.txt"), []byte("x"), 0o600)
+	check("one installation, no config yet", filepath.Join(data, "claude_a", desktopConfigFile))
+	os.MkdirAll(filepath.Join(data, "claude_b"), 0o755)
+	check("two installations, no config", old)
+	b := filepath.Join(data, "claude_b", desktopConfigFile)
+	os.WriteFile(b, []byte("{}"), 0o600)
+	check("the one with a config", b)
+	a := filepath.Join(data, "claude_a", desktopConfigFile)
+	os.WriteFile(a, []byte("{}"), 0o600)
+	now := time.Now()
+	os.Chtimes(b, now.Add(-time.Hour), now.Add(-time.Hour))
+	os.Chtimes(a, now, now)
+	check("the newest config", a)
 }
