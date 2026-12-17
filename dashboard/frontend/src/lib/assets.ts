@@ -544,8 +544,8 @@ export function csv(rows: unknown[][]): string {
   return "﻿" + rows.map(row => row.map(csvCell).join(",")).join("\r\n");
 }
 
-export function download(name: string, content: string, type = "application/json;charset=utf-8") {
-  const url = URL.createObjectURL(new Blob([content], {type}));
+export function download(name: string, content: string | Blob, type = "application/json;charset=utf-8") {
+  const url = URL.createObjectURL(content instanceof Blob ? content : new Blob([content], {type}));
   const a = document.createElement("a");
   a.href = url;
   a.download = name;
@@ -553,9 +553,18 @@ export function download(name: string, content: string, type = "application/json
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** GET url and save the body as name; the server's {"error": {message}} becomes the thrown message. */
-export async function fetchDownload(url: string, name: string, type = "application/json;charset=utf-8"): Promise<void> {
+/**
+ * GET url and save the body as name; the server's {"error": {message}} becomes the thrown message.
+ * A zip (an ASFF export past 100 findings, split as Security Hub takes them) is saved as it came,
+ * name ending in .zip. Returns the name saved.
+ */
+export async function fetchDownload(url: string, name: string, type = "application/json;charset=utf-8"): Promise<string> {
   const response = await fetch(url, {cache: "no-store"});
+  if (response.ok && response.headers.get("Content-Type")?.startsWith("application/zip")) {
+    const zipName = name.replace(/\.[^.]*$/, "") + ".zip";
+    download(zipName, await response.blob());
+    return zipName;
+  }
   const text = await response.text();
   if (!response.ok) {
     let message = `내려받지 못했습니다 (HTTP ${response.status}).`;
@@ -568,6 +577,13 @@ export async function fetchDownload(url: string, name: string, type = "applicati
     throw new Error(message);
   }
   download(name, text, type);
+  return name;
+}
+
+/** The toast after a download; a split ASFF says why it is a zip and what is in it. */
+export function downloadedMessage(name: string): string {
+  if (!name.endsWith(".zip")) return `${name} 파일을 내려받았습니다.`;
+  return `${name} 파일을 내려받았습니다. Security Hub는 한 번에 100건까지 받으므로 100건씩 나눈 파일과 올리는 명령(upload.txt)을 묶었습니다.`;
 }
 
 export function assetsCSV(assets: Asset[], statusOf: (type: string) => string): string {

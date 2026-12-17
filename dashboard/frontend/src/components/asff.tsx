@@ -56,7 +56,7 @@ export function AsffDialog({open, checks, value, onChange, onCancel, onSubmit}: 
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{kind.current ?"설정 점검을 " : "성립 경로를 "}ASFF (JSON) 형식으로 내보내기</DialogTitle>
-          <DialogDescription>AWS Security Hub용 결과에는 계정 ID, 리전, 등록된 제품 ARN이 필요합니다. 입력값은 이 화면에만 유지되며 저장되지 않습니다.</DialogDescription>
+          <DialogDescription>AWS Security Hub용 결과에는 계정 ID, 리전, 등록된 제품 ARN이 필요합니다. 입력값은 이 화면에만 유지되며 저장되지 않습니다. Security Hub는 한 번에 100건까지 받으므로, 100건이 넘으면 100건씩 나눈 파일과 올리는 명령을 zip 하나로 받습니다.</DialogDescription>
         </DialogHeader>
         <form className="workflow-form" id="asff-form" onSubmit={submit}>
           <AsffFields value={value} onChange={onChange} />

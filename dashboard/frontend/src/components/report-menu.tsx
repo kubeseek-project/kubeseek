@@ -4,7 +4,7 @@ import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
 import {api, type AsffTarget, type Evaluation, type ExportFormat} from "@/api";
-import {download, fetchDownload} from "@/lib/assets";
+import {download, downloadedMessage, fetchDownload} from "@/lib/assets";
 import {usePrefs} from "@/lib/prefs";
 import {AsffDialog, asffTrimmed, EMPTY_ASFF} from "@/components/asff";
 import {recordExport} from "@/screens/assets";
@@ -23,12 +23,13 @@ function useReportFiles(evaluation: Evaluation) {
   const id = evaluation.id;
   // the checks exports follow the default chosen in settings for the node infrastructure objects
   const excludeInfra = !prefs.exportInfra;
-  async function run(name: string, type: string, work: () => Promise<void>) {
+  // work returns the name it saved under when that may differ from name (a split ASFF comes as a zip)
+  async function run(name: string, type: string, work: () => Promise<string | void>) {
     setBusy(true);
     try {
-      await work();
-      recordExport(name, type);
-      toast.success(`${name} 파일을 내려받았습니다.`);
+      const saved = (await work()) || name;
+      recordExport(saved, type);
+      toast.success(downloadedMessage(saved));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "내려받지 못했습니다.");
     } finally {

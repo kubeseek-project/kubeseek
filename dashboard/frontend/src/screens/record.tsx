@@ -3,7 +3,7 @@ import {ChevronDown, Download, ExternalLink, FileDown, GitBranch, RotateCcw, Tra
 import {toast} from "sonner";
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
 import {api, type AsffTarget, type Evaluation, type ExportFormat, type FileName} from "@/api";
-import {fetchDownload} from "@/lib/assets";
+import {downloadedMessage, fetchDownload} from "@/lib/assets";
 import {usePrefs} from "@/lib/prefs";
 import {useLoad} from "@/lib/use-load";
 import {AsffDialog, asffTrimmed, EMPTY_ASFF} from "@/components/asff";
@@ -60,9 +60,9 @@ function StandardExports({e}: {e: Evaluation}) {
     setBusy(format);
     try {
       // the checks exports follow the default chosen in settings for the node infrastructure objects
-      await fetchDownload(api.exportURL(e.id, format, format.endsWith("asff") ? asffTrimmed(asff) : undefined, format.startsWith("checks") && !prefs.exportInfra), name);
-      recordExport(name, format.endsWith("asff") ? "JSON_ASFF" : "JSON_OCSF");
-      toast.success(`${name} 파일을 내려받았습니다.`);
+      const saved = await fetchDownload(api.exportURL(e.id, format, format.endsWith("asff") ? asffTrimmed(asff) : undefined, format.startsWith("checks") && !prefs.exportInfra), name);
+      recordExport(saved, format.endsWith("asff") ? "JSON_ASFF" : "JSON_OCSF");
+      toast.success(downloadedMessage(saved));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "내려받지 못했습니다.");
     } finally {

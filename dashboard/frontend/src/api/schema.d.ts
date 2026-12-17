@@ -1062,10 +1062,9 @@ export interface paths {
          *     evaluation has none.
          *
          *     checks-ocsf, checks-asff: the posture checks as kubeseek checks DIR
-         *     --format ocsf|asff --result all writes them (ChecksExport), one
-         *     finding per check and object, passing ones included so a fixed
-         *     finding resolves (OCSF 1.3 Compliance Finding, or ASFF in
-         *     `Findings`). The approved check exceptions that name a check of the
+         *     --format ocsf|asff --result all writes them (ChecksExport, or
+         *     AsffExport), one finding per check and object, passing ones included
+         *     so a fixed finding resolves (OCSF 1.3 Compliance Finding, or ASFF). The approved check exceptions that name a check of the
          *     evaluation suppress the findings they accept. 404 no_checks as for
          *     checks-csv. Security Hub keeps the Workflow of a finding it already
          *     has, so one accepted after an earlier import may stay unsuppressed
@@ -1073,10 +1072,17 @@ export interface paths {
          *
          *     ocsf, asff:
          *     One TRUE path = one finding (OCSF 1.3 Detection Finding, or ASFF
-         *     2018-10-08 in `Findings`). FALSE and UNKNOWN paths are left out and
-         *     counted in `excluded`. A path the approved, unexpired exceptions
+         *     2018-10-08). FALSE and UNKNOWN paths are left out (OCSF: counted in
+         *     `excluded`). A path the approved, unexpired exceptions
          *     accept (PathAcceptance accepted) is exported suppressed. The first RISK recommendation of the path is
          *     the remediation.
+         *
+         *     asff, checks-asff: only `{"Findings": [...]}` (AsffExport), the
+         *     document Security Hub's BatchImportFindings takes (aws securityhub
+         *     batch-import-findings --cli-input-json). It takes 100 findings a call:
+         *     past 100 the answer is application/zip, NAME.json, NAME-2.json, ... of
+         *     100 findings each and upload.txt with the command that sends each
+         *     file.
          */
         get: {
             parameters: {
@@ -1107,7 +1113,8 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Export"] | components["schemas"]["ChecksExport"];
+                        "application/json": components["schemas"]["Export"] | components["schemas"]["ChecksExport"] | components["schemas"]["AsffExport"];
+                        "application/zip": string;
                         "text/csv": string;
                     };
                 };
@@ -2120,9 +2127,10 @@ export interface components {
             /** @description The collector's network.external_endpoints dataset as it is, or null */
             external_endpoints?: Record<string, never> | null;
         };
+        /** @description The established paths as OCSF findings, as kubeseek report --format ocsf writes them */
         Export: {
             /** @enum {string} */
-            format: "kubeseek.ocsf-export.v1" | "kubeseek.asff-export.v1";
+            format: "kubeseek.ocsf-export.v1";
             evaluation: components["schemas"]["EvaluationID"];
             cluster_id: string;
             scope: string;
@@ -2135,15 +2143,13 @@ export interface components {
                 UNKNOWN?: number;
             };
             ocsf_version?: string;
-            /** @description OCSF Detection Findings (ocsf) */
+            /** @description OCSF Detection Findings */
             findings?: Record<string, never>[];
-            /** @description ASFF findings for BatchImportFindings (asff) */
-            Findings?: Record<string, never>[];
         };
-        /** @description The posture checks as findings, as kubeseek checks --format ocsf|asff writes them */
+        /** @description The posture checks as OCSF findings, as kubeseek checks --format ocsf writes them */
         ChecksExport: {
             /** @enum {string} */
-            format: "kubeseek.ocsf-checks-export.v1" | "kubeseek.asff-checks-export.v1";
+            format: "kubeseek.ocsf-checks-export.v1";
             evaluation: string;
             cluster_id: string;
             scope: string;
@@ -2154,13 +2160,13 @@ export interface components {
             checks_sha256: string;
             /** @description Hash of the approved check exceptions the export applied */
             exceptions_sha256?: string;
-            /** @description asff: findings whose RelatedRequirements were cut to 32 */
-            related_requirements_truncated?: number;
             ocsf_version?: string;
-            /** @description OCSF Compliance Findings (ocsf) */
+            /** @description OCSF Compliance Findings */
             findings?: Record<string, never>[];
-            /** @description ASFF findings for BatchImportFindings (asff) */
-            Findings?: Record<string, never>[];
+        };
+        /** @description Paths (asff) or posture checks (checks-asff) as ASFF 2018-10-08 findings, the document BatchImportFindings takes; up to 100 of them (past that the answer is a zip of such documents) */
+        AsffExport: {
+            Findings: Record<string, never>[];
         };
         AssetChange: {
             /** @enum {string} */

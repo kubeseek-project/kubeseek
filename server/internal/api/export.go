@@ -21,12 +21,13 @@ import (
 // Export of an evaluation's established paths as standard findings:
 // `kubeseek report DIR/report.json --format ocsf|asff` on the evaluation's
 // directory, so the findings are made in one place, the CLI. One TRUE
-// path is one finding; FALSE and UNKNOWN paths are no findings and the
-// header counts them. The
+// path is one finding; FALSE and UNKNOWN paths are no findings. The
 // approved, unexpired exceptions go to the CLI as an exceptions file
-// (--exceptions): a path they accept is a suppressed finding and the header
-// gives the file's sha256. The evaluation id is the directory's name, which
-// is the evaluation's id.
+// (--exceptions): a path they accept is a suppressed finding. The OCSF
+// document's header counts the paths and gives the exceptions file's
+// sha256; an ASFF document is only {"Findings": [...]}, as Security Hub takes
+// it, split into a zip past 100 findings (writeASFF). The evaluation id is
+// the directory's name, which is the evaluation's id.
 
 var (
 	awsAccountRE = regexp.MustCompile(`^[0-9]{12}$`)
@@ -140,6 +141,10 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.record(r, "export."+format, e.ID, "")
+	if format == "asff" {
+		writeASFF(w, e.ID+"-"+format, r.URL.Query().Get("region"), out.Bytes())
+		return
+	}
 	w.Header().Set("Content-Type", jsonType)
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": e.ID + "-" + format + ".json"}))
 	w.WriteHeader(http.StatusOK)
@@ -167,7 +172,7 @@ func awsTarget(w http.ResponseWriter, r *http.Request) ([]string, bool) {
 // findings they accept; the results stay the engine's. lang (ko, the
 // default, or en) is the language of the CSV's titles; the findings' texts
 // are English as the CLI writes them. checks-asff takes the Security Hub
-// target as the path ASFF export does. infra=exclude leaves out every object
+// target as the path ASFF export does, and is split the same way. infra=exclude leaves out every object
 // the engine marked as node infrastructure (--exclude-infra); the default,
 // include, exports them all.
 func (s *server) exportChecks(w http.ResponseWriter, r *http.Request, e *store.Evaluation, format string) {
@@ -232,6 +237,10 @@ func (s *server) exportChecks(w http.ResponseWriter, r *http.Request, e *store.E
 		detail = "infra=" + infra
 	}
 	s.record(r, "export."+format, e.ID, detail)
+	if kind == "asff" {
+		writeASFF(w, e.ID+"-"+format, r.URL.Query().Get("region"), out.Bytes())
+		return
+	}
 	if kind != "csv" {
 		w.Header().Set("Content-Type", jsonType)
 		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": e.ID + "-" + format + ".json"}))

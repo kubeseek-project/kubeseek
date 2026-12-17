@@ -6,7 +6,7 @@ import {Button} from "@/components/ui/button";
 import {AsffDialog, AsffFields, asffReady, asffTrimmed, EMPTY_ASFF} from "@/components/asff";
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from "@/components/ui/table";
 import {api, type AsffTarget, type Evaluation, type ExportFormat} from "@/api";
-import {assetsCSV, csv, download, fetchDownload, stamp} from "@/lib/assets";
+import {assetsCSV, csv, download, downloadedMessage, fetchDownload, stamp} from "@/lib/assets";
 import {dateTime, SHOWN_VALUES, VALUE_LABEL} from "@/lib/format";
 import {objectLabel, sortPaths} from "@/lib/paths";
 import {href} from "@/lib/route";
@@ -70,7 +70,7 @@ export function ReportsView() {
     try {
       const name = await work();
       recordExport(name, type);
-      toast.success(`${name} 파일을 내려받았습니다.`);
+      toast.success(downloadedMessage(name));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "내려받지 못했습니다.");
     } finally {
@@ -80,8 +80,7 @@ export function ReportsView() {
   const standard = (e: Evaluation, format: ExportFormat) => run(`${e.id}:${format}`, async () => {
     const name = `kubeseek-${e.id}-${format}.json`;
     const target = format.endsWith("asff") ? asffTrimmed(asff) : undefined;
-    await fetchDownload(api.exportURL(e.id, format, target, !withInfra), name);
-    return name;
+    return fetchDownload(api.exportURL(e.id, format, target, !withInfra), name);
   }, format.endsWith("asff") ? "JSON_ASFF" : "JSON_OCSF");
   const asffExport = (e: Evaluation, format: ExportFormat) => { if (ready) void standard(e, format); else setAsffFor({e, format}); };
   const pathsFile = (e: Evaluation) => run(`${e.id}:csv`, async () => {
