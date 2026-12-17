@@ -80,11 +80,13 @@ flowchart LR
 1. 설치합니다. 최신 릴리스를 받아 확인하고 PATH에 넣는 것까지 한 줄입니다([설치 스크립트가 하는 일](#설치-스크립트가-하는-일)).
 
    ~~~sh
-   curl -fsSL https://raw.githubusercontent.com/kubeseek-project/kubeseek/main/install.sh | sh   # Linux·macOS
+   curl -fsSL https://raw.githubusercontent.com/kubeseek-project/kubeseek/main/install.sh | sh
+   # Linux·macOS
    ~~~
 
    ~~~powershell
-   irm https://raw.githubusercontent.com/kubeseek-project/kubeseek/main/install.ps1 | iex       # Windows PowerShell, 관리자 권한 필요 없음
+   irm https://raw.githubusercontent.com/kubeseek-project/kubeseek/main/install.ps1 | iex
+   # Windows PowerShell, 관리자 권한 필요 없음
    ~~~
 
 2. 새 터미널을 열고, 검사할 클러스터의 kubeconfig가 있는 컴퓨터에서 실행합니다.
