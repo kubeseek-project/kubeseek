@@ -8,6 +8,7 @@
   "homepage": "https://github.com/kubeseek-project/kubeseek",
   "repository": "https://github.com/kubeseek-project/kubeseek",
   "license": "Apache-2.0",
+  "icon": ".claude-plugin/icon.png",
   "keywords": ["kubernetes", "security", "attack-path", "sigma", "siem", "mcp"],
   "userConfig": {
     "kubeseek_path": {

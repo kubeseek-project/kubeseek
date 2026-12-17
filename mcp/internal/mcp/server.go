@@ -47,7 +47,8 @@ type Server struct {
 // logs input hashes only.
 func NewServer(app *App, log *slog.Logger) *Server {
 	s := &Server{app: app, log: log, slots: make(chan struct{}, maxRunningCalls), timeout: callTimeout}
-	s.sdk = sdk.NewServer(&sdk.Implementation{Name: "kubeseek", Title: "KubeSeek attack paths and SIEM rules", Version: version.Generator},
+	s.sdk = sdk.NewServer(&sdk.Implementation{Name: "kubeseek", Title: "KubeSeek attack paths and SIEM rules", Version: version.Generator,
+		Icons: serverIcons()},
 		&sdk.ServerOptions{Instructions: app.instructions(), Capabilities: &sdk.ServerCapabilities{}})
 	open := false
 	for _, t := range app.toolset() {
