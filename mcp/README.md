@@ -208,6 +208,13 @@ kubeseek mcp install                            # 다른 클라이언트에 붙�
 kubeseek mcp install --client claude-code --context prod --siem   # serve 플래그도 함께 등록
 ```
 
+Claude Code에서는 플러그인으로도 씁니다. 저장소 루트가 플러그인 마켓플레이스이고 플러그인은 `plugins/kubeseek`에 있습니다(설정값과 스킬은 [plugins/kubeseek/README.md](../plugins/kubeseek/README.md)). 위의 `--client claude-code` 등록과 함께 쓰면 도구가 두 번 보이므로 하나만 남기세요.
+
+```bash
+claude plugin marketplace add kubeseek-project/kubeseek
+claude plugin install kubeseek@kubeseek
+```
+
 `kubeseek mcp serve`가 데이터를 고르는 방식(`--source`):
 
 | source | 읽는 곳 | 접근 |

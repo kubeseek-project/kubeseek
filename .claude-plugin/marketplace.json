@@ -1,0 +1,17 @@
+{
+  "name": "kubeseek",
+  "owner": {
+    "name": "Team LGTM"
+  },
+  "metadata": {
+    "description": "KubeSeek for Claude Code: Kubernetes attack paths, posture checks and SIEM detection rules"
+  },
+  "plugins": [
+    {
+      "name": "kubeseek",
+      "source": "./plugins/kubeseek",
+      "description": "Ask about KubeSeek scan results and draft Sigma, Splunk, Elastic and Sentinel rules from the attack paths, through the kubeseek CLI's MCP server",
+      "category": "security"
+    }
+  ]
+}

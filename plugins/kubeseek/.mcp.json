@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "kubeseek": {
+      "command": "${user_config.kubeseek_path}",
+      "args": [
+        "mcp",
+        "serve",
+        "--source=${user_config.source}",
+        "--kubeconfig=${user_config.kubeconfig}",
+        "--context=${user_config.context}",
+        "--results=${user_config.results}",
+        "--siem=${user_config.siem}",
+        "--lang=${user_config.lang}"
+      ]
+    }
+  }
+}

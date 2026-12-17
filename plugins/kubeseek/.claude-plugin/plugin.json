@@ -1,0 +1,57 @@
+{
+  "name": "kubeseek",
+  "version": "1.2.0",
+  "description": "Kubernetes attack paths, posture checks and SIEM detection rules from KubeSeek scans, through the kubeseek CLI's MCP server",
+  "author": {
+    "name": "Team LGTM"
+  },
+  "homepage": "https://github.com/kubeseek-project/kubeseek",
+  "repository": "https://github.com/kubeseek-project/kubeseek",
+  "license": "Apache-2.0",
+  "keywords": ["kubernetes", "security", "attack-path", "sigma", "siem", "mcp"],
+  "userConfig": {
+    "kubeseek_path": {
+      "type": "string",
+      "title": "kubeseek executable",
+      "description": "The kubeseek CLI. Leave kubeseek when it is on PATH, else give its full path (on Windows with .exe).",
+      "default": "kubeseek"
+    },
+    "source": {
+      "type": "string",
+      "title": "Where scan results come from",
+      "description": "auto: the KubeSeek server in the cluster or the dashboard on this computer if there is one, else scan results on this computer. server: only a server. local: only results on this computer.",
+      "options": ["auto", "server", "local"],
+      "default": "auto"
+    },
+    "kubeconfig": {
+      "type": "string",
+      "title": "kubeconfig file",
+      "description": "Empty: KUBECONFIG, else ~/.kube/config.",
+      "default": ""
+    },
+    "context": {
+      "type": "string",
+      "title": "kubeconfig context",
+      "description": "Empty: the current context.",
+      "default": ""
+    },
+    "results": {
+      "type": "string",
+      "title": "Scan results folder",
+      "description": "The kubeseek scan results folder (or its parent) read in local mode. Empty: kubeseek's default.",
+      "default": ""
+    },
+    "siem": {
+      "type": "boolean",
+      "title": "Detection rule tools",
+      "description": "Also offer the Sigma, Splunk, Elastic and Sentinel rule tools.",
+      "default": true
+    },
+    "lang": {
+      "type": "string",
+      "title": "Language of tool text",
+      "description": "ko or en. Empty: kubeseek's own choice.",
+      "default": ""
+    }
+  }
+}
