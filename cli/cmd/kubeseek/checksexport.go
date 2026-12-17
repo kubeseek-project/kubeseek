@@ -18,7 +18,10 @@ import (
 // row. --result picks the objects (default failing, accepted and unknown;
 // all adds the passing ones, so a finding fixed since is resolved); the
 // other filters work as for the list. An object an exception accepts is a
-// suppressed finding with a comment, as the path export has it.
+// suppressed finding with a comment, as the path export has it. ocsf has a
+// header with the counts (kubeseek.ocsf-checks-export.v1); asff is only
+// {"Findings": […]} for BatchImportFindings, its counts on stderr
+// (asffout.go).
 //
 // A finding's id is the snapshot's cluster id, the check id and the
 // object's kind, namespace and name (not its uid): exported again, the
@@ -224,6 +227,28 @@ func (a *app) checksExport(w io.Writer, format, dir string, v *chkView, rows []*
 	if len(sel) == 0 {
 		sel = []string{"fail", "accepted", "unknown"}
 	}
+	if format == "asff" {
+		// only the findings, as BatchImportFindings takes them; the counts to stderr
+		out, cut := v.asffChecks(ev, fs, t)
+		fmt.Fprintln(a.stderr, a.tf("asff_sum_checks", len(fs), suppressed, ev.id, orDash(ev.cluster)))
+		fmt.Fprintln(a.stderr, a.tf("asff_sum_results", strings.Join(sel, ", ")))
+		if exclInfra {
+			fmt.Fprintln(a.stderr, a.tf("asff_sum_infra", infraLeft))
+		}
+		if cut > 0 {
+			fmt.Fprintln(a.stderr, a.tf("asff_sum_cut", cut))
+		}
+		fmt.Fprintln(a.stderr, a.tf("asff_sum_checks_sha", v.res.SHA256))
+		if v.exc != nil {
+			fmt.Fprintln(a.stderr, a.tf("asff_sum_exc_sha", v.exc.SHA256))
+		}
+		doc, err := asffDoc(out)
+		if err != nil {
+			return err
+		}
+		_, err = w.Write(doc)
+		return err
+	}
 	head := map[string]any{
 		"format":        "kubeseek." + format + "-checks-export.v1",
 		"evaluation":    ev.id,
@@ -240,14 +265,8 @@ func (a *app) checksExport(w io.Writer, format, dir string, v *chkView, rows []*
 	if exclInfra { // objects of node infrastructure components left out
 		head["infrastructure_excluded"] = infraLeft
 	}
-	if format == "ocsf" {
-		head["ocsf_version"] = "1.3.0"
-		head["findings"] = v.ocsfChecks(ev, fs)
-	} else {
-		out, cut := v.asffChecks(ev, fs, t)
-		head["Findings"] = out
-		head["related_requirements_truncated"] = cut
-	}
+	head["ocsf_version"] = "1.3.0"
+	head["findings"] = v.ocsfChecks(ev, fs)
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", "  ")

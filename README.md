@@ -508,11 +508,13 @@ kubeseek report <결과 폴더> --format asff -o asff.json                      
 kubeseek report <결과 폴더> --format csv -o paths.csv                       # 모든 경로
 kubeseek checks <결과 폴더> --result all --format asff -o checks-asff.json  # 설정 점검, AWS Security Hub
 kubeseek checks <결과 폴더> --result all --format csv -o checks.csv         # 모든 점검과 객체
+aws securityhub batch-import-findings --cli-input-json file://asff.json --region ap-northeast-2  # ASFF 파일을 Security Hub에 올리기
 ~~~
 
 - 공격 경로는 성립한 경로를, 설정 점검은 점검과 객체 한 쌍을 결과(finding) 하나로 내보냅니다.
 - 설정 점검을 `--result all`로 내보내면 그사이 고친 객체가 통과(PASSED)로 나가, Security Hub에서 해결로 바뀝니다.
 - 노드 인프라 객체를 내보내지 않으려면 `checks`에 `--exclude-infra`를 줍니다.
+- ASFF 파일은 Security Hub에 그대로 올릴 수 있습니다. 한 번에 100건까지 올라가므로 100건이 넘으면 `asff.json`, `asff-2.json`, `asff-3.json`…으로 나눠 쓰고, 파일마다 올리는 명령을 알려 줍니다. 내보낸 건수 같은 요약은 터미널에 나옵니다.
 - ASFF의 AWS 계정과 리전은 처음 내보낼 때 터미널에서 묻고 저장해 둡니다. 다음부터는 저장한 값이 맞는지만 묻습니다.
 - CI처럼 물을 수 없는 곳에서는 `--aws-account-id`, `--aws-region` 플래그나 환경 변수 `KUBESEEK_AWS_ACCOUNT_ID`, `KUBESEEK_AWS_REGION`(또는 `AWS_REGION`)으로 줍니다. 제품 ARN을 주지 않으면 계정의 기본 제품을 씁니다.
 

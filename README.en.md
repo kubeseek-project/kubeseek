@@ -508,11 +508,13 @@ kubeseek report <results folder> --format asff -o asff.json                     
 kubeseek report <results folder> --format csv -o paths.csv                       # all paths
 kubeseek checks <results folder> --result all --format asff -o checks-asff.json  # posture checks, AWS Security Hub
 kubeseek checks <results folder> --result all --format csv -o checks.csv         # all checks and objects
+aws securityhub batch-import-findings --cli-input-json file://asff.json --region ap-northeast-2  # import an ASFF file into Security Hub
 ~~~
 
 - Attack paths export one finding per path that holds. Posture checks export one finding per check-and-object pair.
 - When you export posture checks with `--result all`, objects fixed since the last export go out as passed (PASSED), so Security Hub marks them resolved.
 - To leave node infrastructure objects out of the export, pass `--exclude-infra` to `checks`.
+- ASFF files go into Security Hub as they are. It takes 100 findings at a time, so more than 100 are written as `asff.json`, `asff-2.json`, `asff-3.json`…, and KubeSeek prints the import command for each file. Counts such as the number exported are printed in the terminal.
 - For ASFF, the AWS account and region are asked in the terminal on the first export and then saved. After that, KubeSeek only asks you to confirm the saved values.
 - Where nothing can be asked, such as CI, pass the `--aws-account-id` and `--aws-region` flags or the environment variables `KUBESEEK_AWS_ACCOUNT_ID` and `KUBESEEK_AWS_REGION` (or `AWS_REGION`). If you do not give a product ARN, the account's default product is used.
 

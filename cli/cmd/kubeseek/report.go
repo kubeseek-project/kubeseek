@@ -158,6 +158,9 @@ func (a *app) reportCmd() *cobra.Command {
 				if err := a.export(&buf, format, in); err != nil {
 					return runtimeErr(err)
 				}
+				if format == "asff" { // split into files of 100 for BatchImportFindings
+					return runtimeErr(a.asffOut(output, buf.Bytes(), aws.region))
+				}
 				if !toFile {
 					_, err := a.stdout.Write(buf.Bytes())
 					return runtimeErr(err)

@@ -135,14 +135,19 @@ func TestExportExceptions(t *testing.T) {
 		t.Errorf("partially accepted finding is not suppressed: %v", g)
 	}
 
+	// asff: the findings only; the counts and the file's sha256 on stderr
+	a.stderr.(*bytes.Buffer).Reset()
 	var asff struct {
-		Suppressed int              `json:"suppressed"`
-		Findings   []map[string]any `json:"Findings"`
+		Findings []map[string]any `json:"Findings"`
 	}
 	if err := json.Unmarshal([]byte(export("asff")), &asff); err != nil {
 		t.Fatal(err)
 	}
-	if asff.Suppressed != 1 || asff.Findings[0]["Workflow"].(map[string]any)["Status"] != "SUPPRESSED" ||
+	if s := a.stderr.(*bytes.Buffer).String(); !strings.Contains(s, "2 findings (one per path that holds), 1 of them suppressed") ||
+		!strings.Contains(s, "Exceptions file sha256 "+exc.set.SHA256) {
+		t.Errorf("asff summary:\n%s", s)
+	}
+	if asff.Findings[0]["Workflow"].(map[string]any)["Status"] != "SUPPRESSED" ||
 		asff.Findings[0]["ProductFields"].(map[string]any)["kubeseek/exceptions"] != "app-db" ||
 		asff.Findings[1]["Workflow"].(map[string]any)["Status"] != "NEW" {
 		t.Errorf("asff: %+v", asff.Findings)

@@ -429,7 +429,8 @@ func TestScanAnalyzeReport(t *testing.T) {
 		{[]string{"report", dir, "--format", "csv"}, `"scenario","path","name","value","severity","risk_score"`},
 		{[]string{"report", dir, "--format", "ocsf"}, `"format": "kubeseek.ocsf-export.v1"`},
 		{[]string{"report", dir, "--format", "asff", "--aws-account-id", "123456789012", "--aws-region", "ap-northeast-2",
-			"--aws-product-arn", "arn:aws:securityhub:ap-northeast-2:123456789012:product/123456789012/default"}, `"format": "kubeseek.asff-export.v1"`},
+			"--aws-product-arn", "arn:aws:securityhub:ap-northeast-2:123456789012:product/123456789012/default"}, `{
+  "Findings": [`},
 	} {
 		r := runApp(t, "", c.args...)
 		if r.code != exitOK || !strings.Contains(r.stdout, c.want) {

@@ -246,6 +246,9 @@ func (a *app) checks(o *chkFlags, args []string) error {
 			a.checksList(&buf, v, dir, o, rows, nsCluster, color)
 		}
 	}
+	if o.format == "asff" { // split into files of 100 for BatchImportFindings
+		return runtimeErr(a.asffOut(o.output, buf.Bytes(), o.aws.region))
+	}
 	if !toFile {
 		_, err := a.stdout.Write(buf.Bytes())
 		return runtimeErr(err)

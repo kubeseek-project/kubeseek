@@ -129,9 +129,17 @@ func TestChecksExport(t *testing.T) {
 
 	// ASFF
 	aws := []string{"--aws-account-id", "123456789012", "--aws-region", "ap-northeast-2"}
-	d = readExport(t, runApp(t, "", append([]string{"checks", dir, "--format", "asff", "--exceptions", exc}, aws...)...))
-	if d.Format != "kubeseek.asff-checks-export.v1" || d.Exported != 8 || d.Suppressed != 2 || d.Cut == nil || *d.Cut != 0 {
-		t.Errorf("asff head: %+v", d)
+	// only the findings, as BatchImportFindings takes them; the counts on stderr
+	r := runApp(t, "", append([]string{"checks", dir, "--format", "asff", "--exceptions", exc}, aws...)...)
+	d = readExport(t, r)
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(r.stdout), &top); err != nil || len(top) != 1 || len(d.ASFF) != 8 {
+		t.Errorf("asff document: %d findings, keys %v", len(d.ASFF), top)
+	}
+	wantIn(t, "asff summary", r.stderr, "8 findings (one per check and object), 2 of them suppressed", "Results exported: fail, accepted, unknown",
+		"checks.json sha256 ", "Exceptions file sha256 ")
+	if strings.Contains(r.stderr, "cut to") || strings.Contains(r.stderr, "Node infrastructure") {
+		t.Errorf("asff summary without cuts or --exclude-infra:\n%s", r.stderr)
 	}
 	statuses := map[string]int{}
 	for _, f := range d.ASFF {
@@ -154,9 +162,6 @@ func TestChecksExport(t *testing.T) {
 	// --exclude-infra: the node infrastructure object (calico-node, failing)
 	// is left out and counted; the check's other objects stay
 	const calico = "c-123/pod.privileged/DaemonSet/kube-system/calico-node"
-	if d.InfraLeft != nil {
-		t.Errorf("infrastructure_excluded without --exclude-infra: %d", *d.InfraLeft)
-	}
 	d = readExport(t, runApp(t, "", "checks", dir, "--format", "ocsf"))
 	if byUID(d.OCSF)[calico] == nil {
 		t.Errorf("calico-node not exported by default")
@@ -165,10 +170,11 @@ func TestChecksExport(t *testing.T) {
 	if d.Exported != 7 || d.InfraLeft == nil || *d.InfraLeft != 1 || byUID(d.OCSF)[calico] != nil || byUID(d.OCSF)[api] == nil {
 		t.Errorf("ocsf --exclude-infra: %+v", d)
 	}
-	d = readExport(t, runApp(t, "", append([]string{"checks", dir, "--format", "asff", "--exclude-infra", "--result", "all"}, aws...)...))
-	if d.Exported != 13 || d.InfraLeft == nil || *d.InfraLeft != 1 {
-		t.Errorf("asff --exclude-infra --result all: %+v", d)
+	r = runApp(t, "", append([]string{"checks", dir, "--format", "asff", "--exclude-infra", "--result", "all"}, aws...)...)
+	if d = readExport(t, r); len(d.ASFF) != 13 {
+		t.Errorf("asff --exclude-infra --result all: %d findings", len(d.ASFF))
 	}
+	wantIn(t, "asff --exclude-infra summary", r.stderr, "13 findings", "Node infrastructure objects left out: 1", "Results exported: all")
 	for _, f := range d.ASFF {
 		if f["Id"] == "kubeseek/"+calico {
 			t.Errorf("calico-node in asff --exclude-infra")

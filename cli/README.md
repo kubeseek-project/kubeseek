@@ -53,7 +53,8 @@ exceptions:
 - 예외가 경로 전체를 덮는지 확인할 수 없으면 수용하지 않는다. 판정하지 못했거나 보존하지 않은 증인이 있으면(digest의 `witness_retention`) 연결 조건 예외는 `partially_accepted`로 남는다. 큰 클러스터에서 수용하려면 `match` 없는 경로 전체 예외를 쓴다.
 - 파일이 잘못되면(형식 오류, 중복 id, 만료 없음, 모르는 시나리오) exit 2다. 만료된 예외는 오류가 아니고 stderr에 경고만 낸다. 아무 연결에도 걸리지 않은 예외도 알려 준다.
 - 요약은 "성립 N (수용 M, 일부 수용 K)"으로 보인다. `--fail-on-paths`는 `open`·`partially_accepted`가 있을 때만 exit 1이다.
-- 내보내기: csv에 `exception` 칸, ocsf·asff는 `accepted`를 Suppressed로 내고 머리 정보에 적용한 예외 파일의 sha256을 적는다.
+- 내보내기: csv에 `exception` 칸, ocsf·asff는 `accepted`를 Suppressed로 내고 적용한 예외 파일의 sha256을 적는다(ocsf는 머리 정보, asff는 stderr 요약).
+- ASFF 파일은 `{"Findings": […]}`만 담아 Security Hub에 그대로 올린다: `aws securityhub batch-import-findings --cli-input-json file://asff.json --region ap-northeast-2`. 내보낸 건수·억제·제외 같은 요약은 stderr로 나간다. BatchImportFindings는 한 번에 100건까지 받으므로 `-o asff.json`으로 쓸 때 100건이 넘으면 `asff.json`, `asff-2.json`, `asff-3.json`…으로 100건씩 나눠 쓰고 파일마다 올리는 명령을 출력한다. stdout으로 쓰면 한 문서로 쓰고 100건이 넘을 때 경고만 한다(대시보드 서버가 stdout을 그대로 돌려준다).
 - `scan`은 결과 폴더에 `exceptions.yaml` 사본을 남기고, `report DIR`은 `--exceptions`가 없으면 그 사본을 쓴다.
 - 엔진 정보가 부족해서 생긴 오탐은 예외로 덮지 말고 수집이나 엔진 쪽에서 고친다. 예외 사유는 "알고 있고 받아들인다"는 뜻으로만 쓴다.
 

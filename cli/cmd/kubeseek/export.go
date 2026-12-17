@@ -22,12 +22,15 @@ import (
 //   - csv: every path, one row each, as the dashboard's paths CSV
 //     (dashboard/frontend/src/screens/reports.tsx pathsCSV).
 //   - ocsf, asff: the paths that hold as standard findings, one finding per
-//     path, as the dashboard server's export (server/internal/api/export.go,
-//     format kubeseek.<format>-export.v1). FALSE and UNKNOWN paths are no
-//     findings; the header counts them. With an exceptions file (--exceptions,
-//     or exceptions.yaml in the results directory) a path it accepts is a
+//     path, as the dashboard server's export (server/internal/api/export.go).
+//     FALSE and UNKNOWN paths are no findings; ocsf's header
+//     (kubeseek.ocsf-export.v1) counts them. asff is only {"Findings": […]},
+//     what Security Hub's BatchImportFindings takes, and the counts go to
+//     stderr (asffout.go). With an exceptions file (--exceptions, or
+//     exceptions.yaml in the results directory) a path it accepts is a
 //     suppressed finding, as the server exports an approved exception, and
-//     the header gives the file's sha256. csv then has an exception column.
+//     the header (asff: stderr) gives the file's sha256. csv then has an
+//     exception column.
 //
 // Both are made from the engine digest and action-recommendations.json next
 // to the report. The evaluation id is the results directory's name and the
@@ -251,6 +254,20 @@ func (a *app) writeExport(w io.Writer, format string, d *digestDoc, in exportIn)
 			suppressed++
 		}
 	}
+	if format == "asff" {
+		// only the findings, as BatchImportFindings takes them; the counts to stderr
+		fmt.Fprintln(a.stderr, a.tf("asff_sum_paths", len(findings), suppressed, ev.id, orDash(ev.cluster)))
+		fmt.Fprintln(a.stderr, a.tf("asff_sum_excluded", excluded["FALSE"], excluded["UNKNOWN"]))
+		if exc != nil {
+			fmt.Fprintln(a.stderr, a.tf("asff_sum_exc_sha", exc.SHA256))
+		}
+		doc, err := asffDoc(asffFindings(ev, findings, in.asff))
+		if err != nil {
+			return err
+		}
+		_, err = w.Write(doc)
+		return err
+	}
 	head := map[string]any{
 		"format":     "kubeseek." + format + "-export.v1",
 		"evaluation": ev.id,
@@ -263,12 +280,8 @@ func (a *app) writeExport(w io.Writer, format string, d *digestDoc, in exportIn)
 	if exc != nil {
 		head["exceptions_sha256"] = exc.SHA256
 	}
-	if format == "ocsf" {
-		head["ocsf_version"] = "1.3.0"
-		head["findings"] = ocsfFindings(ev, findings)
-	} else {
-		head["Findings"] = asffFindings(ev, findings, in.asff)
-	}
+	head["ocsf_version"] = "1.3.0"
+	head["findings"] = ocsfFindings(ev, findings)
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", "  ")

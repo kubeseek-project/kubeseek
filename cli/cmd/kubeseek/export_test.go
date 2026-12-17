@@ -12,7 +12,8 @@ import (
 // TestExport: report --format csv|ocsf|asff from a digest and the action
 // recommendation next to the report, in the shapes the dashboard gives.
 func TestExport(t *testing.T) {
-	a := &app{lang: "ko"}
+	var stderr bytes.Buffer
+	a := &app{lang: "ko", stderr: &stderr}
 	dir := filepath.Join(t.TempDir(), "2026-12-08T10-00-00")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
@@ -98,10 +99,22 @@ func TestExport(t *testing.T) {
 	// asff: the AWS target goes into each finding; unrated is INFORMATIONAL
 	// and says so
 	target := asffTarget{"123456789012", "cn-north-1", "arn:aws-cn:securityhub:cn-north-1:123456789012:product/123456789012/default"}
+	// and the document is only the findings, as BatchImportFindings takes
+	// them (no BOM); the counts go to stderr
+	stderr.Reset()
+	doc := export("asff", exportIn{asff: target})
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(doc), &top); err != nil || len(top) != 1 || top["Findings"] == nil || strings.HasPrefix(doc, "\xef\xbb\xbf") {
+		t.Fatalf("asff document: %v\n%s", err, doc)
+	}
+	if s := stderr.String(); !strings.Contains(s, "항목 2건(성립 경로 하나에 한 건), 그중 억제 0건 · 평가 2026-12-08T10-00-00 · 클러스터 k8s:abc") ||
+		!strings.Contains(s, "성립 안 함(F) 1개, 판단 불가(U) 1개") {
+		t.Errorf("asff summary:\n%s", s)
+	}
 	var asff struct {
 		Findings []map[string]any `json:"Findings"`
 	}
-	if err := json.Unmarshal([]byte(export("asff", exportIn{asff: target})), &asff); err != nil {
+	if err := json.Unmarshal([]byte(doc), &asff); err != nil {
 		t.Fatal(err)
 	}
 	if len(asff.Findings) != 2 {
