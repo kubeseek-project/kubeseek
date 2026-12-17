@@ -66,7 +66,7 @@ var bundleSchema = map[string]any{"type": "object", "description": "A kubeseek.r
 var (
 	pScenario = str("Engine scenario id, e.g. KubeSeek-022")
 	pPath     = str("Path id inside the scenario, e.g. p001")
-	pReport   = str("Optional workspace-relative path to an engine report (kubeseek.scenario-report.v1). Defaults to the server's --report")
+	pReport   = str("Optional workspace-relative path to an engine report (kubeseek.scenario-report.v1). Defaults to the server's --report, else the report of the newest evaluation the scan-result tools read (the KubeSeek server's newest succeeded one, or the newest results directory in the workspace)")
 	pTargets  = map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": []string{"splunk", "elastic", "sentinel"}}}
 	pProfiles = map[string]any{"type": "object", "description": "SIEM -> profile name, e.g. {\"sentinel\":\"aks-admin-only\"}", "additionalProperties": map[string]any{"type": "string"}}
 )

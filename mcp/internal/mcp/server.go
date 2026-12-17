@@ -102,8 +102,9 @@ func (s *Server) toolHandler(t *tool) sdk.ToolHandler {
 		ctx, cancel := context.WithTimeout(ctx, s.timeout)
 		defer cancel()
 		type res struct {
-			v   any
-			err error
+			v    any
+			err  error
+			warn string // a second text item: the call ran without a report
 		}
 		var r res
 		select {
@@ -121,7 +122,11 @@ func (s *Server) toolHandler(t *tool) sdk.ToolHandler {
 					}
 				}()
 				v, err := t.handler(s.app, args)
-				ch <- res{v, err}
+				warn := ""
+				if err == nil {
+					warn = s.app.noReportWarning(t, args)
+				}
+				ch <- res{v, err, warn}
 			}()
 			select {
 			case r = <-ch:
@@ -145,7 +150,13 @@ func (s *Server) toolHandler(t *tool) sdk.ToolHandler {
 		}
 		logResult("OK")
 		b, _ := json.MarshalIndent(r.v, "", "  ")
-		return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: string(b)}}, StructuredContent: r.v}, nil
+		content := []sdk.Content{&sdk.TextContent{Text: string(b)}}
+		if r.warn != "" {
+			// beside the result, not inside it: a bundle goes back to the
+			// other tools exactly as returned
+			content = append(content, &sdk.TextContent{Text: "Warning: " + r.warn})
+		}
+		return &sdk.CallToolResult{Content: content, StructuredContent: r.v}, nil
 	}
 }
 
@@ -187,7 +198,7 @@ func (a *App) instructions() string {
 		b.WriteString(" for the rest. Answer from these results; do not rank or judge paths yourself.\n")
 	}
 	if a.offers(groupSIEM) {
-		b.WriteString("Detection rules for Kubernetes audit logs (Sigma, compiled to Splunk SPL, Elastic ES|QL/Lucene and Microsoft Sentinel KQL), standard loop: kubeseek_extract_detection_ir -> kubeseek_draft_sigma_rule -> (optional) kubeseek_apply_tuning_patch -> kubeseek_validate_sigma_rule -> kubeseek_test_sigma_rule -> kubeseek_compile_siem_query.\n")
+		b.WriteString("Detection rules for Kubernetes audit logs (Sigma, compiled to Splunk SPL, Elastic ES|QL/Lucene and Microsoft Sentinel KQL), standard loop: kubeseek_extract_detection_ir -> kubeseek_draft_sigma_rule -> (optional) kubeseek_apply_tuning_patch -> kubeseek_validate_sigma_rule -> kubeseek_test_sigma_rule -> kubeseek_compile_siem_query. Without report_path they use the newest evaluation's report; a result warning that no report was used means its rules are not tied to this cluster: say so.\n")
 	}
 	b.WriteString("Rules:\n")
 	b.WriteString("- A TRUE path means \"reachable with the collected configuration and permissions\", not \"attack happened\". Never describe a path or a rule as a confirmed attack.\n")

@@ -177,13 +177,15 @@ func cleanRel(p string) (string, error) {
 	return c, nil
 }
 
-// report loads (and caches) a report; "" means the configured default, if any.
+// report loads (and caches) a report; "" means the configured default, else
+// the newest evaluation's (autoReport), else none.
 func (a *App) report(rel string) (*definition.Report, error) {
 	if rel == "" {
 		rel = a.cfg.DefaultReport
 	}
 	if rel == "" {
-		return nil, nil
+		r, _ := a.autoReport()
+		return r, nil
 	}
 	c, err := cleanRel(rel)
 	if err != nil {
