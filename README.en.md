@@ -42,7 +42,7 @@ Example: a subject that can create privileged workloads → creates a privileged
 | ☁️ EKS and cloud identity | Evaluates paths that reach IAM roles through IRSA, EKS Pod Identity, and node IMDS. Collects read-only EKS supplement data with the aws CLI |
 | 🔎 Exploring results | Terminal result screen, path filters by namespace, severity, and text, and an inventory of collected assets with CSV |
 | 🔄 Result comparison | Shows paths cut, paths that newly hold, checks that newly fail or got fixed, and changed objects between two scans |
-| 📄 Reports and standard formats | HTML report to open in a browser, plus JSON, CSV, OCSF, and AWS Security Hub (ASFF) |
+| 📄 Reports and standard formats | JSON, CSV, OCSF, AWS Security Hub (ASFF), and an HTML report to open in a browser |
 | 🖥️ Dashboard | Web dashboard on your computer (`kubeseek serve`) or in the cluster: paths, fixes, posture checks, identity chains, and trends |
 | ☸️ In-cluster scheduled scan | `kubeseek install` sets up a daily scan, and `kubeseek settings` changes it without reinstalling |
 | 🤖 AI clients (MCP) and detection rules | Ask about results from MCP clients such as Claude Desktop and Claude Code, and turn attack paths into Sigma, Splunk, Elastic, Sentinel, and Falco rules |
@@ -58,7 +58,7 @@ flowchart LR
     S --> E["Scenario Engine"]
     E --> R["report.json<br/>checks.json"]
     R --> A["Action Recommendation"]
-    R --> X["HTML · CSV · OCSF · ASFF"]
+    R --> X["CSV · OCSF · ASFF · HTML"]
     R --> D["Server · Dashboard"]
     R --> M["MCP"]
 ```
@@ -334,7 +334,7 @@ Running just `kubeseek` in a terminal opens a home screen where you pick with th
 ### Scan with a command
 
 ~~~sh
-kubeseek scan --html
+kubeseek scan
 ~~~
 
 - Scans the cluster of the current kubeconfig context. Pick another cluster with `--kubeconfig` and `--context`.
@@ -473,7 +473,7 @@ Collect only, from a place that can reach the cluster, and evaluate (`kubeseek s
 ~~~sh
 kubeseek collect -o snap/
 # after moving the snap/ folder
-kubeseek scan snap/ --html
+kubeseek scan snap/
 ~~~
 
 ### Custom scenarios
@@ -484,7 +484,7 @@ The [KubeSeek Scenario Template](https://github.com/kubeseek-project/kubeseek-sc
 
 ~~~sh
 kubeseek scenarios --scenarios-dir ./scenarios
-kubeseek scan --scenarios-dir ./scenarios --html
+kubeseek scan --scenarios-dir ./scenarios
 ~~~
 
 ### Blocking in CI and risk acceptance
@@ -587,7 +587,7 @@ aws eks create-access-entry --cluster-name <CLUSTER> --principal-arn <ROLE_ARN> 
 
 # 3. Person running the scan: update the kubeconfig, then scan (with EKS supplement data)
 aws eks update-kubeconfig --name <CLUSTER> --region <REGION> --role-arn <ROLE_ARN>
-kubeseek scan --aws --html
+kubeseek scan --aws
 ~~~
 
 - If the authentication mode is `CONFIG_MAP`, add the `kubeseek-readers` group to `mapRoles` in `kube-system/aws-auth` instead of using `create-access-entry`.

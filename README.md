@@ -42,7 +42,7 @@ KubeSeek은 Kubernetes 클러스터의 설정을 읽어, 실제로 성립하는 
 | ☁️ EKS와 클라우드 신원 | IRSA, EKS Pod Identity, 노드 IMDS로 IAM 역할을 얻는 경로를 판정. aws CLI로 읽기 전용 EKS 보충 자료를 수집 |
 | 🔎 결과 탐색 | 터미널 결과 화면, 네임스페이스·심각도·문구로 경로 거르기, 수집한 자산 목록과 CSV |
 | 🔄 결과 비교 | 두 스캔 사이에서 끊긴 경로, 새로 성립한 경로, 새로 취약해졌거나 해결된 점검, 바뀐 객체 표시 |
-| 📄 보고서와 표준 형식 | 브라우저로 여는 HTML 보고서, JSON, CSV, OCSF, AWS Security Hub(ASFF) |
+| 📄 보고서와 표준 형식 | JSON, CSV, OCSF, AWS Security Hub(ASFF), 브라우저로 여는 HTML 보고서 |
 | 🖥️ 대시보드 | 내 컴퓨터(`kubeseek serve`)나 클러스터 안에서 도는 웹 대시보드. 경로, 조치, 설정 점검, 신원 연결, 평가 추이 |
 | ☸️ 인클러스터 정기 스캔 | `kubeseek install`로 매일 도는 스캔을 설치하고, `kubeseek settings`로 다시 설치하지 않고 바꿈 |
 | 🤖 AI 클라이언트(MCP)와 탐지 룰 | Claude Desktop, Claude Code 같은 MCP 클라이언트에서 결과를 묻고, 공격 경로를 Sigma·Splunk·Elastic·Sentinel·Falco 룰로 변환 |
@@ -58,7 +58,7 @@ flowchart LR
     S --> E["Scenario Engine"]
     E --> R["report.json<br/>checks.json"]
     R --> A["Action Recommendation"]
-    R --> X["HTML · CSV · OCSF · ASFF"]
+    R --> X["CSV · OCSF · ASFF · HTML"]
     R --> D["Server · Dashboard"]
     R --> M["MCP"]
 ```
@@ -334,7 +334,7 @@ kubeseek install --agentless --dry-run   # kubeseek을 쓰지 않는 관리자�
 ### 명령으로 스캔
 
 ~~~sh
-kubeseek scan --html
+kubeseek scan
 ~~~
 
 - 현재 kubeconfig context의 클러스터를 스캔합니다. 다른 클러스터는 `--kubeconfig`, `--context`로 고릅니다.
@@ -473,7 +473,7 @@ kubeseek diff OLD NEW --fail-on-new      # CI: 전에 없던 성립 경로가 �
 ~~~sh
 kubeseek collect -o snap/
 # snap/ 폴더를 옮긴 뒤
-kubeseek scan snap/ --html
+kubeseek scan snap/
 ~~~
 
 ### 사용자 시나리오
@@ -484,7 +484,7 @@ kubeseek scan snap/ --html
 
 ~~~sh
 kubeseek scenarios --scenarios-dir ./scenarios
-kubeseek scan --scenarios-dir ./scenarios --html
+kubeseek scan --scenarios-dir ./scenarios
 ~~~
 
 ### CI에서 차단과 위험 수용
@@ -587,7 +587,7 @@ aws eks create-access-entry --cluster-name <CLUSTER> --principal-arn <ROLE_ARN> 
 
 # 3. 스캔 실행자: kubeconfig 갱신 후 스캔 (EKS 보충 자료까지)
 aws eks update-kubeconfig --name <CLUSTER> --region <REGION> --role-arn <ROLE_ARN>
-kubeseek scan --aws --html
+kubeseek scan --aws
 ~~~
 
 - 인증 모드가 `CONFIG_MAP`이면 `create-access-entry` 대신 `kube-system/aws-auth`의 `mapRoles`에 `kubeseek-readers` 그룹을 넣습니다.

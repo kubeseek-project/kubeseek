@@ -65,7 +65,7 @@ Amazon EKS에서는 클러스터 안에 Pod나 이미지를 두지 않고, 클�
 3. **외부에서 스캔 실행:**
    ```sh
    aws eks update-kubeconfig --name <CLUSTER> --region <REGION> --role-arn <ROLE_ARN>
-   kubeseek scan --html
+   kubeseek scan
    ```
 
 4. **선택: AWS EKS 보충 자료 수집 (`--aws` / `--aws-input-dir`):**
@@ -135,7 +135,7 @@ Amazon EKS에서는 클러스터 안에 Pod나 이미지를 두지 않고, 클�
    - **실행 예시:**
      ```sh
      # 라이브 AWS CLI 수집 (kubeconfig exec에서 클러스터·리전·프로필 자동 추출)
-     kubeseek scan --aws --html
+     kubeseek scan --aws
 
      # 오프라인: 미리 저장해 둔 AWS CLI JSON 출력 디렉터리로 aws-supplement.json 생성 후 평가
      # (지원 파일: describe-cluster.json, list-access-entries.json, access-entries/*.json,
@@ -208,7 +208,7 @@ kubeconfig를 쓸 곳 [kubeseek-reader-kubernetes-admin-kubernetes.kubeconfig]: 
 검사할 컴퓨터에는 이 파일 하나만 옮깁니다. 그 컴퓨터에는 kubectl이 없어도 됩니다.
 
 ```sh
-kubeseek scan --kubeconfig scanner.kubeconfig --html
+kubeseek scan --kubeconfig scanner.kubeconfig
 ```
 
 `kubeseek`만 쳐서 여는 첫 화면에서는 "클러스터 바꾸기"에서 이 파일을 고릅니다. 지금 폴더의 `kubeseek-reader-*.kubeconfig`는 목록에 바로 보이고, 다른 이름이면 "다른 kubeconfig 파일 열기"에 경로를 적습니다. 고른 파일은 그 실행에서만 쓰고 원래 kubeconfig는 바꾸지 않습니다.
