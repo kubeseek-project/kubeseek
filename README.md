@@ -147,9 +147,46 @@ kubectl이 없는데 kubectl이 필요한 명령을 실행하면, 이 컴퓨터�
 - 최신 릴리스에서 이 컴퓨터의 OS·CPU에 맞는 압축 파일을 받고, 같은 릴리스의 `checksums.txt`로 확인한 뒤 한 폴더에 풉니다.
 - 설치 위치: Linux·macOS는 `~/.local/kubeseek`, Windows는 `%LOCALAPPDATA%\kubeseek`
 - 그 폴더를 PATH에 넣습니다. Linux·macOS는 쓰는 셸의 시작 파일(`~/.bashrc`, `~/.zshrc` 등)에 한 줄을 더하고, Windows는 사용자 PATH에 더합니다. 새 터미널부터 `kubeseek`으로 실행됩니다.
-- 다시 실행하면 새 버전으로 바꿉니다. 지울 때는 그 폴더와 PATH 줄을 지웁니다.
+- 다시 실행하면 새 버전으로 바꿉니다. 지우는 방법은 [KubeSeek 지우기](#kubeseek-지우기)에 있습니다.
 - 환경 변수로 바꿀 수 있습니다: `KUBESEEK_VERSION`(설치할 버전, 예: `1.2.0`), `KUBESEEK_INSTALL_DIR`(설치 위치), `KUBESEEK_NO_MODIFY_PATH=1`(PATH를 건드리지 않음).
 - 스크립트를 먼저 읽어 보고 싶으면 저장소의 [`install.sh`](install.sh), [`install.ps1`](install.ps1)를 봅니다.
+
+### KubeSeek 지우기
+
+순서대로 합니다.
+
+1. 클러스터에 `kubeseek install`로 설치한 것이 있으면 먼저 지웁니다. 프로그램을 지운 뒤에는 이 명령을 쓸 수 없습니다.
+
+   ~~~sh
+   kubeseek uninstall
+   ~~~
+
+   첫 화면의 삭제 메뉴와 같습니다. 클러스터의 KubeSeek 리소스, 이 컴퓨터의 스캔용 kubeconfig와 설정을 지웁니다. 프로그램은 지우지 않습니다.
+
+2. 이 컴퓨터에서 KubeSeek을 지웁니다.
+
+   ~~~sh
+   curl -fsSL https://raw.githubusercontent.com/kubeseek-project/kubeseek/main/uninstall.sh | sh   # Linux·macOS
+   ~~~
+
+   ~~~powershell
+   irm https://raw.githubusercontent.com/kubeseek-project/kubeseek/main/uninstall.ps1 | iex       # Windows PowerShell
+   ~~~
+
+   지우는 것:
+
+   | 항목 | Linux | macOS | Windows |
+   | --- | --- | --- | --- |
+   | 설치 폴더 | `~/.local/kubeseek` | `~/.local/kubeseek` | `%LOCALAPPDATA%\kubeseek` (MCP 캐시 포함) |
+   | PATH | 셸 시작 파일에 설치 스크립트가 더한 줄 (원래 파일은 `<파일>.kubeseek-bak`으로 남김) | 같음 | 사용자 PATH의 설치 폴더 |
+   | 설정과 내 컴퓨터 대시보드 데이터 | `~/.config/kubeseek` | `~/Library/Application Support/kubeseek` | `%APPDATA%\kubeseek` |
+   | MCP 캐시 | `~/.cache/kubeseek` | `~/Library/Caches/kubeseek` | 설치 폴더 안 |
+
+   - 다른 위치에 설치했으면 설치 때와 같은 `KUBESEEK_INSTALL_DIR`를 줍니다.
+   - 스캔 결과(`kubeseek-results` 폴더)는 기록으로 남기는 경우가 많아 지우지 않습니다. 스캔을 돌린 폴더에서 직접 지웁니다.
+   - 손으로 복사했거나 `make install`로 넣은 다른 `kubeseek`이 PATH에 남아 있으면 그 위치를 알려 줍니다. 그 파일은 직접 지웁니다(`make install`이면 같은 PREFIX로 `make uninstall`).
+   - 지운 뒤에는 새 터미널을 엽니다. 열려 있던 터미널은 이전 PATH를 그대로 가지고 있습니다.
+   - 스크립트를 먼저 읽어 보고 싶으면 저장소의 [`uninstall.sh`](uninstall.sh), [`uninstall.ps1`](uninstall.ps1)를 봅니다.
 
 ### 릴리스 파일 직접 받기
 

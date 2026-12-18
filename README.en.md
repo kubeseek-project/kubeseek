@@ -145,9 +145,46 @@ The install commands in [Quick start](#quick-start) download and run the reposit
 - Downloads the archive for this computer's OS and CPU from the latest release, checks it against the release's `checksums.txt`, and unpacks it into one folder.
 - Install location: `~/.local/kubeseek` on Linux and macOS, `%LOCALAPPDATA%\kubeseek` on Windows.
 - Puts that folder on your PATH: on Linux and macOS it adds one line to your shell's startup file (`~/.bashrc`, `~/.zshrc`, and so on); on Windows it adds the folder to the user PATH. `kubeseek` works from the next new terminal.
-- Run it again to update to a new version. To remove KubeSeek, delete that folder and the PATH line.
+- Run it again to update to a new version. To remove KubeSeek, see [Remove KubeSeek](#remove-kubeseek).
 - Environment variables change what it does: `KUBESEEK_VERSION` (version to install, for example `1.2.0`), `KUBESEEK_INSTALL_DIR` (install location), `KUBESEEK_NO_MODIFY_PATH=1` (leave PATH alone).
 - To read the scripts first, see [`install.sh`](install.sh) and [`install.ps1`](install.ps1) in the repository.
+
+### Remove KubeSeek
+
+In this order:
+
+1. If you put anything in a cluster with `kubeseek install`, remove it first. Once the program is gone, this command is gone too.
+
+   ~~~sh
+   kubeseek uninstall
+   ~~~
+
+   This is the same as the delete item on the first screen. It removes KubeSeek's resources in the cluster, and the kubeconfig files for scans and the settings on this computer. It does not remove the program.
+
+2. Remove KubeSeek from this computer.
+
+   ~~~sh
+   curl -fsSL https://raw.githubusercontent.com/kubeseek-project/kubeseek/main/uninstall.sh | sh   # Linux, macOS
+   ~~~
+
+   ~~~powershell
+   irm https://raw.githubusercontent.com/kubeseek-project/kubeseek/main/uninstall.ps1 | iex       # Windows PowerShell
+   ~~~
+
+   What it removes:
+
+   | Item | Linux | macOS | Windows |
+   | --- | --- | --- | --- |
+   | Install folder | `~/.local/kubeseek` | `~/.local/kubeseek` | `%LOCALAPPDATA%\kubeseek` (with the MCP cache) |
+   | PATH | the line the install script added to your shell's startup file (the old file is kept as `<file>.kubeseek-bak`) | same | the install folder in the user PATH |
+   | Settings and the local dashboard's data | `~/.config/kubeseek` | `~/Library/Application Support/kubeseek` | `%APPDATA%\kubeseek` |
+   | MCP cache | `~/.cache/kubeseek` | `~/Library/Caches/kubeseek` | in the install folder |
+
+   - If you installed somewhere else, give the same `KUBESEEK_INSTALL_DIR` as when you installed.
+   - Scan results (`kubeseek-results` folders) are often kept as records, so they stay. Delete them yourself in the folders where you ran scans.
+   - If another `kubeseek`, copied by hand or put there by `make install`, is still on PATH, the script tells you where. Delete that one yourself (for `make install`, `make uninstall` with the same PREFIX).
+   - Open a new terminal afterwards: terminals that were already open keep the old PATH.
+   - To read the scripts first, see [`uninstall.sh`](uninstall.sh) and [`uninstall.ps1`](uninstall.ps1) in the repository.
 
 ### Download a release file yourself
 
