@@ -1,6 +1,6 @@
 {
   "name": "kubeseek",
-  "version": "1.2.0",
+  "version": "1.2.2",
   "description": "Kubernetes attack paths, posture checks and SIEM detection rules from KubeSeek scans, through the kubeseek CLI's MCP server",
   "author": {
     "name": "Team LGTM"

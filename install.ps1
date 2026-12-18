@@ -6,7 +6,7 @@
 #   irm https://raw.githubusercontent.com/kubeseek-project/kubeseek/main/install.ps1 | iex
 #
 # Environment:
-#   KUBESEEK_VERSION         version to install, e.g. 1.2.0 (default: the latest release)
+#   KUBESEEK_VERSION         version to install, e.g. 1.2.2 (default: the latest release)
 #   KUBESEEK_INSTALL_DIR     folder to install into (default: %LOCALAPPDATA%\kubeseek)
 #   KUBESEEK_NO_MODIFY_PATH  set to 1 to leave the user PATH alone
 #

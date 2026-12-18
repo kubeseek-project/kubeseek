@@ -4,6 +4,32 @@ KubeSeek follows [Semantic Versioning](https://semver.org/). This file records
 human-readable, user-visible changes. GitHub release pages contain the
 corresponding downloadable artifacts and checksums.
 
+## [1.2.2] - 2026-12-18
+
+- Added a Claude Code plugin: the repository is a plugin marketplace whose
+  `kubeseek` plugin runs `kubeseek mcp serve` with options set when it is
+  enabled, and adds skills for what the newest scan found and for detection
+  rules from the paths that hold. The MCP server and the plugin show the
+  KubeSeek icon.
+- Changed ASFF exports to the document AWS Security Hub takes:
+  `report --format asff` and `checks --format asff` write only
+  `{"Findings": [...]}`, so `aws securityhub batch-import-findings` accepts the
+  file; the counts the header held go to stderr. With `-o`, more than 100
+  findings are split into files of 100 with the import command of each, and the
+  dashboard downloads such an export as a zip of those files.
+- Added `uninstall.sh` and `uninstall.ps1` to remove what the install scripts
+  put on a computer, and a README section on removing KubeSeek.
+- The quick start and the examples no longer add `--html` to `kubeseek scan`.
+- No publicly known vulnerability was fixed in this release.
+
+## [1.2.1] - 2026-12-17
+
+- The MCP detection rule tools read the report of the newest evaluation when
+  no report is given, instead of running without one.
+- `kubeseek mcp install --client claude-desktop` writes the configuration
+  newer Claude Desktop versions read on Windows (`%LOCALAPPDATA%\Claude-Data`).
+- No publicly known vulnerability was fixed in this release.
+
 ## [1.2.0] - 2026-12-17
 
 - Added Amazon EKS and cloud identity support: four scenarios (64 in all) for
@@ -71,6 +97,8 @@ corresponding downloadable artifacts and checksums.
   exports, and in-cluster scheduled scans.
 - No publicly known vulnerability was fixed in this release.
 
+[1.2.2]: https://github.com/kubeseek-project/kubeseek/releases/tag/v1.2.2
+[1.2.1]: https://github.com/kubeseek-project/kubeseek/releases/tag/v1.2.1
 [1.2.0]: https://github.com/kubeseek-project/kubeseek/releases/tag/v1.2.0
 [1.1.0]: https://github.com/kubeseek-project/kubeseek/releases/tag/v1.1.0
 [1.0.1]: https://github.com/kubeseek-project/kubeseek/releases/tag/v1.0.1
