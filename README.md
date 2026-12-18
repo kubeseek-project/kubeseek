@@ -179,11 +179,11 @@ kubectl이 없는데 kubectl이 필요한 명령을 실행하면, 이 컴퓨터�
    | --- | --- | --- | --- |
    | 설치 폴더 | `~/.local/kubeseek` | `~/.local/kubeseek` | `%LOCALAPPDATA%\kubeseek` (MCP 캐시 포함) |
    | PATH | 셸 시작 파일에 설치 스크립트가 더한 줄 (원래 파일은 `<파일>.kubeseek-bak`으로 남김) | 같음 | 사용자 PATH의 설치 폴더 |
-   | 설정과 내 컴퓨터 대시보드 데이터 | `~/.config/kubeseek` | `~/Library/Application Support/kubeseek` | `%APPDATA%\kubeseek` |
+   | 설정 | `~/.config/kubeseek` | `~/Library/Application Support/kubeseek` | `%APPDATA%\kubeseek` |
    | MCP 캐시 | `~/.cache/kubeseek` | `~/Library/Caches/kubeseek` | 설치 폴더 안 |
 
    - 다른 위치에 설치했으면 설치 때와 같은 `KUBESEEK_INSTALL_DIR`를 줍니다.
-   - 스캔 결과(`kubeseek-results` 폴더)는 기록으로 남기는 경우가 많아 지우지 않습니다. 스캔을 돌린 폴더에서 직접 지웁니다.
+   - 스캔 결과(`kubeseek-results` 폴더)와 내 컴퓨터 대시보드 데이터(`kubeseek-server-data` 폴더)는 기록으로 남기는 경우가 많아 지우지 않습니다. `kubeseek`을 실행한 폴더에 있으니 직접 지웁니다.
    - 손으로 복사했거나 `make install`로 넣은 다른 `kubeseek`이 PATH에 남아 있으면 그 위치를 알려 줍니다. 그 파일은 직접 지웁니다(`make install`이면 같은 PREFIX로 `make uninstall`).
    - 지운 뒤에는 새 터미널을 엽니다. 열려 있던 터미널은 이전 PATH를 그대로 가지고 있습니다.
    - 스크립트를 먼저 읽어 보고 싶으면 저장소의 [`uninstall.sh`](uninstall.sh), [`uninstall.ps1`](uninstall.ps1)를 봅니다.

@@ -1,8 +1,9 @@
 # Remove KubeSeek from this Windows computer: what install.ps1 put here (the
 # install folder, which also holds the MCP cache, and its entry in the user
-# PATH) and kubeseek's settings with the local dashboard's data. Scan results
-# (kubeseek-results folders) stay. Works in Windows PowerShell 5.1 and
-# PowerShell 7, with no administrator rights.
+# PATH) and kubeseek's settings. Scan results (kubeseek-results folders) and
+# the data of kubeseek serve (kubeseek-server-data folders) stay where they
+# were made. Works in Windows PowerShell 5.1 and PowerShell 7, with no
+# administrator rights.
 #
 #   irm https://raw.githubusercontent.com/kubeseek-project/kubeseek/main/uninstall.ps1 | iex
 #
@@ -60,7 +61,7 @@
     finally { $key.Close() }
     $env:Path = (@($env:Path -split ';') | Where-Object { $_ -and -not (& $same $_) }) -join ';'   # this window
 
-    # kubeseek's settings, with the local dashboard's data.
+    # kubeseek's settings, with the notes of a running kubeseek serve.
     $conf = Join-Path $env:APPDATA 'kubeseek'
     if (Test-Path -LiteralPath $conf) {
         Remove-Item -LiteralPath $conf -Recurse -Force
@@ -74,5 +75,5 @@
     # script's to remove.
     $other = Get-Command kubeseek -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($other) { Say "another kubeseek is still on PATH: $($other.Source) (not installed by install.ps1; remove it yourself)" }
-    Say 'scan results (kubeseek-results folders) were left where the scans ran'
+    Say 'scan results (kubeseek-results) and dashboard data (kubeseek-server-data) were left in the folders where kubeseek ran'
 }

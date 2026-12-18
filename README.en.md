@@ -179,11 +179,11 @@ In this order:
    | --- | --- | --- | --- |
    | Install folder | `~/.local/kubeseek` | `~/.local/kubeseek` | `%LOCALAPPDATA%\kubeseek` (with the MCP cache) |
    | PATH | the line the install script added to your shell's startup file (the old file is kept as `<file>.kubeseek-bak`) | same | the install folder in the user PATH |
-   | Settings and the local dashboard's data | `~/.config/kubeseek` | `~/Library/Application Support/kubeseek` | `%APPDATA%\kubeseek` |
+   | Settings | `~/.config/kubeseek` | `~/Library/Application Support/kubeseek` | `%APPDATA%\kubeseek` |
    | MCP cache | `~/.cache/kubeseek` | `~/Library/Caches/kubeseek` | in the install folder |
 
    - If you installed somewhere else, give the same `KUBESEEK_INSTALL_DIR` as when you installed.
-   - Scan results (`kubeseek-results` folders) are often kept as records, so they stay. Delete them yourself in the folders where you ran scans.
+   - Scan results (`kubeseek-results` folders) and the local dashboard's data (`kubeseek-server-data` folders) are often kept as records, so they stay. They are in the folders where you ran `kubeseek`: delete them yourself.
    - If another `kubeseek`, copied by hand or put there by `make install`, is still on PATH, the script tells you where. Delete that one yourself (for `make install`, `make uninstall` with the same PREFIX).
    - Open a new terminal afterwards: terminals that were already open keep the old PATH.
    - To read the scripts first, see [`uninstall.sh`](uninstall.sh) and [`uninstall.ps1`](uninstall.ps1) in the repository.

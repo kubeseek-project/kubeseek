@@ -1,8 +1,9 @@
 #!/bin/sh
 # Remove KubeSeek from this Linux or macOS computer: what install.sh put
 # here (the install folder and its PATH line in the shell startup files) and
-# what kubeseek keeps for itself (its settings, the local dashboard's data
-# and the MCP cache). Scan results (kubeseek-results folders) stay.
+# what kubeseek keeps for itself (its settings and the MCP cache). Scan
+# results (kubeseek-results folders) and the data of kubeseek serve
+# (kubeseek-server-data folders) stay where they were made.
 #
 #   curl -fsSL https://raw.githubusercontent.com/kubeseek-project/kubeseek/main/uninstall.sh | sh
 #
@@ -62,8 +63,8 @@ for rc in "$HOME/.bashrc" "$HOME/.bash_profile" "${ZDOTDIR:-$HOME}/.zshrc" "$HOM
 	say "removed the PATH line from $rc (the old file is $rc.kubeseek-bak)"
 done
 
-# kubeseek's own folders: settings (with the local dashboard's data), then
-# the MCP cache.
+# kubeseek's own folders: settings (with the notes of a running kubeseek
+# serve), then the MCP cache.
 if [ "$os" = darwin ]; then
 	conf="$HOME/Library/Application Support/kubeseek"
 	cache="$HOME/Library/Caches/kubeseek"
@@ -87,5 +88,5 @@ PATH=$(printf '%s' "$PATH" | tr ':' '\n' | grep -vxF "$dir" | paste -sd: -)
 if other=$(command -v kubeseek 2>/dev/null); then
 	say "another kubeseek is still on PATH: $other (not installed by install.sh; remove it yourself)"
 fi
-say "scan results (kubeseek-results folders) were left where the scans ran"
+say "scan results (kubeseek-results) and dashboard data (kubeseek-server-data) were left in the folders where kubeseek ran"
 say "open a new terminal: this one may still have $dir on PATH"
