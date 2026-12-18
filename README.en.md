@@ -80,21 +80,23 @@ The `kubeseek` CLI runs the collector, the evaluation engine, and action recomme
 1. Install. One line downloads the latest release, checks it, and puts it on your PATH ([What the install script does](#what-the-install-script-does)).
 
    ~~~sh
-   curl -fsSL https://raw.githubusercontent.com/kubeseek-project/kubeseek/main/install.sh | sh   # Linux, macOS
+   curl -fsSL https://raw.githubusercontent.com/kubeseek-project/kubeseek/main/install.sh | sh
+   # Linux, macOS
    ~~~
 
    ~~~powershell
-   irm https://raw.githubusercontent.com/kubeseek-project/kubeseek/main/install.ps1 | iex       # Windows PowerShell, no administrator rights needed
+   irm https://raw.githubusercontent.com/kubeseek-project/kubeseek/main/install.ps1 | iex
+   # Windows PowerShell, no administrator rights needed
    ~~~
 
 2. Open a new terminal on a computer that has a kubeconfig for the cluster you want to scan, and run:
 
    ~~~sh
-   kubeseek                # home screen where you pick with the arrow keys
-   kubeseek scan --html    # scan right away, with an HTML report
+   kubeseek                # TUI home screen where you pick with the arrow keys
+   kubeseek scan           # scan right away
    ~~~
 
-3. Read the summary and `kubeseek-results/<cluster>-<time>/report.html` for the paths that hold and what to fix first.
+3. Read the summary for the paths that hold and what to fix first. At a terminal a result screen opens next; later, `kubeseek report` shows it again. The results stay in `kubeseek-results/<cluster>-<time>/`.
 
 If the connection fails or the results are empty, run `kubeseek doctor`. Connection and permissions are covered in [Connect to a cluster](#connect-to-a-cluster), and running scans in [First run](#first-run).
 
