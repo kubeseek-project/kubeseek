@@ -92,8 +92,8 @@ flowchart LR
 2. 새 터미널을 열고, 검사할 클러스터의 kubeconfig가 있는 컴퓨터에서 실행합니다.
 
    ~~~sh
-   kubeseek                # 터미널에서 화살표 키로 고르는 첫 화면
-   kubeseek scan --html    # 바로 스캔하고 HTML 보고서까지
+   kubeseek                # 터미널에서 화살표 키로 고르는 첫 TUI 화면
+   kubeseek scan           # 바로 스캔
    ~~~
 
 3. 요약과 `kubeseek-results/<클러스터>-<시각>/report.html`에서 성립한 경로와 먼저 고칠 조치를 봅니다.
