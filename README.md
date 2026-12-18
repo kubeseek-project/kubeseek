@@ -568,6 +568,14 @@ Claude Desktop, Claude Code 같은 MCP 클라이언트에서 KubeSeek 결과를 
 kubeseek mcp install --client claude-code      # 또는 claude-desktop, print(다른 클라이언트용 항목 출력)
 ~~~
 
+Claude Code에서는 플러그인으로도 설치할 수 있습니다. MCP 연결과 함께 검사 결과 요약(`/kubeseek:attack-paths`), 탐지 룰 만들기(`/kubeseek:siem-rules`) 스킬이 들어 있습니다. 설정값은 [`plugins/kubeseek/README.md`](plugins/kubeseek/README.md)에 있습니다.
+
+~~~sh
+claude plugin marketplace add kubeseek-project/kubeseek
+claude plugin install kubeseek@kubeseek
+~~~
+
+- 플러그인과 `kubeseek mcp install --client claude-code`는 하나만 씁니다. 둘 다 있으면 도구가 두 번 보입니다.
 - 등록 후 클라이언트가 `kubeseek mcp serve`를 직접 실행합니다. 따로 띄워 둘 서버는 없습니다.
 - 클러스터에 대시보드 서버가 있으면 내 kubeconfig로 127.0.0.1에 port-forward를 열어 그 서버의 최신 스캔 결과를 읽습니다. 없으면 같은 클러스터를 스캔하는 이 컴퓨터의 대시보드(`kubeseek serve`)를 읽고, 그것도 없으면 이 컴퓨터의 `kubeseek-results/`를 읽습니다(`--source`, `--context`, `--results`).
 - 대시보드에서 읽으면 위험 수용과 조치 진행 도구까지 서버와 같은 도구가 나옵니다. 에이전트리스라면 `kubeseek serve`를 먼저 띄운 뒤 클라이언트를 켜세요. 클라이언트가 `kubeseek mcp serve`를 실행할 때 대시보드를 찾습니다.

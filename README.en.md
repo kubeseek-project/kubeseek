@@ -568,6 +568,14 @@ You can ask about KubeSeek results from MCP clients such as Claude Desktop and C
 kubeseek mcp install --client claude-code      # or claude-desktop, or print (prints the entry for other clients)
 ~~~
 
+In Claude Code you can also install it as a plugin. Besides the MCP connection it has two skills: a summary of what the scan found (`/kubeseek:attack-paths`) and detection rules (`/kubeseek:siem-rules`). Its options are in [`plugins/kubeseek/README.md`](plugins/kubeseek/README.md).
+
+~~~sh
+claude plugin marketplace add kubeseek-project/kubeseek
+claude plugin install kubeseek@kubeseek
+~~~
+
+- Use either the plugin or `kubeseek mcp install --client claude-code`, not both: with both, every tool shows up twice.
 - After registration, the client runs `kubeseek mcp serve` itself. There is no separate server to keep running.
 - If the cluster has a dashboard server, KubeSeek opens a port-forward to 127.0.0.1 with your kubeconfig and reads that server's latest scan results. Otherwise it reads the dashboard on this computer (`kubeseek serve`) that scans the same cluster, and without one this computer's `kubeseek-results/` (`--source`, `--context`, `--results`).
 - Reading a dashboard gives the same tools as a server, risk acceptances and fix progress included. With agentless access, start `kubeseek serve` before the client: the dashboard is looked for when the client runs `kubeseek mcp serve`.
