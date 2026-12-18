@@ -166,11 +166,13 @@ kubectl이 없는데 kubectl이 필요한 명령을 실행하면, 이 컴퓨터�
 2. 이 컴퓨터에서 KubeSeek을 지웁니다.
 
    ~~~sh
-   curl -fsSL https://raw.githubusercontent.com/kubeseek-project/kubeseek/main/uninstall.sh | sh   # Linux·macOS
+   curl -fsSL https://raw.githubusercontent.com/kubeseek-project/kubeseek/main/uninstall.sh | sh
+   # Linux·macOS
    ~~~
 
    ~~~powershell
-   irm https://raw.githubusercontent.com/kubeseek-project/kubeseek/main/uninstall.ps1 | iex       # Windows PowerShell
+   irm https://raw.githubusercontent.com/kubeseek-project/kubeseek/main/uninstall.ps1 | iex
+   # Windows PowerShell
    ~~~
 
    지우는 것:
